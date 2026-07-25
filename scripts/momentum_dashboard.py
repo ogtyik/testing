@@ -1051,6 +1051,10 @@ class DashboardRenderer:
         lines.append(f"🏆 **重點關注 Top 3**：{top_sectors}")
         lines.append("")
 
+        # ============ 中部：大類資產概覽 ============
+        lines.append("## 🌍 大類資產概覽")
+        lines.append(DashboardRenderer._generate_macro_table(dashboard))
+
         # ============ 中部：趨勢層（市場結構）============
         lines.append("## 🧱 市場結構分析")
         lines.append(DashboardRenderer._generate_structure(dashboard, spy))
