@@ -1874,9 +1874,9 @@ class DashboardRenderer:
         """生成大類資產表格 - 只顯示關鍵標的（核心10大資產）"""
         lines = []
         lines.append("```text")
-        lines.append(f"{'代碼':<8} {'名稱':<10} {'價格':>8} {'1日%':>7} {'相對20日%':>10} {'相對60日%':>10} {'Rank':>5} {'量價':<10}")
-        lines.append("-" * 80)
-        
+        lines.append(f"{'代碼':<8} {'1日%':>7} {'相對20日%':>10} {'相對60日%':>10} {'Rank':>5} {'量價':<10}")
+        lines.append("-" * 60)
+
         # 只顯示核心標的
         CORE_MACRO = {
             "SPY": "標普500",
@@ -1890,25 +1890,16 @@ class DashboardRenderer:
             "XLU": "公用事業",  # 防守代表
             "XLV": "醫療",      # 防守代表
         }
-        
+
         for cat, items in dashboard.assets.items():
             for m in items:
                 if m.ticker in CORE_MACRO:
-                    name = CORE_MACRO[m.ticker]
                     vol_icon = DashboardRenderer._get_volume_icon(m)
-                    lines.append(f"{m.ticker:<8} {name:<10} {m.price:>8.2f} "
-                                 f"{m.change_1d_pct*100:>+6.1f}% "
-                                 f"{m.rel_20d*100:>+9.1f}% "
-                                 f"{m.rel_60d*100:>+9.1f}% "
-                                 f"{int(m.composite_rank):>5} {vol_icon:<10}")
-        
+                    lines.append(f"{m.ticker:<8} {m.change_1d_pct*100:>+6.1f}% {m.rel_20d*100:>+9.1f}% {m.rel_60d*100:>+9.1f}% {int(m.composite_rank):>5} {vol_icon:<10}")
+
         lines.append("```")
         lines.append("")
-        
-        # 添加一句文字總結，代替全部表格
-        summary = DashboardRenderer._generate_macro_summary(dashboard)
-        lines.append(f"📌 **一句話看大類**：{summary}")
-        
+
         return "\n".join(lines)
 
     @staticmethod
