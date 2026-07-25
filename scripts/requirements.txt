@@ -1,0 +1,12 @@
+# Free data sources
+akshare>=1.12.0
+yfinance>=0.2.40
+
+# Optional premium (will be imported conditionally)
+# futu-api>=2.12.0  # 富途 OpenD
+# tushare>=1.2.60   # Tushare Pro
+
+# Utilities
+schedule>=1.2.0
+tenacity>=8.2.0
+pyarrow>=15.0.0

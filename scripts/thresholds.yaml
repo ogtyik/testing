@@ -1,0 +1,53 @@
+# Thresholds configuration for classification and risk warnings
+# All thresholds are in decimal form (e.g., 0.03 = 3%)
+
+# Short-term classification (5-day relative return)
+short_term:
+  strong: 0.03      # >= 3% -> "轉強"
+  moderate: 0.01    # >= 1% -> "輪入"
+  neutral: -0.02    # > -2% -> "整理", else "轉弱"
+
+# Medium-term classification (20-day relative return)
+medium_term:
+  strong: 0.05      # >= 5% -> "轉強"
+  moderate: 0.01    # >= 1% -> "輪入"
+  neutral: -0.02    # > -2% -> "整理", else "轉弱"
+
+# Long-term classification (60-day relative return)
+long_term:
+  strong: 0.15      # >= 15% -> "強勢"
+  moderate: 0.03    # >= 3% -> "改善"
+  neutral: -0.05    # > -5% -> "中性偏弱", else "弱勢"
+
+# Risk warning thresholds
+risk_warnings:
+  # Short-term relative return below this = avoid catching falling knife
+  short_term_weak_threshold: -0.10    # -10%
+  # Short-term return above this but medium-term negative = chase risk
+  short_term_chase_threshold: 0.10    # +10%
+  medium_term_negative_threshold: 0   # < 0
+  # OBV bearish divergence + volume spike
+  obv_divergence_volume_spike: 1.5
+
+# Strong sector threshold (composite rank)
+strong_sector:
+  min_composite_rank: 85
+
+# Pullback wait threshold (medium strong but short weak)
+wait_pullback:
+  min_composite_rank: 70
+  max_rel_20d: 0
+  min_rel_60d: 0
+
+# Avoid threshold (clearly weak)
+avoid:
+  max_composite_rank: 40
+  max_rel_20d: 0
+
+# OBV strong trend threshold (percent)
+obv_strong_trend:
+  min_abs_trend_pct: 5.0
+
+# Volume spike ratio threshold
+volume_spike:
+  threshold: 1.5
