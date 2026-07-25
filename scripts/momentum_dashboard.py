@@ -1617,6 +1617,8 @@ class DashboardRenderer:
             ai_tickers = [t for t in strong_tickers if t in ['BOTZ', 'ROBO', 'ARKK', 'ARKQ', 'IRBO', 'ROBT']]
             notes.append(f"AI/機器人（{', '.join(ai_tickers)}）保持關注")
         
+        if not notes:
+            return ""
         return "；".join(notes) + "，可繼續關注。"
 
     @staticmethod
@@ -1755,68 +1757,64 @@ class DashboardRenderer:
         if not volume_signals:
             return "無量價數據"
 
-            # 1. 量價配合吸籌 (OBV 吸籌 + 價格相對收益為正)
-            obv_accum = [
-                t for t, v in volume_signals.items()
-                if v['obv_signal'] in ("strong_accumulation", "weak_accumulation") and v['rel_20d'] > 0
-            ]
-            if obv_accum:
-                lines.append("### 🟢 量價配合吸籌")
-                lines.append("、".join(obv_accum[:10]))
-                lines.append("")
+        # 1. 量價配合吸籌 (OBV 吸籌 + 價格相對收益為正)
+        obv_accum = [
+            t for t, v in volume_signals.items()
+            if v['obv_signal'] in ("strong_accumulation", "weak_accumulation") and v['rel_20d'] > 0
+        ]
+        if obv_accum:
+            lines.append("### 🟢 量價配合吸籌")
+            lines.append("、".join(obv_accum[:10]))
+            lines.append("")
 
-            # 2. 量價配合派發
-            obv_dist = [
-                t for t, v in volume_signals.items()
-                if v['obv_signal'] in ("strong_exit", "weak_exit") and v['rel_20d'] < 0
-            ]
-            if obv_dist:
-                lines.append("### 🔴 量價配合派發")
-                lines.append("、".join(obv_dist[:10]))
-                lines.append("")
+        # 2. 量價配合派發
+        obv_dist = [
+            t for t, v in volume_signals.items()
+            if v['obv_signal'] in ("strong_exit", "weak_exit") and v['rel_20d'] < 0
+        ]
+        if obv_dist:
+            lines.append("### 🔴 量價配合派發")
+            lines.append("、".join(obv_dist[:10]))
+            lines.append("")
 
-            # 3. 量價背離警示 - 分離熊市背離(派發)與牛市背離(吸籌)
-            bear_div = [
-                t for t, v in volume_signals.items()
-                if v['divergence'] == "bearish_divergence"
-            ]
-            if bear_div:
-                lines.append("### 🔴 派發預警（價升量縮/潛在派發）")
-                lines.append("、".join(bear_div[:10]))
-                lines.append("")
+        # 3. 量價背離警示 - 分離熊市背離(派發)與牛市背離(吸籌)
+        bear_div = [
+            t for t, v in volume_signals.items()
+            if v['divergence'] == "bearish_divergence"
+        ]
+        if bear_div:
+            lines.append("### 🔴 派發預警（價升量縮/潛在派發）")
+            lines.append("、".join(bear_div[:10]))
+            lines.append("")
 
-            bull_div = [
-                t for t, v in volume_signals.items()
-                if v['divergence'] == "bullish_divergence"
-            ]
-            if bull_div:
-                lines.append("### 🟢 吸籌信號（價跌量增/潛在吸籌）")
-                lines.append("、".join(bull_div[:10]))
-                lines.append("")
+        bull_div = [
+            t for t, v in volume_signals.items()
+            if v['divergence'] == "bullish_divergence"
+        ]
+        if bull_div:
+            lines.append("### 🟢 吸籌信號（價跌量增/潛在吸籌）")
+            lines.append("、".join(bull_div[:10]))
+            lines.append("")
 
-            # 4. 成交量異動
-            vol_spike_threshold = THRESHOLDS.get("volume_spike", {}).get("threshold", 1.5)
-            vol_spikes = [
-                t for t, v in volume_signals.items()
-                if v['volume_spike_ratio'] > vol_spike_threshold
-            ]
-            if vol_spikes:
-                lines.append("### 🟡 成交量異動")
-                lines.append("、".join(vol_spikes[:10]))
-                lines.append("")
+        # 4. 成交量異動
+        vol_spike_threshold = THRESHOLDS.get("volume_spike", {}).get("threshold", 1.5)
+        vol_spikes = [
+            t for t, v in volume_signals.items()
+            if v['volume_spike_ratio'] > vol_spike_threshold
+        ]
+        if vol_spikes:
+            lines.append("### 🟡 成交量異動")
+            lines.append("、".join(vol_spikes[:10]))
+            lines.append("")
 
-            # 5. OBV 趨勢強弱 - 只顯示代碼
-            obv_min_trend = THRESHOLDS.get("obv_strong_trend", {}).get("min_abs_trend_pct", 5.0)
-            obv_strong = [
-                t for t, v in volume_signals.items()
-                if abs(v['obv_trend_pct']) > obv_min_trend
-            ]
-            if obv_strong:
-                lines.append("### 📈 OBV 強趨勢")
-                lines.append("、".join(obv_strong[:10]))
-                lines.append("")
+        # 5. OBV 趨勢強弱 - 只顯示代碼
+        obv_min_trend = THRESHOLDS.get("obv_strong_trend", {}).get("min_abs_trend_pct", 5.0)
+        obv_strong = [
+            t for t, v in volume_signals.items()
+            if abs(v['obv_trend_pct']) > obv_min_trend
+        ]
 
-            return "\n".join(lines) if lines else "無顯著量價信號"
+        return "\n".join(lines) if lines else "無顯著量價信號"
 
     @staticmethod
     def _generate_changes(dashboard: DashboardData) -> str:
