@@ -1019,18 +1019,19 @@ class DashboardRenderer:
 
         # ============ 頂部：標題 + 元數據 + 核心信號（合併為一個段落）============
         lines.append("# 📊 全市場每周簡報")
+        lines.append("## 🎯 核心信號速覽")
         lines.append(f"📅 **數據日期**：{dashboard.report_date}")
         lines.append(f"🕐 **生成時間**：{dashboard.generated_at} (UTC)")
         lines.append("📡 **數據源**：Yahoo Finance (免費) / Polygon.io (專業)")
         lines.append("📊 **基準**：SPY")
-        lines.append("")
-        # 核心信號
+        # 核心信號（中间不加空行，只用换行）
         spy_trend = "📈 上升" if spy.ret_20d > 0 else "📉 下降" if spy.ret_20d < 0 else "➡️ 橫盤"
         breadth = DashboardRenderer._calc_breadth(dashboard)
         top_sectors = DashboardRenderer._get_top_sectors(dashboard, 3)
         lines.append(f"📈 **大盤趨勢**：SPY 20日 {spy_trend} ({spy.ret_20d*100:+.1f}%)")
         lines.append(f"📊 **市場廣度**：{breadth}")
         lines.append(f"🏆 **重點關注 Top 3**：{top_sectors}")
+        # 头部结束，加一个空行（产生双换行）与后续章节分隔
         lines.append("")
 
         # ============ 中部：大類資產概覽 ============
@@ -1622,24 +1623,10 @@ class DashboardRenderer:
         for group_key, group_info in sector_groups.items():
             group_tickers = group_info.get("tickers", [])
             group_name = group_info.get("name", group_key)
+            note = group_info.get("note", "保持關注")
             present = [t for t in strong_tickers if t in group_tickers]
             if present:
-                if group_name == "半導體":
-                    notes.append(f"{group_name}（{', '.join(present)}）雖中期仍強，但短線已回吐較多")
-                elif group_name == "網絡安全":
-                    notes.append(f"{group_name}（{', '.join(present)}）屬於短中期同步強")
-                elif group_name == "生物醫藥":
-                    notes.append(f"{group_name}（{', '.join(present)}）短線轉強")
-                elif group_name == "金融":
-                    notes.append(f"{group_name}（{', '.join(present)}）有補漲跡象")
-                elif group_name == "AI/機器人":
-                    notes.append(f"{group_name}（{', '.join(present)}）保持關注")
-                elif group_name == "清潔能源":
-                    notes.append(f"{group_name}（{', '.join(present)}）值得關注")
-                elif group_name == "材料/礦業":
-                    notes.append(f"{group_name}（{', '.join(present)}）表現活躍")
-                else:
-                    notes.append(f"{group_name}（{', '.join(present)}）保持關注")
+                notes.append(f"{group_name}（{', '.join(present)}）{note}")
 
         if not notes:
             return ""
@@ -1903,11 +1890,11 @@ class DashboardRenderer:
 
     @staticmethod
     def _generate_macro_table(dashboard: DashboardData) -> str:
-        """生成大類資產表格 - 只顯示關鍵標的（核心10大資產）"""
+        """生成大類資產表格 - 只顯示關鍵標的（核心10大資產），手機端緊湊顯示"""
         lines = []
         lines.append("```text")
-        lines.append(f"{'代碼':<8} {'1日%':>7} {'相對20日%':>10} {'相對60日%':>10} {'Rank':>5} {'量價':<10}")
-        lines.append("-" * 60)
+        lines.append(f"{'代碼':<6} {'1日%':>7} {'20日%':>8} {'60日%':>8}")
+        lines.append("-" * 35)
 
         # 只顯示核心標的
         CORE_MACRO = {
@@ -1926,8 +1913,7 @@ class DashboardRenderer:
         for cat, items in dashboard.assets.items():
             for m in items:
                 if m.ticker in CORE_MACRO:
-                    vol_icon = DashboardRenderer._get_volume_icon(m)
-                    lines.append(f"{m.ticker:<8} {m.change_1d_pct*100:>+6.1f}% {m.rel_20d*100:>+9.1f}% {m.rel_60d*100:>+9.1f}% {int(m.composite_rank):>5} {vol_icon:<10}")
+                    lines.append(f"{m.ticker:<6} {m.change_1d_pct*100:>+6.1f}% {m.rel_20d*100:>+7.1f}% {m.rel_60d*100:>+7.1f}%")
 
         lines.append("```")
         lines.append("")

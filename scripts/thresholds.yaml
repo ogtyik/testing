@@ -57,21 +57,28 @@ sector_groups:
   cybersecurity:
     name: "網絡安全"
     tickers: ["HACK", "CIBR", "BUG", "WCBR", "IHAK"]
+    note: "屬於短中期同步強"
   semiconductors:
     name: "半導體"
     tickers: ["SOXX", "SMH", "SOXQ", "XSD", "PSI", "FTXL"]
+    note: "雖中期仍強，但短線已回吐較多"
   biotech:
     name: "生物醫藥"
     tickers: ["XBI", "IBB", "ARKG", "BTEC", "GENE"]
+    note: "短線轉強"
   finance:
     name: "金融"
     tickers: ["KRE", "KBE", "KIE", "XLF"]
+    note: "有補漲跡象"
   ai_robotics:
     name: "AI/機器人"
     tickers: ["BOTZ", "ROBO", "ARKK", "ARKQ", "IRBO", "ROBT"]
+    note: "保持關注"
   clean_energy:
     name: "清潔能源"
     tickers: ["ICLN", "TAN", "FAN", "QCLN", "PBW", "ACES", "RNRG"]
+    note: "值得關注"
   materials_mining:
     name: "材料/礦業"
     tickers: ["GDX", "SIL", "URA", "REMX", "COPX", "SLX", "XME"]
+    note: "表現活躍"
