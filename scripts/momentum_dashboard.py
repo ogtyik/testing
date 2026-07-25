@@ -1276,7 +1276,6 @@ class DashboardRenderer:
         if rsp:
             rsp_strong = "真強勢" if is_truly_strong(rsp) else "未達強勢線"
             lines.append(f"- **RSP vs SPY**：RSP 20日相對 {fmt_rel(rsp)}（Rank {rsp.composite_rank:.0f}，{rsp_strong}）。等權重指數若跑贏市值權，同樣說明廣度健康。")
-        lines.append("")
 
         # ② 主結構：科技降溫，醫療/工業承接
         struct_items = dashboard.structure.get("Market Cap Weighted Sectors", [])
@@ -1292,10 +1291,9 @@ class DashboardRenderer:
             elif xlk.rel_20d < 0.01:
                 xlk_desc = f"科技板块走勢分化（XLK {xlk.rel_20d*100:+.1f}%，Rank {xlk.composite_rank:.0f}，{xlk_strong}），不再是單邊進攻"
             else:
-                xlk_desc = f"科技仍是主線（XLK {xlk.rel_20d*100:+.1f}%，Rank {xlk.composite_rank:.0f}，{xlk_strong}）"
+                xlk_desc = f"科技仍是主線（XLK {xlk.rel_20d*100:+.1f}%，Rank {xlk.composite_rank:.0f}，{xlk_strong})"
             lines.append(f"- XLK 代表科技；XLV 代表醫療；XLI 代表工業。")
             lines.append(f"- 解讀：{xlk_desc}，醫療（XLV {xlv.rel_20d*100:+.1f}%）與工業（XLI {xli.rel_20d*100:+.1f}%）開始承接，盤面不是單線作戰。")
-        lines.append("")
 
         # ③ 風格判斷：進攻 vs 防守（動態邏輯）
         factor_items = dashboard.structure.get("Factors", [])
@@ -1309,7 +1307,7 @@ class DashboardRenderer:
             spmo_rel = spmo.rel_20d * 100
             splv_rel = splv.rel_20d * 100
             spread = spmo_rel - splv_rel  # 進攻 - 防守
-            
+
             # 動態生成風格解讀
             if spread > 2:
                 style = "🔥 **進攻風格佔優**"
@@ -1320,18 +1318,17 @@ class DashboardRenderer:
             else:
                 style = "⚖️ **風格均衡**"
                 detail = f"SPMO（動能 {spmo_rel:+.1f}%）與 SPLV（低波 {splv_rel:+.1f}%）差距不大，市場未出現明顯的風格偏移。"
-            
+
             lines.append(f"- SPMO（動能/進攻）vs SPLV（低波/防守）：相對強弱差距為 **{spread:+.1f}%**")
             lines.append(f"- 解讀：{style} {detail}")
-            
+
             # 額外補充：SPMO 絕對強度
             if spmo.composite_rank >= 90:
-                lines.append(f"- **SPMO 本身是真強勢（Rank {spmo.composite_rank:.0f}）**，進攻風格有效")
+                lines.append(f"- **SPMO 本身是真強勢（Rank {spmo.composite_rank:.0f}）**")
             elif spmo.composite_rank >= 70:
                 lines.append(f"- SPMO Rank {spmo.composite_rank:.0f}，動能策略尚可，但已非最強主線")
             else:
                 lines.append(f"- SPMO Rank {spmo.composite_rank:.0f}，動能策略暫時失效")
-        lines.append("")
 
         # ④ 成長仍有優勢，但不是只有大科技
         growth_items = dashboard.structure.get("Growth", [])
@@ -1343,10 +1340,8 @@ class DashboardRenderer:
             ivw_strong = "真強勢" if is_truly_strong(ivw) else "未達強勢線"
             lines.append(f"- IVW / IWO 代表成長風格。")
             lines.append(f"- 解讀：資金正從少數超大型權值，慢慢擴散到更廣泛股票池，後續仍有接力機會（IVW Rank {ivw.composite_rank:.0f}，{ivw_strong}）。")
-        lines.append("")
 
         return "\n".join(lines)
-
     @staticmethod
     def _find_ticker(thematic: Dict[str, List], ticker: str):
         """在所有主題類別中查找 ticker"""
