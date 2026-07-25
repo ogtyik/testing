@@ -51,3 +51,27 @@ obv_strong_trend:
 # Volume spike ratio threshold
 volume_spike:
   threshold: 1.5
+
+# Sector groups for dynamic identification (used in summary and strong sectors note)
+sector_groups:
+  cybersecurity:
+    name: "網絡安全"
+    tickers: ["HACK", "CIBR", "BUG", "WCBR", "IHAK"]
+  semiconductors:
+    name: "半導體"
+    tickers: ["SOXX", "SMH", "SOXQ", "XSD", "PSI", "FTXL"]
+  biotech:
+    name: "生物醫藥"
+    tickers: ["XBI", "IBB", "ARKG", "BTEC", "GENE"]
+  finance:
+    name: "金融"
+    tickers: ["KRE", "KBE", "KIE", "XLF"]
+  ai_robotics:
+    name: "AI/機器人"
+    tickers: ["BOTZ", "ROBO", "ARKK", "ARKQ", "IRBO", "ROBT"]
+  clean_energy:
+    name: "清潔能源"
+    tickers: ["ICLN", "TAN", "FAN", "QCLN", "PBW", "ACES", "RNRG"]
+  materials_mining:
+    name: "材料/礦業"
+    tickers: ["GDX", "SIL", "URA", "REMX", "COPX", "SLX", "XME"]

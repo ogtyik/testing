@@ -1014,38 +1014,20 @@ class DashboardRenderer:
     """儀表板 Markdown 渲染器 - 週報風格"""
 
     @staticmethod
-    def _find_ticker(thematic: Dict[str, List], ticker: str):
-        """在所有主題類別中查找 ticker"""
-        for items in thematic.values():
-            for item in items:
-                if item.ticker == ticker:
-                    return item
-        return None
-
-    @staticmethod
     def render_markdown(dashboard: DashboardData, spy: MomentumMetrics) -> str:
         lines = []
 
-        # ============ 頂部：結論層（核心信號）============
+        # ============ 頂部：標題 + 元數據 + 核心信號（合併為一個段落）============
         lines.append("# 📊 全市場每周簡報")
-        lines.append("")
         lines.append(f"📅 **數據日期**：{dashboard.report_date}")
         lines.append(f"🕐 **生成時間**：{dashboard.generated_at} (UTC)")
         lines.append("📡 **數據源**：Yahoo Finance (免費) / Polygon.io (專業)")
         lines.append("📊 **基準**：SPY")
         lines.append("")
-
-        # 核心信號卡片
-        lines.append("## 🎯 核心信號速覽")
-        lines.append("")
-
-        # 市場狀態判定
+        # 核心信號
         spy_trend = "📈 上升" if spy.ret_20d > 0 else "📉 下降" if spy.ret_20d < 0 else "➡️ 橫盤"
         breadth = DashboardRenderer._calc_breadth(dashboard)
-
-        # 核心關注 Top 3
         top_sectors = DashboardRenderer._get_top_sectors(dashboard, 3)
-
         lines.append(f"📈 **大盤趨勢**：SPY 20日 {spy_trend} ({spy.ret_20d*100:+.1f}%)")
         lines.append(f"📊 **市場廣度**：{breadth}")
         lines.append(f"🏆 **重點關注 Top 3**：{top_sectors}")
@@ -1054,6 +1036,7 @@ class DashboardRenderer:
         # ============ 中部：大類資產概覽 ============
         lines.append("## 🌍 大類資產概覽")
         lines.append(DashboardRenderer._generate_macro_table(dashboard))
+        lines.append("")
 
         # ============ 中部：趨勢層（市場結構）============
         lines.append("## 🧱 市場結構分析")
@@ -1160,24 +1143,28 @@ class DashboardRenderer:
         # 判断资金流向描述
         if truly_strong:
             strong_tickers = [m.ticker for m in truly_strong]
-            # 检查是否集中在特定板块
-            has_cybersecurity = any(t in ['HACK', 'CIBR', 'BUG', 'WCBR', 'IHAK'] for t in strong_tickers)
-            has_semi = any(t in ['SOXX', 'SMH', 'SOXQ', 'XSD', 'PSI', 'FTXL'] for t in strong_tickers)
-            has_biotech = any(t in ['XBI', 'IBB', 'ARKG', 'BTEC', 'GENE'] for t in strong_tickers)
-            has_ai = any(t in ['BOTZ', 'ROBO', 'ARKK', 'ARKQ', 'IRBO', 'ROBT'] for t in strong_tickers)
-
-            if has_cybersecurity and has_semi:
-                flow_desc = f"资金高度集中在 网络安全({', '.join([t for t in strong_tickers if t in ['HACK','CIBR','BUG','WCBR','IHAK']])}) 与 半导体({', '.join([t for t in strong_tickers if t in ['SOXX','SMH','SOXQ','XSD','PSI','FTXL']])})，但半导体短线已回吐较多，医疗({', '.join([t for t in strong_tickers if t in ['XBI','IBB','ARKG','BTEC','GENE']])})与防御(SPLV)开始有承接，属于强势板块内部的存量再分配，而非系统性轮出。"
-            elif has_cybersecurity:
-                other_themes = [t for t in strong_tickers if t not in ['HACK','CIBR','BUG','WCBR','IHAK','SOXX','SMH','SOXQ','XSD','PSI','FTXL','XBI','IBB','ARKG','BTEC','GENE']]
-                if other_themes:
-                    flow_desc = f"资金高度集中在 网络安全({', '.join([t for t in strong_tickers if t in ['HACK','CIBR','BUG','WCBR','IHAK']])}) 与 部分主题({', '.join(other_themes)})，属于强势板块内部的存量再分配，而非系统性轮出。"
-                else:
-                    flow_desc = f"资金高度集中在 网络安全({', '.join([t for t in strong_tickers if t in ['HACK','CIBR','BUG','WCBR','IHAK']])})，属于强势板块内部的存量再分配，而非系统性轮出。"
+            # 从配置读取板块分组
+            sector_groups = THRESHOLDS.get("sector_groups", {})
+            
+            # 检查每个板块组是否有强势标的
+            sector_presence = {}
+            for group_key, group_info in sector_groups.items():
+                group_tickers = group_info.get("tickers", [])
+                group_name = group_info.get("name", group_key)
+                present = [t for t in strong_tickers if t in group_tickers]
+                if present:
+                    sector_presence[group_name] = present
+            
+            if sector_presence:
+                # 构建动态描述
+                parts = []
+                for name, tickers in sector_presence.items():
+                    parts.append(f"{name}({', '.join(tickers)})")
+                flow_desc = f"資金高度集中在 {', '.join(parts)}，屬於強勢板塊內部的存量再分配，而非系統性輪出。"
             else:
-                flow_desc = f"资金正在从 {'弱势板块' if weak_pct > strong_pct else '强势板块'} 轮动。"
+                flow_desc = f"資金正在從 {'弱勢板塊' if weak_pct > strong_pct else '強勢板塊'} 輪動。"
         else:
-            flow_desc = f"资金正在从 {'弱势板块' if weak_pct > strong_pct else '强势板块'} 轮动。"
+            flow_desc = f"資金正在從 {'弱勢板塊' if weak_pct > strong_pct else '強勢板塊'} 輪動。"
 
         return (f"美股大盤 (SPY) 20日 **{spy_trend}** ({spy.ret_20d*100:+.1f}%)，"
                 f"全市場 {total_count} 支 ETF 中 **{strong_pct:.0f}% 強勢** (Rank≥70)，"
@@ -1511,10 +1498,41 @@ class DashboardRenderer:
     @staticmethod
     def _generate_reading_points(dashboard: DashboardData, spy: MomentumMetrics) -> str:
         lines = []
-
+        
+        # 計算市場狀態
+        breadth = DashboardRenderer._calc_breadth(dashboard)
+        
+        # 獲取風格判斷
+        factor_items = dashboard.structure.get("Factors", [])
+        spmo = next((x for x in factor_items if x.ticker == "SPMO"), None)
+        splv = next((x for x in factor_items if x.ticker == "SPLV"), None)
+        style_desc = ""
+        if spmo and splv:
+            spread = spmo.rel_20d - splv.rel_20d
+            if spread > 0.02:
+                style_desc = "進攻風格佔優"
+            elif spread < -0.02:
+                style_desc = "防守風格佔優"
+            else:
+                style_desc = "風格均衡"
+        
+        # 動態生成閱讀重點
         lines.append("- **先看市場結構**：如果廣度改善、風格偏進攻，代表大環境仍偏多。")
-        lines.append("- **再看板塊節奏**：短線弱 + 中線強，代表主線沒死，但位置不佳。")
-        lines.append("- **留意輪動切換**：短線強 + 中線弱/改善，代表有補漲或接力可能。")
+        
+        if "賺指數不賺錢" in breadth or "廣度實際在惡化" in breadth:
+            lines.append("- 📉 **市場廣度惡化**：少數權重股支撐指數，警惕回調風險。")
+        elif "廣度改善" in breadth:
+            lines.append("- ✅ **市場廣度改善**：資金向更廣泛股票池擴散，結構趨於健康。")
+        else:
+            lines.append("- **再看板塊節奏**：短線弱 + 中線強，代表主線沒死，但位置不佳。")
+        
+        if "防守風格佔優" in style_desc:
+            lines.append("- ⚠️ **防守風格佔優**：進攻型板塊需謹慎，關注醫療、必需消費、公用事業。")
+        elif "進攻風格佔優" in style_desc:
+            lines.append("- 🚀 **進攻風格佔優**：高Beta、高成長品種受青睞，可關注動能策略。")
+        else:
+            lines.append("- **留意輪動切換**：短線強 + 中線弱/改善，代表有補漲或接力可能。")
+        
         lines.append("- **短中期同步強**：優先度最高，最適合重點留意。")
         lines.append("")
 
@@ -1592,35 +1610,37 @@ class DashboardRenderer:
                 for m in items:
                     if m.composite_rank >= 90 and m.ticker not in INDIVIDUAL_STOCKS:
                         truly_strong.append(m)
-        
+
         if not truly_strong:
             return ""
-        
+
         strong_tickers = [m.ticker for m in truly_strong]
-        # 檢查特定板塊
-        has_cybersecurity = any(t in ['HACK', 'CIBR', 'BUG', 'WCBR', 'IHAK'] for t in strong_tickers)
-        has_semi = any(t in ['SOXX', 'SMH', 'SOXQ', 'XSD', 'PSI', 'FTXL'] for t in strong_tickers)
-        has_biotech = any(t in ['XBI', 'IBB', 'ARKG', 'BTEC', 'GENE'] for t in strong_tickers)
-        has_ai = any(t in ['BOTZ', 'ROBO', 'ARKK', 'ARKQ', 'IRBO', 'ROBT'] for t in strong_tickers)
-        has_finance = any(t in ['KRE', 'KBE', 'KIE', 'XLF'] for t in strong_tickers)
-        
+        # 从配置读取板块分组
+        sector_groups = THRESHOLDS.get("sector_groups", {})
+
         notes = []
-        if has_cybersecurity:
-            cs_tickers = [t for t in strong_tickers if t in ['HACK', 'CIBR', 'BUG', 'WCBR', 'IHAK']]
-            notes.append(f"網絡安全（{', '.join(cs_tickers)}）屬於短中期同步強")
-        if has_semi:
-            semi_tickers = [t for t in strong_tickers if t in ['SOXX', 'SMH', 'SOXQ', 'XSD', 'PSI', 'FTXL']]
-            notes.append(f"半導體（{', '.join(semi_tickers)}）雖中期仍強，但短線已回吐較多")
-        if has_biotech:
-            bio_tickers = [t for t in strong_tickers if t in ['XBI', 'IBB', 'ARKG', 'BTEC', 'GENE']]
-            notes.append(f"生物醫藥（{', '.join(bio_tickers)}）短線轉強")
-        if has_finance:
-            fin_tickers = [t for t in strong_tickers if t in ['KRE', 'KBE', 'KIE', 'XLF']]
-            notes.append(f"金融（{', '.join(fin_tickers)}）有補漲跡象")
-        if has_ai:
-            ai_tickers = [t for t in strong_tickers if t in ['BOTZ', 'ROBO', 'ARKK', 'ARKQ', 'IRBO', 'ROBT']]
-            notes.append(f"AI/機器人（{', '.join(ai_tickers)}）保持關注")
-        
+        for group_key, group_info in sector_groups.items():
+            group_tickers = group_info.get("tickers", [])
+            group_name = group_info.get("name", group_key)
+            present = [t for t in strong_tickers if t in group_tickers]
+            if present:
+                if group_name == "半導體":
+                    notes.append(f"{group_name}（{', '.join(present)}）雖中期仍強，但短線已回吐較多")
+                elif group_name == "網絡安全":
+                    notes.append(f"{group_name}（{', '.join(present)}）屬於短中期同步強")
+                elif group_name == "生物醫藥":
+                    notes.append(f"{group_name}（{', '.join(present)}）短線轉強")
+                elif group_name == "金融":
+                    notes.append(f"{group_name}（{', '.join(present)}）有補漲跡象")
+                elif group_name == "AI/機器人":
+                    notes.append(f"{group_name}（{', '.join(present)}）保持關注")
+                elif group_name == "清潔能源":
+                    notes.append(f"{group_name}（{', '.join(present)}）值得關注")
+                elif group_name == "材料/礦業":
+                    notes.append(f"{group_name}（{', '.join(present)}）表現活躍")
+                else:
+                    notes.append(f"{group_name}（{', '.join(present)}）保持關注")
+
         if not notes:
             return ""
         return "；".join(notes) + "，可繼續關注。"
@@ -1629,7 +1649,7 @@ class DashboardRenderer:
     def _generate_risk_warnings(dashboard: DashboardData, spy: MomentumMetrics) -> list:
         """動態生成短期風險預警"""
         warnings = []
-        
+
         # 收集所有 ETF 數據
         all_metrics = []
         for section in [dashboard.assets, dashboard.structure, dashboard.thematic]:
@@ -1637,16 +1657,16 @@ class DashboardRenderer:
                 for m in items:
                     if m.ticker not in INDIVIDUAL_STOCKS and m.ticker not in CRYPTO_EXCLUDE:
                         all_metrics.append(m)
-        
+
         if not all_metrics:
             return warnings
-        
+
         # 閾值
         short_weak_thresh = THRESHOLDS.get("risk_warnings", {}).get("short_term_weak_threshold", -0.10)
         chase_thresh = THRESHOLDS.get("risk_warnings", {}).get("short_term_chase_threshold", 0.10)
         med_neg_thresh = THRESHOLDS.get("risk_warnings", {}).get("medium_term_negative_threshold", 0)
         obv_vol_spike = THRESHOLDS.get("risk_warnings", {}).get("obv_divergence_volume_spike", 1.5)
-        
+
         # 1. 短線相對收益過弱（已跌破關鍵均線，暫不抄底）
         weak_sectors = [
             m for m in all_metrics
@@ -1655,8 +1675,10 @@ class DashboardRenderer:
         if weak_sectors:
             weak_sectors.sort(key=lambda x: x.rel_20d)
             tickers = "、".join([m.ticker for m in weak_sectors[:5]])
-            warnings.append(f"**{tickers}**：短線相對收益 {weak_sectors[0].rel_20d*100:+.0f}% 起，已跌破關鍵均線，暫不抄底")
-        
+            min_rel = min(m.rel_20d for m in weak_sectors[:5])
+            max_rel = max(m.rel_20d for m in weak_sectors[:5])
+            warnings.append(f"**{tickers}**：短線相對收益 {min_rel*100:+.0f}%~{max_rel*100:+.0f}%，已跌破關鍵均線，暫不抄底")
+
         # 2. 短線漲幅過大但中期為負（追高風險大）
         chase_sectors = [
             m for m in all_metrics
@@ -1665,8 +1687,10 @@ class DashboardRenderer:
         if chase_sectors:
             chase_sectors.sort(key=lambda x: x.rel_20d, reverse=True)
             tickers = "、".join([m.ticker for m in chase_sectors[:5]])
-            warnings.append(f"**{tickers}**：短線漲幅過大（+{chase_sectors[0].rel_20d*100:.0f}% 起），但中期仍為負，追高風險大")
-        
+            min_rel = min(m.rel_20d for m in chase_sectors[:5])
+            max_rel = max(m.rel_20d for m in chase_sectors[:5])
+            warnings.append(f"**{tickers}**：短線漲幅過大（+{min_rel*100:.0f}%~+{max_rel*100:.0f}%），但中期仍為負，追高風險大")
+
         # 3. 量價背離品種
         bear_div = [
             m for m in all_metrics
@@ -1676,7 +1700,7 @@ class DashboardRenderer:
             bear_div.sort(key=lambda x: x.composite_rank, reverse=True)
             tickers = "、".join([m.ticker for m in bear_div[:5]])
             warnings.append(f"**{tickers}**：價格創新高但 OBV 未同步（量價背離），需警惕獲利了結")
-        
+
         return warnings
 
     @staticmethod
@@ -1817,6 +1841,10 @@ class DashboardRenderer:
             t for t, v in volume_signals.items()
             if abs(v['obv_trend_pct']) > obv_min_trend
         ]
+        if obv_strong:
+            lines.append("### 📈 OBV 強趨勢")
+            lines.append("、".join(obv_strong[:10]))
+            lines.append("")
 
         return "\n".join(lines) if lines else "無顯著量價信號"
 
