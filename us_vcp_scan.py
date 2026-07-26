@@ -362,13 +362,14 @@ def detect_vcp(symbol: str, df: pd.DataFrame):
         return None
 
     stage = '剛突破' if breakout_today else ('近突破點' if near_pivot else '整理末端')
-    
-    # 突破新鮮度過濾：剛突破需在 1-3 個交易日內
-    if breakout_today and breakout_date is not None:
+
+    # 突破新鮮度過濾：僅在 stage 為 '剛突破' 時應用
+    if stage == '剛突破' and breakout_date is not None:
         days_since_breakout = (pd.Timestamp(df.iloc[-1]['Date']) - breakout_date).days
         if days_since_breakout > 3:
+            append_log(f"REJECT_FRESHNESS {symbol} stage={stage} days_since_breakout={days_since_breakout}")
             return None
-    
+
     score = VCP_BASE_SCORE
     score += VCP_PER_CONTRACTION * len(best)
     score += max(0.0, 12.0 - abs(distance_to_pivot_pct) * VCP_DISTANCE_WEIGHT)
@@ -548,6 +549,14 @@ def detect_cup_handle(symbol: str, df: pd.DataFrame):
     handle_days = int(handle_low_idx - right_peak_idx)
     last_pullback_date = pd.Timestamp(recent.loc[handle_low_idx, 'Date'])
     stage = '剛突破' if breakout_today else ('近突破點' if near_pivot else '整理末端')
+
+    # 突破新鮮度過濾：僅在 stage 為 '剛突破' 時應用
+    if stage == '剛突破' and breakout_date is not None:
+        days_since_breakout = (pd.Timestamp(df.iloc[-1]['Date']) - breakout_date).days
+        if days_since_breakout > 3:
+            append_log(f"REJECT_FRESHNESS {symbol} stage={stage} days_since_breakout={days_since_breakout}")
+            return None
+
     score = 56.0
     score += max(0.0, 12.0 - abs(distance_to_pivot_pct) * 2.0)
     score += max(0.0, 12.0 - cup_depth * 30.0)
