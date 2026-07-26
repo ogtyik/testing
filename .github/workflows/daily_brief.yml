@@ -19,7 +19,7 @@ jobs:
           python-version: '3.11'
 
       # ============================================================
-      # 2. 緩存 pip 依賴
+      # 2. 快取 pip 依賴
       # ============================================================
       - name: 快取 pip 依賴
         uses: actions/cache@v4
@@ -30,14 +30,14 @@ jobs:
             ${{ runner.os }}-pip-
 
       # ============================================================
-      # 3. 安裝所需套件 (feedparser, requests, openai)
+      # 3. 安裝所需套件
       # ============================================================
       - name: 安裝依賴
         run: |
           pip install feedparser requests openai
 
       # ============================================================
-      # 4. 抓取 RSS、去重、翻譯 (使用 OpenAI SDK)
+      # 4. 抓取 RSS、去重、翻譯
       # ============================================================
       - name: 抓取新聞並翻譯
         id: fetch
@@ -52,17 +52,15 @@ jobs:
           from openai import OpenAI
 
           # ---------- 設定 ----------
-          # 使用更穩定的新聞來源（CNBC、Yahoo Finance、Reuters）
           RSS_SOURCES = [
               ("CNBC", "https://www.cnbc.com/id/100003114/device/rss/rss.html"),
               ("Yahoo Finance", "https://finance.yahoo.com/rss/topstories"),
-              ("Reuters", "https://feeds.reuters.com/reuters/businessNews"),   # 保留作為備用
+              ("Reuters", "https://feeds.reuters.com/reuters/businessNews"),
           ]
 
-          MAX_ITEMS = 10          # 最終保留最多 10 條
-          DISCORD_LIMIT = 1900    # Discord 字數上限
+          MAX_ITEMS = 10
+          DISCORD_LIMIT = 1900
 
-          # 更新請求頭（模擬真實瀏覽器）
           headers = {
               "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
               "Accept": "application/rss+xml, application/xml, text/xml",
@@ -71,7 +69,6 @@ jobs:
 
           # ---------- 抓取 ----------
           all_news = []
-
           for source_name, url in RSS_SOURCES:
               try:
                   print(f"🔄 正在抓取 {source_name}: {url}")
@@ -81,7 +78,6 @@ jobs:
                       feed = feedparser.parse(resp.content)
                       if feed.bozo:
                           print(f"⚠️  {source_name} 解析警告: {feed.bozo_exception}")
-                      # 取前 10 條
                       for entry in feed.entries[:10]:
                           title = entry.title.strip()
                           if title:
@@ -92,7 +88,7 @@ jobs:
               except Exception as e:
                   print(f"❌ 抓取 {source_name} 時發生錯誤: {e}")
 
-          # ---------- 去重 (依標題) ----------
+          # ---------- 去重 ----------
           seen = set()
           unique_news = []
           for title, source in all_news:
@@ -105,18 +101,18 @@ jobs:
 
           print(f"✅ 共抓取 {len(all_news)} 條，去重後 {len(unique_news)} 條，選取前 {len(selected)} 條")
 
-          # ---------- 如果沒有任何新聞 ----------
+          # ---------- 若無新聞 ----------
           if not all_news:
-              print("⚠️  沒有抓到任何新聞，將使用預設訊息")
+              print("⚠️  沒有抓到任何新聞，使用預設訊息")
               final_content = "📊 今日無重大財經新聞更新。"
               with open("brief.txt", "w", encoding="utf-8") as f:
                   f.write(final_content)
               sys.exit(0)
 
-          # ---------- 使用 NVIDIA API (OpenAI SDK) 翻譯 ----------
+          # ---------- 翻譯 ----------
           api_key = os.environ.get("NVIDIA_API_KEY")
           if not api_key:
-              print("❌ 環境變數 NVIDIA_API_KEY 未設定，跳過翻譯")
+              print("❌ NVIDIA_API_KEY 未設定，跳過翻譯")
               final_content = raw_content
           else:
               print("🔄 正在使用 NVIDIA API 翻譯 (模型: nvidia/nemotron-3-ultra-550b-a55b)...")
@@ -125,32 +121,26 @@ jobs:
                       base_url="https://integrate.api.nvidia.com/v1",
                       api_key=api_key
                   )
-
                   user_prompt = f"請將以下英文新聞標題清單翻譯成繁體中文。請保留所有數字、日期、人名、公司名和專有名詞。翻譯結果要簡潔、準確、易讀。每條翻譯保持原本的項目符號格式。\n\n{raw_content}"
 
                   completion = client.chat.completions.create(
                       model="nvidia/nemotron-3-ultra-550b-a55b",
-                      messages=[
-                          {"role": "user", "content": user_prompt}
-                      ],
+                      messages=[{"role": "user", "content": user_prompt}],
                       temperature=0.2,
                       top_p=0.95,
-                      max_tokens=4096,   # 翻譯任務不需太多 token
+                      max_tokens=4096,
                       extra_body={
                           "chat_template_kwargs": {"enable_thinking": False},
                           "reasoning_budget": 0
                       }
                   )
-
-                  translated = completion.choices[0].message.content
-                  final_content = translated
+                  final_content = completion.choices[0].message.content
                   print("✅ 翻譯成功")
-
               except Exception as e:
                   print(f"❌ 翻譯過程發生異常: {e}")
                   final_content = raw_content
 
-          # ---------- 輸出最終簡報 (限制長度) ----------
+          # ---------- 輸出 ----------
           if len(final_content) > DISCORD_LIMIT:
               final_content = final_content[:DISCORD_LIMIT-3] + "..."
 
@@ -161,20 +151,24 @@ jobs:
           EOF
 
       # ============================================================
-      # 5. 發送到 Discord
+      # 5. 發送到 Discord（使用 jq 安全建構 JSON）
       # ============================================================
       - name: 發送簡報到 Discord
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: |
+          # 讀取簡報內容
           CONTENT=$(cat brief.txt)
           if [ -z "$CONTENT" ]; then
             CONTENT="📊 今日無重大財經新聞更新。"
           fi
+          # 使用 jq 建構安全的 JSON payload，自動跳脫特殊字元
+          JSON_PAYLOAD=$(jq -n \
+            --arg content "**📰 每日國際財經簡報**\n$(date '+%Y-%m-%d %H:%M')\n\n$CONTENT" \
+            '{content: $content}')
+          # 發送請求
           curl -X POST -H "Content-Type: application/json" \
-            -d "{
-              \"content\": \"**📰 每日國際財經簡報**\n$(date '+%Y-%m-%d %H:%M')\n\n${CONTENT}\"
-            }" \
+            -d "$JSON_PAYLOAD" \
             $DISCORD_WEBHOOK
 
       # ============================================================
