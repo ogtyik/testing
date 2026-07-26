@@ -174,7 +174,13 @@ INCLUDE_RECENT_WINDOWS = _output.get("include_recent_windows", True)
 
 # 質量過濾
 QUALITY_FILTER_ENABLED = _quality_filter.get("enabled", True)
-MIN_QUALITY_SCORE = get_env_float("HERMES_VCP_MIN_QUALITY_SCORE", _quality_filter.get("min_score", 60.0))
+# 分階段質量門檻
+QUALITY_MIN_SCORE_BY_STAGE = _quality_filter.get("min_score_by_stage", {
+    "剛突破": 65.0,
+    "近突破點": 55.0,
+    "整理末端": 40.0,
+})
+DEFAULT_QUALITY_MIN_SCORE = _quality_filter.get("default_min_score", 50.0)
 
 RISK_DISCLAIMER = _risk
 
@@ -731,6 +737,13 @@ def render_markdown(out: dict) -> str:
         lines.append('')
         lines.append('⚠️ 風險提示：這是 AI 掃描出的參考買賣點，不涉及投資建議，做多有風險。')
         return '\n'.join(lines)
+
+    # 統計被質量過濾淘汰的數量
+    raw_candidate_total = out.get('raw_candidate_total', out.get('candidate_total', 0))
+    filtered_out = max(0, raw_candidate_total - out.get('candidate_total', 0))
+    lines.append(f"📌 摘要：掃描 {out.get('universe_total', 0)}｜流動性通過 {out.get('liquid_count', 0)}｜深掃 {out.get('deep_scan_count', 0)}｜候選 {out.get('candidate_total', 0)}（原始 {raw_candidate_total}，質量過濾淘汰 {filtered_out}）")
+    lines.append(f"🧩 缺口：stage1 misses {out.get('stage1_misses', 0)}｜stage2 misses {out.get('stage2_misses', 0)}")
+    lines.append('')
     lines.append('## 雙重共振')
     lines.append('')
     render_stage_table(lines, '近突破點前10名', '🎯', both_near_rows)
@@ -826,10 +839,14 @@ def main():
             try:
                 row = detect_best_pattern(mapped[ys], df)
                 if row:
-                    # 質量過濾：只保留分數達標的候選
-                    if QUALITY_FILTER_ENABLED and row.get('score', 0) < MIN_QUALITY_SCORE:
-                        append_log(stderr_path, f"QUALITY_FILTER {ys} score={row.get('score', 0):.1f} < {MIN_QUALITY_SCORE}")
-                        continue
+                    # 質量過濾：分階段門檻
+                    if QUALITY_FILTER_ENABLED:
+                        stage = row.get('stage', '整理末端')
+                        min_score = QUALITY_MIN_SCORE_BY_STAGE.get(stage, DEFAULT_QUALITY_MIN_SCORE)
+                        score = row.get('score', 0)
+                        if score < min_score:
+                            append_log(stderr_path, f"QUALITY_FILTER {ys} stage={stage} score={score:.1f} < {min_score}")
+                            continue
                     shard_rows.append(row)
             except Exception as e:
                 append_log(stderr_path, f"SCAN_ERROR {ys} {e}\n{traceback.format_exc()}")
@@ -853,6 +870,7 @@ def main():
         append_log(stderr_path, f"STAGE2_SHARD_DONE shard={shard_idx}/{len(shard_lists)} downloaded={len(stage2)} misses={len(shard_miss)} candidates={len(shard_rows)}")
 
     results.sort(key=sort_key, reverse=True)
+    raw_candidate_total = len(results)
     near_rows = sorted(
         [row for row in results if row.get('stage') == '近突破點'],
         key=sort_key,
@@ -873,19 +891,20 @@ def main():
     top10_breakout = breakout_rows[:10]
     top10_early_setup = early_rows[:10]
     out = {
-        'generated_at_utc': datetime.now(timezone.utc).isoformat(),
-        'data_sources': [
-            'Nasdaq Trader nasdaqlisted.txt',
-            'Nasdaq Trader otherlisted.txt',
-            'Yahoo Finance / yfinance 日線 OHLCV',
-            'VCP / 杯柄 = 上升趨勢 + 收縮整理結構；VCP 側重多次波幅收窄，杯柄側重圓弧杯身 + 上半部短柄 + 接近/突破樞軸位',
-        ],
-        'universe_total': int(len(original_symbols)),
-        'liquid_count': int(len(liquid)),
-        'deep_scan_count': int(deep_scan_count),
-        'stage1_misses': int(len(miss1)),
-        'stage2_misses': int(len(miss2)),
-        'candidate_total': int(len(results)),
+            'generated_at_utc': datetime.now(timezone.utc).isoformat(),
+            'data_sources': [
+                'Nasdaq Trader nasdaqlisted.txt',
+                'Nasdaq Trader otherlisted.txt',
+                'Yahoo Finance / yfinance 日線 OHLCV',
+                'VCP / 杯柄 = 上升趨勢 + 收縮整理結構；VCP 側重多次波幅收窄，杯柄側重圓弧杯身 + 上半部短柄 + 接近/突破樞軸位',
+            ],
+            'universe_total': int(len(original_symbols)),
+            'liquid_count': int(len(liquid)),
+            'deep_scan_count': int(deep_scan_count),
+            'stage1_misses': int(len(miss1)),
+            'stage2_misses': int(len(miss2)),
+            'candidate_total': int(len(results)),
+            'raw_candidate_total': int(raw_candidate_total),
         'stderr_log': stderr_path,
         'artifact_dir': str(artifact_dir),
         'universe_shard_count': int(args.universe_shard_count),
