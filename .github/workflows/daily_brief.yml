@@ -1,33 +1,17 @@
-name: 每日國際財經簡報 (使用 intel report)
+name: 每日財經簡報 (RSS直抓 + NVIDIA翻譯)
 
 on:
-  workflow_dispatch:
-    inputs:
-      days_back:
-        description: '回顧天數（預設 1 天）'
-        required: false
-        default: '1'
-        type: string
+  workflow_dispatch:          # 手動觸發
   schedule:
-    - cron: '0 16 * * *'  # 每天 UTC 16:00（台灣時間 24:00）
+    - cron: '0 16 * * *'     # 每天 UTC 16:00 (台灣時間 24:00)
 
 jobs:
   generate-brief:
-    name: 生成並發送簡報
     runs-on: ubuntu-latest
 
     steps:
       # ============================================================
-      # 1. 克隆 world-intel-mcp 倉庫
-      # ============================================================
-      - name: 克隆 world-intel-mcp
-        uses: actions/checkout@v4
-        with:
-          repository: marc-shade/world-intel-mcp
-          path: world-intel-mcp
-
-      # ============================================================
-      # 2. 設置 Python 環境
+      # 1. 設定 Python 環境
       # ============================================================
       - name: 設定 Python
         uses: actions/setup-python@v5
@@ -35,135 +19,166 @@ jobs:
           python-version: '3.11'
 
       # ============================================================
-      # 3. 緩存 pip 依賴（加速構建）
+      # 2. 緩存 pip 依賴
       # ============================================================
       - name: 快取 pip 依賴
         uses: actions/cache@v4
-        id: pip-cache
         with:
           path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ hashFiles('world-intel-mcp/pyproject.toml', 'world-intel-mcp/setup.py') }}
+          key: ${{ runner.os }}-pip-rss
           restore-keys: |
             ${{ runner.os }}-pip-
 
       # ============================================================
-      # 4. 安裝 world-intel-mcp（含 HTML 報告所需的依賴）
+      # 3. 安裝所需套件 (feedparser, requests)
       # ============================================================
-      - name: 安裝 world-intel-mcp
+      - name: 安裝依賴
         run: |
-          cd world-intel-mcp
-          pip install -e ".[dashboard]"   # 包含報告所需依賴
+          pip install feedparser requests
 
       # ============================================================
-      # 5. 安裝 HTML 轉純文字工具（html2text）
+      # 4. 抓取 RSS、去重、翻譯 (Python 腳本)
       # ============================================================
-      - name: 安裝 html2text
-        run: |
-          pip install html2text
-
-      # ============================================================
-      # 6. 生成 HTML 格式的簡報（只選取財經與新聞相關部分）
-      # ============================================================
-      - name: 生成 HTML 簡報
-        id: generate
-        continue-on-error: true
-        run: |
-          cd world-intel-mcp
-          # 只選擇市場、外匯、債券、新聞等部分，避免過長
-          intel report --format html -s markets,forex,bonds,news -o ../brief.html
-          cd ..
-          if [ -s brief.html ]; then
-            echo "✅ HTML 簡報生成成功"
-            echo "brief_exists=true" >> $GITHUB_OUTPUT
-          else
-            echo "❌ 簡報生成失敗"
-            echo "brief_exists=false" >> $GITHUB_OUTPUT
-            echo "今日無重大財經新聞更新。" > brief.txt
-          fi
-
-      # ============================================================
-      # 7. 將 HTML 轉為純文字（方便翻譯與發送）
-      # ============================================================
-      - name: 轉換為純文字
-        if: steps.generate.outputs.brief_exists == 'true'
-        run: |
-          html2text --body-width=0 brief.html > brief_raw.txt
-          # 清理多餘空白，並取前 2000 字符（避免過長）
-          cat brief_raw.txt | tr -s '\n' '\n' | head -c 2000 > brief.txt
-          # 若轉換後仍為空，則寫入預設訊息
-          if [ ! -s brief.txt ]; then
-            echo "📊 $(date '+%Y-%m-%d') 今日無重大財經新聞更新。" > brief.txt
-          fi
-
-      # ============================================================
-      # 8. 使用 NVIDIA API 翻譯為繁體中文
-      # ============================================================
-      - name: 翻譯為繁體中文
-        id: translate
+      - name: 抓取新聞並翻譯
+        id: fetch
         env:
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
-          MODEL_NAME: "moonshotai/kimi-k2-instruct"   # 可替換為其他 NVIDIA 模型
+          # 使用你的 NVIDIA 模型
+          MODEL_NAME: "nvidia/nemotron-3-ultra-550b"   # 或 "nemotron-3-ultra-550b"
         run: |
-          RAW_CONTENT=$(cat brief.txt)
-          # 若內容為預設訊息，則略過翻譯
-          if [[ "$RAW_CONTENT" == "📊"* ]]; then
-            echo "無需翻譯，直接使用預設訊息"
-            echo "translated=true" >> $GITHUB_OUTPUT
-            exit 0
-          fi
+          python << 'EOF'
+          import feedparser
+          import requests
+          import json
+          import os
+          import sys
+          from urllib.parse import urlparse
 
-          # 呼叫 NVIDIA API（OpenAI 相容介面）
-          RESPONSE=$(curl -s -X POST \
-            https://integrate.api.nvidia.com/v1/chat/completions \
-            -H "Authorization: Bearer $NVIDIA_API_KEY" \
-            -H "Content-Type: application/json" \
-            -d '{
-              "model": "'"$MODEL_NAME"'",
-              "messages": [
-                {
-                  "role": "system",
-                  "content": "你是一個專業的翻譯助手。請將以下英文新聞簡報翻譯成繁體中文。保留所有數字、日期、人名和專有名詞。翻譯要簡潔、準確、易讀。"
-                },
-                {
-                  "role": "user",
-                  "content": "'"$(echo "$RAW_CONTENT" | sed 's/"/\\"/g' | sed ':a;N;$!ba;s/\n/\\n/g')"'"
-                }
-              ],
-              "temperature": 0.2
-            }')
+          # ---------- 設定 ----------
+          # RSS 來源列表 (名稱, URL)
+          RSS_SOURCES = [
+              ("Reuters", "https://feeds.reuters.com/reuters/businessNews"),
+              ("HedgeFundTips", "https://www.hedgefundtips.com/feed/"),
+              # 可額外添加其他備用源，例如：
+              # ("YahooFinance", "https://finance.yahoo.com/rss/topstories"),
+          ]
 
-          TRANSLATED=$(echo "$RESPONSE" | jq -r '.choices[0].message.content // empty')
+          MAX_ITEMS = 10          # 最終保留最多 10 條
+          DISCORD_LIMIT = 1900    # Discord 字數上限
 
-          if [ -n "$TRANSLATED" ]; then
-            echo "$TRANSLATED" > brief.txt
-            echo "✅ 翻譯成功"
-            echo "translated=true" >> $GITHUB_OUTPUT
-          else
-            echo "❌ 翻譯失敗，使用原始英文內容"
-            echo "$RAW_CONTENT" > brief.txt
-            echo "translated=false" >> $GITHUB_OUTPUT
-          fi
+          # ---------- 抓取 ----------
+          all_news = []  # 每個元素為 (標題, 來源名稱)
+
+          for source_name, url in RSS_SOURCES:
+              try:
+                  feed = feedparser.parse(url)
+                  if feed.bozo:  # 解析錯誤
+                      print(f"⚠️  {source_name} 解析失敗: {feed.bozo_exception}")
+                      continue
+                  for entry in feed.entries[:10]:  # 每個源最多取 10 條
+                      title = entry.title.strip()
+                      if title:
+                          all_news.append((title, source_name))
+              except Exception as e:
+                  print(f"❌ 抓取 {source_name} 時發生錯誤: {e}")
+                  continue
+
+          if not all_news:
+              print("⚠️  沒有抓到任何新聞，將使用預設訊息")
+              final_content = "📊 今日無重大財經新聞更新。"
+              with open("brief.txt", "w", encoding="utf-8") as f:
+                  f.write(final_content)
+              sys.exit(0)
+
+          # ---------- 去重 (依標題) ----------
+          seen = set()
+          unique_news = []
+          for title, source in all_news:
+              if title not in seen:
+                  seen.add(title)
+                  unique_news.append((title, source))
+
+          # 限制數量
+          selected = unique_news[:MAX_ITEMS]
+
+          # 組合成純文字清單 (英文)
+          raw_content = "\n".join([f"• {title} ({source})" for title, source in selected])
+
+          print(f"✅ 共抓取 {len(all_news)} 條，去重後 {len(unique_news)} 條，選取前 {len(selected)} 條")
+
+          # ---------- 呼叫 NVIDIA API 翻譯 ----------
+          nvidia_key = os.environ.get("NVIDIA_API_KEY")
+          if not nvidia_key:
+              print("❌ 環境變數 NVIDIA_API_KEY 未設定，跳過翻譯")
+              final_content = raw_content
+          else:
+              model = os.environ.get("MODEL_NAME", "nvidia/nemotron-3-ultra-550b")
+              print(f"🔄 正在使用 NVIDIA API 翻譯 (模型: {model})...")
+              try:
+                  response = requests.post(
+                      "https://integrate.api.nvidia.com/v1/chat/completions",
+                      headers={
+                          "Authorization": f"Bearer {nvidia_key}",
+                          "Content-Type": "application/json"
+                      },
+                      json={
+                          "model": model,
+                          "messages": [
+                              {
+                                  "role": "system",
+                                  "content": "你是一個專業的翻譯助手。請將以下英文新聞標題清單翻譯成繁體中文。請保留所有數字、日期、人名、公司名和專有名詞。翻譯結果要簡潔、準確、易讀。每條翻譯保持原本的項目符號格式。"
+                              },
+                              {
+                                  "role": "user",
+                                  "content": raw_content
+                              }
+                          ],
+                          "temperature": 0.2
+                      },
+                      timeout=60
+                  )
+                  if response.status_code == 200:
+                      result = response.json()
+                      translated = result["choices"][0]["message"]["content"]
+                      final_content = translated
+                      print("✅ 翻譯成功")
+                  else:
+                      print(f"❌ 翻譯 API 回應錯誤: {response.status_code}")
+                      print(response.text)
+                      final_content = raw_content
+              except Exception as e:
+                  print(f"❌ 翻譯過程發生異常: {e}")
+                  final_content = raw_content
+
+          # ---------- 輸出最終簡報 ----------
+          if len(final_content) > DISCORD_LIMIT:
+              final_content = final_content[:DISCORD_LIMIT-3] + "..."
+
+          with open("brief.txt", "w", encoding="utf-8") as f:
+              f.write(final_content)
+
+          print("📝 簡報已儲存至 brief.txt")
+          EOF
 
       # ============================================================
-      # 9. 發送到 Discord
+      # 5. 發送到 Discord
       # ============================================================
       - name: 發送簡報到 Discord
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: |
-          # 讀取最終簡報內容（限制 1900 字符）
-          BRIEF_CONTENT=$(cat brief.txt | head -c 1900)
-          if [ -z "$BRIEF_CONTENT" ]; then
-            BRIEF_CONTENT="📊 今日無重大財經新聞更新。"
+          CONTENT=$(cat brief.txt)
+          if [ -z "$CONTENT" ]; then
+            CONTENT="📊 今日無重大財經新聞更新。"
           fi
           curl -X POST -H "Content-Type: application/json" \
             -d "{
-              \"content\": \"**📰 每日國際財經簡報**\n$(date '+%Y-%m-%d %H:%M')\n\n${BRIEF_CONTENT}\"
+              \"content\": \"**📰 每日國際財經簡報**\n$(date '+%Y-%m-%d %H:%M')\n\n${CONTENT}\"
             }" \
             $DISCORD_WEBHOOK
 
       # ============================================================
-      # 10. 上傳簡報備份（Artifact）
+      # 6. （可選）上傳簡報備份
       # ============================================================
       - name: 上傳簡報備份
         uses: actions/upload-artifact@v4
