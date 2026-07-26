@@ -76,6 +76,7 @@ _dynamic = CONFIG.get("dynamic_adjustment", {})
 _data_fetch = CONFIG.get("data_fetch", {})
 _parallel = CONFIG.get("parallel", {})
 _output = CONFIG.get("output", {})
+_quality_filter = CONFIG.get("quality_filter", {})
 _risk = CONFIG.get("risk_disclaimer", "這是 AI 掃描出的參考買賣點，不涉及投資建議，做多/做空有風險。")
 
 # VCP 核心參數
@@ -170,6 +171,10 @@ TOP_N = get_env_int("HERMES_VCP_TOP_N", _output.get("top_n", 10))
 MARKDOWN_FORMAT = _output.get("markdown_format", True)
 INCLUDE_LOGIC = _output.get("include_logic", True)
 INCLUDE_RECENT_WINDOWS = _output.get("include_recent_windows", True)
+
+# 質量過濾
+QUALITY_FILTER_ENABLED = _quality_filter.get("enabled", True)
+MIN_QUALITY_SCORE = get_env_float("HERMES_VCP_MIN_QUALITY_SCORE", _quality_filter.get("min_score", 60.0))
 
 RISK_DISCLAIMER = _risk
 
@@ -351,6 +356,13 @@ def detect_vcp(symbol: str, df: pd.DataFrame):
         return None
 
     stage = '剛突破' if breakout_today else ('近突破點' if near_pivot else '整理末端')
+    
+    # 突破新鮮度過濾：剛突破需在 1-3 個交易日內
+    if breakout_today and breakout_date is not None:
+        days_since_breakout = (pd.Timestamp(df.iloc[-1]['Date']) - breakout_date).days
+        if days_since_breakout > 3:
+            return None
+    
     score = VCP_BASE_SCORE
     score += VCP_PER_CONTRACTION * len(best)
     score += max(0.0, 12.0 - abs(distance_to_pivot_pct) * VCP_DISTANCE_WEIGHT)
@@ -576,6 +588,16 @@ def detect_best_pattern(symbol: str, df: pd.DataFrame):
             candidates.append(row)
     if not candidates:
         return None
+    # 如果同時符合 VCP 和杯柄，主標籤設為 BOTH
+    if len(candidates) >= 2:
+        best = sorted(
+            candidates,
+            key=lambda x: (x.get('_sort_score', 0.0), 1 if x.get('pattern') == '杯柄' else 0),
+            reverse=True,
+        )[0]
+        best['pattern'] = 'BOTH'  # 主標籤設為雙重共振
+        best['matched_patterns'] = [c.get('pattern') for c in candidates]
+        return best
     best = sorted(
         candidates,
         key=lambda x: (x.get('_sort_score', 0.0), 1 if x.get('pattern') == '杯柄' else 0),
@@ -697,6 +719,13 @@ def render_markdown(out: dict) -> str:
     cup_near_rows = exclude_symbols(filter_rows_by_pat(near_rows, 'CUP'), excluded_for_cup)
     cup_breakout_rows = exclude_symbols(filter_rows_by_pat(breakout_rows, 'CUP'), excluded_for_cup)
 
+    # 1. 整理末端（觀察區）表格
+    early_rows = out.get('top10_early_setup', []) or []
+    lines.append('## 整理末端（觀察區）')
+    lines.append('')
+    render_stage_table(lines, '前10名', '🔍', early_rows[:10])
+    lines.append('')
+
     if not vcp_near_rows and not vcp_breakout_rows and not both_near_rows and not both_breakout_rows and not cup_near_rows and not cup_breakout_rows:
         lines.append('今日沒有篩出符合條件的 雙重共振 / VCP / CUP 候選。')
         lines.append('')
@@ -797,6 +826,10 @@ def main():
             try:
                 row = detect_best_pattern(mapped[ys], df)
                 if row:
+                    # 質量過濾：只保留分數達標的候選
+                    if QUALITY_FILTER_ENABLED and row.get('score', 0) < MIN_QUALITY_SCORE:
+                        append_log(stderr_path, f"QUALITY_FILTER {ys} score={row.get('score', 0):.1f} < {MIN_QUALITY_SCORE}")
+                        continue
                     shard_rows.append(row)
             except Exception as e:
                 append_log(stderr_path, f"SCAN_ERROR {ys} {e}\n{traceback.format_exc()}")
