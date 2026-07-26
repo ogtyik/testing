@@ -1,4 +1,4 @@
-name: 每日國際財經簡報 (含NVIDIA翻譯)
+name: 每日國際財經簡報 (使用 intel report)
 
 on:
   workflow_dispatch:
@@ -9,7 +9,7 @@ on:
         default: '1'
         type: string
   schedule:
-    - cron: '0 16 * * *'
+    - cron: '0 16 * * *'  # 每天 UTC 16:00（台灣時間 24:00）
 
 jobs:
   generate-brief:
@@ -35,7 +35,7 @@ jobs:
           python-version: '3.11'
 
       # ============================================================
-      # 3. 緩存 pip 依賴
+      # 3. 緩存 pip 依賴（加速構建）
       # ============================================================
       - name: 快取 pip 依賴
         uses: actions/cache@v4
@@ -47,52 +47,72 @@ jobs:
             ${{ runner.os }}-pip-
 
       # ============================================================
-      # 4. 安裝 world-intel-mcp
+      # 4. 安裝 world-intel-mcp（含 HTML 報告所需的依賴）
       # ============================================================
       - name: 安裝 world-intel-mcp
         run: |
           cd world-intel-mcp
-          pip install -e .
+          pip install -e ".[dashboard]"   # 包含報告所需依賴
 
       # ============================================================
-      # 5. 生成原始英文簡報
+      # 5. 安裝 HTML 轉純文字工具（html2text）
       # ============================================================
-      - name: 生成原始簡報 (英文)
+      - name: 安裝 html2text
+        run: |
+          pip install html2text
+
+      # ============================================================
+      # 6. 生成 HTML 格式的簡報（只選取財經與新聞相關部分）
+      # ============================================================
+      - name: 生成 HTML 簡報
         id: generate
-        continue-on-error: true  # 即使此步驟失敗，也繼續執行
+        continue-on-error: true
         run: |
           cd world-intel-mcp
-          # 嘗試生成簡報，並保存原始輸出
-          intel daily-brief > ../raw_brief.txt 2>&1 || echo "無法執行 intel daily-brief" > ../raw_brief.txt
+          # 只選擇市場、外匯、債券、新聞等部分，避免過長
+          intel report --format html -s markets,forex,bonds,news -o ../brief.html
           cd ..
-          # 檢查文件是否存在且非空
-          if [ -s raw_brief.txt ]; then
-            echo "✅ 原始簡報生成成功"
+          if [ -s brief.html ]; then
+            echo "✅ HTML 簡報生成成功"
             echo "brief_exists=true" >> $GITHUB_OUTPUT
           else
-            echo "❌ 原始簡報生成失敗或為空"
+            echo "❌ 簡報生成失敗"
             echo "brief_exists=false" >> $GITHUB_OUTPUT
-            # 生成一個占位內容，避免翻譯步驟失敗
-            echo "今日無重大財經新聞更新。" > raw_brief.txt
+            echo "今日無重大財經新聞更新。" > brief.txt
           fi
 
       # ============================================================
-      # 6. 使用 NVIDIA API 翻譯為繁體中文
+      # 7. 將 HTML 轉為純文字（方便翻譯與發送）
       # ============================================================
-      - name: 使用 NVIDIA API 翻譯為繁體中文
+      - name: 轉換為純文字
+        if: steps.generate.outputs.brief_exists == 'true'
+        run: |
+          html2text --body-width=0 brief.html > brief_raw.txt
+          # 清理多餘空白，並取前 2000 字符（避免過長）
+          cat brief_raw.txt | tr -s '\n' '\n' | head -c 2000 > brief.txt
+          # 若轉換後仍為空，則寫入預設訊息
+          if [ ! -s brief.txt ]; then
+            echo "📊 $(date '+%Y-%m-%d') 今日無重大財經新聞更新。" > brief.txt
+          fi
+
+      # ============================================================
+      # 8. 使用 NVIDIA API 翻譯為繁體中文
+      # ============================================================
+      - name: 翻譯為繁體中文
         id: translate
         env:
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
-          # 可以選擇你想用的模型，此處以 kimi-k2 為例
-          MODEL_NAME: "moonshotai/kimi-k2-instruct"
+          MODEL_NAME: "moonshotai/kimi-k2-instruct"   # 可替換為其他 NVIDIA 模型
         run: |
-          # 讀取原始簡報內容
-          RAW_CONTENT=$(cat raw_brief.txt)
-          
-          # 如果內容太長，可以只取前2000字符，避免API費用過高或超時
-          # RAW_CONTENT=$(echo "$RAW_CONTENT" | head -c 2000)
-          
-          # 呼叫 NVIDIA API 進行翻譯[reference:0]
+          RAW_CONTENT=$(cat brief.txt)
+          # 若內容為預設訊息，則略過翻譯
+          if [[ "$RAW_CONTENT" == "📊"* ]]; then
+            echo "無需翻譯，直接使用預設訊息"
+            echo "translated=true" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+
+          # 呼叫 NVIDIA API（OpenAI 相容介面）
           RESPONSE=$(curl -s -X POST \
             https://integrate.api.nvidia.com/v1/chat/completions \
             -H "Authorization: Bearer $NVIDIA_API_KEY" \
@@ -102,7 +122,7 @@ jobs:
               "messages": [
                 {
                   "role": "system",
-                  "content": "你是一個專業的翻譯助手。請將以下英文新聞簡報翻譯成繁體中文。請保留所有數字、日期、人名和專有名詞。翻譯結果要簡潔、準確、易讀。"
+                  "content": "你是一個專業的翻譯助手。請將以下英文新聞簡報翻譯成繁體中文。保留所有數字、日期、人名和專有名詞。翻譯要簡潔、準確、易讀。"
                 },
                 {
                   "role": "user",
@@ -111,42 +131,31 @@ jobs:
               ],
               "temperature": 0.2
             }')
-          
-          # 從回應中提取翻譯後的內容
+
           TRANSLATED=$(echo "$RESPONSE" | jq -r '.choices[0].message.content // empty')
-          
-          # 檢查是否成功提取翻譯
+
           if [ -n "$TRANSLATED" ]; then
             echo "$TRANSLATED" > brief.txt
             echo "✅ 翻譯成功"
             echo "translated=true" >> $GITHUB_OUTPUT
           else
-            echo "❌ 翻譯失敗，使用原始內容"
-            # 如果翻譯失敗，使用原始內容（或預設訊息）
+            echo "❌ 翻譯失敗，使用原始英文內容"
             echo "$RAW_CONTENT" > brief.txt
             echo "translated=false" >> $GITHUB_OUTPUT
           fi
 
       # ============================================================
-      # 7. （可選）確保最終有內容可發送
-      # ============================================================
-      - name: 確保最終簡報存在
-        run: |
-          if [ ! -s brief.txt ]; then
-            echo "📊 $(date '+%Y-%m-%d') 今日無重大財經新聞更新。" > brief.txt
-          fi
-
-      # ============================================================
-      # 8. 發送到 Discord
+      # 9. 發送到 Discord
       # ============================================================
       - name: 發送簡報到 Discord
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: |
-          # 讀取最終簡報內容，限制長度
+          # 讀取最終簡報內容（限制 1900 字符）
           BRIEF_CONTENT=$(cat brief.txt | head -c 1900)
-          
-          # 發送到 Discord
+          if [ -z "$BRIEF_CONTENT" ]; then
+            BRIEF_CONTENT="📊 今日無重大財經新聞更新。"
+          fi
           curl -X POST -H "Content-Type: application/json" \
             -d "{
               \"content\": \"**📰 每日國際財經簡報**\n$(date '+%Y-%m-%d %H:%M')\n\n${BRIEF_CONTENT}\"
@@ -154,7 +163,7 @@ jobs:
             $DISCORD_WEBHOOK
 
       # ============================================================
-      # 9. （可選）上傳簡報備份
+      # 10. 上傳簡報備份（Artifact）
       # ============================================================
       - name: 上傳簡報備份
         uses: actions/upload-artifact@v4
