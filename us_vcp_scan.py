@@ -363,10 +363,10 @@ def detect_vcp(symbol: str, df: pd.DataFrame):
 
     stage = '剛突破' if breakout_today else ('近突破點' if near_pivot else '整理末端')
 
-    # 突破新鮮度過濾：僅在 stage 為 '剛突破' 時應用
+    # 突破新鮮度過濾：僅在 stage 為 '剛突破' 時應用，放寬至 5 天
     if stage == '剛突破' and breakout_date is not None:
         days_since_breakout = (pd.Timestamp(df.iloc[-1]['Date']) - breakout_date).days
-        if days_since_breakout > 3:
+        if days_since_breakout > 5:
             append_log(f"REJECT_FRESHNESS {symbol} stage={stage} days_since_breakout={days_since_breakout}")
             return None
 
@@ -550,10 +550,10 @@ def detect_cup_handle(symbol: str, df: pd.DataFrame):
     last_pullback_date = pd.Timestamp(recent.loc[handle_low_idx, 'Date'])
     stage = '剛突破' if breakout_today else ('近突破點' if near_pivot else '整理末端')
 
-    # 突破新鮮度過濾：僅在 stage 為 '剛突破' 時應用
+    # 突破新鮮度過濾：僅在 stage 為 '剛突破' 時應用，放寬至 5 天
     if stage == '剛突破' and breakout_date is not None:
         days_since_breakout = (pd.Timestamp(df.iloc[-1]['Date']) - breakout_date).days
-        if days_since_breakout > 3:
+        if days_since_breakout > 5:
             append_log(f"REJECT_FRESHNESS {symbol} stage={stage} days_since_breakout={days_since_breakout}")
             return None
 
@@ -603,7 +603,7 @@ def detect_best_pattern(symbol: str, df: pd.DataFrame):
             candidates.append(row)
     if not candidates:
         return None
-    # 如果同時符合 VCP 和杯柄，主標籤設為 BOTH
+    # 如果同時符合 VCP 和杯柄
     if len(candidates) >= 2:
         best = sorted(
             candidates,
@@ -611,6 +611,7 @@ def detect_best_pattern(symbol: str, df: pd.DataFrame):
             reverse=True,
         )[0]
         best['pattern'] = 'BOTH'  # 主標籤設為雙重共振
+        best['stage'] = '雙重共振'  # 新增：將 stage 設為 '雙重共振'
         best['matched_patterns'] = [c.get('pattern') for c in candidates]
         return best
     best = sorted(
@@ -755,8 +756,7 @@ def render_markdown(out: dict) -> str:
     lines.append('')
     lines.append('## 雙重共振')
     lines.append('')
-    render_stage_table(lines, '近突破點前10名', '🎯', both_near_rows)
-    render_stage_table(lines, '剛突破前10名', '🚀', both_breakout_rows)
+    render_stage_table(lines, '近突破點前10名', '🎯', out.get('top10_both', [])[:10])
     lines.append('## VCP')
     lines.append('')
     render_stage_table(lines, '近突破點前10名', '🎯', vcp_near_rows)
@@ -880,6 +880,11 @@ def main():
 
     results.sort(key=sort_key, reverse=True)
     raw_candidate_total = len(results)
+    both_rows = sorted(
+        [row for row in results if row.get('stage') == '雙重共振'],
+        key=sort_key,
+        reverse=True,
+    )
     near_rows = sorted(
         [row for row in results if row.get('stage') == '近突破點'],
         key=sort_key,
@@ -899,6 +904,7 @@ def main():
     top10_near_pivot = near_rows[:10]
     top10_breakout = breakout_rows[:10]
     top10_early_setup = early_rows[:10]
+    top10_both = both_rows[:10]
     out = {
             'generated_at_utc': datetime.now(timezone.utc).isoformat(),
             'data_sources': [
