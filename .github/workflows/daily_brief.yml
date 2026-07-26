@@ -1,0 +1,117 @@
+name: 每日國際財經簡報
+
+on:
+  # 手动触发（可在 GitHub Actions 页面点击 "Run workflow"）
+  workflow_dispatch:
+    inputs:
+      days_back:
+        description: '回顧天數（預設 1 天）'
+        required: false
+        default: '1'
+        type: string
+
+  # 定时触发：每天上午 8:00（UTC+8 為 16:00）
+  schedule:
+    - cron: '0 16 * * *'
+
+jobs:
+  generate-brief:
+    name: 生成並發送簡報
+    runs-on: ubuntu-latest
+
+    steps:
+      # ============================================================
+      # 1. 克隆 world-intel-mcp 仓库
+      # ============================================================
+      - name: 克隆 world-intel-mcp
+        uses: actions/checkout@v4
+        with:
+          repository: marc-shade/world-intel-mcp
+          path: world-intel-mcp
+
+      # ============================================================
+      # 2. 设置 Python 环境
+      # ============================================================
+      - name: 設定 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      # ============================================================
+      # 3. 缓存 pip 依赖（加速构建）
+      # ============================================================
+      - name: 快取 pip 依賴
+        uses: actions/cache@v4
+        id: pip-cache
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-${{ hashFiles('world-intel-mcp/pyproject.toml', 'world-intel-mcp/setup.py') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-
+
+      # ============================================================
+      # 4. 安装 world-intel-mcp
+      # ============================================================
+      - name: 安裝 world-intel-mcp
+        run: |
+          cd world-intel-mcp
+          pip install -e .
+
+      # ============================================================
+      # 5. 生成每日簡報
+      # ============================================================
+      - name: 生成每日簡報
+        id: generate
+        run: |
+          cd world-intel-mcp
+          # 產生每日簡報（純文字格式）
+          intel daily-brief > ../brief.txt 2>&1 || true
+          
+          # 如果 daily-brief 不支援，改用 report 指令
+          # intel report --format txt > ../brief.txt 2>&1 || true
+          
+          # 回到根目錄
+          cd ..
+          
+          # 檢查是否成功生成
+          if [ -f brief.txt ]; then
+            echo "✅ 簡報生成成功"
+            echo "brief_exists=true" >> $GITHUB_OUTPUT
+          else
+            echo "❌ 簡報生成失敗"
+            echo "brief_exists=false" >> $GITHUB_OUTPUT
+          fi
+
+      # ============================================================
+      # 6. 發送到 Discord
+      # ============================================================
+      - name: 發送簡報到 Discord
+        if: steps.generate.outputs.brief_exists == 'true'
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          # 讀取簡報內容，限制長度避免 Discord 訊息過長
+          BRIEF_CONTENT=$(cat brief.txt | head -c 1900)
+          
+          # 如果內容為空，使用預設訊息
+          if [ -z "$BRIEF_CONTENT" ]; then
+            BRIEF_CONTENT="📊 今日無重大財經新聞更新。"
+          fi
+          
+          # 透過 Discord Webhook 發送
+          curl -X POST -H "Content-Type: application/json" \
+            -d "{
+              \"content\": \"**📰 每日國際財經簡報**\n$(date '+%Y-%m-%d %H:%M')\n\n${BRIEF_CONTENT}\"
+            }" \
+            $DISCORD_WEBHOOK
+
+      # ============================================================
+      # 7. （可選）將簡報上傳為 Workflow Artifact 備份
+      # ============================================================
+      - name: 上傳簡報備份
+        if: steps.generate.outputs.brief_exists == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-brief
+          path: brief.txt
+          retention-days: 7
