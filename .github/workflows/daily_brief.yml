@@ -1,46 +1,32 @@
-name: 每日財經簡報 (RSS直抓 + NVIDIA翻譯)
+name: 每日財經簡報 (含摘要 + 多來源)
 
 on:
-  workflow_dispatch:          # 手動觸發
+  workflow_dispatch:
   schedule:
-    - cron: '0 16 * * *'     # 每天 UTC 16:00 (台灣時間 24:00)
+    - cron: '0 16 * * *'
 
 jobs:
   generate-brief:
     runs-on: ubuntu-latest
 
     steps:
-      # ============================================================
-      # 1. 設定 Python 環境
-      # ============================================================
       - name: 設定 Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      # ============================================================
-      # 2. 快取 pip 依賴
-      # ============================================================
       - name: 快取 pip 依賴
         uses: actions/cache@v4
         with:
           path: ~/.cache/pip
           key: ${{ runner.os }}-pip-rss
-          restore-keys: |
-            ${{ runner.os }}-pip-
+          restore-keys: ${{ runner.os }}-pip-
 
-      # ============================================================
-      # 3. 安裝所需套件
-      # ============================================================
       - name: 安裝依賴
         run: |
           pip install feedparser requests openai
 
-      # ============================================================
-      # 4. 抓取 RSS、去重、翻譯
-      # ============================================================
-      - name: 抓取新聞並翻譯
-        id: fetch
+      - name: 抓取 RSS、去重、翻譯
         env:
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
         run: |
@@ -52,14 +38,16 @@ jobs:
           from openai import OpenAI
 
           # ---------- 設定 ----------
+          # 將 Yahoo Finance 和 Reuters 放在前面，CNBC 最後，平衡來源
           RSS_SOURCES = [
-              ("CNBC", "https://www.cnbc.com/id/100003114/device/rss/rss.html"),
               ("Yahoo Finance", "https://finance.yahoo.com/rss/topstories"),
               ("Reuters", "https://feeds.reuters.com/reuters/businessNews"),
+              ("CNBC", "https://www.cnbc.com/id/100003114/device/rss/rss.html"),
           ]
 
-          MAX_ITEMS = 10
-          DISCORD_LIMIT = 1900
+          MAX_ITEMS = 10           # 最終保留最多 10 條
+          DISCORD_LIMIT = 1900     # Discord 字數上限
+          PER_SOURCE_LIMIT = 15    # 每個源最多取 15 條
 
           headers = {
               "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -68,7 +56,8 @@ jobs:
           }
 
           # ---------- 抓取 ----------
-          all_news = []
+          all_news = []  # 每個元素: (title, summary, source)
+
           for source_name, url in RSS_SOURCES:
               try:
                   print(f"🔄 正在抓取 {source_name}: {url}")
@@ -78,32 +67,50 @@ jobs:
                       feed = feedparser.parse(resp.content)
                       if feed.bozo:
                           print(f"⚠️  {source_name} 解析警告: {feed.bozo_exception}")
-                      for entry in feed.entries[:10]:
+                      count = 0
+                      for entry in feed.entries:
+                          if count >= PER_SOURCE_LIMIT:
+                              break
                           title = entry.title.strip()
+                          # 抓取摘要（優先使用 summary，其次 description）
+                          summary = entry.get('summary', '') or entry.get('description', '')
+                          # 去掉 HTML 標籤（簡單處理）
+                          import re
+                          summary = re.sub('<[^<]+?>', '', summary)
+                          summary = summary.strip()
+                          # 截取前 120 個字符作為簡短摘要
+                          if len(summary) > 120:
+                              summary = summary[:120] + '...'
                           if title:
-                              all_news.append((title, source_name))
-                      print(f"   → 抓到 {len(feed.entries[:10])} 條")
+                              all_news.append((title, summary, source_name))
+                              count += 1
+                      print(f"   → 抓到 {count} 條")
                   else:
                       print(f"❌ {source_name} HTTP 錯誤: {resp.status_code}")
               except Exception as e:
                   print(f"❌ 抓取 {source_name} 時發生錯誤: {e}")
 
-          # ---------- 去重 ----------
+          # ---------- 去重 (基於標題+摘要的組合，避免相同條目) ----------
           seen = set()
           unique_news = []
-          for title, source in all_news:
-              if title not in seen:
-                  seen.add(title)
-                  unique_news.append((title, source))
+          for title, summary, source in all_news:
+              key = (title, summary)  # 組合去重
+              if key not in seen:
+                  seen.add(key)
+                  unique_news.append((title, summary, source))
 
+          # 如果去重後仍超過 MAX_ITEMS，則優先保留較新的（此處無法排序，簡單取前 N 條）
           selected = unique_news[:MAX_ITEMS]
-          raw_content = "\n".join([f"• {title} ({source})" for title, source in selected])
+
+          # 組合成文字格式：每條包含標題、摘要、來源
+          raw_content = "\n".join([
+              f"• {title} ({source}) - {summary}" for title, summary, source in selected
+          ])
 
           print(f"✅ 共抓取 {len(all_news)} 條，去重後 {len(unique_news)} 條，選取前 {len(selected)} 條")
 
           # ---------- 若無新聞 ----------
           if not all_news:
-              print("⚠️  沒有抓到任何新聞，使用預設訊息")
               final_content = "📊 今日無重大財經新聞更新。"
               with open("brief.txt", "w", encoding="utf-8") as f:
                   f.write(final_content)
@@ -121,7 +128,11 @@ jobs:
                       base_url="https://integrate.api.nvidia.com/v1",
                       api_key=api_key
                   )
-                  user_prompt = f"請將以下英文新聞標題清單翻譯成繁體中文。請保留所有數字、日期、人名、公司名和專有名詞。翻譯結果要簡潔、準確、易讀。每條翻譯保持原本的項目符號格式。\n\n{raw_content}"
+                  user_prompt = (
+                      "請將以下英文新聞清單翻譯成繁體中文。每條新聞包含標題和摘要，請將兩者都翻譯，並維持原有的項目符號格式（•）。"
+                      "保留所有數字、日期、人名、公司名和專有名詞。翻譯結果要簡潔、準確、易讀。\n\n"
+                      f"{raw_content}"
+                  )
 
                   completion = client.chat.completions.create(
                       model="nvidia/nemotron-3-ultra-550b-a55b",
@@ -134,7 +145,11 @@ jobs:
                           "reasoning_budget": 0
                       }
                   )
-                  final_content = completion.choices[0].message.content
+                  translated = completion.choices[0].message.content
+                  # 移除可能的 <think> 或 </think> 標籤
+                  import re
+                  translated = re.sub(r'</?think>', '', translated).strip()
+                  final_content = translated
                   print("✅ 翻譯成功")
               except Exception as e:
                   print(f"❌ 翻譯過程發生異常: {e}")
@@ -150,30 +165,21 @@ jobs:
           print("📝 簡報已儲存至 brief.txt")
           EOF
 
-      # ============================================================
-      # 5. 發送到 Discord（使用 jq 安全建構 JSON）
-      # ============================================================
       - name: 發送簡報到 Discord
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: |
-          # 讀取簡報內容
           CONTENT=$(cat brief.txt)
           if [ -z "$CONTENT" ]; then
             CONTENT="📊 今日無重大財經新聞更新。"
           fi
-          # 使用 jq 建構安全的 JSON payload，自動跳脫特殊字元
           JSON_PAYLOAD=$(jq -n \
             --arg content "**📰 每日國際財經簡報**\n$(date '+%Y-%m-%d %H:%M')\n\n$CONTENT" \
             '{content: $content}')
-          # 發送請求
           curl -X POST -H "Content-Type: application/json" \
             -d "$JSON_PAYLOAD" \
             $DISCORD_WEBHOOK
 
-      # ============================================================
-      # 6. （可選）上傳簡報備份
-      # ============================================================
       - name: 上傳簡報備份
         uses: actions/upload-artifact@v4
         with:
