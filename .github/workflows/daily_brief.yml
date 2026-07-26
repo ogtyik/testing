@@ -1,7 +1,6 @@
-name: 每日國際財經簡報
+name: 每日國際財經簡報 (含NVIDIA翻譯)
 
 on:
-  # 手动触发（可在 GitHub Actions 页面点击 "Run workflow"）
   workflow_dispatch:
     inputs:
       days_back:
@@ -9,8 +8,6 @@ on:
         required: false
         default: '1'
         type: string
-
-  # 定时触发：每天上午 8:00（UTC+8 為 16:00）
   schedule:
     - cron: '0 16 * * *'
 
@@ -21,7 +18,7 @@ jobs:
 
     steps:
       # ============================================================
-      # 1. 克隆 world-intel-mcp 仓库
+      # 1. 克隆 world-intel-mcp 倉庫
       # ============================================================
       - name: 克隆 world-intel-mcp
         uses: actions/checkout@v4
@@ -30,7 +27,7 @@ jobs:
           path: world-intel-mcp
 
       # ============================================================
-      # 2. 设置 Python 环境
+      # 2. 設置 Python 環境
       # ============================================================
       - name: 設定 Python
         uses: actions/setup-python@v5
@@ -38,7 +35,7 @@ jobs:
           python-version: '3.11'
 
       # ============================================================
-      # 3. 缓存 pip 依赖（加速构建）
+      # 3. 緩存 pip 依賴
       # ============================================================
       - name: 快取 pip 依賴
         uses: actions/cache@v4
@@ -50,7 +47,7 @@ jobs:
             ${{ runner.os }}-pip-
 
       # ============================================================
-      # 4. 安装 world-intel-mcp
+      # 4. 安裝 world-intel-mcp
       # ============================================================
       - name: 安裝 world-intel-mcp
         run: |
@@ -58,47 +55,98 @@ jobs:
           pip install -e .
 
       # ============================================================
-      # 5. 生成每日簡報
+      # 5. 生成原始英文簡報
       # ============================================================
-      - name: 生成每日簡報
+      - name: 生成原始簡報 (英文)
         id: generate
+        continue-on-error: true  # 即使此步驟失敗，也繼續執行
         run: |
           cd world-intel-mcp
-          # 產生每日簡報（純文字格式）
-          intel daily-brief > ../brief.txt 2>&1 || true
-          
-          # 如果 daily-brief 不支援，改用 report 指令
-          # intel report --format txt > ../brief.txt 2>&1 || true
-          
-          # 回到根目錄
+          # 嘗試生成簡報，並保存原始輸出
+          intel daily-brief > ../raw_brief.txt 2>&1 || echo "無法執行 intel daily-brief" > ../raw_brief.txt
           cd ..
-          
-          # 檢查是否成功生成
-          if [ -f brief.txt ]; then
-            echo "✅ 簡報生成成功"
+          # 檢查文件是否存在且非空
+          if [ -s raw_brief.txt ]; then
+            echo "✅ 原始簡報生成成功"
             echo "brief_exists=true" >> $GITHUB_OUTPUT
           else
-            echo "❌ 簡報生成失敗"
+            echo "❌ 原始簡報生成失敗或為空"
             echo "brief_exists=false" >> $GITHUB_OUTPUT
+            # 生成一個占位內容，避免翻譯步驟失敗
+            echo "今日無重大財經新聞更新。" > raw_brief.txt
           fi
 
       # ============================================================
-      # 6. 發送到 Discord
+      # 6. 使用 NVIDIA API 翻譯為繁體中文
+      # ============================================================
+      - name: 使用 NVIDIA API 翻譯為繁體中文
+        id: translate
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          # 可以選擇你想用的模型，此處以 kimi-k2 為例
+          MODEL_NAME: "moonshotai/kimi-k2-instruct"
+        run: |
+          # 讀取原始簡報內容
+          RAW_CONTENT=$(cat raw_brief.txt)
+          
+          # 如果內容太長，可以只取前2000字符，避免API費用過高或超時
+          # RAW_CONTENT=$(echo "$RAW_CONTENT" | head -c 2000)
+          
+          # 呼叫 NVIDIA API 進行翻譯[reference:0]
+          RESPONSE=$(curl -s -X POST \
+            https://integrate.api.nvidia.com/v1/chat/completions \
+            -H "Authorization: Bearer $NVIDIA_API_KEY" \
+            -H "Content-Type: application/json" \
+            -d '{
+              "model": "'"$MODEL_NAME"'",
+              "messages": [
+                {
+                  "role": "system",
+                  "content": "你是一個專業的翻譯助手。請將以下英文新聞簡報翻譯成繁體中文。請保留所有數字、日期、人名和專有名詞。翻譯結果要簡潔、準確、易讀。"
+                },
+                {
+                  "role": "user",
+                  "content": "'"$(echo "$RAW_CONTENT" | sed 's/"/\\"/g' | sed ':a;N;$!ba;s/\n/\\n/g')"'"
+                }
+              ],
+              "temperature": 0.2
+            }')
+          
+          # 從回應中提取翻譯後的內容
+          TRANSLATED=$(echo "$RESPONSE" | jq -r '.choices[0].message.content // empty')
+          
+          # 檢查是否成功提取翻譯
+          if [ -n "$TRANSLATED" ]; then
+            echo "$TRANSLATED" > brief.txt
+            echo "✅ 翻譯成功"
+            echo "translated=true" >> $GITHUB_OUTPUT
+          else
+            echo "❌ 翻譯失敗，使用原始內容"
+            # 如果翻譯失敗，使用原始內容（或預設訊息）
+            echo "$RAW_CONTENT" > brief.txt
+            echo "translated=false" >> $GITHUB_OUTPUT
+          fi
+
+      # ============================================================
+      # 7. （可選）確保最終有內容可發送
+      # ============================================================
+      - name: 確保最終簡報存在
+        run: |
+          if [ ! -s brief.txt ]; then
+            echo "📊 $(date '+%Y-%m-%d') 今日無重大財經新聞更新。" > brief.txt
+          fi
+
+      # ============================================================
+      # 8. 發送到 Discord
       # ============================================================
       - name: 發送簡報到 Discord
-        if: steps.generate.outputs.brief_exists == 'true'
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: |
-          # 讀取簡報內容，限制長度避免 Discord 訊息過長
+          # 讀取最終簡報內容，限制長度
           BRIEF_CONTENT=$(cat brief.txt | head -c 1900)
           
-          # 如果內容為空，使用預設訊息
-          if [ -z "$BRIEF_CONTENT" ]; then
-            BRIEF_CONTENT="📊 今日無重大財經新聞更新。"
-          fi
-          
-          # 透過 Discord Webhook 發送
+          # 發送到 Discord
           curl -X POST -H "Content-Type: application/json" \
             -d "{
               \"content\": \"**📰 每日國際財經簡報**\n$(date '+%Y-%m-%d %H:%M')\n\n${BRIEF_CONTENT}\"
@@ -106,10 +154,9 @@ jobs:
             $DISCORD_WEBHOOK
 
       # ============================================================
-      # 7. （可選）將簡報上傳為 Workflow Artifact 備份
+      # 9. （可選）上傳簡報備份
       # ============================================================
       - name: 上傳簡報備份
-        if: steps.generate.outputs.brief_exists == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: daily-brief
