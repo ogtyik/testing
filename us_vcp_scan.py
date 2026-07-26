@@ -616,14 +616,15 @@ def detect_best_pattern(symbol: str, df: pd.DataFrame):
         return None
     # 如果同時符合 VCP 和杯柄
     if len(candidates) >= 2:
+        # 先取得原始 pattern，避免修改 best 後影響 candidates
+        patterns = [c.get('pattern') for c in candidates]
         best = sorted(
             candidates,
             key=lambda x: (x.get('_sort_score', 0.0), 1 if x.get('pattern') == '杯柄' else 0),
             reverse=True,
         )[0]
-        best['pattern'] = 'BOTH'  # 主標籤設為雙重共振
-        best['stage'] = '雙重共振'  # 新增：將 stage 設為 '雙重共振'
-        best['matched_patterns'] = [c.get('pattern') for c in candidates]
+        best['pattern'] = 'BOTH'
+        best['matched_patterns'] = patterns
         return best
     best = sorted(
         candidates,
