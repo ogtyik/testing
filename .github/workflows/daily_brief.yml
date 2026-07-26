@@ -30,67 +30,60 @@ jobs:
             ${{ runner.os }}-pip-
 
       # ============================================================
-      # 3. 安裝所需套件 (feedparser, requests)
+      # 3. 安裝所需套件 (feedparser, requests, openai)
       # ============================================================
       - name: 安裝依賴
         run: |
-          pip install feedparser requests
+          pip install feedparser requests openai
 
       # ============================================================
-      # 4. 抓取 RSS、去重、翻譯 (Python 腳本)
+      # 4. 抓取 RSS、去重、翻譯 (使用 OpenAI SDK)
       # ============================================================
       - name: 抓取新聞並翻譯
         id: fetch
         env:
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
-          # 使用你的 NVIDIA 模型
-          MODEL_NAME: "nvidia/nemotron-3-ultra-550b"   # 或 "nemotron-3-ultra-550b"
         run: |
           python << 'EOF'
           import feedparser
           import requests
-          import json
           import os
           import sys
-          from urllib.parse import urlparse
+          from openai import OpenAI
 
           # ---------- 設定 ----------
-          # RSS 來源列表 (名稱, URL)
           RSS_SOURCES = [
               ("Reuters", "https://feeds.reuters.com/reuters/businessNews"),
               ("HedgeFundTips", "https://www.hedgefundtips.com/feed/"),
-              # 可額外添加其他備用源，例如：
-              # ("YahooFinance", "https://finance.yahoo.com/rss/topstories"),
           ]
 
-          MAX_ITEMS = 10          # 最終保留最多 10 條
-          DISCORD_LIMIT = 1900    # Discord 字數上限
+          MAX_ITEMS = 10
+          DISCORD_LIMIT = 1900
 
-          # ---------- 抓取 ----------
-          all_news = []  # 每個元素為 (標題, 來源名稱)
+          # ---------- 抓取（使用 requests + feedparser） ----------
+          all_news = []
+          headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
 
           for source_name, url in RSS_SOURCES:
               try:
-                  feed = feedparser.parse(url)
-                  if feed.bozo:  # 解析錯誤
-                      print(f"⚠️  {source_name} 解析失敗: {feed.bozo_exception}")
-                      continue
-                  for entry in feed.entries[:10]:  # 每個源最多取 10 條
-                      title = entry.title.strip()
-                      if title:
-                          all_news.append((title, source_name))
+                  print(f"🔄 正在抓取 {source_name}: {url}")
+                  resp = requests.get(url, headers=headers, timeout=30)
+                  print(f"   → 狀態碼: {resp.status_code}")
+                  if resp.status_code == 200:
+                      feed = feedparser.parse(resp.content)
+                      if feed.bozo:
+                          print(f"⚠️  {source_name} 解析警告: {feed.bozo_exception}")
+                      for entry in feed.entries[:10]:
+                          title = entry.title.strip()
+                          if title:
+                              all_news.append((title, source_name))
+                      print(f"   → 抓到 {len(feed.entries[:10])} 條")
+                  else:
+                      print(f"❌ {source_name} HTTP 錯誤: {resp.status_code}")
               except Exception as e:
                   print(f"❌ 抓取 {source_name} 時發生錯誤: {e}")
-                  continue
 
-          if not all_news:
-              print("⚠️  沒有抓到任何新聞，將使用預設訊息")
-              final_content = "📊 今日無重大財經新聞更新。"
-              with open("brief.txt", "w", encoding="utf-8") as f:
-                  f.write(final_content)
-              sys.exit(0)
-
-          # ---------- 去重 (依標題) ----------
+          # ---------- 去重 ----------
           seen = set()
           unique_news = []
           for title, source in all_news:
@@ -98,59 +91,57 @@ jobs:
                   seen.add(title)
                   unique_news.append((title, source))
 
-          # 限制數量
           selected = unique_news[:MAX_ITEMS]
-
-          # 組合成純文字清單 (英文)
           raw_content = "\n".join([f"• {title} ({source})" for title, source in selected])
 
           print(f"✅ 共抓取 {len(all_news)} 條，去重後 {len(unique_news)} 條，選取前 {len(selected)} 條")
 
-          # ---------- 呼叫 NVIDIA API 翻譯 ----------
-          nvidia_key = os.environ.get("NVIDIA_API_KEY")
-          if not nvidia_key:
-              print("❌ 環境變數 NVIDIA_API_KEY 未設定，跳過翻譯")
+          # ---------- 如果沒有新聞 ----------
+          if not all_news:
+              final_content = "📊 今日無重大財經新聞更新。"
+              with open("brief.txt", "w", encoding="utf-8") as f:
+                  f.write(final_content)
+              sys.exit(0)
+
+          # ---------- 使用 NVIDIA API (OpenAI SDK) 翻譯 ----------
+          api_key = os.environ.get("NVIDIA_API_KEY")
+          if not api_key:
+              print("❌ NVIDIA_API_KEY 未設定")
               final_content = raw_content
           else:
-              model = os.environ.get("MODEL_NAME", "nvidia/nemotron-3-ultra-550b")
-              print(f"🔄 正在使用 NVIDIA API 翻譯 (模型: {model})...")
+              print("🔄 正在使用 NVIDIA API 翻譯 (模型: nvidia/nemotron-3-ultra-550b-a55b)...")
               try:
-                  response = requests.post(
-                      "https://integrate.api.nvidia.com/v1/chat/completions",
-                      headers={
-                          "Authorization": f"Bearer {nvidia_key}",
-                          "Content-Type": "application/json"
-                      },
-                      json={
-                          "model": model,
-                          "messages": [
-                              {
-                                  "role": "system",
-                                  "content": "你是一個專業的翻譯助手。請將以下英文新聞標題清單翻譯成繁體中文。請保留所有數字、日期、人名、公司名和專有名詞。翻譯結果要簡潔、準確、易讀。每條翻譯保持原本的項目符號格式。"
-                              },
-                              {
-                                  "role": "user",
-                                  "content": raw_content
-                              }
-                          ],
-                          "temperature": 0.2
-                      },
-                      timeout=60
+                  client = OpenAI(
+                      base_url="https://integrate.api.nvidia.com/v1",
+                      api_key=api_key
                   )
-                  if response.status_code == 200:
-                      result = response.json()
-                      translated = result["choices"][0]["message"]["content"]
-                      final_content = translated
-                      print("✅ 翻譯成功")
-                  else:
-                      print(f"❌ 翻譯 API 回應錯誤: {response.status_code}")
-                      print(response.text)
-                      final_content = raw_content
+
+                  # 組裝要翻譯的內容
+                  user_prompt = f"請將以下英文新聞標題清單翻譯成繁體中文。請保留所有數字、日期、人名、公司名和專有名詞。翻譯結果要簡潔、準確、易讀。每條翻譯保持原本的項目符號格式。\n\n{raw_content}"
+
+                  completion = client.chat.completions.create(
+                      model="nvidia/nemotron-3-ultra-550b-a55b",
+                      messages=[
+                          {"role": "user", "content": user_prompt}
+                      ],
+                      temperature=0.2,
+                      top_p=0.95,
+                      max_tokens=4096,  # 翻譯不需要太多 token
+                      extra_body={
+                          "chat_template_kwargs": {"enable_thinking": False},  # 純翻譯不需要思考過程
+                          "reasoning_budget": 0
+                      }
+                  )
+
+                  translated = completion.choices[0].message.content
+                  final_content = translated
+                  print("✅ 翻譯成功")
+
               except Exception as e:
                   print(f"❌ 翻譯過程發生異常: {e}")
                   final_content = raw_content
 
-          # ---------- 輸出最終簡報 ----------
+          # ---------- 輸出 ----------
           if len(final_content) > DISCORD_LIMIT:
               final_content = final_content[:DISCORD_LIMIT-3] + "..."
 
