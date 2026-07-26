@@ -244,7 +244,7 @@ def download_bars(symbols, period, stderr_path, batch=200, phase='DOWNLOAD'):
     return out, misses
 
 
-def local_extrema(df: pd.DataFrame, kind: str, lookback=90, window=SWING_WINDOW):
+def local_extrema(df: pd.DataFrame, kind: str, lookback=90, window=SWING_WINDOW, max_results=None):
     sdf = df.tail(lookback).reset_index(drop=True)
     arr = sdf['Low'].to_numpy() if kind == 'low' else sdf['High'].to_numpy()
     idxs = []
@@ -258,7 +258,9 @@ def local_extrema(df: pd.DataFrame, kind: str, lookback=90, window=SWING_WINDOW)
             if arr[i] == np.nanmax(segment):
                 if int(np.argmax(segment)) == window:
                     idxs.append(i)
-    return sdf, idxs[-10:]
+    if max_results is not None and len(idxs) > max_results:
+        return sdf, idxs[-max_results:]
+    return sdf, idxs
 
 
 def avg_body(df):

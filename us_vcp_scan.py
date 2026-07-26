@@ -243,6 +243,10 @@ def detect_vcp(symbol: str, df: pd.DataFrame):
         return None
 
     recent = df.tail(CONTRACTION_LOOKBACK).reset_index(drop=True)
+    _, highs = local_extrema(recent, 'high', lookback=len(recent), window=3, max_results=None)
+    _, lows = local_extrema(recent, 'low', lookback=len(recent), window=3, max_results=None)
+    if len(highs) < 2 or len(lows) < 2:
+        return None
 
     pullbacks = []
     for li in lows:
