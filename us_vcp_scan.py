@@ -732,21 +732,23 @@ def render_markdown(out: dict) -> str:
     lines.append(f"📌 摘要：掃描 {out.get('universe_total', 0)}｜流動性通過 {out.get('liquid_count', 0)}｜深掃 {out.get('deep_scan_count', 0)}｜候選 {out.get('candidate_total', 0)}")
     lines.append(f"🧩 缺口：stage1 misses {out.get('stage1_misses', 0)}｜stage2 misses {out.get('stage2_misses', 0)}")
     lines.append('')
-    near_rows = out.get('top10_near_pivot', []) or []
-    breakout_rows = out.get('top10_breakout', []) or []
-    both_near_rows = filter_rows_by_pat(near_rows, 'BOTH')
-    both_breakout_rows = filter_rows_by_pat(breakout_rows, 'BOTH')
-    both_symbols = {str(row.get('symbol', '')) for row in both_near_rows + both_breakout_rows if row.get('symbol')}
 
-    vcp_near_rows = exclude_symbols(filter_rows_by_pat(near_rows, 'VCP'), both_symbols)
-    vcp_breakout_rows = exclude_symbols(filter_rows_by_pat(breakout_rows, 'VCP'), both_symbols)
-    vcp_symbols = {str(row.get('symbol', '')) for row in vcp_near_rows + vcp_breakout_rows if row.get('symbol')}
+    # 從完整 results 篩選各模式，而非只用 top10
+    all_results = out.get('results', [])
 
-    excluded_for_cup = both_symbols | vcp_symbols
-    cup_near_rows = exclude_symbols(filter_rows_by_pat(near_rows, 'CUP'), excluded_for_cup)
-    cup_breakout_rows = exclude_symbols(filter_rows_by_pat(breakout_rows, 'CUP'), excluded_for_cup)
+    both_rows = [row for row in all_results if pattern_code(row) == 'BOTH']
+    vcp_rows = [row for row in all_results if pattern_code(row) == 'VCP']
+    cup_rows = [row for row in all_results if pattern_code(row) == 'CUP']
 
-    # 1. 整理末端（觀察區）表格
+    both_near_rows = [row for row in both_rows if row.get('stage') == '近突破點']
+    both_breakout_rows = [row for row in both_rows if row.get('stage') == '剛突破']
+
+    vcp_near_rows = [row for row in vcp_rows if row.get('stage') == '近突破點']
+    vcp_breakout_rows = [row for row in vcp_rows if row.get('stage') == '剛突破']
+
+    cup_near_rows = [row for row in cup_rows if row.get('stage') == '近突破點']
+    cup_breakout_rows = [row for row in cup_rows if row.get('stage') == '剛突破']
+
     early_rows = out.get('top10_early_setup', []) or []
     lines.append('## 整理末端（觀察區）')
     lines.append('')
@@ -767,15 +769,16 @@ def render_markdown(out: dict) -> str:
     lines.append('')
     lines.append('## 雙重共振')
     lines.append('')
-    render_stage_table(lines, '近突破點前10名', '🎯', out.get('top10_both', [])[:10])
+    render_stage_table(lines, '近突破點前10名', '🎯', both_near_rows[:10])
+    render_stage_table(lines, '剛突破前10名', '🚀', both_breakout_rows[:10])
     lines.append('## VCP')
     lines.append('')
-    render_stage_table(lines, '近突破點前10名', '🎯', vcp_near_rows)
-    render_stage_table(lines, '剛突破前10名', '🚀', vcp_breakout_rows)
+    render_stage_table(lines, '近突破點前10名', '🎯', vcp_near_rows[:10])
+    render_stage_table(lines, '剛突破前10名', '🚀', vcp_breakout_rows[:10])
     lines.append('## CUP')
     lines.append('')
-    render_stage_table(lines, '近突破點前10名', '🎯', cup_near_rows)
-    render_stage_table(lines, '剛突破前10名', '🚀', cup_breakout_rows)
+    render_stage_table(lines, '近突破點前10名', '🎯', cup_near_rows[:10])
+    render_stage_table(lines, '剛突破前10名', '🚀', cup_breakout_rows[:10])
     lines.append('⚠️ 風險提示：這是 AI 掃描出的參考買賣點，不涉及投資建議，做多有風險。')
     return '\n'.join(lines)
 
