@@ -139,6 +139,17 @@ VCP_BREAKOUT_VOL_BONUS = get_env_float("HERMES_VCP_BREAKOUT_VOL_BONUS", _scoring
 VCP_BREAKOUT_TODAY_BONUS = get_env_float("HERMES_VCP_BREAKOUT_TODAY_BONUS", _scoring.get("vcp", {}).get("breakout_today_bonus", 4.0))
 VCP_STRONG_CONTRACTION_BONUS = get_env_float("HERMES_VCP_STRONG_CONTRACTION_BONUS", _scoring.get("vcp", {}).get("strong_contraction_bonus", 6.0))
 
+# 杯柄评分权重
+CUP_BASE_SCORE = get_env_float("HERMES_CUP_BASE_SCORE", _scoring.get("cup_handle", {}).get("base_score", 56.0))
+CUP_DISTANCE_WEIGHT = get_env_float("HERMES_CUP_DISTANCE_WEIGHT", _scoring.get("cup_handle", {}).get("distance_weight", 2.0))
+CUP_DEPTH_WEIGHT = get_env_float("HERMES_CUP_DEPTH_WEIGHT", _scoring.get("cup_handle", {}).get("cup_depth_weight", 30.0))
+CUP_HANDLE_DEPTH_WEIGHT = get_env_float("HERMES_CUP_HANDLE_DEPTH_WEIGHT", _scoring.get("cup_handle", {}).get("handle_depth_weight", 80.0))
+CUP_TREND_STRENGTH_WEIGHT = get_env_float("HERMES_CUP_TREND_STRENGTH_WEIGHT", _scoring.get("cup_handle", {}).get("trend_strength_weight", 0.6))
+CUP_VOLUME_DRY_BONUS = get_env_float("HERMES_CUP_VOLUME_DRY_BONUS", _scoring.get("cup_handle", {}).get("volume_dry_bonus", 6.0))
+CUP_BREAKOUT_VOL_BONUS = get_env_float("HERMES_CUP_BREAKOUT_VOL_BONUS", _scoring.get("cup_handle", {}).get("breakout_vol_bonus", 8.0))
+CUP_BREAKOUT_TODAY_BONUS = get_env_float("HERMES_CUP_BREAKOUT_TODAY_BONUS", _scoring.get("cup_handle", {}).get("breakout_today_bonus", 4.0))
+CUP_HANDLE_DAYS_BONUS = get_env_float("HERMES_CUP_HANDLE_DAYS_BONUS", _scoring.get("cup_handle", {}).get("handle_days_bonus", 3.0))
+
 # 動態調整
 DYNAMIC_ADJUSTMENT_ENABLED = _dynamic.get("enabled", True)
 ATR_PERIOD = _dynamic.get("atr_period", 14)
@@ -319,8 +330,8 @@ def detect_vcp(symbol: str, df: pd.DataFrame):
 
     latest_seg = df.tail(LAST_TIGHT_WINDOW)
     tight_range_pct = (float(latest_seg['High'].max()) - float(latest_seg['Low'].min())) / latest_close * 100.0
-    if tight_range_pct > 12.0:
-        return None
+    if tight_range_pct > TIGHT_RANGE_MAX_PCT:
+            return None
 
     pivot_seg = df.iloc[-(PIVOT_WINDOW + 1):-1].copy()
     if len(pivot_seg) < PIVOT_WINDOW:
@@ -365,10 +376,10 @@ def detect_vcp(symbol: str, df: pd.DataFrame):
 
     # 突破新鮮度過濾：僅在 stage 為 '剛突破' 時應用，放寬至 5 天
     if stage == '剛突破' and breakout_date is not None:
-        days_since_breakout = (pd.Timestamp(df.iloc[-1]['Date']) - breakout_date).days
-        if days_since_breakout > 5:
-            append_log(f"REJECT_FRESHNESS {symbol} stage={stage} days_since_breakout={days_since_breakout}")
-            return None
+            days_since_breakout = (pd.Timestamp(df.iloc[-1]['Date']) - breakout_date).days
+            if days_since_breakout > 5:
+                # print(f"REJECT_FRESHNESS {symbol} stage={stage} days_since_breakout={days_since_breakout}", file=sys.stderr)
+                return None
 
     score = VCP_BASE_SCORE
     score += VCP_PER_CONTRACTION * len(best)
@@ -554,24 +565,24 @@ def detect_cup_handle(symbol: str, df: pd.DataFrame):
     if stage == '剛突破' and breakout_date is not None:
         days_since_breakout = (pd.Timestamp(df.iloc[-1]['Date']) - breakout_date).days
         if days_since_breakout > 5:
-            append_log(f"REJECT_FRESHNESS {symbol} stage={stage} days_since_breakout={days_since_breakout}")
+            print(f"REJECT_FRESHNESS {symbol} stage={stage} days_since_breakout={days_since_breakout}", file=sys.stderr)
             return None
 
-    score = 56.0
-    score += max(0.0, 12.0 - abs(distance_to_pivot_pct) * 2.0)
-    score += max(0.0, 12.0 - cup_depth * 30.0)
-    score += max(0.0, 10.0 - handle_depth * 80.0)
-    score += min(10.0, pct(latest_close, sma50) * 0.6)
+    score = CUP_BASE_SCORE
+    score += max(0.0, 12.0 - abs(distance_to_pivot_pct) * CUP_DISTANCE_WEIGHT)
+    score += max(0.0, 12.0 - cup_depth * CUP_DEPTH_WEIGHT)
+    score += max(0.0, 10.0 - handle_depth * CUP_HANDLE_DEPTH_WEIGHT)
+    score += min(10.0, pct(latest_close, sma50) * CUP_TREND_STRENGTH_WEIGHT)
     if handle_below_mid:
         score += HANDLE_BELOW_MIDLINE_PENALTY
     if volume_dry:
-        score += 6.0
+        score += CUP_VOLUME_DRY_BONUS
     if breakout_today and breakout_vol:
-        score += 8.0
+        score += CUP_BREAKOUT_VOL_BONUS
     elif breakout_today:
-        score += 4.0
+        score += CUP_BREAKOUT_TODAY_BONUS
     if handle_days >= 5:
-        score += 3.0
+        score += CUP_HANDLE_DAYS_BONUS
 
     return {
         'symbol': symbol,
