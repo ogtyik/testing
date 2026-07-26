@@ -25,6 +25,16 @@ from us_pattern_scan import (
     yahoo_symbol,
 )
 
+def pct(a, b):
+    """Percentage difference"""
+    if b == 0:
+        return 0.0
+    return (a / b - 1.0) * 100.0
+
+def rolling_sma(series: pd.Series, n: int) -> pd.Series:
+    """Simple moving average"""
+    return series.rolling(n).mean()
+
 # ============================================================
 # 參數配置加載
 # ============================================================
@@ -133,6 +143,10 @@ DYNAMIC_ADJUSTMENT_ENABLED = _dynamic.get("enabled", True)
 ATR_PERIOD = _dynamic.get("atr_period", 14)
 HIGH_VOL_PERCENTILE = _dynamic.get("high_volatility_percentile", 80)
 LOW_VOL_PERCENTILE = _dynamic.get("low_volatility_percentile", 20)
+
+# 從 trend_filter 獲取
+MIN_PRICE_TO_YEAR_HIGH_PCT = CONFIG.get("trend_filter", {}).get("min_price_to_year_high_pct", 0.65)
+HANDLE_BELOW_MIDLINE_PENALTY = CONFIG.get("cup_handle", {}).get("handle_below_midline_penalty", -3.0)
 
 # 數據獲取
 STAGE1_PERIOD = os.environ.get('HERMES_VCP_STAGE1_PERIOD', _data_fetch.get("stage1_period", "20d"))
