@@ -1,0 +1,48 @@
+{
+  "generated_at_utc": "2026-07-07T09:14:41.458337+00:00",
+  "data_sources": [
+    "Nasdaq Trader nasdaqlisted.txt",
+    "Nasdaq Trader otherlisted.txt",
+    "Yahoo Finance / yfinance 日線 OHLCV",
+    "VCP / 杯柄 = 上升趨勢 + 收縮整理結構；VCP 側重多次波幅收窄，杯柄側重圓弧杯身 + 上半部短柄 + 接近/突破樞軸位"
+  ],
+  "universe_total": 50,
+  "liquid_count": 15,
+  "deep_scan_count": 15,
+  "stage1_misses": 0,
+  "stage2_misses": 0,
+  "candidate_total": 0,
+  "stderr_log": "/tmp/vcp_fix_20d/output/20260707T091427Z/us_vcp_scan_stderr.log",
+  "artifact_dir": "/tmp/vcp_fix_20d/output/20260707T091427Z",
+  "universe_shard_count": 1,
+  "universe_shard_index": 0,
+  "shard_count": 3,
+  "shards": [
+    {
+      "shard": 1,
+      "input_symbols": 5,
+      "downloaded_symbols": 5,
+      "misses": 0,
+      "candidates": 0
+    },
+    {
+      "shard": 2,
+      "input_symbols": 5,
+      "downloaded_symbols": 5,
+      "misses": 0,
+      "candidates": 0
+    },
+    {
+      "shard": 3,
+      "input_symbols": 5,
+      "downloaded_symbols": 5,
+      "misses": 0,
+      "candidates": 0
+    }
+  ],
+  "results": [],
+  "top10": [],
+  "top10_near_pivot": [],
+  "top10_breakout": [],
+  "top10_early_setup": []
+}
