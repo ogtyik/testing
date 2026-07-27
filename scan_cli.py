@@ -10,6 +10,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pandas as pd
+
 # Import from the main scanner module
 from us_pattern_scan import (
     parse_nasdaq_listed, parse_other_listed, fetch_text,
@@ -18,10 +20,10 @@ from us_pattern_scan import (
     download_bars, split_into_shards,
     scan_stage2_dataset,
     trailing_avg_dollar_volume, liquidity_band_from_avg_dollar_volume,
-    append_log,
     make_result, clone_row_for_liquidity_band,
     render_markdown_report,
 )
+from logging_utils import log_info as append_log
 
 
 def run_scan(
