@@ -8,6 +8,7 @@ import sys
 import re
 from pathlib import Path
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
 
 MAX_EMBED_DESC = 4096
 MAX_EMBED_FIELD_VALUE = 1024
@@ -16,9 +17,14 @@ MAX_EMBEDS_PER_MESSAGE = 10
 
 
 def escape_markdown_v2(text: str) -> str:
-    """Escape special characters for Discord MarkdownV2"""
+    """Escape special characters for Discord MarkdownV2.
+    Order matters: backslash MUST be escaped first.
+    """
     if not text:
         return ""
+    # Escape backslash FIRST
+    text = text.replace('\\', '\\\\')
+    # Then escape other special chars
     special_chars = r'_*[]()~`>#+-=|{}.!'
     escaped = []
     for ch in text:
@@ -61,7 +67,6 @@ def split_table_rows(table_text: str, max_chars: int = 1024) -> list[str]:
 
 def parse_report_sections(markdown: str) -> dict:
     """Parse the markdown report into sections"""
-    # Use dict with proper initial types
     sections = {
         'header': '',
         'summary': '',
@@ -80,11 +85,9 @@ def parse_report_sections(markdown: str) -> dict:
     for line in lines:
         if line.startswith('```'):
             if not in_code_block:
-                # Starting code block
                 in_code_block = True
                 code_buffer = []
             else:
-                # Ending code block
                 in_code_block = False
                 if code_buffer:
                     table_text = '\n'.join(code_buffer)
@@ -107,13 +110,10 @@ def parse_report_sections(markdown: str) -> dict:
         elif line.startswith('## CUP'):
             current_section = 'cup'
         elif line.startswith('## '):
-            # Unknown section, reset
             current_section = 'footer'
         elif line.startswith('🎯 近突破點前10名') and current_section in ('both', 'vcp', 'cup'):
-            # Sub-section within category
             pass
         elif line.startswith('🚀 剛突破前10名') and current_section in ('both', 'vcp', 'cup'):
-            # Sub-section within category
             pass
         elif line.startswith('🔍 前10名') and current_section == 'early_setup':
             pass
@@ -127,13 +127,10 @@ def parse_report_sections(markdown: str) -> dict:
         if current_section in ('summary', 'header', 'footer'):
             sections[current_section] += line + '\n'
         elif current_section in ('early_setup', 'both', 'vcp', 'cup'):
-            # Capture meaningful text lines (non-empty, not sub-headers)
             if line.strip() and not line.startswith('###'):
-                # Filter out "no data" messages
                 if '沒有符合條件' not in line and '沒有篩出' not in line:
                     sections[current_section].append(line)
     
-    # Clean up: remove empty items from list sections
     for key in ('early_setup', 'both', 'vcp', 'cup'):
         sections[key] = [item for item in sections[key] if item.strip()]
     
@@ -141,7 +138,6 @@ def parse_report_sections(markdown: str) -> dict:
 
 
 def split_table_rows(table_text: str, max_chars: int = 1024) -> list[str]:
-    """Split a markdown table into chunks that fit in embed field values"""
     lines = table_text.strip().split('\n')
     if len(lines) <= 2:
         return [table_text]
@@ -171,7 +167,6 @@ def split_table_rows(table_text: str, max_chars: int = 1024) -> list[str]:
 
 
 def build_embeds(sections: dict) -> list[dict]:
-    """Build Discord embeds from parsed sections"""
     embeds = []
     
     # Embed 1: Header + Summary
@@ -186,7 +181,6 @@ def build_embeds(sections: dict) -> list[dict]:
     }
     embeds.append(embed)
     
-    # Process each category: early_setup, both, vcp, cup
     categories = [
         ('early_setup', '🔍 整理末端（觀察區）', 0xFFA500),
         ('both', '🎯 雙重共振', 0x00FF00),
@@ -202,7 +196,6 @@ def build_embeds(sections: dict) -> list[dict]:
         for i, table in enumerate(tables):
             chunks = split_table_rows(table)
             for j, chunk in enumerate(chunks):
-                # Use description for tables (better support than fields)
                 chunk_text = escape_markdown_v2(chunk)
                 
                 embed = {
@@ -233,7 +226,6 @@ def build_embeds(sections: dict) -> list[dict]:
 
 
 def send_to_discord(webhook_url: str, embeds: list[dict], thread_name: str = None) -> bool:
-    """Send embeds to Discord webhook, optionally in a thread"""
     messages = []
     for i in range(0, len(embeds), 10):
         chunk = embeds[i:i + 10]
@@ -259,8 +251,20 @@ def send_to_discord(webhook_url: str, embeds: list[dict], thread_name: str = Non
             with urlopen(req, timeout=30) as resp:
                 if resp.status not in (200, 204):
                     print(f'Discord webhook error: {resp.status}')
+                    try:
+                        error_body = resp.read().decode('utf-8')
+                        print(f'Discord response body: {error_body}')
+                    except:
+                        pass
                     success = False
+        except HTTPError as e:
+            error_body = e.read().decode('utf-8')
+            print(f'Discord webhook HTTP error: {e.code} - {error_body}')
+            success = False
         except Exception as e:
+            if hasattr(e, 'read'):
+                error_body = e.read().decode('utf-8')
+                print(f'Discord response body: {error_body}')
             print(f'Discord webhook exception: {e}')
             success = False
     
@@ -285,7 +289,9 @@ def main() -> None:
     embeds = build_embeds(sections)
     
     # Send to Discord
-    thread_name = f"VCP Scan {__import__('datetime').datetime.now().strftime('%Y-%m-%d')}"
+    # NOTE: thread_name disabled to avoid permission issues
+    # thread_name = f"VCP Scan {__import__('datetime').datetime.now().strftime('%Y-%m-%d')}"
+    thread_name = None
     success = send_to_discord(webhook, embeds, thread_name)
     
     if success:
