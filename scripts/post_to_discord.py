@@ -76,7 +76,6 @@ def parse_report_sections(markdown: str) -> dict:
     current_section = 'header'
     in_code_block = False
     code_buffer = []
-    current_table_lines = []
     
     for line in lines:
         if line.startswith('```'):
@@ -187,58 +186,29 @@ def build_embeds(sections: dict) -> list[dict]:
     }
     embeds.append(embed)
     
-    # Embed for 整理末端 (早期觀察區)
-    early_tables = sections.get('early_setup', [])
-    if early_tables:
-        for i, table in enumerate(early_tables):
-            chunks = split_table_rows(table)
-            for j, chunk in enumerate(chunks):
-                embed = {
-                    'title': f'🔍 整理末端（觀察區）{" (續)" if i > 0 or j > 0 else ""}',
-                    'color': 0xFFA500,
-                    'description': escape_markdown_v2(chunk)[:4096],
-                    'fields': []
-                }
-                embeds.append(embed)
+    # Process each category: early_setup, both, vcp, cup
+    categories = [
+        ('early_setup', '🔍 整理末端（觀察區）', 0xFFA500),
+        ('both', '🎯 雙重共振', 0x00FF00),
+        ('vcp', '📊 VCP', 0x3498DB),
+        ('cup', '🍵 杯柄 CUP', 0xE91E63),
+    ]
     
-    # Embed for 雙重共振
-    both_tables = sections.get('both', [])
-    if both_tables:
-        for i, table in enumerate(both_tables):
+    for cat_key, cat_title, cat_color in categories:
+        tables = sections.get(cat_key, [])
+        if not tables:
+            continue
+        
+        for i, table in enumerate(tables):
             chunks = split_table_rows(table)
             for j, chunk in enumerate(chunks):
+                # Use description for tables (better support than fields)
+                chunk_text = escape_markdown_v2(chunk)
+                
                 embed = {
-                    'title': f'🎯 雙重共振 {"(續)" if i > 0 or j > 0 else ""}',
-                    'color': 0x00FF00,
-                    'description': escape_markdown_v2(chunk)[:4096],
-                    'fields': []
-                }
-                embeds.append(embed)
-    
-    # Embed for VCP
-    vcp_tables = sections.get('vcp', [])
-    if vcp_tables:
-        for i, table in enumerate(vcp_tables):
-            chunks = split_table_rows(table)
-            for j, chunk in enumerate(chunks):
-                embed = {
-                    'title': f'📊 VCP {"(續)" if i > 0 or j > 0 else ""}',
-                    'color': 0x3498DB,
-                    'description': escape_markdown_v2(chunk)[:4096],
-                    'fields': []
-                }
-                embeds.append(embed)
-    
-    # Embed for CUP
-    cup_tables = sections.get('cup', [])
-    if cup_tables:
-        for i, table in enumerate(cup_tables):
-            chunks = split_table_rows(table)
-            for j, chunk in enumerate(chunks):
-                embed = {
-                    'title': f'🍵 杯柄 CUP {"(續)" if i > 0 or j > 0 else ""}',
-                    'color': 0xE91E63,
-                    'description': escape_markdown_v2(chunk)[:4096],
+                    'title': f'{cat_title} {"(續)" if i > 0 or j > 0 else ""}',
+                    'color': cat_color,
+                    'description': chunk_text[:4096],
                     'fields': []
                 }
                 embeds.append(embed)
