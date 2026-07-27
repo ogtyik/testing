@@ -729,18 +729,10 @@ def exclude_symbols(rows: list[dict], excluded_symbols: set[str]) -> list[dict]:
 def render_markdown(out: dict) -> str:
     lines = []
     data_date = str(out.get('generated_at_utc', ''))[:10]
-    run_cfg = out.get('run_config', {}) or {}
     lines.append('# 📈 美股 VCP + 杯柄形態掃描')
     lines.append('')
     lines.append('🔎 數據來源：Nasdaq Trader 股票/ETF 名單 + Yahoo Finance / yfinance 日線 OHLCV')
     lines.append(f'📅 數據日期：{data_date}')
-    if run_cfg:
-        stage1_period = run_cfg.get('stage1_period') or '-'
-        universe_shards = run_cfg.get('universe_shards') or '-'
-        worker_concurrency = run_cfg.get('worker_concurrency') or '-'
-        stage1_batch = run_cfg.get('stage1_batch') or '-'
-        stage2_batch = run_cfg.get('stage2_batch') or '-'
-        lines.append(f'⚙️ 運行配置：全市場單-cron｜{universe_shards} 分片｜{worker_concurrency} 並發｜stage1 {stage1_period}/{stage1_batch}｜stage2 10mo/{stage2_batch}')
     lines.append('')
     lines.append(f"📌 摘要：掃描 {out.get('universe_total', 0)}｜流動性通過 {out.get('liquid_count', 0)}｜深掃 {out.get('deep_scan_count', 0)}｜候選 {out.get('candidate_total', 0)}")
     lines.append(f"🧩 缺口：stage1 misses {out.get('stage1_misses', 0)}｜stage2 misses {out.get('stage2_misses', 0)}")
@@ -774,12 +766,13 @@ def render_markdown(out: dict) -> str:
         lines.append('⚠️ 風險提示：這是 AI 掃描出的參考買賣點，不涉及投資建議，做多有風險。')
         return '\n'.join(lines)
 
+
     # 統計被質量過濾淘汰的數量
     raw_candidate_total = out.get('raw_candidate_total', out.get('candidate_total', 0))
     filtered_out = max(0, raw_candidate_total - out.get('candidate_total', 0))
-    lines.append(f"📌 摘要：掃描 {out.get('universe_total', 0)}｜流動性通過 {out.get('liquid_count', 0)}｜深掃 {out.get('deep_scan_count', 0)}｜候選 {out.get('candidate_total', 0)}（原始 {raw_candidate_total}，質量過濾淘汰 {filtered_out}）")
-    lines.append(f"🧩 缺口：stage1 misses {out.get('stage1_misses', 0)}｜stage2 misses {out.get('stage2_misses', 0)}")
-    lines.append('')
+    if filtered_out > 0:
+        lines.append(f"（原始 {raw_candidate_total}，質量過濾淘汰 {filtered_out}）")
+        lines.append('')
     lines.append('## 雙重共振')
     lines.append('')
     render_stage_table(lines, '近突破點前10名', '🎯', both_near_rows[:10])
@@ -794,6 +787,7 @@ def render_markdown(out: dict) -> str:
     render_stage_table(lines, '剛突破前10名', '🚀', cup_breakout_rows[:10])
     lines.append('⚠️ 風險提示：這是 AI 掃描出的參考買賣點，不涉及投資建議，做多有風險。')
     return '\n'.join(lines)
+
 
 
 def main():
