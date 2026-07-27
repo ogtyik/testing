@@ -66,23 +66,26 @@ def split_table_rows(table_text: str, max_chars: int = 1024) -> list[str]:
 
 
 def parse_report_sections(markdown: str) -> dict:
-    """Parse the markdown report into sections"""
+    """Parse the markdown report into sections with tables and texts"""
+    # Initialize sections with proper structure
     sections = {
         'header': '',
         'summary': '',
-        'early_setup': [],
-        'both': [],
-        'vcp': [],
-        'cup': [],
+        'early_setup': {'tables': [], 'texts': []},
+        'both': {'tables': [], 'texts': []},
+        'vcp': {'tables': [], 'texts': []},
+        'cup': {'tables': [], 'texts': []},
         'footer': ''
     }
     
     lines = markdown.split('\n')
     current_section = 'header'
+    current_subsection = None
     in_code_block = False
     code_buffer = []
     
     for line in lines:
+        # Detect code blocks (tables)
         if line.startswith('```'):
             if not in_code_block:
                 in_code_block = True
@@ -91,8 +94,12 @@ def parse_report_sections(markdown: str) -> dict:
                 in_code_block = False
                 if code_buffer:
                     table_text = '\n'.join(code_buffer)
-                    if current_section in sections and isinstance(sections[current_section], list):
-                        sections[current_section].append(table_text)
+                    # Add table to current section
+                    if current_section in sections and isinstance(sections[current_section], dict):
+                        sections[current_section]['tables'].append({
+                            'text': table_text,
+                            'subsection': current_subsection
+                        })
                     code_buffer = []
             continue
         
@@ -103,67 +110,52 @@ def parse_report_sections(markdown: str) -> dict:
         # Detect section headers
         if line.startswith('## 整理末端'):
             current_section = 'early_setup'
+            current_subsection = None
         elif line.startswith('## 雙重共振'):
             current_section = 'both'
+            current_subsection = None
         elif line.startswith('## VCP'):
             current_section = 'vcp'
+            current_subsection = None
         elif line.startswith('## CUP'):
             current_section = 'cup'
+            current_subsection = None
         elif line.startswith('## '):
             current_section = 'footer'
-        elif line.startswith('🎯 近突破點前10名') and current_section in ('both', 'vcp', 'cup'):
-            pass
-        elif line.startswith('🚀 剛突破前10名') and current_section in ('both', 'vcp', 'cup'):
-            pass
-        elif line.startswith('🔍 前10名') and current_section == 'early_setup':
-            pass
+            current_subsection = None
+        # Subsection headers (note: they start with "### ")
+        elif line.startswith('### 🎯 近突破點前10名') and current_section in ('both', 'vcp', 'cup'):
+            current_subsection = 'near_pivot'
+        elif line.startswith('### 🚀 剛突破前10名') and current_section in ('both', 'vcp', 'cup'):
+            current_subsection = 'breakout'
+        elif line.startswith('### 🔍 前10名') and current_section == 'early_setup':
+            current_subsection = 'early'
         elif line.startswith('📌 摘要') or line.startswith('🧩 缺口'):
             current_section = 'summary'
-        elif line.startswith('⚠️ 風險提示') or line.startswith('PAT:'):
+            current_subsection = None
+        elif line.startswith('⚠️ 風險提示'):
             current_section = 'footer'
+            current_subsection = None
+        elif line.startswith('PAT:'):
+            # PAT legend is part of footer but don't lose current pattern section
+            # Only add to footer, don't change current_section
+            pass
         elif line.startswith('# 📈'):
             current_section = 'header'
+            current_subsection = None
         
+        # Capture text content
         if current_section in ('summary', 'header', 'footer'):
             sections[current_section] += line + '\n'
-        elif current_section in ('early_setup', 'both', 'vcp', 'cup'):
+        elif current_section in ('early_setup', 'both', 'vcp', 'cup') and isinstance(sections[current_section], dict):
             if line.strip() and not line.startswith('###'):
-                if '沒有符合條件' not in line and '沒有篩出' not in line:
-                    sections[current_section].append(line)
-    
-    for key in ('early_setup', 'both', 'vcp', 'cup'):
-        sections[key] = [item for item in sections[key] if item.strip()]
+                # Capture ALL text lines (including "no data" messages)
+                sections[current_section]['texts'].append({
+                    'text': line,
+                    'subsection': current_subsection
+                })
     
     return sections
-
-
-def split_table_rows(table_text: str, max_chars: int = 1024) -> list[str]:
-    lines = table_text.strip().split('\n')
-    if len(lines) <= 2:
-        return [table_text]
-    
-    header = lines[0]
-    separator = lines[1]
-    data_lines = lines[2:]
-    
-    chunks = []
-    current_chunk = [header, separator]
-    current_len = len(header) + len(separator) + 2
-    
-    for line in data_lines:
-        line_len = len(line) + 1
-        if current_len + line_len > max_chars and len(current_chunk) > 2:
-            chunks.append('\n'.join(current_chunk))
-            current_chunk = [header, separator, line]
-            current_len = len(header) + len(separator) + len(line) + 2
-        else:
-            current_chunk.append(line)
-            current_len += line_len
-    
-    if current_chunk:
-        chunks.append('\n'.join(current_chunk))
-    
-    return chunks
 
 
 def build_embeds(sections: dict) -> list[dict]:
@@ -189,17 +181,56 @@ def build_embeds(sections: dict) -> list[dict]:
     ]
     
     for cat_key, cat_title, cat_color in categories:
-        tables = sections.get(cat_key, [])
-        if not tables:
+        cat_data = sections.get(cat_key, {})
+        tables = cat_data.get('tables', [])
+        texts = cat_data.get('texts', [])
+        
+        # Skip if no data at all
+        if not tables and not texts:
             continue
         
-        for i, table in enumerate(tables):
-            chunks = split_table_rows(table)
+        # Group by subsection in order
+        subsections_order = ['early', 'near_pivot', 'breakout']
+        for subsection in subsections_order:
+            # Find tables for this subsection
+            sub_tables = [t for t in tables if t.get('subsection') == subsection]
+            # Find texts for this subsection
+            sub_texts = [t for t in texts if t.get('subsection') == subsection]
+            
+            if not sub_tables and not sub_texts:
+                continue
+            
+            # Subsection display info
+            sub_titles = {
+                'early': '前10名',
+                'near_pivot': '近突破點前10名',
+                'breakout': '剛突破前10名'
+            }
+            sub_title = sub_titles.get(subsection, subsection)
+            sub_emoji = {'early': '🔍', 'near_pivot': '🎯', 'breakout': '🚀'}.get(subsection, '')
+            
+            # Build content: texts first, then tables
+            content_parts = []
+            for t in sub_texts:
+                content_parts.append(t['text'])
+            for t in sub_tables:
+                content_parts.append(t['text'])
+            
+            if not content_parts:
+                continue
+            
+            full_content = '\n'.join(content_parts)
+            # Split if contains tables
+            if '```' in full_content:
+                chunks = split_table_rows(full_content)
+            else:
+                chunks = [full_content]
+            
             for j, chunk in enumerate(chunks):
                 chunk_text = escape_markdown_v2(chunk)
                 
                 embed = {
-                    'title': f'{cat_title} {"(續)" if i > 0 or j > 0 else ""}',
+                    'title': f'{cat_title} - {sub_emoji} {sub_title}{" (續)" if j > 0 else ""}',
                     'color': cat_color,
                     'description': chunk_text[:4096],
                     'fields': []
