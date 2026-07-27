@@ -193,7 +193,6 @@ def download_bars(symbols, period, stderr_path, batch=200, phase='DOWNLOAD'):
     for group_idx, group in enumerate(chunked(symbols, batch), start=1):
         batch_start = time.time()
         log_info(
-            stderr_path,
             f"{phase}_BATCH_START period={period} batch={group_idx}/{total_batches} size={len(group)} accumulated_ok={len(frames)} accumulated_miss={len(misses)}"
         )
         tickers = ' '.join(group)
@@ -277,7 +276,6 @@ def download_bars(symbols, period, stderr_path, batch=200, phase='DOWNLOAD'):
         batch_miss = len(misses) - before_misses
         elapsed = time.time() - batch_start
         log_info(
-            stderr_path,
             f"{phase}_BATCH_DONE period={period} batch={group_idx}/{total_batches} size={len(group)} ok={batch_ok} miss={batch_miss} cumulative_ok={len(frames)} cumulative_miss={len(misses)} elapsed={elapsed:.2f}s"
         )
         time.sleep(0.15)
@@ -501,42 +499,6 @@ def find_chip_dense_zone(df, around_idx, lookback=30, bins=24):
     time_weight = max(0.5, 1.0 - days_ago / 30.0)
     
     return peak_mid - width, peak_mid + width, peak_mid, time_weight
-    left = max(0, around_idx - lookback + 1)
-    seg = df.iloc[left:around_idx+1].dropna(subset=['High', 'Low', 'Close', 'Volume'])
-    if len(seg) < 8:
-        return None
-    price_low = float(seg['Low'].min())
-    price_high = float(seg['High'].max())
-    if not np.isfinite(price_low) or not np.isfinite(price_high) or price_high <= price_low:
-        return None
-    edges = np.linspace(price_low, price_high, bins + 1)
-    weights = np.zeros(bins, dtype=float)
-    for _, row in seg.iterrows():
-        lo = float(row['Low'])
-        hi = float(row['High'])
-        vol = max(float(row['Volume']), 0.0)
-        if not np.isfinite(lo) or not np.isfinite(hi) or hi < lo:
-            continue
-        if hi == lo:
-            idx = int(np.clip(np.searchsorted(edges, lo, side='right') - 1, 0, bins - 1))
-            weights[idx] += vol
-            continue
-        touched = np.where((edges[:-1] < hi) & (edges[1:] > lo))[0]
-        if len(touched) == 0:
-            idx = int(np.clip(np.searchsorted(edges, (lo + hi) / 2.0, side='right') - 1, 0, bins - 1))
-            weights[idx] += vol
-            continue
-        span = hi - lo
-        for idx in touched:
-            overlap = max(0.0, min(hi, edges[idx + 1]) - max(lo, edges[idx]))
-            if overlap > 0:
-                weights[idx] += vol * (overlap / span)
-    if float(weights.sum()) <= 0:
-        return None
-    peak_idx = int(np.argmax(weights))
-    peak_mid = float((edges[peak_idx] + edges[peak_idx + 1]) / 2.0)
-    width = max((price_high - price_low) / bins * 1.5, peak_mid * 0.006)
-    return peak_mid - width, peak_mid + width, peak_mid
 
 
 def _recent_desc_break_from_anchors(df, confirm_idx, anchors, min_gap=3, overshoot_tol=0.0075):
@@ -1085,7 +1047,7 @@ def scan_long(symbol, df, extrema_cache=None):
                 touched_support = (zone_low * 0.985 <= low <= zone_high * 1.015)
                 touched_chip = False
                 if chip_zone:
-                    cl, ch, _ = chip_zone
+                    cl, ch, _, _ = chip_zone
                     touched_chip = (cl*0.99 <= close <= ch*1.01) or (cl*0.99 <= low <= ch*1.01)
                 if not (touched_support or touched_chip):
                     continue
@@ -1101,6 +1063,7 @@ def scan_long(symbol, df, extrema_cache=None):
                             slowdown += 1
                     vol20 = float(df.iloc[max(0, k-20):k]['Volume'].mean()) if k > 0 else 0
                     vol_ratio = float(df.iloc[k]['Volume']) / vol20 if vol20 > 0 else 1.0
+                    vol_shrink = vol_ratio < 1.0
                     bonus = 0
                     # Tiered volume shrink bonus
                     if vol_ratio < 0.5:
@@ -1122,8 +1085,6 @@ def scan_long(symbol, df, extrema_cache=None):
                     elif fib_reclaim:
                         bonus += 4
                     bonus += slowdown * 4
-                    if vol_shrink:
-                        bonus += 5
                     qualifying_pullbacks.append({
                         'idx': k,
                         'price_level': low,
@@ -1282,7 +1243,7 @@ def scan_short(symbol, df, extrema_cache=None):
                 touched_res = (zone_low * 0.985 <= high <= zone_high * 1.015)
                 touched_chip = False
                 if chip_zone:
-                    cl, ch, _ = chip_zone
+                    cl, ch, _, _ = chip_zone
                     touched_chip = (cl*0.99 <= close <= ch*1.01) or (cl*0.99 <= high <= ch*1.01)
                 if not (touched_res or touched_chip):
                     continue
@@ -1297,6 +1258,7 @@ def scan_short(symbol, df, extrema_cache=None):
                             slowdown += 1
                     vol20 = float(df.iloc[max(0, k-20):k]['Volume'].mean()) if k > 0 else 0
                     vol_ratio = float(df.iloc[k]['Volume']) / vol20 if vol20 > 0 else 1.0
+                    vol_shrink = vol_ratio < 1.0
                     bonus = 0
                     # Tiered volume shrink bonus
                     if vol_ratio < 0.5:
@@ -1318,8 +1280,6 @@ def scan_short(symbol, df, extrema_cache=None):
                     elif fib_reclaim:
                         bonus += 4
                     bonus += slowdown * 4
-                    if vol_shrink:
-                        bonus += 5
                     qualifying_pullbacks.append({
                         'idx': k,
                         'price_level': high,
@@ -1416,7 +1376,6 @@ def main():
     artifact_dir.mkdir(parents=True, exist_ok=True)
 
     log_info(
-        stderr_path,
         f"SCAN_START format={args.format} max_symbols={args.max_symbols or 'all'} shards={max(1, args.shards)} stage1_period={args.stage1_period} stage1_batch={args.stage1_batch} stage2_batch={args.stage2_batch}"
     )
     nasdaq = parse_nasdaq_listed(fetch_text(NASDAQ_LISTED_URL))
@@ -1430,7 +1389,7 @@ def main():
     original_symbols = uni['Symbol'].tolist()
     mapped = {yahoo_symbol(sym): sym for sym in original_symbols}
     yahoo_symbols = list(mapped.keys())
-    log_info(stderr_path, f"STAGE1_START universe={len(yahoo_symbols)}")
+    log_info(f"STAGE1_START universe={len(yahoo_symbols)}")
 
     stage1, miss1 = download_bars(yahoo_symbols, args.stage1_period, stderr_path, batch=args.stage1_batch, phase='STAGE1')
     liquid = []
@@ -1441,7 +1400,7 @@ def main():
         avg_dollar_vol_20d = trailing_avg_dollar_volume(x, len(x) - 1, days=20)
         if avg_dollar_vol_20d is not None and avg_dollar_vol_20d >= 20_000_000:
             liquid.append(ys)
-    log_info(stderr_path, f"STAGE1_DONE ok={len(stage1)} liquid={len(liquid)} misses={len(miss1)}")
+    log_info(f"STAGE1_DONE ok={len(stage1)} liquid={len(liquid)} misses={len(miss1)}")
 
     (artifact_dir / 'liquid_symbols.json').write_text(
         json.dumps({
@@ -1462,7 +1421,7 @@ def main():
     shard_summaries = []
 
     for shard_idx, shard_symbols in enumerate(shard_lists, start=1):
-        log_info(stderr_path, f"STAGE2_SHARD_START shard={shard_idx}/{len(shard_lists)} symbols={len(shard_symbols)}")
+        log_info(f"STAGE2_SHARD_START shard={shard_idx}/{len(shard_lists)} symbols={len(shard_symbols)}")
         stage2, shard_miss = download_bars(shard_symbols, '1y', stderr_path, batch=args.stage2_batch, phase=f'STAGE2_SHARD_{shard_idx:02d}')
         shard_results, shard_long, shard_short = scan_stage2_dataset(stage2, mapped, stderr_path)
         deep_scan_count += len(stage2)
@@ -1491,7 +1450,6 @@ def main():
             encoding='utf-8',
         )
         log_info(
-            stderr_path,
             f"STAGE2_SHARD_DONE shard={shard_idx}/{len(shard_lists)} downloaded={len(stage2)} misses={len(shard_miss)} candidates={len(shard_results)}"
         )
 
@@ -1554,7 +1512,7 @@ def main():
         'top10_short_50m_plus': top10_short_50m_plus,
     }
     (artifact_dir / 'final_output.json').write_text(json.dumps(out, ensure_ascii=False, indent=2, default=str), encoding='utf-8')
-    log_info(stderr_path, f"SCAN_DONE deep_scan={deep_scan_count} candidates={len(results)} deduped={len(deduped)}")
+    log_info(f"SCAN_DONE deep_scan={deep_scan_count} candidates={len(results)} deduped={len(deduped)}")
     if args.format == 'markdown':
         print(render_markdown_report(out))
     else:
