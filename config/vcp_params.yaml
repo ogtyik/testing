@@ -149,16 +149,17 @@ scoring:
   vcp:
     base_score: 50.0
     per_contraction: 8.0
-    distance_weight: 2.0
+    distance_weight: 4.0              # 從 2.0 提高到 4.0
     tight_range_weight: 0.8
     trend_strength_weight: 0.6
     volume_dry_bonus: 8.0
     breakout_vol_bonus: 8.0
     breakout_today_bonus: 4.0
     strong_contraction_bonus: 6.0           # 最後回撤 ≤ 首次 * 60%
+    max_distance_score: 20.0                # 最大距離分數 (從 12.0 提高到 20.0)
   cup_handle:
     base_score: 56.0
-    distance_weight: 2.0
+    distance_weight: 4.0              # 從 2.0 提高到 4.0
     cup_depth_weight: 30.0
     handle_depth_weight: 80.0
     trend_strength_weight: 0.6

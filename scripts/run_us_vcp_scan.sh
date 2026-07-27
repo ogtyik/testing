@@ -267,6 +267,13 @@ if prefilter_path.exists():
     except Exception:
         pass
 
+# 重新編號 shard 索引，避免所有 shard 都標記為 1
+new_shards = []
+for idx, s in enumerate(shards, start=1):
+    s['shard'] = idx
+    new_shards.append(s)
+merged['shards'] = new_shards
+
 (artifact_dir / 'final_output.json').write_text(json.dumps(merged, ensure_ascii=False, indent=2), encoding='utf-8')
 notes = []
 if failures:

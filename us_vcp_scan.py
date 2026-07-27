@@ -353,6 +353,12 @@ def detect_vcp(symbol: str, df: pd.DataFrame):
     if not (volume_dry or breakout_today or near_pivot):
         return None
 
+    # 突破量倍數硬性過濾：要求突破當日成交量 >= 20日均量 * 1.5
+    if breakout_today:
+        vol_ratio = float(vol.iloc[-1]) / avg_vol_20 if avg_vol_20 > 0 else 0
+        if vol_ratio < 1.5:
+            return None
+
     breakout_date = None
     if breakout_today:
         breakout_idx = len(df) - 1
@@ -383,7 +389,7 @@ def detect_vcp(symbol: str, df: pd.DataFrame):
 
     score = VCP_BASE_SCORE
     score += VCP_PER_CONTRACTION * len(best)
-    score += max(0.0, 12.0 - abs(distance_to_pivot_pct) * VCP_DISTANCE_WEIGHT)
+    score += max(0.0, 20.0 - abs(distance_to_pivot_pct) * VCP_DISTANCE_WEIGHT)
     score += max(0.0, 10.0 - tight_range_pct * VCP_TIGHT_RANGE_WEIGHT)
     score += min(10.0, pct(latest_close, sma50) * VCP_TREND_STRENGTH_WEIGHT)
     score += sma50_bonus
@@ -552,6 +558,12 @@ def detect_cup_handle(symbol: str, df: pd.DataFrame):
     near_pivot = NEAR_PIVOT_MIN_PCT <= distance_to_pivot_pct <= NEAR_PIVOT_MAX_PCT
     if not (volume_dry or breakout_today or near_pivot):
         return None
+
+    # 突破量倍數硬性過濾：要求突破當日成交量 >= 20日均量 * 1.5
+    if breakout_today:
+        vol_ratio = float(vol.iloc[-1]) / avg_vol_20 if avg_vol_20 > 0 else 0
+        if vol_ratio < 1.5:
+            return None
 
     breakout_date = None
     if breakout_today:
