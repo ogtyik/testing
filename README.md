@@ -1,267 +1,239 @@
-# us-vcp-cup-handle-scan-github-template
+# pullback-scan-github-template
 
-這是可直接上 GitHub 的 **美股 VCP + 杯柄（Cup with Handle）全市場掃描模板**，現已改成：
+這是把你目前的「回調買上漲的」掃描邏輯遷移到 **GitHub Actions** 自動執行的模板。
 
-- 掃描前 **優先讀取每月更新的流動性股票池**
-- 每月 updater 改成 **prepare → matrix shard → aggregate**
-- 本地直接跑月更時，預設也會像掃描任務一樣 **4 路並行**
-- 先排除不需要的股票，再進入正式掃描
+## 目前已內建的簡報設定
+## 最新策略同步狀態
 
-## 這個模板現在內建了什麼
+- 已同步目前正式任務的掃描規則
+- 局部高低點判定使用 `window=3` 以降低雜訊
+- 近期趨勢線使用最近 `30` 根K，仍為硬條件
+- 長期趨勢線額外查看最近 `90` 根K；若同步突破/跌破，排序加 `+5` 分
+- 簡報全文輸出為**繁體中文**
+- 新版簡報已改成 **圖標美化 + 固定寬度對齊**，方便 Discord / 手機端閱讀
+- 開頭固定列出：`數據來源`、`數據日期`
+- 先按 **回調日過去 20 個交易日平均交易額** 分成兩組：
+  - `過去20日平均交易額：5000萬美元以上`
+  - `過去20日平均交易額：2000萬-5000萬美元`
+- 每一組內再分為：`適合做多前10名`、`適合做空前10名`
+- 表格固定只顯示：`股票代碼 | 做空或做多 | 回調日`
+- `回調日` 不再壓縮成單一最新日期；會優先顯示每檔最近 **3 個 individually 合格窗口日**，格式如：`06-08 / 06-17 / 06-22`
+- 每個窗口只取 1 個代表日：
+  - 做多：窗口內**最低價**那天
+  - 做空：窗口內**最高價**那天
+- **每一個最終顯示出來的回調日，都必須 individually 通過雙重檢查**：
+  - 方向過濾：
+    - 做多：該代表日相對 5 個交易日前，需至少高出 1%
+    - 做空：該代表日相對 5 個交易日前，需至少低出 1%
+  - 流動性過濾：
+    - 該代表日回看過去 20 個交易日平均交易額必須 **>= 2000 萬美元**
+- 不合格的代表日會直接從顯示列表剔除，不是整檔股票一律刪掉
+- 回調/回抽質量採加分制：碰平台位加分、碰籌碼密集區加分，**同時碰平台位 + 籌碼密集區更佳**
+- 同一檔股票如果不同代表日落在不同流動性分組，會按分組拆開顯示
+- 雙底／雙頂母結構有效性：兩腳之間**至少相隔 20 個交易日**；若兩腳之間**相隔 60 個交易日或以上**，分數會額外加分
+- 雙底額外限制：兩個底點之間**不能再出現更低的谷底**，否則該雙底視為失效
+- 雙頂額外限制：兩個頂點之間**不能再出現更高的峰頂**，否則該雙頂視為失效
+- 簡報末尾固定追加：
+  - `風險提示：這是AI掃描出的參考買賣點，不涉及投資建議，做多或做空都有風險`
 
-- **VCP + 杯柄** 共用全市場掃描架構
-- 正式掃描前優先讀取 `data/universe/us_symbols.csv`
-- 每月自動更新 **流動性股票池**
-- 月更時自動排除：
-  - **過去 30 天平均成交額 < 1500 萬美元** 的股票
-  - Yahoo 報錯 / 可能已退市 / 可能未上市 / 空 bars 的股票
-- 內建 **18 分片 + 6 並發** 的正式掃描預設
-- Discord / 手機端友好的 Markdown 簡報
-- 可選自動發送到 Discord webhook
+## 安裝
 
-## 掃描前預篩設計
+## 目录结构
 
-正式掃描前，`scripts/run_us_vcp_scan.sh` 會優先讀取：
+- `us_pattern_scan.py`：主扫描程序
+- `scripts/run_scan.sh`：运行入口（先切 universe、多 worker 並發；每個 worker 自己做 stage1 + stage2）
+- `scripts/render_report.py`：把 JSON 渲染成 Markdown 简报
+- `scripts/update_symbol_universe.py`：每月更新美股股票池與預先排除清單（支援 `prepare / shard / aggregate`）
+- `.github/workflows/pullback-scan.yml`：GitHub Actions 扫描任务
+- `.github/workflows/update-universe-cache.yml`：每月更新美股股票池與預先排除清單（prepare → matrix shards → aggregate）
+- `data/universe/`：本地股票池快取（`nasdaqlisted.txt`、`otherlisted.txt`、`us_symbols.csv`、`manifest.json`、`monthly_excluded_symbols.json/csv/txt`、`yahoo_bad_symbols.txt`）
+- `output/`：每次运行的产物目录（本地运行时生成；不会 git commit 到仓库）
 
-- `data/universe/us_symbols.csv`：月更後保留下來的掃描股票池
-- `data/universe/monthly_excluded_symbols.json`：月更時判定需排除的股票
-- `config/exclude_symbols.txt`：你手動指定不要掃的股票
-
-流程是：
-
-1. 先讀月更股票池 `us_symbols.csv`
-2. 再用 `monthly_excluded_symbols.json` 做安全二次排除
-3. 再套用 `config/exclude_symbols.txt`
-4. 最後才切 shard、做 stage1 / stage2 掃描
-
-也就是說，以後掃描前會先把：
-- 月更判定流動性不足的股票
-- 可能已退市 / 未上市 / Yahoo 對不到的股票
-- 你手動想排除的股票
-
-先剔掉，再做正式掃描。
-
-## 形態邏輯
-
-- **VCP**：偏向多次回撤遞減、波幅收窄、量能乾淨、貼近或突破 pivot 的收縮整理
-- **杯柄（Cup with Handle）**：偏向較長時間圓弧杯身，右側回到前高附近後形成上半部短柄，最後貼近或突破 pivot
-- 同一標的會同時檢查 **VCP** 與 **杯柄**
-- 若同時符合，保留分數較高者為主輸出，並在 JSON 保留 `matched_patterns`
-
-## 目前掃描本身的流動性條件
-
-掃描器本身仍保留原本的 stage1 / 形態流動性邏輯：
-
-- **stage1**：過去 20 個交易日平均成交額 ≥ 2000 萬美元
-- VCP / 杯柄偵測中，也會要求近 20 日成交額達標
-
-所以現在是 **兩層篩法**：
-
-1. **月更股票池**：30 日平均成交額 < 1500 萬美元者先剔掉
-2. **正式掃描**：再用原本 20 日 / 2000 萬美元邏輯做進一步流動性過濾
-
-## 目錄結構
-
-- `us_vcp_scan.py`：VCP + 杯柄掃描主程式
-- `us_pattern_scan.py`：共用下載 / 流動性 / 股票池工具
-- `scripts/run_us_vcp_scan.sh`：本地與 GitHub Actions 共用掃描入口
-- `scripts/update_symbol_universe.py`：每月更新流動性股票池與排除池
-- `scripts/post_to_discord.py`：可選 Discord webhook 發送
-- `.github/workflows/us-vcp-scan.yml`：工作日掃描 workflow
-- `.github/workflows/update-universe-cache.yml`：每月 matrix 股票池 updater
-- `data/universe/`：股票池與月更排除池快取
-- `config/exclude_symbols.txt`：手動排除清單
-
-## 本地使用
-
-### 1) 安裝依賴
+## 本地运行
 
 ```bash
 python -m pip install -r requirements.txt
+HERMES_SCAN_MAX_SYMBOLS=200 bash scripts/run_scan.sh
 ```
 
-### 2) 先更新一次每月流動性股票池
+全量运行：
+
+```bash
+python -m pip install -r requirements.txt
+bash scripts/run_scan.sh
+```
+
+可調參數（multi-worker 架構）：
+
+```bash
+HERMES_SCAN_UNIVERSE_SHARDS=18
+HERMES_SCAN_WORKER_CONCURRENCY=6
+HERMES_SCAN_STAGE2_SHARDS_PER_WORKER=1
+HERMES_SCAN_STAGE1_PERIOD=1mo
+HERMES_SCAN_STAGE1_BATCH=120
+HERMES_SCAN_STAGE2_BATCH=100
+HERMES_SCAN_WORKER_STAGGER=0.5
+```
+
+## 股票代号缓存设计
+
+现在扫描任务会**优先读取本地缓存**：
+
+- `data/universe/nasdaqlisted.txt`
+- `data/universe/otherlisted.txt`
+- `data/universe/manifest.json`
+- `data/universe/yahoo_bad_symbols.txt`
+
+只有当本地缓存不存在时，才会临时回退到在线抓取 Nasdaq Trader。
+
+这样做的好处：
+- 平时扫描少一次联网抓股票代号
+- 运行更稳定
+- 更容易排查问题
+- 股票池来源固定，结果更可复现
+
+### Yahoo-friendly universe filter（更嚴格）
+
+主掃描在載入本地股票池後，會先套用：
+
+- `config/exclude_symbols.txt` 手動黑名單
+- `data/universe/monthly_excluded_symbols.json` 月更低流動性 / 疑似退市未上市排除池
+
+然後再做一層更嚴格的 Yahoo-friendly 過濾，進一步排除：
+
+- warrant / warrants
+- right / rights
+- unit / units
+- preferred / preferred stock / trust preferred
+- depositary / depository
+- ETN / NextShares / notes / bonds
+- `-V`、`-WI`、`-WS`、`-WD`、`-U`、`-R`、`-RT`、`-P` 等 Yahoo 常見高風險特殊後綴
+- 少量已知常 timeout / 無數據 / quote not found 的 bad symbols（由 `data/universe/yahoo_bad_symbols.txt` 維護）
+
+另外，現在 workflow / 本地腳本已改成：
+- **universe 先切 shard**
+- **多 worker 分散 stage1**
+- **每個 worker 自己深掃**
+- **worker 之間有 stagger + 下載前 sleep/retry/backoff**
+
+## 本地先更新一次股票池與月更排除池
 
 ```bash
 python scripts/update_symbol_universe.py
 ```
 
-這會自動執行：
-
-- `prepare`
-- `4 個 shard（本地最多同時 4 路）`
-- `aggregate`
-
-如需手動指定本地並行數：
+如果你想本地模擬 GitHub Actions 的 matrix 月更流程，可分三段跑：
 
 ```bash
-python scripts/update_symbol_universe.py --shard-count 4 --max-parallel 4
-```
-
-並產生：
-
-- `data/universe/us_symbols.csv`
-- `data/universe/monthly_excluded_symbols.json`
-- `data/universe/monthly_excluded_symbols.csv`
-- `data/universe/monthly_excluded_symbols.txt`
-- `data/universe/manifest.json`
-
-### 3) Smoke test（只掃 200 個）
-
-```bash
-bash scripts/run_us_vcp_scan.sh --max-symbols 200
-```
-
-### 4) 全量掃描
-
-```bash
-bash scripts/run_us_vcp_scan.sh
-```
-
-## 本地 matrix 月更 updater（可分段手動跑）
-
-```bash
-# 1) prepare
 python scripts/update_symbol_universe.py --mode prepare --workspace-dir .tmp/universe_update --shard-count 4
-
-# 2) shard（也可手動平行跑）
 python scripts/update_symbol_universe.py --mode shard --workspace-dir .tmp/universe_update --shard-index 1
 python scripts/update_symbol_universe.py --mode shard --workspace-dir .tmp/universe_update --shard-index 2
 python scripts/update_symbol_universe.py --mode shard --workspace-dir .tmp/universe_update --shard-index 3
 python scripts/update_symbol_universe.py --mode shard --workspace-dir .tmp/universe_update --shard-index 4
-
-# 3) aggregate
 python scripts/update_symbol_universe.py --mode aggregate --workspace-dir .tmp/universe_update
 ```
 
-也支援 freshness guard：
+如果只想檢查 workflow / commit 流程，不想在 25 天內重複重跑完整月更，可用：
 
 ```bash
 python scripts/update_symbol_universe.py --skip-if-fresh-days 25
 ```
 
-如果 `manifest.json` 和所需 cache 檔都存在，而且距離上次更新未超過 25 天，就會直接跳過。
-
-如需強制重跑：
+如需無視 freshness guard 強制全量重建：
 
 ```bash
 python scripts/update_symbol_universe.py --force-refresh
 ```
 
-## GitHub Actions
+跑完後會生成：
+- `data/universe/nasdaqlisted.txt`
+- `data/universe/otherlisted.txt`
+- `data/universe/us_symbols.csv`
+- `data/universe/manifest.json`
+- `data/universe/monthly_excluded_symbols.json`
+- `data/universe/monthly_excluded_symbols.csv`
+- `data/universe/monthly_excluded_symbols.txt`
+- `config/exclude_symbols.txt`（若原本不存在會自動建立）
 
-### 1) 工作日掃描
+月更排除規則：
+- 過去 **30 天平均成交額 < 1500 萬美元**
+- Yahoo 對不到 / 可能已退市 / 未上市的股票
 
-workflow：`.github/workflows/us-vcp-scan.yml`
+`data/universe/yahoo_bad_symbols.txt` 不會被月更腳本覆蓋，適合你手動維護 Yahoo 常出問題的 symbol blacklist。
 
-預設定時：
+然后再跑扫描：
+
+```bash
+HERMES_SCAN_MAX_SYMBOLS=200 bash scripts/run_scan.sh
+```
+
+## GitHub Actions 用法
+
+### 手动试跑
+1. 把整个仓库 push 到 GitHub
+2. 打开仓库 `Actions`
+3. 选择 `pullback-scan`
+4. 点击 `Run workflow`
+5. 这版默认就是**全量扫描**（`max_symbols` 留空）
+6. 如果只想先做 smoke test，可手动填 `max_symbols=200`
+7. 如需調快/調穩，可覆蓋 `universe_shards`、`worker_concurrency`、`stage1_batch`、`stage2_batch`
+
+### 定时执行
+扫描工作流当前是：
 
 ```yaml
 schedule:
-  - cron: '20 22 * * 1-5'
+  - cron: '0 9 * * 1-5'
 ```
 
-掃描 workflow 會先檢查本地是否已有：
+这是 **UTC 09:00，周一到周五**。
+如要换时间，改这个 cron 即可。
 
-- `data/universe/us_symbols.csv`
-- `data/universe/monthly_excluded_symbols.json`
-- `data/universe/manifest.json`
-
-若缺少，就會先自動跑一次 `scripts/update_symbol_universe.py` 再掃描。
-
-### 2) 每月更新流動性股票池
-
-workflow：`.github/workflows/update-universe-cache.yml`
-
-預設定時：
+股票代号缓存更新工作流当前是：
 
 ```yaml
 schedule:
   - cron: '0 2 1 * *'
 ```
 
-即：**每月 1 號 UTC 02:00** 自動更新一次月更流動性股票池。
+這是 **每月 1 號 UTC 02:00** 自動更新一次 `data/universe/` 與 `config/exclude_symbols.txt`，並自動 commit 回倉庫。workflow 現在拆成 **prepare → matrix shards → aggregate**：先建立 universe / shard 清單，再並行下載每個 shard 的 Yahoo 資料，最後聚合結果並推回倉庫。push 前仍會先 `fetch + rebase` 再推送，以降低 remote branch 先更新造成的 non-fast-forward 失敗。
 
-現在已改成三段式：
+另外，這個 updater workflow 現在會在 cache/manifest 仍屬新鮮（25 天內）時自動跳過完整重建；如果你是手動點 `Run workflow` 想強制全量重跑，可把 `force_refresh` 勾成 `true`。你也可以在手動執行時調整 `shard_count` 與 `max_parallel`；一般建議從 `4 / 4` 或 `6 / 3` 開始。
 
-1. **prepare**
-   - 下載 Nasdaq Trader 名單
-   - 整理 regular securities
-   - 切成 matrix shards
-2. **update-shards**
-   - 每個 shard 平行下載近 2 個月 Yahoo bars
-   - 判斷 30 日平均成交額是否 < 1500 萬美元
-   - 收集可能已退市 / 未上市 / 對不到的代號
-3. **aggregate**
-   - 匯總所有 shard 結果
-   - 生成最終 `us_symbols.csv` 與月更排除池
-   - commit + push 回 repo
+## 产物
 
-### workflow_dispatch 可調參數
+每次运行会产出：
+- `pullback_scan.md`
+- `pullback_scan.json`
+- `pullback_scan.stderr.log`
+- `liquid_symbols.json`
+- `artifacts/` worker 目录与分片 JSON
 
-手動跑月更 updater 時可調：
+GitHub Actions 会把整个 `output/` 上传成 artifact，供你下载；但 `output/` 不会被 git commit 到仓库。
 
-- `force_refresh`
-- `shard_count`
-- `max_parallel`
+## 推荐上线顺序
 
-預設：
+1. 先本地/Actions 手动跑 `max_symbols=200`
+2. 看 artifact 里的 `stderr.log` 是否有正常进度
+3. 看 `pullback_scan.md` 格式是否符合你要的简报样式
+4. 看 `liquid_symbols.json` / `pullback_scan.json` 裡的 `run_config` 是否符合預期
+5. 确认 `data/universe/` 已存在缓存文件
+6. 再切换到全量运行
 
-- `shard_count = 4`
-- `max_parallel = 4`
-
-本地 `python scripts/update_symbol_universe.py` 的 `full` 模式現在也會沿用這組預設：
-
-- `shard_count = 4`
-- `max_parallel = 4`
-
-## 手動排除股票
-
-你可以編輯：
-
-```text
-config/exclude_symbols.txt
-```
-
-一行一個代碼，例如：
-
-```text
-AAPL
-TSLA
-BRK.B
-```
-
-正式掃描前會自動套用。
-
-## Discord webhook（可選）
-
-如在 GitHub repository secrets 設定：
+## 自动发送到 Discord 群组频道
+你已经在 GitHub Actions secret 里配置了：
 
 - `DISCORD_WEBHOOK_URL`
 
-workflow 跑完後，會把最新 Markdown 發到該 webhook 對應頻道。
+本模板已內置發送步驟：workflow 跑完後，會自動把最新的 `pullback_scan.md` 發到該 webhook 對應的 Discord 頻道。並且 workflow 最後一步已改成以 `env.DISCORD_WEBHOOK_URL` 做檢查，避免直接在 step `if:` 內判斷 `secrets.*`。
 
-## 每次掃描輸出
+注意：
+- Discord webhook 只能发到**频道**，不能发私信。
+- 单条消息有 2000 字符限制；当前这版简报通常不会超。模板里仍做了截断保护。
+- 如果 workflow 成功但 Discord 没收到，先检查 webhook 是否仍有效、secret 名称是否完全一致。
 
-在最新 `output/<timestamp>/` 目錄可看到：
-
-- `all_symbols.txt`
-- `prefilter_summary.json`
-- `final_output.json`
-- `us_vcp_scan_stderr.log`
-- `shard_*.json` 或 `worker_*`
-- `us_vcp_scan.md`（GitHub Actions 內會另外複製）
-
-其中：
-
-- `all_symbols.txt` = 預篩後真正進入掃描的股票列表
-- `prefilter_summary.json` = 本次掃描前套用了多少股票池 / 月更排除 / 手動排除
-
-## 推薦上線順序
-
-1. 本地先跑 `python scripts/update_symbol_universe.py`
-2. 本地再跑 `bash scripts/run_us_vcp_scan.sh --max-symbols 200`
-3. GitHub Actions 手動跑 `update-universe-cache`
-4. GitHub Actions 手動跑 `us-vcp-cup-handle-scan` 的 `smoke_200`
-5. 檢查 Markdown / artifact / 月更 commit 是否正常
-6. 再啟用全量定時掃描
+## 如果你还想扩展
+如果你要，我可以下一步继续帮你补：
+1. **GitHub 自动推送到 Telegram**
+2. **每次运行后自动 commit 最新 Markdown 到仓库**
+3. **Discord 发送失败时自动重试 / @某个角色**

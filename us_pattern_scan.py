@@ -17,13 +17,20 @@ import numpy as np
 import pandas as pd
 import yfinance as yf
 
-NASDAQ_LISTED_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt"
-OTHER_LISTED_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt"
+# Import config and utilities
+from config import (
+    CONFIG, SWING_WINDOW, SHORT_TREND_LOOKBACK, LONG_TREND_LOOKBACK,
+    LONG_TERM_TREND_BONUS, MIN_DOUBLE_STRUCTURE_GAP,
+    DOUBLE_STRUCTURE_WIDE_GAP_BONUS, DOUBLE_STRUCTURE_WIDE_GAP_THRESHOLD,
+    DIRECTION_FILTER_DAYS, DIRECTION_FILTER_MIN_PCT,
+    WEEK52_PROXIMITY_BONUS_MAX, WEEK52_LOOKBACK,
+    PULLBACK_20D_FILTER, MIN_CLOSE_POSITION_PCT,
+    PULLBACK_MAX_CONFIRM_AGE_DAYS
+)
+from logging_utils import get_logger, log_info, log_warning, log_error, log_debug
+from cache_utils import get_cache, BarCache
+
 UA = "Mozilla/5.0 (X11; Linux x86_64) Hermes-Agent/1.0"
-SWING_WINDOW = 3
-SHORT_TREND_LOOKBACK = 30
-LONG_TREND_LOOKBACK = 90
-LONG_TERM_TREND_BONUS = 5
 
 
 def _hard_timeout_handler(signum, frame):
@@ -77,25 +84,76 @@ BAD_PATTERNS = [
 GOOD_STOCK_PATTERNS = [
     " common stock", " common shares", " ordinary shares", " common share", " ordinary share", " class a common", " class b common"
 ]
+DEFAULT_BAD_SYMBOLS_FILE = Path(__file__).resolve().parent / 'data' / 'universe' / 'yahoo_bad_symbols.txt'
+BAD_SYMBOL_SUFFIXES = (
+    '-V', '.V',
+    '-WI', '.WI',
+    '-WD', '.WD',
+    '-WS', '.WS',
+    '-W', '.W',
+    '-U', '.U',
+    '-R', '.R',
+    '-RT', '.RT',
+    '-P', '.P',
+)
+BAD_SYMBOL_SUBSTRINGS = ('^', '/', '=')
+
+
+def load_known_bad_symbols(path: Path | None = None) -> set[str]:
+    target = Path(path) if path else DEFAULT_BAD_SYMBOLS_FILE
+    if not target.exists():
+        return set()
+    out = set()
+    for raw in target.read_text(encoding='utf-8').splitlines():
+        line = raw.strip()
+        if not line or line.startswith('#'):
+            continue
+        upper = line.upper()
+        out.add(upper)
+        out.add(upper.replace('.', '-'))
+    return out
+
+
+KNOWN_BAD_SYMBOLS = load_known_bad_symbols()
+
+
+def is_probably_yahoo_friendly_symbol(symbol: str) -> bool:
+    sym = str(symbol or '').upper().strip()
+    if not sym:
+        return False
+    yahoo_sym = yahoo_symbol(sym)
+    if sym in KNOWN_BAD_SYMBOLS or yahoo_sym in KNOWN_BAD_SYMBOLS:
+        return False
+    if any(ch in sym for ch in ["$", "+", "*"]):
+        return False
+    if any(token in sym for token in BAD_SYMBOL_SUBSTRINGS):
+        return False
+    if any(sym.endswith(suffix) for suffix in BAD_SYMBOL_SUFFIXES):
+        return False
+    if any(yahoo_sym.endswith(suffix.replace('.', '-')) for suffix in BAD_SYMBOL_SUFFIXES):
+        return False
+    return True
 
 
 def is_regular_security(symbol: str, name: str, is_etf: bool, test_issue: bool) -> bool:
     if not symbol or test_issue:
         return False
     sym = symbol.upper()
-    if any(ch in sym for ch in ["$", "+", "*"]):
+    if not is_probably_yahoo_friendly_symbol(sym):
         return False
     lname = f" {str(name).lower()} "
     if is_etf:
-        if any(x in lname for x in ["etn", "exchange traded note", "nextshares"]):
+        if any(x in lname for x in ["etn", "exchange traded note", "nextshares", "trust preferred"]):
             return False
         return True
     if any(p in lname for p in BAD_PATTERNS):
         return False
-    if any(p in lname for p in GOOD_STOCK_PATTERNS):
-        return True
     if " fund" in lname or " trust" in lname or " acquisition" in lname or " acquisition corp" in lname:
         return False
+    if any(p in lname for p in GOOD_STOCK_PATTERNS):
+        return True
+    if any(token in lname for token in [" class a", " class b", " class c", " ordinary", " common"]):
+        return True
     return False
 
 
@@ -125,10 +183,7 @@ def split_into_shards(seq, shard_count):
     return out
 
 
-def append_log(stderr_path: str, message: str):
-    ts = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
-    with open(stderr_path, 'a', encoding='utf-8') as f:
-        f.write(f"[{ts}] {message}\n")
+
 
 
 def download_bars(symbols, period, stderr_path, batch=200, phase='DOWNLOAD'):
@@ -137,7 +192,7 @@ def download_bars(symbols, period, stderr_path, batch=200, phase='DOWNLOAD'):
     total_batches = max(1, math.ceil(len(symbols) / batch)) if symbols else 0
     for group_idx, group in enumerate(chunked(symbols, batch), start=1):
         batch_start = time.time()
-        append_log(
+        log_info(
             stderr_path,
             f"{phase}_BATCH_START period={period} batch={group_idx}/{total_batches} size={len(group)} accumulated_ok={len(frames)} accumulated_miss={len(misses)}"
         )
@@ -167,14 +222,14 @@ def download_bars(symbols, period, stderr_path, batch=200, phase='DOWNLOAD'):
             except Exception as e:
                 last_error = e
             wait_s = 0.8 * attempt + random.uniform(0.6, 1.8)
-            append_log(
+            log_info(
                 stderr_path,
                 f"{phase}_RETRY period={period} batch={group_idx}/{total_batches} attempt={attempt} size={len(group)} wait={wait_s:.2f}s error={last_error}"
             )
             if attempt < 3:
                 time.sleep(wait_s)
         if data is None or len(data) == 0:
-            append_log(
+            log_info(
                 stderr_path,
                 f"{phase}_ERROR period={period} batch={group_idx}/{total_batches} sample={group[:5]} error={last_error}"
             )
@@ -221,7 +276,7 @@ def download_bars(symbols, period, stderr_path, batch=200, phase='DOWNLOAD'):
         batch_ok = len(frames) - before_frames
         batch_miss = len(misses) - before_misses
         elapsed = time.time() - batch_start
-        append_log(
+        log_info(
             stderr_path,
             f"{phase}_BATCH_DONE period={period} batch={group_idx}/{total_batches} size={len(group)} ok={batch_ok} miss={batch_miss} cumulative_ok={len(frames)} cumulative_miss={len(misses)} elapsed={elapsed:.2f}s"
         )
@@ -244,7 +299,7 @@ def download_bars(symbols, period, stderr_path, batch=200, phase='DOWNLOAD'):
     return out, misses
 
 
-def local_extrema(df: pd.DataFrame, kind: str, lookback=90, window=SWING_WINDOW, max_results=None):
+def local_extrema(df: pd.DataFrame, kind: str, lookback=90, window=SWING_WINDOW):
     sdf = df.tail(lookback).reset_index(drop=True)
     arr = sdf['Low'].to_numpy() if kind == 'low' else sdf['High'].to_numpy()
     idxs = []
@@ -258,9 +313,7 @@ def local_extrema(df: pd.DataFrame, kind: str, lookback=90, window=SWING_WINDOW,
             if arr[i] == np.nanmax(segment):
                 if int(np.argmax(segment)) == window:
                     idxs.append(i)
-    if max_results is not None and len(idxs) > max_results:
-        return sdf, idxs[-max_results:]
-    return sdf, idxs
+    return sdf, idxs[-10:]
 
 
 def avg_body(df):
@@ -298,25 +351,43 @@ def score_confirm_day(df, idx, bullish=True):
     return score
 
 
-def reference_close_n_trading_days_ago(df, idx, days=20):
+def reference_close_n_trading_days_ago(df, idx, days=DIRECTION_FILTER_DAYS):
     ref_idx = idx - days
     if idx < 0 or idx >= len(df) or ref_idx < 0:
         return None
     return float(df.iloc[ref_idx]['Close'])
 
 
-def passes_direction_filter_on_idx(df, idx, bullish=True, days=20, min_pct=0.0):
+def passes_direction_filter_on_idx(df, idx, bullish=True, days=DIRECTION_FILTER_DAYS, min_pct=DIRECTION_FILTER_MIN_PCT):
+    """
+    Direction filter with close position check.
+    For bullish: close must be in upper 40% of day's range
+    For bearish: close must be in lower 40% of day's range
+    Also checks traditional direction filter as fallback.
+    """
     ref_close = reference_close_n_trading_days_ago(df, idx, days=days)
     if ref_close is None:
         return False
     current_close = float(df.iloc[idx]['Close'])
+    
+    # Close position filter (primary)
+    high = float(df.iloc[idx]['High'])
+    low = float(df.iloc[idx]['Low'])
+    if high > low:
+        close_position = (current_close - low) / (high - low)
+        if bullish and close_position < MIN_CLOSE_POSITION_PCT:
+            return False
+        if (not bullish) and close_position > (1 - MIN_CLOSE_POSITION_PCT):
+            return False
+    
+    # Traditional direction filter (secondary check)
     pct = (current_close / ref_close - 1.0) * 100.0
     if bullish:
         return pct >= min_pct
     return pct <= -min_pct
 
 
-def trailing_avg_dollar_volume(df, idx, days=20):
+def trailing_avg_dollar_volume(df, idx, days=5):
     if idx < 0 or idx >= len(df):
         return None
     left = max(0, idx - days + 1)
@@ -339,7 +410,7 @@ def liquidity_band_from_avg_dollar_volume(avg_dollar_volume):
     return None
 
 
-def filter_recent_windows_by_direction(df, windows, bullish=True, days=20, min_pct=1.0):
+def filter_recent_windows_by_direction(df, windows, bullish=True, days=DIRECTION_FILTER_DAYS, min_pct=DIRECTION_FILTER_MIN_PCT):
     filtered = []
     if not windows:
         return filtered
@@ -382,6 +453,54 @@ def find_platform_zone(series, around_idx, direction='long'):
 
 
 def find_chip_dense_zone(df, around_idx, lookback=30, bins=24):
+    """
+    Find chip dense zone with time weighting.
+    Returns: (low, high, mid, time_weight) where time_weight is 1.0 for recent, decaying for older
+    """
+    left = max(0, around_idx - lookback + 1)
+    seg = df.iloc[left:around_idx+1].dropna(subset=['High', 'Low', 'Close', 'Volume'])
+    if len(seg) < 8:
+        return None
+    price_low = float(seg['Low'].min())
+    price_high = float(seg['High'].max())
+    if not np.isfinite(price_low) or not np.isfinite(price_high) or price_high <= price_low:
+        return None
+    edges = np.linspace(price_low, price_high, bins + 1)
+    weights = np.zeros(bins, dtype=float)
+    for _, row in seg.iterrows():
+        lo = float(row['Low'])
+        hi = float(row['High'])
+        vol = max(float(row['Volume']), 0.0)
+        if not np.isfinite(lo) or not np.isfinite(hi) or hi < lo:
+            continue
+        if hi == lo:
+            idx = int(np.clip(np.searchsorted(edges, lo, side='right') - 1, 0, bins - 1))
+            weights[idx] += vol
+            continue
+        touched = np.where((edges[:-1] < hi) & (edges[1:] > lo))[0]
+        if len(touched) == 0:
+            idx = int(np.clip(np.searchsorted(edges, (lo + hi) / 2.0, side='right') - 1, 0, bins - 1))
+            weights[idx] += vol
+            continue
+        span = hi - lo
+        for idx in touched:
+            overlap = max(0.0, min(hi, edges[idx + 1]) - max(lo, edges[idx]))
+            if overlap > 0:
+                weights[idx] += vol * (overlap / span)
+    if float(weights.sum()) <= 0:
+        return None
+    peak_idx = int(np.argmax(weights))
+    peak_mid = float((edges[peak_idx] + edges[peak_idx + 1]) / 2.0)
+    width = max((price_high - price_low) / bins * 1.5, peak_mid * 0.006)
+    
+    # Calculate time weight based on when peak formed
+    # Find the date of peak formation (approximate by looking at where peak price was most traded)
+    peak_date = df.iloc[around_idx]['Date']
+    # Weight decreases with age - recent peaks get higher weight
+    days_ago = (df.iloc[around_idx]['Date'] - peak_date).days if isinstance(peak_date, pd.Timestamp) else 0
+    time_weight = max(0.5, 1.0 - days_ago / 30.0)
+    
+    return peak_mid - width, peak_mid + width, peak_mid, time_weight
     left = max(0, around_idx - lookback + 1)
     seg = df.iloc[left:around_idx+1].dropna(subset=['High', 'Low', 'Close', 'Volume'])
     if len(seg) < 8:
@@ -420,25 +539,142 @@ def find_chip_dense_zone(df, around_idx, lookback=30, bins=24):
     return peak_mid - width, peak_mid + width, peak_mid
 
 
-def find_recent_desc_trendline_break(df, confirm_idx, lookback=SHORT_TREND_LOOKBACK, window=SWING_WINDOW):
-    start = max(0, confirm_idx - lookback)
-    seg = df.iloc[start:confirm_idx+1].reset_index(drop=True)
-    _, highs = local_extrema(seg, 'high', lookback=len(seg), window=window)
-    anchors = []
-    for idx in highs:
-        anchors.append((start + idx, float(seg.iloc[idx]['High'])))
+def _recent_desc_break_from_anchors(df, confirm_idx, anchors, min_gap=3, overshoot_tol=0.0075):
     if len(anchors) < 2:
         return None
     for b in range(len(anchors) - 1, 0, -1):
         for a in range(b - 1, -1, -1):
             idx1, p1 = anchors[a]
             idx2, p2 = anchors[b]
-            if idx2 <= idx1 or p2 >= p1:
+            if idx2 - idx1 < min_gap or p2 >= p1:
                 continue
             slope = (p2 - p1) / (idx2 - idx1)
             line_at_confirm = p1 + slope * (confirm_idx - idx1)
-            if float(df.iloc[confirm_idx]['Close']) > line_at_confirm:
-                return {'anchor1': idx1, 'anchor2': idx2, 'line_value': line_at_confirm}
+            close_confirm = float(df.iloc[confirm_idx]['Close'])
+            if close_confirm <= line_at_confirm:
+                continue
+            seg_ok = True
+            for t in range(idx1 + 1, confirm_idx):
+                line_t = p1 + slope * (t - idx1)
+                if float(df.iloc[t]['Close']) > line_t * (1.0 + overshoot_tol):
+                    seg_ok = False
+                    break
+            if not seg_ok:
+                continue
+            prev_idx = max(idx2, confirm_idx - 3)
+            prev_close = float(df.iloc[prev_idx]['Close']) if prev_idx < confirm_idx else float(df.iloc[confirm_idx - 1]['Close'])
+            line_prev = p1 + slope * (prev_idx - idx1)
+            recent_touch = prev_close <= line_prev * (1.0 + overshoot_tol)
+            return {
+                'anchor1': idx1,
+                'anchor2': idx2,
+                'line_value': line_at_confirm,
+                'recent_touch': recent_touch,
+            }
+    return None
+
+
+def _recent_asc_break_from_anchors(df, confirm_idx, anchors, min_gap=3, overshoot_tol=0.0075):
+    if len(anchors) < 2:
+        return None
+    for b in range(len(anchors) - 1, 0, -1):
+        for a in range(b - 1, -1, -1):
+            idx1, p1 = anchors[a]
+            idx2, p2 = anchors[b]
+            if idx2 - idx1 < min_gap or p2 <= p1:
+                continue
+            slope = (p2 - p1) / (idx2 - idx1)
+            line_at_confirm = p1 + slope * (confirm_idx - idx1)
+            close_confirm = float(df.iloc[confirm_idx]['Close'])
+            if close_confirm >= line_at_confirm:
+                continue
+            seg_ok = True
+            for t in range(idx1 + 1, confirm_idx):
+                line_t = p1 + slope * (t - idx1)
+                if float(df.iloc[t]['Close']) < line_t * (1.0 - overshoot_tol):
+                    seg_ok = False
+                    break
+            if not seg_ok:
+                continue
+            prev_idx = max(idx2, confirm_idx - 3)
+            prev_close = float(df.iloc[prev_idx]['Close']) if prev_idx < confirm_idx else float(df.iloc[confirm_idx - 1]['Close'])
+            line_prev = p1 + slope * (prev_idx - idx1)
+            recent_touch = prev_close >= line_prev * (1.0 - overshoot_tol)
+            return {
+                'anchor1': idx1,
+                'anchor2': idx2,
+                'line_value': line_at_confirm,
+                'recent_touch': recent_touch,
+            }
+    return None
+
+
+def _fallback_desc_anchors(seg, start, max_points=12):
+    highs = seg['High'].astype(float)
+    ranked = sorted(range(len(seg) - 1), key=lambda i: (float(highs.iloc[i]), -i), reverse=True)
+    out = []
+    seen = set()
+    for idx in ranked:
+        if idx in seen:
+            continue
+        seen.add(idx)
+        out.append((start + idx, float(highs.iloc[idx])))
+        if len(out) >= max_points:
+            break
+    out.sort(key=lambda x: x[0])
+    return out
+
+
+def _fallback_asc_anchors(seg, start, max_points=12):
+    lows = seg['Low'].astype(float)
+    ranked = sorted(range(len(seg) - 1), key=lambda i: (float(lows.iloc[i]), i))
+    out = []
+    seen = set()
+    for idx in ranked:
+        if idx in seen:
+            continue
+        seen.add(idx)
+        out.append((start + idx, float(lows.iloc[idx])))
+        if len(out) >= max_points:
+            break
+    out.sort(key=lambda x: x[0])
+    return out
+
+
+def trendline_break_regression(df, idx, lookback, direction='desc'):
+    """Linear regression trendline break check."""
+    start = max(0, idx - lookback)
+    seg = df.iloc[start:idx+1]
+    if len(seg) < 5:
+        return None
+    y = seg['High'].values if direction == 'desc' else seg['Low'].values
+    x = np.arange(len(y))
+    try:
+        slope, intercept = np.polyfit(x, y, 1)
+        line_val = intercept + slope * (idx - start)
+        close = float(df.iloc[idx]['Close'])
+        if direction == 'desc':
+            return close > line_val
+        else:
+            return close < line_val
+    except Exception:
+        return None
+
+
+def find_recent_desc_trendline_break(df, confirm_idx, lookback=SHORT_TREND_LOOKBACK, window=SWING_WINDOW):
+    start = max(0, confirm_idx - lookback)
+    seg = df.iloc[start:confirm_idx+1].reset_index(drop=True)
+    _, highs = local_extrema(seg, 'high', lookback=len(seg), window=window)
+    anchors = [(start + idx, float(seg.iloc[idx]['High'])) for idx in highs]
+    result = _recent_desc_break_from_anchors(df, confirm_idx, anchors)
+    if result is not None:
+        result['source'] = 'swing'
+        return result
+    fallback_anchors = _fallback_desc_anchors(seg, start)
+    result = _recent_desc_break_from_anchors(df, confirm_idx, fallback_anchors)
+    if result is not None:
+        result['source'] = 'fallback'
+        return result
     return None
 
 
@@ -446,21 +682,16 @@ def find_recent_asc_trendline_break(df, confirm_idx, lookback=SHORT_TREND_LOOKBA
     start = max(0, confirm_idx - lookback)
     seg = df.iloc[start:confirm_idx+1].reset_index(drop=True)
     _, lows = local_extrema(seg, 'low', lookback=len(seg), window=window)
-    anchors = []
-    for idx in lows:
-        anchors.append((start + idx, float(seg.iloc[idx]['Low'])))
-    if len(anchors) < 2:
-        return None
-    for b in range(len(anchors) - 1, 0, -1):
-        for a in range(b - 1, -1, -1):
-            idx1, p1 = anchors[a]
-            idx2, p2 = anchors[b]
-            if idx2 <= idx1 or p2 <= p1:
-                continue
-            slope = (p2 - p1) / (idx2 - idx1)
-            line_at_confirm = p1 + slope * (confirm_idx - idx1)
-            if float(df.iloc[confirm_idx]['Close']) < line_at_confirm:
-                return {'anchor1': idx1, 'anchor2': idx2, 'line_value': line_at_confirm}
+    anchors = [(start + idx, float(seg.iloc[idx]['Low'])) for idx in lows]
+    result = _recent_asc_break_from_anchors(df, confirm_idx, anchors)
+    if result is not None:
+        result['source'] = 'swing'
+        return result
+    fallback_anchors = _fallback_asc_anchors(seg, start)
+    result = _recent_asc_break_from_anchors(df, confirm_idx, fallback_anchors)
+    if result is not None:
+        result['source'] = 'fallback'
+        return result
     return None
 
 
@@ -519,6 +750,110 @@ def nearest_swing_low(df, start_idx, end_idx):
 def pct_diff(a, b):
     denom = (abs(a)+abs(b))/2.0
     return abs(a-b)/denom if denom else 999
+
+
+def get_week52_high_low(df, idx, lookback=WEEK52_LOOKBACK):
+    """獲取過去52週的最高價和最低價"""
+    start = max(0, idx - lookback + 1)
+    seg = df.iloc[start:idx+1]
+    if len(seg) < 20:  # 至少需要20天數據
+        return None, None
+    high52 = float(seg['High'].max())
+    low52 = float(seg['Low'].min())
+    return high52, low52
+
+
+def calc_week52_proximity_bonus_long(df, pullback_idx):
+    """做多：回調位置越接近52週最低位，加分越高"""
+    if not PULLBACK_20D_FILTER and not WEEK52_PROXIMITY_BONUS_MAX:
+        return 0
+    high52, low52 = get_week52_high_low(df, pullback_idx)
+    if low52 is None:
+        return 0
+    close = float(df.iloc[pullback_idx]['Close'])
+    # 計算接近度：(close - low52) / (high52 - low52) * 100%
+    # 越接近low52（即比例越小），分數越高
+    if high52 == low52:
+        return 0
+    proximity = (close - low52) / (high52 - low52)
+    # proximity 在 [0, 1] 之間，越接近0(接近low52)分數越高
+    bonus = WEEK52_PROXIMITY_BONUS_MAX * (1 - proximity)
+    return max(0, round(bonus, 1))
+
+
+def calc_week52_proximity_bonus_short(df, pullback_idx):
+    """做空：回抽位置越接近52週最高位，加分越高"""
+    if not PULLBACK_20D_FILTER and not WEEK52_PROXIMITY_BONUS_MAX:
+        return 0
+    high52, low52 = get_week52_high_low(df, pullback_idx)
+    if high52 is None:
+        return 0
+    close = float(df.iloc[pullback_idx]['Close'])
+    if high52 == low52:
+        return 0
+    proximity = (high52 - close) / (high52 - low52)
+    # proximity 在 [0, 1] 之間，越接近0(接近high52)分數越高
+    bonus = WEEK52_PROXIMITY_BONUS_MAX * (1 - proximity)
+    return max(0, round(bonus, 1))
+
+
+def check_pullback_20d_filter_long(df, pullback_idx):
+    """做多：回調日收盤價 >= 20個交易日前收盤價"""
+    if not PULLBACK_20D_FILTER:
+        return True
+    if pullback_idx < 20:
+        return False
+    close_today = float(df.iloc[pullback_idx]['Close'])
+    close_20d_ago = float(df.iloc[pullback_idx - 20]['Close'])
+    return close_today >= close_20d_ago
+
+
+def check_pullback_20d_filter_short(df, pullback_idx):
+    """做空：回抽日收盤價 <= 20個交易日前收盤價"""
+    if not PULLBACK_20D_FILTER:
+        return True
+    if pullback_idx < 20:
+        return False
+    close_today = float(df.iloc[pullback_idx]['Close'])
+    close_20d_ago = float(df.iloc[pullback_idx - 20]['Close'])
+    return close_today <= close_20d_ago
+
+
+def pct_diff(a, b):
+    denom = (abs(a)+abs(b))/2.0
+    return abs(a-b)/denom if denom else 999
+
+
+def valid_double_bottom_structure(sdf: pd.DataFrame, li: int, lj: int) -> bool:
+    if lj <= li:
+        return False
+    if (lj - li) < MIN_DOUBLE_STRUCTURE_GAP:
+        return False
+    middle = sdf.iloc[li+1:lj]
+    if len(middle) == 0:
+        return False
+    left_low = float(sdf.iloc[li]['Low'])
+    right_low = float(sdf.iloc[lj]['Low'])
+    threshold = min(left_low, right_low)
+    if float(middle['Low'].min()) < threshold:
+        return False
+    return True
+
+
+def valid_double_top_structure(sdf: pd.DataFrame, hi: int, hj: int) -> bool:
+    if hj <= hi:
+        return False
+    if (hj - hi) < MIN_DOUBLE_STRUCTURE_GAP:
+        return False
+    middle = sdf.iloc[hi+1:hj]
+    if len(middle) == 0:
+        return False
+    left_high = float(sdf.iloc[hi]['High'])
+    right_high = float(sdf.iloc[hj]['High'])
+    threshold = max(left_high, right_high)
+    if float(middle['High'].max()) > threshold:
+        return False
+    return True
 
 
 def make_result(symbol, direction, pattern, zone, event_date, confirm_date, pullback_date, price, fib618, volume_feature, slowdown_feature, score, logic, recent_windows=None):
@@ -646,13 +981,15 @@ def scan_stage2_dataset(stage2, mapped, stderr_path):
     results = []
     long_count = 0
     short_count = 0
+    # Cache local_extrema results per symbol
+    extrema_cache = {}
     for ys, df in stage2.items():
         try:
             df = df.dropna(subset=['Open', 'High', 'Low', 'Close', 'Volume']).reset_index(drop=True)
             if len(df) < 120:
                 continue
-            long_r = scan_long(mapped[ys], df)
-            short_r = scan_short(mapped[ys], df)
+            long_r = scan_long(mapped[ys], df, extrema_cache)
+            short_r = scan_short(mapped[ys], df, extrema_cache)
             if long_r:
                 results.append(long_r)
                 long_count += 1
@@ -660,21 +997,28 @@ def scan_stage2_dataset(stage2, mapped, stderr_path):
                 results.append(short_r)
                 short_count += 1
         except Exception as e:
-            append_log(stderr_path, f"SCAN_ERROR {ys} {e}\\n{traceback.format_exc()}")
+            log_error(f"SCAN_ERROR {ys} {e}\\n{traceback.format_exc()}")
     return results, long_count, short_count
 
 
-def scan_long(symbol, df):
+def scan_long(symbol, df, extrema_cache=None):
     if len(df) < 140:
         return None
-    sdf, lows = local_extrema(df, 'low', 90, SWING_WINDOW)
+    if extrema_cache is not None and symbol in extrema_cache:
+        sdf, lows = extrema_cache[symbol]['low']
+    else:
+        sdf, lows = local_extrema(df, 'low', 90, SWING_WINDOW)
+        if extrema_cache is not None:
+            if symbol not in extrema_cache:
+                extrema_cache[symbol] = {}
+            extrema_cache[symbol]['low'] = (sdf, lows)
     candidates = []
     all_window_points = []
     base_offset = len(df) - len(sdf)
     for i in range(len(lows)):
         for j in range(i+1, len(lows)):
             li, lj = lows[i], lows[j]
-            if lj - li < 5:
+            if not valid_double_bottom_structure(sdf, li, lj):
                 continue
             p1, p2 = float(sdf.iloc[li]['Low']), float(sdf.iloc[lj]['Low'])
             if pct_diff(p1, p2) > 0.03:
@@ -756,12 +1100,21 @@ def scan_long(symbol, df):
                         if avg_tr(pb_seg) < avg_tr(rise_seg) * 0.9:
                             slowdown += 1
                     vol20 = float(df.iloc[max(0, k-20):k]['Volume'].mean()) if k > 0 else 0
-                    vol_shrink = vol20 > 0 and float(df.iloc[k]['Volume']) < vol20
+                    vol_ratio = float(df.iloc[k]['Volume']) / vol20 if vol20 > 0 else 1.0
                     bonus = 0
+                    # Tiered volume shrink bonus
+                    if vol_ratio < 0.5:
+                        bonus += 10
+                    elif vol_ratio < 0.8:
+                        bonus += 6
+                    elif vol_ratio < 1.0:
+                        bonus += 3
                     if touched_support:
                         bonus += 8
                     if touched_chip:
                         bonus += 6
+                    if touched_support and touched_chip:
+                        bonus += 4
                     if close >= fib618:
                         bonus += 8
                     elif low >= fib618 * 0.995:
@@ -783,13 +1136,15 @@ def scan_long(symbol, df):
                         zone_text = f"{zone_low:.2f}-{zone_high:.2f}"
                         if touched_chip and chip_zone:
                             zone_text += f" / 筹码密集区中轴约{chip_zone[2]:.2f}"
+                        if touched_support and touched_chip:
+                            zone_text += " / 同時碰平台位 + 籌碼密集區更佳"
             if recent_pullback is None:
                 continue
             recent_windows = build_recent_windows(df, qualifying_pullbacks, bullish=True, max_windows=3, max_gap_days=3)
-            recent_windows = filter_recent_windows_by_direction(df, recent_windows, bullish=True, days=20, min_pct=1.0)
+            recent_windows = filter_recent_windows_by_direction(df, recent_windows, bullish=True, days=DIRECTION_FILTER_DAYS, min_pct=DIRECTION_FILTER_MIN_PCT)
             pullback_or_latest_ok = (
-                passes_direction_filter_on_idx(df, recent_pullback, bullish=True, days=20, min_pct=1.0)
-                or passes_direction_filter_on_idx(df, len(df) - 1, bullish=True, days=20, min_pct=1.0)
+                passes_direction_filter_on_idx(df, recent_pullback, bullish=True, days=DIRECTION_FILTER_DAYS, min_pct=DIRECTION_FILTER_MIN_PCT)
+                or passes_direction_filter_on_idx(df, len(df) - 1, bullish=True, days=DIRECTION_FILTER_DAYS, min_pct=DIRECTION_FILTER_MIN_PCT)
             )
             if not pullback_or_latest_ok:
                 continue
@@ -802,13 +1157,21 @@ def scan_long(symbol, df):
             breakout_vol_bonus = 5 if breakdown_vol20 > 0 and float(df.iloc[base_offset + breakdown_idx]['Volume']) < breakdown_vol20 else 0
             score = 50
             score += max(0, 15 - pct_diff(p1, p2)*500)
+            if (lj - li) >= DOUBLE_STRUCTURE_WIDE_GAP_THRESHOLD:
+                score += DOUBLE_STRUCTURE_WIDE_GAP_BONUS
             score += max(0, 10 - abs(breakdown_mag - 0.025)*120)
             score += score_confirm_day(df, global_confirm, bullish=True)
             score += best_bonus
             score += breakout_vol_bonus
             if long_term_trend_break is not None:
                 score += LONG_TERM_TREND_BONUS
-            logic = '双底下破后回升站回支撑区上方并打破最近下降趋势线，近期回踩支撑/筹码密集区，中途若跌穿0.618需5日内阳烛或裂口收回'
+            logic = '双底下破后回升站回支撑区上方并打破最近下降趋势线，近期回踩支撑/籌碼密集區；同時碰平台位 + 籌碼密集區更佳，中途若跌穿0.618需5日内阳烛或裂口收回'
+            # 新增：52週最低位接近度加分
+            week52_bonus = calc_week52_proximity_bonus_long(df, recent_pullback)
+            score += week52_bonus
+            # 新增：20日均線過濾條件
+            if not check_pullback_20d_filter_long(df, recent_pullback):
+                continue
             candidates.append(make_result(
                 symbol=symbol,
                 direction='做多',
@@ -833,23 +1196,30 @@ def scan_long(symbol, df):
         df,
         build_recent_windows(df, all_window_points, bullish=True, max_windows=3, max_gap_days=3),
         bullish=True,
-        days=20,
-        min_pct=1.0,
+        days=DIRECTION_FILTER_DAYS,
+        min_pct=DIRECTION_FILTER_MIN_PCT,
     )
     return best
 
 
-def scan_short(symbol, df):
+def scan_short(symbol, df, extrema_cache=None):
     if len(df) < 140:
         return None
-    sdf, highs = local_extrema(df, 'high', 90, SWING_WINDOW)
+    if extrema_cache is not None and symbol in extrema_cache:
+        sdf, highs = extrema_cache[symbol]['high']
+    else:
+        sdf, highs = local_extrema(df, 'high', 90, SWING_WINDOW)
+        if extrema_cache is not None:
+            if symbol not in extrema_cache:
+                extrema_cache[symbol] = {}
+            extrema_cache[symbol]['high'] = (sdf, highs)
     candidates = []
     all_window_points = []
     base_offset = len(df) - len(sdf)
     for i in range(len(highs)):
         for j in range(i+1, len(highs)):
             hi, hj = highs[i], highs[j]
-            if hj - hi < 5:
+            if not valid_double_top_structure(sdf, hi, hj):
                 continue
             p1, p2 = float(sdf.iloc[hi]['High']), float(sdf.iloc[hj]['High'])
             if pct_diff(p1, p2) > 0.03:
@@ -926,12 +1296,21 @@ def scan_short(symbol, df):
                         if avg_tr(rb_seg) < avg_tr(fall_seg) * 0.9:
                             slowdown += 1
                     vol20 = float(df.iloc[max(0, k-20):k]['Volume'].mean()) if k > 0 else 0
-                    vol_shrink = vol20 > 0 and float(df.iloc[k]['Volume']) < vol20
+                    vol_ratio = float(df.iloc[k]['Volume']) / vol20 if vol20 > 0 else 1.0
                     bonus = 0
+                    # Tiered volume shrink bonus
+                    if vol_ratio < 0.5:
+                        bonus += 10
+                    elif vol_ratio < 0.8:
+                        bonus += 6
+                    elif vol_ratio < 1.0:
+                        bonus += 3
                     if touched_res:
                         bonus += 8
                     if touched_chip:
                         bonus += 6
+                    if touched_res and touched_chip:
+                        bonus += 4
                     if close <= fib618:
                         bonus += 8
                     elif high <= fib618 * 1.005:
@@ -953,13 +1332,15 @@ def scan_short(symbol, df):
                         zone_text = f"{zone_low:.2f}-{zone_high:.2f}"
                         if touched_chip and chip_zone:
                             zone_text += f" / 筹码密集区中轴约{chip_zone[2]:.2f}"
+                        if touched_res and touched_chip:
+                            zone_text += " / 同時碰平台位 + 籌碼密集區更佳"
             if recent_pullback is None:
                 continue
             recent_windows = build_recent_windows(df, qualifying_pullbacks, bullish=False, max_windows=3, max_gap_days=3)
-            recent_windows = filter_recent_windows_by_direction(df, recent_windows, bullish=False, days=20, min_pct=1.0)
+            recent_windows = filter_recent_windows_by_direction(df, recent_windows, bullish=False, days=DIRECTION_FILTER_DAYS, min_pct=DIRECTION_FILTER_MIN_PCT)
             pullback_or_latest_ok = (
-                passes_direction_filter_on_idx(df, recent_pullback, bullish=False, days=20, min_pct=1.0)
-                or passes_direction_filter_on_idx(df, len(df) - 1, bullish=False, days=20, min_pct=1.0)
+                passes_direction_filter_on_idx(df, recent_pullback, bullish=False, days=DIRECTION_FILTER_DAYS, min_pct=DIRECTION_FILTER_MIN_PCT)
+                or passes_direction_filter_on_idx(df, len(df) - 1, bullish=False, days=DIRECTION_FILTER_DAYS, min_pct=DIRECTION_FILTER_MIN_PCT)
             )
             if not pullback_or_latest_ok:
                 continue
@@ -972,13 +1353,21 @@ def scan_short(symbol, df):
             breakout_vol_bonus = 5 if breakout_vol20 > 0 and float(df.iloc[base_offset + breakout_idx]['Volume']) < breakout_vol20 else 0
             score = 50
             score += max(0, 15 - pct_diff(p1, p2)*500)
+            if (hj - hi) >= DOUBLE_STRUCTURE_WIDE_GAP_THRESHOLD:
+                score += DOUBLE_STRUCTURE_WIDE_GAP_BONUS
             score += max(0, 10 - abs(breakout_mag - 0.025)*120)
             score += score_confirm_day(df, global_confirm, bullish=False)
             score += best_bonus
             score += breakout_vol_bonus
             if long_term_trend_break is not None:
                 score += LONG_TERM_TREND_BONUS
-            logic = '双顶上破后跌回阻力区下方并跌破最近上升趋势线，近期回抽阻力/筹码密集区，中途若升穿0.618需5日内阴烛或裂口跌回'
+            logic = '双顶上破后跌回阻力区下方并跌破最近上升趋势线，近期回抽阻力/籌碼密集區；同時碰平台位 + 籌碼密集區更佳，中途若升穿0.618需5日内阴烛或裂口跌回'
+            # 新增：52週最高位接近度加分
+            week52_bonus = calc_week52_proximity_bonus_short(df, recent_pullback)
+            score += week52_bonus
+            # 新增：20日均線過濾條件
+            if not check_pullback_20d_filter_short(df, recent_pullback):
+                continue
             candidates.append(make_result(
                 symbol=symbol,
                 direction='做空',
@@ -1003,8 +1392,8 @@ def scan_short(symbol, df):
         df,
         build_recent_windows(df, all_window_points, bullish=False, max_windows=3, max_gap_days=3),
         bullish=False,
-        days=20,
-        min_pct=1.0,
+        days=DIRECTION_FILTER_DAYS,
+        min_pct=DIRECTION_FILTER_MIN_PCT,
     )
     return best
 
@@ -1016,7 +1405,7 @@ def main():
     parser.add_argument('--stderr-path', default='/tmp/us_pattern_scan_yf_stderr.log')
     parser.add_argument('--shards', type=int, default=int(os.environ.get('HERMES_SCAN_SHARDS', '4')), help='Number of internal stage2 shards')
     parser.add_argument('--artifact-dir', default=os.environ.get('HERMES_SCAN_ARTIFACT_DIR', ''), help='Optional directory for shard artifacts')
-    parser.add_argument('--stage1-period', default=os.environ.get('HERMES_SCAN_STAGE1_PERIOD', '20d'), help='Short lookback window used for liquidity screening')
+    parser.add_argument('--stage1-period', default=os.environ.get('HERMES_SCAN_STAGE1_PERIOD', '1mo'), help='Short lookback window used for liquidity screening')
     parser.add_argument('--stage1-batch', type=int, default=int(os.environ.get('HERMES_SCAN_STAGE1_BATCH', '90')), help='Batch size for stage1 liquidity download')
     parser.add_argument('--stage2-batch', type=int, default=int(os.environ.get('HERMES_SCAN_STAGE2_BATCH', '120')), help='Batch size for stage2 deep-history download')
     args = parser.parse_args()
@@ -1026,7 +1415,7 @@ def main():
     artifact_dir = Path(args.artifact_dir).expanduser() if args.artifact_dir else Path(stderr_path).resolve().parent / (Path(stderr_path).stem + '.artifacts')
     artifact_dir.mkdir(parents=True, exist_ok=True)
 
-    append_log(
+    log_info(
         stderr_path,
         f"SCAN_START format={args.format} max_symbols={args.max_symbols or 'all'} shards={max(1, args.shards)} stage1_period={args.stage1_period} stage1_batch={args.stage1_batch} stage2_batch={args.stage2_batch}"
     )
@@ -1041,7 +1430,7 @@ def main():
     original_symbols = uni['Symbol'].tolist()
     mapped = {yahoo_symbol(sym): sym for sym in original_symbols}
     yahoo_symbols = list(mapped.keys())
-    append_log(stderr_path, f"STAGE1_START universe={len(yahoo_symbols)}")
+    log_info(stderr_path, f"STAGE1_START universe={len(yahoo_symbols)}")
 
     stage1, miss1 = download_bars(yahoo_symbols, args.stage1_period, stderr_path, batch=args.stage1_batch, phase='STAGE1')
     liquid = []
@@ -1052,7 +1441,7 @@ def main():
         avg_dollar_vol_20d = trailing_avg_dollar_volume(x, len(x) - 1, days=20)
         if avg_dollar_vol_20d is not None and avg_dollar_vol_20d >= 20_000_000:
             liquid.append(ys)
-    append_log(stderr_path, f"STAGE1_DONE ok={len(stage1)} liquid={len(liquid)} misses={len(miss1)}")
+    log_info(stderr_path, f"STAGE1_DONE ok={len(stage1)} liquid={len(liquid)} misses={len(miss1)}")
 
     (artifact_dir / 'liquid_symbols.json').write_text(
         json.dumps({
@@ -1073,8 +1462,8 @@ def main():
     shard_summaries = []
 
     for shard_idx, shard_symbols in enumerate(shard_lists, start=1):
-        append_log(stderr_path, f"STAGE2_SHARD_START shard={shard_idx}/{len(shard_lists)} symbols={len(shard_symbols)}")
-        stage2, shard_miss = download_bars(shard_symbols, '8mo', stderr_path, batch=args.stage2_batch, phase=f'STAGE2_SHARD_{shard_idx:02d}')
+        log_info(stderr_path, f"STAGE2_SHARD_START shard={shard_idx}/{len(shard_lists)} symbols={len(shard_symbols)}")
+        stage2, shard_miss = download_bars(shard_symbols, '1y', stderr_path, batch=args.stage2_batch, phase=f'STAGE2_SHARD_{shard_idx:02d}')
         shard_results, shard_long, shard_short = scan_stage2_dataset(stage2, mapped, stderr_path)
         deep_scan_count += len(stage2)
         miss2.update(shard_miss)
@@ -1101,7 +1490,7 @@ def main():
             }, ensure_ascii=False, indent=2, default=str),
             encoding='utf-8',
         )
-        append_log(
+        log_info(
             stderr_path,
             f"STAGE2_SHARD_DONE shard={shard_idx}/{len(shard_lists)} downloaded={len(stage2)} misses={len(shard_miss)} candidates={len(shard_results)}"
         )
@@ -1142,7 +1531,7 @@ def main():
             'Nasdaq Trader nasdaqlisted.txt',
             'Nasdaq Trader otherlisted.txt',
             'Yahoo Finance / yfinance 日线 OHLCV',
-            '回調日過去5個交易日平均交易額分組（1000萬-5000萬美元；5000萬美元以上）',
+            '回調日過去20個交易日平均交易額分組（2000萬-5000萬美元；5000萬美元以上）',
         ],
         'universe_total': int(len(original_symbols)),
         'liquid_count': int(len(liquid)),
@@ -1165,7 +1554,7 @@ def main():
         'top10_short_50m_plus': top10_short_50m_plus,
     }
     (artifact_dir / 'final_output.json').write_text(json.dumps(out, ensure_ascii=False, indent=2, default=str), encoding='utf-8')
-    append_log(stderr_path, f"SCAN_DONE deep_scan={deep_scan_count} candidates={len(results)} deduped={len(deduped)}")
+    log_info(stderr_path, f"SCAN_DONE deep_scan={deep_scan_count} candidates={len(results)} deduped={len(deduped)}")
     if args.format == 'markdown':
         print(render_markdown_report(out))
     else:
