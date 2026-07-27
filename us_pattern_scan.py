@@ -30,7 +30,17 @@ from config import (
 from logging_utils import get_logger, log_info, log_warning, log_error, log_debug
 from cache_utils import get_cache, BarCache
 
+# Compatibility function for scan_cli.py
+def append_log(log_path: str, message: str):
+    """Legacy append_log function - uses standard logging instead."""
+    import logging
+    logger = logging.getLogger('pullback_scan')
+    logger.info(message)
+
 UA = "Mozilla/5.0 (X11; Linux x86_64) Hermes-Agent/1.0"
+
+NASDAQ_LISTED_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt"
+OTHER_LISTED_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt"
 
 
 def _hard_timeout_handler(signum, frame):
