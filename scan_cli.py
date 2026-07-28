@@ -9,6 +9,7 @@ import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Union
 
 import pandas as pd
 
@@ -20,10 +21,10 @@ from us_pattern_scan import (
     download_bars, split_into_shards,
     scan_stage2_dataset,
     trailing_avg_dollar_volume, liquidity_band_from_avg_dollar_volume,
+    log_info as append_log,
     make_result, clone_row_for_liquidity_band,
     render_markdown_report,
 )
-from logging_utils import log_info as append_log
 
 
 def run_scan(
@@ -35,7 +36,7 @@ def run_scan(
     stage1_period: str = '1mo',
     stage1_batch: int = 90,
     stage2_batch: int = 120,
-) -> dict:
+) -> Union[str, dict]:
     """
     Run the full scan pipeline.
     

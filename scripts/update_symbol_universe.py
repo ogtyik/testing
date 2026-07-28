@@ -113,10 +113,32 @@ def build_universe_frame(nasdaq_text: str, other_text: str) -> pd.DataFrame:
 
 
 def build_exclusion_rows(df: pd.DataFrame, *, stderr_path: str, period: str, batch: int, phase: str):
+    from cache_utils import get_cache
+    cache = get_cache()
+    
     symbols = df['Symbol'].astype(str).tolist()
     mapped = {base.yahoo_symbol(sym): sym for sym in symbols}
     yahoo_symbols = list(mapped.keys())
-    bars, misses = base.download_bars(yahoo_symbols, period, stderr_path, batch=batch, phase=phase)
+    
+    # Try to get from cache first
+    cached_bars = {}
+    to_download = []
+    for sym in yahoo_symbols:
+        cached = cache.get(sym, period)
+        if cached is not None:
+            cached_bars[sym] = cached
+        else:
+            to_download.append(sym)
+    
+    bars = cached_bars
+    misses = set()
+    
+    if to_download:
+        downloaded_bars, misses = base.download_bars(to_download, period, stderr_path, batch=batch, phase=phase)
+        # Save newly downloaded bars to cache
+        for sym, df in downloaded_bars.items():
+            cache.set(sym, period, df)
+        bars.update(downloaded_bars)
     meta_by_symbol = {str(row['Symbol']): row for row in df.to_dict('records')}
     rows: list[dict] = []
     smallcap_symbols: list[str] = []

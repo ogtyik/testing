@@ -199,11 +199,34 @@ def split_into_shards(seq, shard_count):
 def download_bars(symbols, period, stderr_path, batch=200, phase='DOWNLOAD'):
     frames = []
     misses = set()
-    total_batches = max(1, math.ceil(len(symbols) / batch)) if symbols else 0
-    for group_idx, group in enumerate(chunked(symbols, batch), start=1):
+    
+    # Initialize cache
+    from cache_utils import get_cache
+    cache = get_cache()
+    
+    # 1. Try to get from cache first
+    cached_frames = {}
+    to_download = []
+    cache_hits = 0
+    cache_misses = 0
+    
+    for sym in symbols:
+        cached = cache.get(sym, period)
+        if cached is not None:
+            cached_frames[sym] = cached
+            cache_hits += 1
+        else:
+            to_download.append(sym)
+            cache_misses += 1
+    
+    if cache_hits > 0:
+        log_info(f"Cache: hits={cache_hits} misses={cache_misses} for {len(symbols)} symbols period={period}")
+    
+    total_batches = max(1, math.ceil(len(to_download) / batch)) if to_download else 0
+    for group_idx, group in enumerate(chunked(to_download, batch), start=1):
         batch_start = time.time()
         log_info(
-            f"{phase}_BATCH_START period={period} batch={group_idx}/{total_batches} size={len(group)} accumulated_ok={len(frames)} accumulated_miss={len(misses)}"
+            f"{phase}_BATCH_START period={period} batch={group_idx}/{total_batches} size={len(group)} accumulated_ok={len(frames) + len(cached_frames)} accumulated_miss={len(misses)}"
         )
         tickers = ' '.join(group)
         time.sleep(0.35 + random.uniform(0.0, 0.55))
@@ -232,14 +255,12 @@ def download_bars(symbols, period, stderr_path, batch=200, phase='DOWNLOAD'):
                 last_error = e
             wait_s = 0.8 * attempt + random.uniform(0.6, 1.8)
             log_info(
-                stderr_path,
                 f"{phase}_RETRY period={period} batch={group_idx}/{total_batches} attempt={attempt} size={len(group)} wait={wait_s:.2f}s error={last_error}"
             )
             if attempt < 3:
                 time.sleep(wait_s)
         if data is None or len(data) == 0:
             log_info(
-                stderr_path,
                 f"{phase}_ERROR period={period} batch={group_idx}/{total_batches} sample={group[:5]} error={last_error}"
             )
             misses.update(group)
@@ -289,8 +310,18 @@ def download_bars(symbols, period, stderr_path, batch=200, phase='DOWNLOAD'):
             f"{phase}_BATCH_DONE period={period} batch={group_idx}/{total_batches} size={len(group)} ok={batch_ok} miss={batch_miss} cumulative_ok={len(frames)} cumulative_miss={len(misses)} elapsed={elapsed:.2f}s"
         )
         time.sleep(0.15)
-    out = {}
+    
+    # Merge cached frames with downloaded frames
+    all_frames = cached_frames.copy()
     for sym, df in frames:
+        all_frames[sym] = df
+    
+    # Save downloaded frames to cache
+    for sym, df in frames:
+        cache.set(sym, period, df)
+    
+    out = {}
+    for sym, df in all_frames.items():
         cols = {c.lower(): c for c in df.columns}
         needed = [cols.get('date'), cols.get('open'), cols.get('high'), cols.get('low'), cols.get('close'), cols.get('volume')]
         if any(c is None for c in needed):
@@ -368,31 +399,34 @@ def reference_close_n_trading_days_ago(df, idx, days=DIRECTION_FILTER_DAYS):
 
 def passes_direction_filter_on_idx(df, idx, bullish=True, days=DIRECTION_FILTER_DAYS, min_pct=DIRECTION_FILTER_MIN_PCT):
     """
-    Direction filter with close position check.
-    For bullish: close must be in upper 40% of day's range
-    For bearish: close must be in lower 40% of day's range
-    Also checks traditional direction filter as fallback.
+    Direction filter with close position as bonus (not hard filter).
+    For bullish: close in upper 40% gives bonus, relative 5-day gain >= 1% required
+    For bearish: close in lower 40% gives bonus, relative 5-day drop >= 1% required
     """
     ref_close = reference_close_n_trading_days_ago(df, idx, days=days)
     if ref_close is None:
-        return False
+        return False, 0
     current_close = float(df.iloc[idx]['Close'])
     
-    # Close position filter (primary)
+    bonus = 0
+    # Close position as bonus (not hard filter)
     high = float(df.iloc[idx]['High'])
     low = float(df.iloc[idx]['Low'])
     if high > low:
         close_position = (current_close - low) / (high - low)
-        if bullish and close_position < MIN_CLOSE_POSITION_PCT:
-            return False
-        if (not bullish) and close_position > (1 - MIN_CLOSE_POSITION_PCT):
-            return False
+        if bullish and close_position >= MIN_CLOSE_POSITION_PCT:
+            bonus += 4
+        elif (not bullish) and close_position <= (1 - MIN_CLOSE_POSITION_PCT):
+            bonus += 4
     
-    # Traditional direction filter (secondary check)
+    # Traditional direction filter (primary check)
     pct = (current_close / ref_close - 1.0) * 100.0
     if bullish:
-        return pct >= min_pct
-    return pct <= -min_pct
+        passed = pct >= min_pct
+    else:
+        passed = pct <= -min_pct
+    
+    return passed, bonus
 
 
 def trailing_avg_dollar_volume(df, idx, days=5):
@@ -437,7 +471,8 @@ def filter_recent_windows_by_direction(df, windows, bullish=True, days=DIRECTION
         liquidity_band = liquidity_band_from_avg_dollar_volume(avg_dollar_volume)
         if not liquidity_band:
             continue
-        if passes_direction_filter_on_idx(df, idx, bullish=bullish, days=days, min_pct=min_pct):
+        passed, _ = passes_direction_filter_on_idx(df, idx, bullish=bullish, days=days, min_pct=min_pct)
+        if passed:
             new_w = dict(w)
             avg_dollar_volume_val = float(avg_dollar_volume if avg_dollar_volume is not None else 0.0)
             new_w['avg_20d_dollar_volume'] = round(avg_dollar_volume_val, 2)
@@ -1024,6 +1059,9 @@ def scan_long(symbol, df, extrema_cache=None):
             if confirm_idx is None:
                 continue
             global_confirm = base_offset + confirm_idx
+            # Check confirm age limit
+            if (len(df) - global_confirm) > PULLBACK_MAX_CONFIRM_AGE_DAYS:
+                continue
             if global_confirm < len(df) - 30:
                 continue
             trendline_break = find_recent_desc_trendline_break(df, global_confirm, lookback=SHORT_TREND_LOOKBACK, window=SWING_WINDOW)
@@ -1057,8 +1095,12 @@ def scan_long(symbol, df, extrema_cache=None):
                 touched_support = (zone_low * 0.985 <= low <= zone_high * 1.015)
                 touched_chip = False
                 if chip_zone:
-                    cl, ch, _, _ = chip_zone
+                    cl, ch, _, time_weight = chip_zone
                     touched_chip = (cl*0.99 <= close <= ch*1.01) or (cl*0.99 <= low <= ch*1.01)
+                    # Use time_weight for chip zone bonus
+                    if touched_chip:
+                        time_weight = chip_zone[3] if chip_zone and len(chip_zone) > 3 else 1.0
+                        bonus += 6 * time_weight
                 if not (touched_support or touched_chip):
                     continue
                 # local pullback low (recent once)
@@ -1085,7 +1127,8 @@ def scan_long(symbol, df, extrema_cache=None):
                     if touched_support:
                         bonus += 8
                     if touched_chip:
-                        bonus += 6
+                        time_weight = chip_zone[3] if chip_zone and len(chip_zone) > 3 else 1.0
+                        bonus += 6 * time_weight
                     if touched_support and touched_chip:
                         bonus += 4
                     if close >= fib618:
@@ -1113,10 +1156,10 @@ def scan_long(symbol, df, extrema_cache=None):
                 continue
             recent_windows = build_recent_windows(df, qualifying_pullbacks, bullish=True, max_windows=3, max_gap_days=3)
             recent_windows = filter_recent_windows_by_direction(df, recent_windows, bullish=True, days=DIRECTION_FILTER_DAYS, min_pct=DIRECTION_FILTER_MIN_PCT)
-            pullback_or_latest_ok = (
-                passes_direction_filter_on_idx(df, recent_pullback, bullish=True, days=DIRECTION_FILTER_DAYS, min_pct=DIRECTION_FILTER_MIN_PCT)
-                or passes_direction_filter_on_idx(df, len(df) - 1, bullish=True, days=DIRECTION_FILTER_DAYS, min_pct=DIRECTION_FILTER_MIN_PCT)
-            )
+            pullback_ok, pullback_bonus = passes_direction_filter_on_idx(df, recent_pullback, bullish=True, days=DIRECTION_FILTER_DAYS, min_pct=DIRECTION_FILTER_MIN_PCT)
+            latest_ok, latest_bonus = passes_direction_filter_on_idx(df, len(df) - 1, bullish=True, days=DIRECTION_FILTER_DAYS, min_pct=DIRECTION_FILTER_MIN_PCT)
+            pullback_or_latest_ok = pullback_ok or latest_ok
+            direction_bonus = max(pullback_bonus, latest_bonus)
             if not pullback_or_latest_ok:
                 continue
             if recent_windows:
@@ -1136,6 +1179,7 @@ def scan_long(symbol, df, extrema_cache=None):
             score += breakout_vol_bonus
             if long_term_trend_break is not None:
                 score += LONG_TERM_TREND_BONUS
+            score += direction_bonus
             logic = '双底下破后回升站回支撑区上方并打破最近下降趋势线，近期回踩支撑/籌碼密集區；同時碰平台位 + 籌碼密集區更佳，中途若跌穿0.618需5日内阳烛或裂口收回'
             # 新增：52週最低位接近度加分
             week52_bonus = calc_week52_proximity_bonus_long(df, recent_pullback)
@@ -1221,6 +1265,9 @@ def scan_short(symbol, df, extrema_cache=None):
             if confirm_idx is None:
                 continue
             global_confirm = base_offset + confirm_idx
+            # Check confirm age limit
+            if (len(df) - global_confirm) > PULLBACK_MAX_CONFIRM_AGE_DAYS:
+                continue
             if global_confirm < len(df) - 30:
                 continue
             trendline_break = find_recent_asc_trendline_break(df, global_confirm, lookback=SHORT_TREND_LOOKBACK, window=SWING_WINDOW)
@@ -1253,8 +1300,12 @@ def scan_short(symbol, df, extrema_cache=None):
                 touched_res = (zone_low * 0.985 <= high <= zone_high * 1.015)
                 touched_chip = False
                 if chip_zone:
-                    cl, ch, _, _ = chip_zone
+                    cl, ch, _, time_weight = chip_zone
                     touched_chip = (cl*0.99 <= close <= ch*1.01) or (cl*0.99 <= high <= ch*1.01)
+                    # Use time_weight for chip zone bonus
+                    if touched_chip:
+                        time_weight = chip_zone[3] if chip_zone and len(chip_zone) > 3 else 1.0
+                        bonus += 6 * time_weight
                 if not (touched_res or touched_chip):
                     continue
                 if k+1 < len(df) and high >= float(df.iloc[k-1]['High']) and high >= float(df.iloc[k+1]['High']):
@@ -1280,7 +1331,8 @@ def scan_short(symbol, df, extrema_cache=None):
                     if touched_res:
                         bonus += 8
                     if touched_chip:
-                        bonus += 6
+                        time_weight = chip_zone[3] if chip_zone and len(chip_zone) > 3 else 1.0
+                        bonus += 6 * time_weight
                     if touched_res and touched_chip:
                         bonus += 4
                     if close <= fib618:
@@ -1308,10 +1360,10 @@ def scan_short(symbol, df, extrema_cache=None):
                 continue
             recent_windows = build_recent_windows(df, qualifying_pullbacks, bullish=False, max_windows=3, max_gap_days=3)
             recent_windows = filter_recent_windows_by_direction(df, recent_windows, bullish=False, days=DIRECTION_FILTER_DAYS, min_pct=DIRECTION_FILTER_MIN_PCT)
-            pullback_or_latest_ok = (
-                passes_direction_filter_on_idx(df, recent_pullback, bullish=False, days=DIRECTION_FILTER_DAYS, min_pct=DIRECTION_FILTER_MIN_PCT)
-                or passes_direction_filter_on_idx(df, len(df) - 1, bullish=False, days=DIRECTION_FILTER_DAYS, min_pct=DIRECTION_FILTER_MIN_PCT)
-            )
+            pullback_ok, pullback_bonus = passes_direction_filter_on_idx(df, recent_pullback, bullish=False, days=DIRECTION_FILTER_DAYS, min_pct=DIRECTION_FILTER_MIN_PCT)
+            latest_ok, latest_bonus = passes_direction_filter_on_idx(df, len(df) - 1, bullish=False, days=DIRECTION_FILTER_DAYS, min_pct=DIRECTION_FILTER_MIN_PCT)
+            pullback_or_latest_ok = pullback_ok or latest_ok
+            direction_bonus = max(pullback_bonus, latest_bonus)
             if not pullback_or_latest_ok:
                 continue
             if recent_windows:
@@ -1331,6 +1383,7 @@ def scan_short(symbol, df, extrema_cache=None):
             score += breakout_vol_bonus
             if long_term_trend_break is not None:
                 score += LONG_TERM_TREND_BONUS
+            score += direction_bonus
             logic = '双顶上破后跌回阻力区下方并跌破最近上升趋势线，近期回抽阻力/籌碼密集區；同時碰平台位 + 籌碼密集區更佳，中途若升穿0.618需5日内阴烛或裂口跌回'
             # 新增：52週最高位接近度加分
             week52_bonus = calc_week52_proximity_bonus_short(df, recent_pullback)
