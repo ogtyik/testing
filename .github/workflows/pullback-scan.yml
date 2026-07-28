@@ -89,15 +89,23 @@ jobs:
       - name: Append latest markdown to job summary
         shell: bash
         run: |
-          latest_md=$(find output -name 'pullback_scan.md' | sort | tail -n 1)
-          echo '## Latest report' >> "$GITHUB_STEP_SUMMARY"
-          echo '' >> "$GITHUB_STEP_SUMMARY"
-          cat "$latest_md" >> "$GITHUB_STEP_SUMMARY"
+          latest_md=$(find output -name 'us_pullback_scan.md' -o -name 'pullback_scan.md' | sort | tail -n 1)
+          if [ -f "$latest_md" ]; then
+            echo '## Latest report' >> "$GITHUB_STEP_SUMMARY"
+            echo '' >> "$GITHUB_STEP_SUMMARY"
+            cat "$latest_md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No markdown report found"
+          fi
 
       - name: Generate Discord embed payload
         run: |
-          latest_json=$(find output -name 'pullback_scan.json' | sort | tail -n 1)
-          python scripts/render_discord.py "$latest_json" output/
+          latest_json=$(find output -name 'final_output.json' | sort | tail -n 1)
+          if [ -f "$latest_json" ]; then
+            python scripts/render_discord.py "$latest_json" output/
+          else
+            echo "No JSON report found"
+          fi
 
       - name: Upload Discord payload artifact
         uses: actions/upload-artifact@v4
