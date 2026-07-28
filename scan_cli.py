@@ -98,7 +98,6 @@ def run_scan(
     monthly_exclude_path = ROOT / 'data' / 'universe' / 'monthly_excluded_symbols.json'
     monthly_exclusions = set()
     if monthly_exclude_path.exists():
-        import json
         payload = json.loads(monthly_exclude_path.read_text(encoding='utf-8'))
         for sym in payload.get('generated_symbols', []):
             sym = str(sym).strip().upper()
