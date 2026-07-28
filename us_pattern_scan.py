@@ -1032,7 +1032,7 @@ def scan_stage2_dataset(stage2, mapped, stderr_path):
 def scan_long(symbol, df, extrema_cache=None):
     if len(df) < 140:
         return None
-    if extrema_cache is not None and symbol in extrema_cache:
+    if extrema_cache is not None and symbol in extrema_cache and 'low' in extrema_cache[symbol]:
         sdf, lows = extrema_cache[symbol]['low']
     else:
         sdf, lows = local_extrema(df, 'low', 90, SWING_WINDOW)
@@ -1238,7 +1238,7 @@ def scan_long(symbol, df, extrema_cache=None):
 def scan_short(symbol, df, extrema_cache=None):
     if len(df) < 140:
         return None
-    if extrema_cache is not None and symbol in extrema_cache:
+    if extrema_cache is not None and symbol in extrema_cache and 'high' in extrema_cache[symbol]:
         sdf, highs = extrema_cache[symbol]['high']
     else:
         sdf, highs = local_extrema(df, 'high', 90, SWING_WINDOW)
