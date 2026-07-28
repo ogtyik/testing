@@ -77,7 +77,8 @@ jobs:
       - name: Run scan
         env:
           HERMES_SCAN_STAGE2_PERIOD: ${{ github.event.inputs.stage2_period || '1y' }}
-        run: bash scripts/run_scan.sh
+        shell: bash
+        run: scripts/run_scan.sh
 
       - name: Upload output artifacts
         uses: actions/upload-artifact@v4
