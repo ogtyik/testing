@@ -63,9 +63,7 @@ def run_scan(
         artifact_dir = stderr_path.parent / (stderr_path.stem + '.artifacts')
     artifact_dir.mkdir(parents=True, exist_ok=True)
     
-    append_log(
-        stderr_path,
-        f"SCAN_START format={format} max_symbols={max_symbols or 'all'} "
+    append_log(f"SCAN_START format={format} max_symbols={max_symbols or 'all'} "
         f"shards={max(1, shards)} stage1_period={stage1_period} "
         f"stage1_batch={stage1_batch} stage2_batch={stage2_batch}"
     )
@@ -88,7 +86,7 @@ def run_scan(
     mapped = {yahoo_symbol(sym): sym for sym in original_symbols}
     yahoo_symbols = list(mapped.keys())
     
-    append_log(stderr_path, f"STAGE1_START universe={len(yahoo_symbols)}")
+    append_log(f"STAGE1_START universe={len(yahoo_symbols)}")
     
     # Stage 1: Liquidity screening
     stage1, miss1 = download_bars(
@@ -105,7 +103,7 @@ def run_scan(
         if avg_dollar_vol_20d is not None and avg_dollar_vol_20d >= 20_000_000:
             liquid.append(ys)
     
-    append_log(stderr_path, f"STAGE1_DONE ok={len(stage1)} liquid={len(liquid)} misses={len(miss1)}")
+    append_log(f"STAGE1_DONE ok={len(stage1)} liquid={len(liquid)} misses={len(miss1)}")
     
     # Save liquid symbols
     (artifact_dir / 'liquid_symbols.json').write_text(
@@ -128,7 +126,7 @@ def run_scan(
     shard_summaries = []
     
     for shard_idx, shard_symbols in enumerate(shard_lists, start=1):
-        append_log(stderr_path, f"STAGE2_SHARD_START shard={shard_idx}/{len(shard_lists)} symbols={len(shard_symbols)}")
+        append_log(f"STAGE2_SHARD_START shard={shard_idx}/{len(shard_lists)} symbols={len(shard_symbols)}")
         stage2, shard_miss = download_bars(
             shard_symbols, '1y', stderr_path,
             batch=stage2_batch, phase=f'STAGE2_SHARD_{shard_idx:02d}'
@@ -164,9 +162,7 @@ def run_scan(
             encoding='utf-8',
         )
         
-        append_log(
-            stderr_path,
-            f"STAGE2_SHARD_DONE shard={shard_idx}/{len(shard_lists)} "
+        append_log(f"STAGE2_SHARD_DONE shard={shard_idx}/{len(shard_lists)} "
             f"downloaded={len(stage2)} misses={len(shard_miss)} candidates={len(shard_results)}"
         )
     
@@ -238,7 +234,7 @@ def run_scan(
         encoding='utf-8'
     )
     
-    append_log(stderr_path, f"SCAN_DONE deep_scan={deep_scan_count} candidates={len(results)} deduped={len(deduped)}")
+    append_log(f"SCAN_DONE deep_scan={deep_scan_count} candidates={len(results)} deduped={len(deduped)}")
     
     if format == 'markdown':
         return render_markdown_report(out)
