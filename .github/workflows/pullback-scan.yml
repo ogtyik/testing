@@ -74,6 +74,9 @@ jobs:
             python scripts/update_symbol_universe.py
           fi
 
+      - name: Make scripts executable
+        run: chmod +x scripts/*.sh
+
       - name: Run scan
         env:
           HERMES_SCAN_STAGE2_PERIOD: ${{ github.event.inputs.stage2_period || '1y' }}
