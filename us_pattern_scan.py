@@ -537,8 +537,29 @@ def find_chip_dense_zone(df, around_idx, lookback=30, bins=24):
     width = max((price_high - price_low) / bins * 1.5, peak_mid * 0.006)
     
     # Calculate time weight based on when peak formed
-    # Find the date of peak formation (approximate by looking at where peak price was most traded)
-    peak_date = df.iloc[around_idx]['Date']
+    # Find the date of peak formation by finding the bar with max volume in the peak price bin
+    peak_bin_low = float(edges[peak_idx])
+    peak_bin_high = float(edges[peak_idx + 1])
+    
+    # Find rows that contributed to this peak bin
+    peak_vol_contrib = 0.0
+    peak_date = df.iloc[around_idx]['Date']  # fallback to current date
+    
+    for _, row in seg.iterrows():
+        lo = float(row['Low'])
+        hi = float(row['High'])
+        if not np.isfinite(lo) or not np.isfinite(hi) or hi < lo:
+            continue
+        # Check if this bar overlaps with the peak bin
+        overlap = max(0.0, min(hi, peak_bin_high) - max(lo, peak_bin_low))
+        if overlap > 0:
+            span = hi - lo
+            vol = max(float(row['Volume']), 0.0)
+            contrib = vol * (overlap / span) if span > 0 else 0.0
+            if contrib > peak_vol_contrib:
+                peak_vol_contrib = contrib
+                peak_date = row['Date']
+    
     # Weight decreases with age - recent peaks get higher weight
     days_ago = (df.iloc[around_idx]['Date'] - peak_date).days if isinstance(peak_date, pd.Timestamp) else 0
     time_weight = max(0.5, 1.0 - days_ago / 30.0)
@@ -1097,10 +1118,7 @@ def scan_long(symbol, df, extrema_cache=None):
                 if chip_zone:
                     cl, ch, _, time_weight = chip_zone
                     touched_chip = (cl*0.99 <= close <= ch*1.01) or (cl*0.99 <= low <= ch*1.01)
-                    # Use time_weight for chip zone bonus
-                    if touched_chip:
-                        time_weight = chip_zone[3] if chip_zone and len(chip_zone) > 3 else 1.0
-                        bonus += 6 * time_weight
+                    # time_weight is used later when bonus is calculated
                 if not (touched_support or touched_chip):
                     continue
                 # local pullback low (recent once)
@@ -1302,10 +1320,7 @@ def scan_short(symbol, df, extrema_cache=None):
                 if chip_zone:
                     cl, ch, _, time_weight = chip_zone
                     touched_chip = (cl*0.99 <= close <= ch*1.01) or (cl*0.99 <= high <= ch*1.01)
-                    # Use time_weight for chip zone bonus
-                    if touched_chip:
-                        time_weight = chip_zone[3] if chip_zone and len(chip_zone) > 3 else 1.0
-                        bonus += 6 * time_weight
+                    # time_weight is used later when bonus is calculated
                 if not (touched_res or touched_chip):
                     continue
                 if k+1 < len(df) and high >= float(df.iloc[k-1]['High']) and high >= float(df.iloc[k+1]['High']):
