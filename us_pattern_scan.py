@@ -1556,7 +1556,13 @@ def aggregate_shard_results(artifact_dir: str, output_dir: str = '') -> str:
         with open(prepare_file, 'r', encoding='utf-8') as f:
             prepare_data = json.load(f)
             out['universe_total'] = prepare_data.get('total_symbols', 0)
-            out['liquid_count'] = prepare_data.get('liquid_count', 0)
+            # In matrix mode, liquid_count equals total_symbols (all symbols passed Stage 1 filter in prepare)
+            liquid_count = prepare_data.get('liquid_count', 0)
+            if liquid_count == 0 and out['universe_total'] > 0:
+                # Matrix mode: all symbols are pre-filtered and considered liquid
+                out['liquid_count'] = out['universe_total']
+            else:
+                out['liquid_count'] = liquid_count
             out['stage1_misses'] = prepare_data.get('stage1_misses', 0)
     
     # Save final output
