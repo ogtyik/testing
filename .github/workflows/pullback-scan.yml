@@ -69,9 +69,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          WORKSPACE_DIR=".tmp/scan_prepare"
           UNIVERSE_SHARDS="${{ github.event.inputs.universe_shards || '12' }}"
           WORKER_SHARDS_PER_JOB="${{ github.event.inputs.worker_shards_per_job || '3' }}"
+          # WORKSPACE_DIR is now provided via env
           
           python - <<'PY'
           import json
@@ -184,7 +184,6 @@ jobs:
           UNIVERSE_SHARDS: ${{ github.event.inputs.universe_shards || '12' }}
           WORKER_SHARDS_PER_JOB: ${{ github.event.inputs.worker_shards_per_job || '3' }}
           WORKSPACE_DIR: .tmp/scan_prepare
-          WORKSPACE_DIR: .tmp/scan_prepare
 
       - name: Upload prepare workspace
         uses: actions/upload-artifact@v4
@@ -234,7 +233,7 @@ jobs:
           HERMES_SCAN_STAGE1_PERIOD: ${{ github.event.inputs.stage1_period || '1mo' }}
           HERMES_SCAN_STAGE1_BATCH: ${{ github.event.inputs.stage1_batch || '120' }}
           HERMES_SCAN_STAGE2_BATCH: ${{ github.event.inputs.stage2_batch || '100' }}
-          HERMES_SCAN_SHARDS: ${{ matrix.shard_count }}
+          HERMES_SCAN_SHARDS: 1
           HERMES_SCAN_ARTIFACT_DIR: ${{ runner.temp }}/artifacts/shard_${{ matrix.shard_index }}
         shell: bash
         run: |
@@ -245,9 +244,9 @@ jobs:
           
           python scripts/scan_cli.py \
             --format markdown \
-            --max-symbols ${{ matrix.symbol_count }} \
+            --symbols "$SYMBOLS" \
             --stderr-path ${{ runner.temp }}/scan_shard_${{ matrix.shard_index }}_stderr.log \
-            --shards ${{ matrix.shard_count }} \
+            --shards 1 \
             --artifact-dir ${{ runner.temp }}/artifacts/shard_${{ matrix.shard_index }} \
             --stage1-period ${{ github.event.inputs.stage1_period || '1mo' }} \
             --stage1-batch ${{ github.event.inputs.stage1_batch || '120' }} \
