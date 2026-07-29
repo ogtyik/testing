@@ -290,6 +290,16 @@ jobs:
           merge-multiple: true
           path: .tmp/scan_artifacts
 
+      - name: Download prepare workspace
+        uses: actions/download-artifact@v4
+        with:
+          name: scan-prepare
+          path: .tmp/scan_prepare
+
+      - name: Copy prepare.json to scan_artifacts for aggregate
+        run: |
+          cp .tmp/scan_prepare/prepare.json .tmp/scan_artifacts/prepare.json
+
       - name: Aggregate results
         shell: bash
         run: |
