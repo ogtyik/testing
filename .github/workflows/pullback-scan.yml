@@ -240,7 +240,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          SHARD_JSON=".tmp/scan_prepare/shard_${{ matrix.shard_index }}.json"
+          # shard files are saved with zero-padded index (e.g., shard_01.json, shard_02.json)
+          SHARD_NUM=$(printf "%02d" ${{ matrix.shard_index }})
+          SHARD_JSON=".tmp/scan_prepare/shard_${SHARD_NUM}.json"
           SYMBOLS=$(jq -r '.symbols | join(",")' "$SHARD_JSON")
           echo "Running scan for shard ${{ matrix.shard_index }} with ${{ matrix.symbol_count }} symbols"
           
@@ -254,7 +256,7 @@ jobs:
             --stage1-batch ${{ github.event.inputs.stage1_batch || '120' }} \
             --stage2-batch ${{ github.event.inputs.stage2_batch || '100' }} \
             --shard-index ${{ matrix.shard_index }} \
-            --total-shards ${{ matrix.shard_count }}
+            --total-shards ${{ needs.prepare.outputs.shard_count }}
 
       - name: Upload shard artifact
         uses: actions/upload-artifact@v4
