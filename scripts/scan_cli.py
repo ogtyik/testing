@@ -13,6 +13,10 @@ from typing import Union
 
 import pandas as pd
 
+# Add parent directory to sys.path so we can import us_pattern_scan
+ROOT_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT_DIR))
+
 # Import from the main scanner module
 from us_pattern_scan import (
     parse_nasdaq_listed, parse_other_listed, fetch_text,
