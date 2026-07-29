@@ -30,6 +30,10 @@ from config import (
 from logging_utils import get_logger, log_info, log_warning, log_error, log_debug
 from cache_utils import get_cache, BarCache
 
+# Forward declarations for functions used by aggregate_shard_results (to avoid circular imports)
+# These are defined later in this module
+# clone_row_for_liquidity_band, render_markdown_report
+
 # Compatibility function for scan_cli.py
 def append_log(log_path: str, message: str):
     """Legacy append_log function - uses standard logging instead."""
@@ -1435,6 +1439,139 @@ def scan_short(symbol, df, extrema_cache=None):
     )
     return best
 
+
+
+
+def aggregate_shard_results(artifact_dir: str, output_dir: str = '') -> str:
+    """
+    Aggregate shard results from matrix parallel scan.
+    
+    Args:
+        artifact_dir: Directory containing shard_*.json files
+        output_dir: Optional output directory for final results
+    
+    Returns:
+        JSON string or markdown string of aggregated results
+    """
+    import json
+    from pathlib import Path
+    from datetime import datetime, timezone
+    
+    artifact_path = Path(artifact_dir)
+    if not artifact_path.exists():
+        raise ValueError(f"Artifact directory not found: {artifact_dir}")
+    
+    # Find all shard JSON files
+    shard_files = sorted(artifact_path.glob('shard_*.json'))
+    if not shard_files:
+        raise ValueError(f"No shard files found in {artifact_dir}")
+    
+    all_results = []
+    total_long = 0
+    total_short = 0
+    total_deep_scan = 0
+    total_misses = set()
+    shard_summaries = []
+    
+    for shard_file in shard_files:
+        with open(shard_file, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        
+        shard_summaries.append(data.get('summary', {}))
+        all_results.extend(data.get('results', []))
+        total_misses.update(data.get('miss_symbols', []))
+        
+        summary = data.get('summary', {})
+        total_long += summary.get('long_candidates', 0)
+        total_short += summary.get('short_candidates', 0)
+        total_deep_scan += summary.get('downloaded_symbols', 0)
+    
+    # Sort and deduplicate
+    all_results.sort(key=lambda x: (x.get('_sort_pullback', 0), x.get('score', 0), x.get('_sort_event', 0), x.get('_sort_confirm', 0)), reverse=True)
+    deduped = []
+    seen = set()
+    for row in all_results:
+        sym = row.get('symbol', '')
+        if sym in seen:
+            continue
+        deduped.append(row)
+        seen.add(sym)
+    
+    top10 = deduped[:10]
+    top10_long = [r for r in deduped if r.get('direction') == '做多'][:10]
+    top10_short = [r for r in deduped if r.get('direction') == '做空'][:10]
+    
+    # Band rows
+    band_rows_20m_to_50m = []
+    band_rows_50m_plus = []
+    for row in deduped:
+        row_20m_to_50m = clone_row_for_liquidity_band(row, '20m_to_50m')
+        row_50m_plus = clone_row_for_liquidity_band(row, '50m_plus')
+        if row_20m_to_50m:
+            band_rows_20m_to_50m.append(row_20m_to_50m)
+        if row_50m_plus:
+            band_rows_50m_plus.append(row_50m_plus)
+    
+    band_rows_20m_to_50m.sort(key=lambda x: (x.get('_sort_pullback', 0), x.get('score', 0), x.get('_sort_event', 0), x.get('_sort_confirm', 0)), reverse=True)
+    band_rows_50m_plus.sort(key=lambda x: (x.get('_sort_pullback', 0), x.get('score', 0), x.get('_sort_event', 0), x.get('_sort_confirm', 0)), reverse=True)
+    
+    top10_long_20m_to_50m = [r for r in band_rows_20m_to_50m if r.get('direction') == '做多'][:10]
+    top10_short_20m_to_50m = [r for r in band_rows_20m_to_50m if r.get('direction') == '做空'][:10]
+    top10_long_50m_plus = [r for r in band_rows_50m_plus if r.get('direction') == '做多'][:10]
+    top10_short_50m_plus = [r for r in band_rows_50m_plus if r.get('direction') == '做空'][:10]
+    
+    # Build output
+    out = {
+        'generated_at_utc': datetime.now(timezone.utc).isoformat(),
+        'data_sources': [
+            'Nasdaq Trader nasdaqlisted.txt',
+            'Nasdaq Trader otherlisted.txt',
+            'Yahoo Finance / yfinance 日线 OHLCV',
+            '回調日過去20個交易日平均交易額分組（2000萬-5000萬美元；5000萬美元以上）',
+        ],
+        'universe_total': 0,  # Will be updated from prepare metadata if available
+        'liquid_count': 0,
+        'deep_scan_count': total_deep_scan,
+        'stage1_misses': 0,
+        'stage2_misses': len(total_misses),
+        'candidate_total': len(all_results),
+        'long_candidates': total_long,
+        'short_candidates': total_short,
+        'stderr_log': '',
+        'artifact_dir': artifact_dir,
+        'shard_count': len(shard_files),
+        'shards': shard_summaries,
+        'top10': top10,
+        'top10_long': top10_long,
+        'top10_short': top10_short,
+        'top10_long_20m_to_50m': top10_long_20m_to_50m,
+        'top10_short_20m_to_50m': top10_short_20m_to_50m,
+        'top10_long_50m_plus': top10_long_50m_plus,
+        'top10_short_50m_plus': top10_short_50m_plus,
+    }
+    
+    # Try to load prepare metadata
+    prepare_file = artifact_path / 'prepare.json'
+    if prepare_file.exists():
+        with open(prepare_file, 'r', encoding='utf-8') as f:
+            prepare_data = json.load(f)
+            out['universe_total'] = prepare_data.get('total_symbols', 0)
+            out['liquid_count'] = prepare_data.get('liquid_count', 0)
+            out['stage1_misses'] = prepare_data.get('stage1_misses', 0)
+    
+    # Save final output
+    if output_dir:
+        output_path = Path(output_dir)
+    else:
+        output_path = artifact_path
+    output_path.mkdir(parents=True, exist_ok=True)
+    
+    final_output = output_path / 'final_output.json'
+    final_output.write_text(json.dumps(out, ensure_ascii=False, indent=2, default=str), encoding='utf-8')
+    
+    # Return markdown report
+    from us_pattern_scan import render_markdown_report
+    return render_markdown_report(out)
 
 def main():
     parser = argparse.ArgumentParser(description='U.S. pullback pattern scan')

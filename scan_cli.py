@@ -24,6 +24,7 @@ from us_pattern_scan import (
     log_info as append_log,
     make_result, clone_row_for_liquidity_band,
     render_markdown_report,
+    aggregate_shard_results,
 )
 
 
@@ -36,6 +37,9 @@ def run_scan(
     stage1_period: str = '1mo',
     stage1_batch: int = 90,
     stage2_batch: int = 120,
+    shard_index: int = 0,
+    total_shards: int = 1,
+    symbols: str = '',
 ) -> Union[str, dict]:
     """
     Run the full scan pipeline.
@@ -69,57 +73,78 @@ def run_scan(
         f"stage1_batch={stage1_batch} stage2_batch={stage2_batch}"
     )
     
-    # Download universe
-    nasdaq = parse_nasdaq_listed(fetch_text(NASDAQ_LISTED_URL))
-    other = parse_other_listed(fetch_text(OTHER_LISTED_URL))
-    uni = pd.concat([nasdaq, other], ignore_index=True)
-    uni = uni.drop_duplicates(subset=['Symbol']).reset_index(drop=True)
-    uni['keep'] = uni.apply(
-        lambda r: is_regular_security(r['Symbol'], r['name'], bool(r['etf']), bool(r['test_issue'])),
-        axis=1
-    )
-    uni = uni[uni['keep']].copy()
-    
-    # ---- New: Load and apply exclusion pool ----
-    ROOT = Path(__file__).resolve().parents[1]
-    
-    # Load manual exclusions
-    manual_exclude_path = ROOT / 'config' / 'exclude_symbols.txt'
-    manual_exclusions = set()
-    if manual_exclude_path.exists():
-        for raw in manual_exclude_path.read_text(encoding='utf-8').splitlines():
-            line = raw.strip().upper()
-            if line and not line.startswith('#'):
-                manual_exclusions.add(line)
-                manual_exclusions.add(line.replace('-', '.'))
-                manual_exclusions.add(line.replace('.', '-'))
-    
-    # Load monthly exclusions
-    monthly_exclude_path = ROOT / 'data' / 'universe' / 'monthly_excluded_symbols.json'
-    monthly_exclusions = set()
-    if monthly_exclude_path.exists():
-        payload = json.loads(monthly_exclude_path.read_text(encoding='utf-8'))
-        for sym in payload.get('generated_symbols', []):
-            sym = str(sym).strip().upper()
-            if sym:
-                monthly_exclusions.add(sym)
-                monthly_exclusions.add(sym.replace('-', '.'))
-                monthly_exclusions.add(sym.replace('.', '-'))
-    
-    all_exclusions = manual_exclusions | monthly_exclusions
-    pre_filter_count = len(uni)
-    if all_exclusions:
-        uni = uni[~uni['Symbol'].isin(all_exclusions)].copy()
-        append_log(f"Excluded {pre_filter_count - len(uni)} symbols using manual+monthly exclusion lists")
-    
-    # ---- Exclusion pool loading complete ----
+    # Download universe (or use provided symbols)
+    if symbols:
+        # Use provided symbols (matrix mode)
+        yahoo_symbols = [s.strip().upper() for s in symbols.split(',') if s.strip()]
+        original_symbols = [s.replace('-', '.') for s in yahoo_symbols]
+        mapped = {ys: ys.replace('-', '.') for ys in yahoo_symbols}
+        append_log(f"STAGE1_START universe={len(yahoo_symbols)} (matrix mode)")
+    else:
+        # Normal mode: download and filter universe
+        nasdaq = parse_nasdaq_listed(fetch_text(NASDAQ_LISTED_URL))
+        other = parse_other_listed(fetch_text(OTHER_LISTED_URL))
+        uni = pd.concat([nasdaq, other], ignore_index=True)
+        uni = uni.drop_duplicates(subset=['Symbol']).reset_index(drop=True)
+        uni['keep'] = uni.apply(
+            lambda r: is_regular_security(r['Symbol'], r['name'], bool(r['etf']), bool(r['test_issue'])),
+            axis=1
+        )
+        uni = uni[uni['keep']].copy()
+        
+        # ---- New: Load and apply exclusion pool ----
+        ROOT = Path(__file__).resolve().parents[1]
+        
+        # Load manual exclusions
+        manual_exclude_path = ROOT / 'config' / 'exclude_symbols.txt'
+        manual_exclusions = set()
+        if manual_exclude_path.exists():
+            for raw in manual_exclude_path.read_text(encoding='utf-8').splitlines():
+                line = raw.strip().upper()
+                if line and not line.startswith('#'):
+                    manual_exclusions.add(line)
+                    manual_exclusions.add(line.replace('-', '.'))
+                    manual_exclusions.add(line.replace('.', '-'))
+        
+        # Load monthly exclusions
+        monthly_exclude_path = ROOT / 'data' / 'universe' / 'monthly_excluded_symbols.json'
+        monthly_exclusions = set()
+        if monthly_exclude_path.exists():
+            payload = json.loads(monthly_exclude_path.read_text(encoding='utf-8'))
+            for sym in payload.get('generated_symbols', []):
+                sym = str(sym).strip().upper()
+                if sym:
+                    monthly_exclusions.add(sym)
+                    monthly_exclusions.add(sym.replace('-', '.'))
+                    monthly_exclusions.add(sym.replace('.', '-'))
+        
+        all_exclusions = manual_exclusions | monthly_exclusions
+        pre_filter_count = len(uni)
+        if all_exclusions:
+            uni = uni[~uni['Symbol'].isin(all_exclusions)].copy()
+            append_log(f"Excluded {pre_filter_count - len(uni)} symbols using manual+monthly exclusion lists")
+        
+        # ---- Exclusion pool loading complete ----
+        
+        if max_symbols and max_symbols > 0:
+            uni = uni.head(max_symbols).copy()
+        
+        original_symbols = uni['Symbol'].tolist()
+        mapped = {yahoo_symbol(sym): sym for sym in original_symbols}
+        yahoo_symbols = list(mapped.keys())
+        
+        append_log(f"STAGE1_START universe={len(yahoo_symbols)}")
     
     if max_symbols and max_symbols > 0:
         uni = uni.head(max_symbols).copy()
     
-    original_symbols = uni['Symbol'].tolist()
-    mapped = {yahoo_symbol(sym): sym for sym in original_symbols}
-    yahoo_symbols = list(mapped.keys())
+    if symbols:
+        # In matrix mode, symbols already set above
+        original_symbols = [mapped[ys] for ys in yahoo_symbols]
+    else:
+        original_symbols = uni['Symbol'].tolist()
+        mapped = {yahoo_symbol(sym): sym for sym in original_symbols}
+        yahoo_symbols = list(mapped.keys())
     
     append_log(f"STAGE1_START universe={len(yahoo_symbols)}")
     
@@ -160,11 +185,24 @@ def run_scan(
     miss2 = set()
     shard_summaries = []
     
-    for shard_idx, shard_symbols in enumerate(shard_lists, start=1):
-        append_log(f"STAGE2_SHARD_START shard={shard_idx}/{len(shard_lists)} symbols={len(shard_symbols)}")
+    # Determine which shards to process (for matrix parallel execution)
+    if total_shards > 1 and shard_index >= 0:
+        # Matrix mode: only process the assigned shard
+        if shard_index < len(shard_lists):
+            process_indices = [shard_index]
+        else:
+            process_indices = []
+    else:
+        # Sequential mode: process all shards
+        process_indices = list(range(len(shard_lists)))
+    
+    for shard_idx in process_indices:
+        shard_symbols = shard_lists[shard_idx]
+        shard_num = shard_idx + 1
+        append_log(f"STAGE2_SHARD_START shard={shard_num}/{len(shard_lists)} symbols={len(shard_symbols)}")
         stage2, shard_miss = download_bars(
             shard_symbols, '1y', stderr_path,
-            batch=stage2_batch, phase=f'STAGE2_SHARD_{shard_idx:02d}'
+            batch=stage2_batch, phase=f'STAGE2_SHARD_{shard_num:02d}'
         )
         shard_results, shard_long, shard_short = scan_stage2_dataset(
             stage2, mapped, stderr_path
@@ -176,7 +214,7 @@ def run_scan(
         short_count += shard_short
         
         shard_summary = {
-            'shard': shard_idx,
+            'shard': shard_num,
             'input_symbols': len(shard_symbols),
             'downloaded_symbols': len(stage2),
             'misses': len(shard_miss),
@@ -186,7 +224,7 @@ def run_scan(
         }
         shard_summaries.append(shard_summary)
         
-        shard_path = artifact_dir / f'shard_{shard_idx:02d}.json'
+        shard_path = artifact_dir / f'shard_{shard_num:02d}.json'
         shard_path.write_text(
             json.dumps({
                 'generated_at_utc': datetime.now(timezone.utc).isoformat(),
@@ -197,7 +235,7 @@ def run_scan(
             encoding='utf-8',
         )
         
-        append_log(f"STAGE2_SHARD_DONE shard={shard_idx}/{len(shard_lists)} "
+        append_log(f"STAGE2_SHARD_DONE shard={shard_num}/{len(shard_lists)} "
             f"downloaded={len(stage2)} misses={len(shard_miss)} candidates={len(shard_results)}"
         )
     
@@ -287,7 +325,19 @@ def main():
     parser.add_argument('--stage1-period', default=os.environ.get('HERMES_SCAN_STAGE1_PERIOD', '1mo'))
     parser.add_argument('--stage1-batch', type=int, default=int(os.environ.get('HERMES_SCAN_STAGE1_BATCH', '90')))
     parser.add_argument('--stage2-batch', type=int, default=int(os.environ.get('HERMES_SCAN_STAGE2_BATCH', '120')))
+    parser.add_argument('--shard-index', type=int, default=int(os.environ.get('HERMES_SCAN_SHARD_INDEX', '0')), help='Shard index (0-based) for matrix parallel scan')
+    parser.add_argument('--total-shards', type=int, default=int(os.environ.get('HERMES_SCAN_TOTAL_SHARDS', '1')), help='Total number of shards for matrix parallel scan')
+    parser.add_argument('--symbols', type=str, default='', help='Comma-separated list of Yahoo symbols to scan (bypasses universe download)')
+    parser.add_argument('--aggregate', type=str, default='', help='Path to directory with shard artifacts to aggregate')
+    parser.add_argument('--output', type=str, default='', help='Output directory for aggregated results')
     args = parser.parse_args()
+    
+    if args.aggregate:
+        # Aggregate mode: merge shard artifacts
+        from us_pattern_scan import aggregate_shard_results
+        result = aggregate_shard_results(args.aggregate, args.output)
+        print(result)
+        return
     
     result = run_scan(
         format=args.format,
@@ -298,6 +348,9 @@ def main():
         stage1_period=args.stage1_period,
         stage1_batch=args.stage1_batch,
         stage2_batch=args.stage2_batch,
+        shard_index=args.shard_index,
+        total_shards=args.total_shards,
+        symbols=args.symbols,
     )
     
     print(result)
