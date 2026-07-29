@@ -75,11 +75,18 @@ def run_scan(
     
     # Download universe (or use provided symbols)
     if symbols:
-        # Use provided symbols (matrix mode)
+        # Matrix mode: symbols provided by prepare step - SKIP Stage 1 entirely
         yahoo_symbols = [s.strip().upper() for s in symbols.split(',') if s.strip()]
         original_symbols = [s.replace('-', '.') for s in yahoo_symbols]
         mapped = {ys: ys.replace('-', '.') for ys in yahoo_symbols}
-        append_log(f"STAGE1_START universe={len(yahoo_symbols)} (matrix mode)")
+        append_log(f"MATRIX_MODE: processing {len(yahoo_symbols)} symbols directly (skipping Stage 1)")
+        # Override sharding parameters for matrix mode
+        shards = 1
+        total_shards = 1
+        shard_index = 0
+        miss1 = set()
+        # All provided symbols are considered liquid (already filtered in prepare)
+        liquid = yahoo_symbols
     else:
         # Normal mode: download and filter universe
         nasdaq = parse_nasdaq_listed(fetch_text(NASDAQ_LISTED_URL))
@@ -134,50 +141,44 @@ def run_scan(
         yahoo_symbols = list(mapped.keys())
         
         append_log(f"STAGE1_START universe={len(yahoo_symbols)}")
-    
-    if max_symbols and max_symbols > 0:
-        uni = uni.head(max_symbols).copy()
-    
-    if symbols:
-        # In matrix mode, symbols already set above
-        original_symbols = [mapped[ys] for ys in yahoo_symbols]
-    else:
-        original_symbols = uni['Symbol'].tolist()
-        mapped = {yahoo_symbol(sym): sym for sym in original_symbols}
-        yahoo_symbols = list(mapped.keys())
-    
-    append_log(f"STAGE1_START universe={len(yahoo_symbols)}")
-    
-    # Stage 1: Liquidity screening
-    stage1, miss1 = download_bars(
-        yahoo_symbols, stage1_period, stderr_path,
-        batch=stage1_batch, phase='STAGE1'
-    )
-    
-    liquid = []
-    for ys, df in stage1.items():
-        x = df.dropna(subset=['Close', 'Volume']).reset_index(drop=True)
-        if len(x) == 0:
-            continue
-        avg_dollar_vol_20d = trailing_avg_dollar_volume(x, len(x) - 1, days=20)
-        if avg_dollar_vol_20d is not None and avg_dollar_vol_20d >= 20_000_000:
-            liquid.append(ys)
-    
-    append_log(f"STAGE1_DONE ok={len(stage1)} liquid={len(liquid)} misses={len(miss1)}")
-    
-    # Save liquid symbols
-    (artifact_dir / 'liquid_symbols.json').write_text(
-        json.dumps({
-            'generated_at_utc': datetime.now(timezone.utc).isoformat(),
-            'universe_total': len(yahoo_symbols),
-            'liquid_count': len(liquid),
-            'liquid_symbols': liquid,
-        }, ensure_ascii=False, indent=2),
-        encoding='utf-8',
-    )
+        
+        # Stage 1: Liquidity screening
+        stage1, miss1 = download_bars(
+            yahoo_symbols, stage1_period, stderr_path,
+            batch=stage1_batch, phase='STAGE1'
+        )
+        
+        liquid = []
+        for ys, df in stage1.items():
+            x = df.dropna(subset=['Close', 'Volume']).reset_index(drop=True)
+            if len(x) == 0:
+                continue
+            avg_dollar_vol_20d = trailing_avg_dollar_volume(x, len(x) - 1, days=20)
+            if avg_dollar_vol_20d is not None and avg_dollar_vol_20d >= 20_000_000:
+                liquid.append(ys)
+        
+        append_log(f"STAGE1_DONE ok={len(stage1)} liquid={len(liquid)} misses={len(miss1)}")
+        
+        # Save liquid symbols
+        (artifact_dir / 'liquid_symbols.json').write_text(
+            json.dumps({
+                'generated_at_utc': datetime.now(timezone.utc).isoformat(),
+                'universe_total': len(yahoo_symbols),
+                'liquid_count': len(liquid),
+                'liquid_symbols': liquid,
+            }, ensure_ascii=False, indent=2),
+            encoding='utf-8',
+        )
     
     # Stage 2: Deep scan
-    shard_lists = split_into_shards(liquid, max(1, shards))
+    # In matrix mode (symbols provided), all symbols are the job's workload - don't shard further
+    if symbols:
+        # Matrix mode: all liquid symbols belong to this worker, process as single shard
+        shard_lists = [liquid]
+        shards = 1
+    else:
+        shard_lists = split_into_shards(liquid, max(1, shards))
+    
     results = []
     long_count = 0
     short_count = 0
