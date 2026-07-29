@@ -1461,8 +1461,8 @@ def aggregate_shard_results(artifact_dir: str, output_dir: str = '') -> str:
     if not artifact_path.exists():
         raise ValueError(f"Artifact directory not found: {artifact_dir}")
     
-    # Find all shard JSON files
-    shard_files = sorted(artifact_path.glob('shard_*.json'))
+    # Find all shard JSON files (recursive to handle subdirectories from merged artifacts)
+    shard_files = sorted(artifact_path.glob('**/shard_*.json'))
     if not shard_files:
         raise ValueError(f"No shard files found in {artifact_dir}")
     
