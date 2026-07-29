@@ -156,16 +156,17 @@ jobs:
                   })
                   job_idx += 1
           
-          os.makedirs(WORKSPACE_DIR, exist_ok=True)
+          workspace_dir = os.environ['WORKSPACE_DIR']
+          os.makedirs(workspace_dir, exist_ok=True)
           
           # Save for workers
           for job in matrix:
-              shard_path = os.path.join(WORKSPACE_DIR, f'shard_{job["shard_index"]:02d}.json')
+              shard_path = os.path.join(workspace_dir, f'shard_{job["shard_index"]:02d}.json')
               with open(shard_path, 'w', encoding='utf-8') as f:
                   json.dump(job, f, ensure_ascii=False)
           
           # Save prepare metadata
-          with open(os.path.join(WORKSPACE_DIR, 'prepare.json'), 'w', encoding='utf-8') as f:
+          with open(os.path.join(workspace_dir, 'prepare.json'), 'w', encoding='utf-8') as f:
               json.dump({
                   'status': 'prepared',
                   'total_symbols': len(filtered_symbols),
@@ -182,6 +183,7 @@ jobs:
         env:
           UNIVERSE_SHARDS: ${{ github.event.inputs.universe_shards || '12' }}
           WORKER_SHARDS_PER_JOB: ${{ github.event.inputs.worker_shards_per_job || '3' }}
+          WORKSPACE_DIR: .tmp/scan_prepare
           WORKSPACE_DIR: .tmp/scan_prepare
 
       - name: Upload prepare workspace
