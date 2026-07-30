@@ -288,6 +288,15 @@ def run_prepare(args) -> dict:
     if args.max_symbols and args.max_symbols > 0:
         df = df.head(args.max_symbols).copy()
 
+    # Detect Symbol column name case-insensitively
+    symbol_col = None
+    for col in df.columns:
+        if col.lower() == 'symbol':
+            symbol_col = col
+            break
+    if symbol_col is None:
+        raise ValueError(f"DataFrame missing 'Symbol' column. Available columns: {list(df.columns)}")
+
     us_symbols_csv = source_dir / 'us_symbols.csv'
     # Use actual Symbol column name for CSV output
     output_cols = [symbol_col, 'yahoo_symbol', 'name', 'etf', 'test_issue', 'source']
