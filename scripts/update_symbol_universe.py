@@ -116,16 +116,23 @@ def build_exclusion_rows(df: pd.DataFrame, *, stderr_path: str, period: str, bat
     from cache_utils import get_cache
     cache = get_cache()
     
-    # ALWAYS detect actual column name case-insensitively (ignore passed symbol_col)
-    # This handles case variations, BOM, whitespace, etc.
+    # Detect actual column name case-insensitively, strip whitespace
     actual_col = None
     for col in df.columns:
-        if col.lower() == 'symbol':
+        if col.lower().strip() == 'symbol':
             actual_col = col
             break
     if actual_col is None:
         raise ValueError(f"DataFrame missing 'Symbol' column. Available columns: {list(df.columns)}")
-    symbol_col = actual_col  # Force use of actual detected column name
+    
+    # Standardize column name to 'Symbol' for all downstream operations
+    if actual_col != 'Symbol':
+        df.rename(columns={actual_col: 'Symbol'}, inplace=True)
+    symbol_col = 'Symbol'  # Fixed name for all subsequent operations
+    
+    # DEBUG: Log normalized column
+    import logging
+    logging.info(f"BUILD_EXCL_COLUMN_NORMALIZED: symbol_col={symbol_col}, df_columns={list(df.columns)}")
     
     symbols = df[symbol_col].astype(str).tolist()
     mapped = {base.yahoo_symbol(sym): sym for sym in symbols}
@@ -234,7 +241,7 @@ def write_shard_frames(df: pd.DataFrame, workspace_dir: Path, shard_count: int, 
         cols = [symbol_col, 'yahoo_symbol', 'name', 'etf', 'test_issue', 'source']
         shard_df = pd.DataFrame(rows, columns=cols)
         shard_path = shards_dir / f'shard_{idx:02d}.csv'
-        shard_df.to_csv(shard_path, index=False, encoding='utf-8')
+        shard_df.to_csv(shard_path, index=False, encoding='utf-8-sig')  # Handle BOM
         shards_meta.append({
             'shard_index': idx,
             'symbol_count': int(len(shard_df)),
@@ -304,7 +311,7 @@ def run_prepare(args) -> dict:
     us_symbols_csv = source_dir / 'us_symbols.csv'
     # Use actual Symbol column name for CSV output
     output_cols = [symbol_col, 'yahoo_symbol', 'name', 'etf', 'test_issue', 'source']
-    df[output_cols].to_csv(us_symbols_csv, index=False, encoding='utf-8')
+    df[output_cols].to_csv(us_symbols_csv, index=False, encoding='utf-8-sig')  # Handle BOM
     shards_meta = write_shard_frames(df, workspace_dir, args.shard_count, symbol_col)
     payload = {
         'status': 'prepared',
@@ -337,18 +344,24 @@ def run_shard(args) -> dict:
     shard_path = workspace_dir / 'shards' / f'shard_{shard_index:02d}.csv'
     if not shard_path.exists():
         raise FileNotFoundError(f'shard file not found: {shard_path}')
-    df = pd.read_csv(shard_path)
+    df = pd.read_csv(shard_path, encoding='utf-8-sig')  # Handle BOM
     
-    # Get the symbol column name from prepare payload (handles case variations)
-    symbol_col = prepare_payload.get('symbol_col')
-    if symbol_col is None or symbol_col not in df.columns:
-        # Fallback: detect from CSV columns (case-insensitive)
-        for col in df.columns:
-            if col.lower() == 'symbol':
-                symbol_col = col
-                break
-        if symbol_col is None:
-            raise ValueError(f"Shard CSV missing 'Symbol' column. Available: {list(df.columns)}")
+    # DEBUG: Print actual columns for troubleshooting
+    import logging
+    logging.info(f"SHARD_CSV_COLUMNS: {list(df.columns)}")
+    
+    # Standardize symbol column name to 'Symbol' (case-insensitive, strip whitespace)
+    actual_col = None
+    for col in df.columns:
+        if col.lower().strip() == 'symbol':
+            actual_col = col
+            break
+    if actual_col is not None and actual_col != 'Symbol':
+        df.rename(columns={actual_col: 'Symbol'}, inplace=True)
+    elif actual_col is None:
+        raise ValueError(f"Shard CSV missing 'Symbol' column. Available: {list(df.columns)}")
+    
+    symbol_col = 'Symbol'  # Fixed name for all subsequent operations
     results_dir = workspace_dir / 'results'
     results_dir.mkdir(parents=True, exist_ok=True)
     stderr_path = results_dir / f'shard_{shard_index:02d}.stderr.log'
