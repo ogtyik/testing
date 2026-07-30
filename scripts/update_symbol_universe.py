@@ -119,7 +119,6 @@ def build_exclusion_rows(df: pd.DataFrame, *, stderr_path: str, period: str, bat
     # Ensure Symbol column exists (handle case variations)
     if symbol_col is None:
         # Auto-detect if not provided
-        symbol_col = None
         for col in df.columns:
             if col.lower() == 'symbol':
                 symbol_col = col
@@ -211,12 +210,10 @@ def write_json(path: Path, payload: dict | list) -> None:
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding='utf-8')
 
 
-def write_shard_frames(df: pd.DataFrame, workspace_dir: Path, shard_count: int) -> list[dict]:
+def write_shard_frames(df: pd.DataFrame, workspace_dir: Path, shard_count: int, symbol_col: str = None) -> list[dict]:
     shard_count = max(1, int(shard_count))
-    # Find Symbol column case-insensitively
+    # Find Symbol column case-insensitively if not provided
     if symbol_col is None:
-        # Auto-detect if not provided
-        symbol_col = None
         for col in df.columns:
             if col.lower() == 'symbol':
                 symbol_col = col
@@ -232,7 +229,9 @@ def write_shard_frames(df: pd.DataFrame, workspace_dir: Path, shard_count: int) 
     shards_meta = []
     for idx, shard_symbols in enumerate(shard_symbol_lists, start=1):
         rows = [by_symbol[sym] for sym in shard_symbols if sym in by_symbol]
-        shard_df = pd.DataFrame(rows, columns=['Symbol', 'yahoo_symbol', 'name', 'etf', 'test_issue', 'source'])
+        # Use dynamic symbol_col for column name
+        cols = [symbol_col, 'yahoo_symbol', 'name', 'etf', 'test_issue', 'source']
+        shard_df = pd.DataFrame(rows, columns=cols)
         shard_path = shards_dir / f'shard_{idx:02d}.csv'
         shard_df.to_csv(shard_path, index=False, encoding='utf-8')
         shards_meta.append({
@@ -305,7 +304,7 @@ def run_prepare(args) -> dict:
     # Use actual Symbol column name for CSV output
     output_cols = [symbol_col, 'yahoo_symbol', 'name', 'etf', 'test_issue', 'source']
     df[output_cols].to_csv(us_symbols_csv, index=False, encoding='utf-8')
-    shards_meta = write_shard_frames(df, workspace_dir, args.shard_count)
+    shards_meta = write_shard_frames(df, workspace_dir, args.shard_count, symbol_col)
     payload = {
         'status': 'prepared',
         'generated_at_utc': now_utc().isoformat(),
