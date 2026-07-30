@@ -211,9 +211,18 @@ def write_json(path: Path, payload: dict | list) -> None:
 
 def write_shard_frames(df: pd.DataFrame, workspace_dir: Path, shard_count: int) -> list[dict]:
     shard_count = max(1, int(shard_count))
-    symbols = df['Symbol'].astype(str).tolist()
+    # Find Symbol column case-insensitively
+    symbol_col = None
+    for col in df.columns:
+        if col.lower() == 'symbol':
+            symbol_col = col
+            break
+    if symbol_col is None:
+        raise ValueError(f"DataFrame missing 'Symbol' column. Available columns: {list(df.columns)}")
+    
+    symbols = df[symbol_col].astype(str).tolist()
     shard_symbol_lists = base.split_into_shards(symbols, shard_count)
-    by_symbol = {str(row['Symbol']): row for row in df.to_dict('records')}
+    by_symbol = {str(row[symbol_col]): row for row in df.to_dict('records')}
     shards_dir = workspace_dir / 'shards'
     shards_dir.mkdir(parents=True, exist_ok=True)
     shards_meta = []
@@ -280,7 +289,9 @@ def run_prepare(args) -> dict:
         df = df.head(args.max_symbols).copy()
 
     us_symbols_csv = source_dir / 'us_symbols.csv'
-    df.to_csv(us_symbols_csv, index=False, encoding='utf-8')
+    # Use actual Symbol column name for CSV output
+    output_cols = [symbol_col, 'yahoo_symbol', 'name', 'etf', 'test_issue', 'source']
+    df[output_cols].to_csv(us_symbols_csv, index=False, encoding='utf-8')
     shards_meta = write_shard_frames(df, workspace_dir, args.shard_count)
     payload = {
         'status': 'prepared',
@@ -300,6 +311,7 @@ def run_prepare(args) -> dict:
         },
         'shards': shards_meta,
         'matrix': [{'shard_index': item['shard_index']} for item in shards_meta],
+        'symbol_col': symbol_col,  # Pass the detected symbol column name to shards
     }
     write_json(workspace_dir / 'prepare.json', payload)
     return payload
@@ -313,6 +325,9 @@ def run_shard(args) -> dict:
     if not shard_path.exists():
         raise FileNotFoundError(f'shard file not found: {shard_path}')
     df = pd.read_csv(shard_path)
+    
+    # Get the symbol column name from prepare payload (handles case variations)
+    symbol_col = prepare_payload.get('symbol_col', 'Symbol')
     results_dir = workspace_dir / 'results'
     results_dir.mkdir(parents=True, exist_ok=True)
     stderr_path = results_dir / f'shard_{shard_index:02d}.stderr.log'
