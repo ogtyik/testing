@@ -116,7 +116,16 @@ def build_exclusion_rows(df: pd.DataFrame, *, stderr_path: str, period: str, bat
     from cache_utils import get_cache
     cache = get_cache()
     
-    symbols = df['Symbol'].astype(str).tolist()
+    # Ensure Symbol column exists (handle case variations)
+    symbol_col = None
+    for col in df.columns:
+        if col.lower() == 'symbol':
+            symbol_col = col
+            break
+    if symbol_col is None:
+        raise ValueError(f"DataFrame missing 'Symbol' column. Available columns: {list(df.columns)}")
+    
+    symbols = df[symbol_col].astype(str).tolist()
     mapped = {base.yahoo_symbol(sym): sym for sym in symbols}
     yahoo_symbols = list(mapped.keys())
     
@@ -139,7 +148,7 @@ def build_exclusion_rows(df: pd.DataFrame, *, stderr_path: str, period: str, bat
         for sym, df in downloaded_bars.items():
             cache.set(sym, period, df)
         bars.update(downloaded_bars)
-    meta_by_symbol = {str(row['Symbol']): row for row in df.to_dict('records')}
+    meta_by_symbol = {str(row[symbol_col]): row for row in df.to_dict('records')}
     rows: list[dict] = []
     smallcap_symbols: list[str] = []
     missing_symbols: list[str] = []
