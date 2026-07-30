@@ -339,7 +339,15 @@ def run_shard(args) -> dict:
     df = pd.read_csv(shard_path)
     
     # Get the symbol column name from prepare payload (handles case variations)
-    symbol_col = prepare_payload.get('symbol_col', 'Symbol')
+    symbol_col = prepare_payload.get('symbol_col')
+    if symbol_col is None or symbol_col not in df.columns:
+        # Fallback: detect from CSV columns (case-insensitive)
+        for col in df.columns:
+            if col.lower() == 'symbol':
+                symbol_col = col
+                break
+        if symbol_col is None:
+            raise ValueError(f"Shard CSV missing 'Symbol' column. Available: {list(df.columns)}")
     results_dir = workspace_dir / 'results'
     results_dir.mkdir(parents=True, exist_ok=True)
     stderr_path = results_dir / f'shard_{shard_index:02d}.stderr.log'
