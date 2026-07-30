@@ -116,15 +116,16 @@ def build_exclusion_rows(df: pd.DataFrame, *, stderr_path: str, period: str, bat
     from cache_utils import get_cache
     cache = get_cache()
     
-    # Ensure Symbol column exists (handle case variations)
-    if symbol_col is None:
-        # Auto-detect if not provided
-        for col in df.columns:
-            if col.lower() == 'symbol':
-                symbol_col = col
-                break
-        if symbol_col is None:
-            raise ValueError(f"DataFrame missing 'Symbol' column. Available columns: {list(df.columns)}")
+    # ALWAYS detect actual column name case-insensitively (ignore passed symbol_col)
+    # This handles case variations, BOM, whitespace, etc.
+    actual_col = None
+    for col in df.columns:
+        if col.lower() == 'symbol':
+            actual_col = col
+            break
+    if actual_col is None:
+        raise ValueError(f"DataFrame missing 'Symbol' column. Available columns: {list(df.columns)}")
+    symbol_col = actual_col  # Force use of actual detected column name
     
     symbols = df[symbol_col].astype(str).tolist()
     mapped = {base.yahoo_symbol(sym): sym for sym in symbols}
