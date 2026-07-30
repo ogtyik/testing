@@ -112,18 +112,20 @@ def build_universe_frame(nasdaq_text: str, other_text: str) -> pd.DataFrame:
     return uni[['Symbol', 'yahoo_symbol', 'name', 'etf', 'test_issue', 'source']]
 
 
-def build_exclusion_rows(df: pd.DataFrame, *, stderr_path: str, period: str, batch: int, phase: str):
+def build_exclusion_rows(df: pd.DataFrame, *, stderr_path: str, period: str, batch: int, phase: str, symbol_col: str = None):
     from cache_utils import get_cache
     cache = get_cache()
     
     # Ensure Symbol column exists (handle case variations)
-    symbol_col = None
-    for col in df.columns:
-        if col.lower() == 'symbol':
-            symbol_col = col
-            break
     if symbol_col is None:
-        raise ValueError(f"DataFrame missing 'Symbol' column. Available columns: {list(df.columns)}")
+        # Auto-detect if not provided
+        symbol_col = None
+        for col in df.columns:
+            if col.lower() == 'symbol':
+                symbol_col = col
+                break
+        if symbol_col is None:
+            raise ValueError(f"DataFrame missing 'Symbol' column. Available columns: {list(df.columns)}")
     
     symbols = df[symbol_col].astype(str).tolist()
     mapped = {base.yahoo_symbol(sym): sym for sym in symbols}
@@ -212,13 +214,15 @@ def write_json(path: Path, payload: dict | list) -> None:
 def write_shard_frames(df: pd.DataFrame, workspace_dir: Path, shard_count: int) -> list[dict]:
     shard_count = max(1, int(shard_count))
     # Find Symbol column case-insensitively
-    symbol_col = None
-    for col in df.columns:
-        if col.lower() == 'symbol':
-            symbol_col = col
-            break
     if symbol_col is None:
-        raise ValueError(f"DataFrame missing 'Symbol' column. Available columns: {list(df.columns)}")
+        # Auto-detect if not provided
+        symbol_col = None
+        for col in df.columns:
+            if col.lower() == 'symbol':
+                symbol_col = col
+                break
+        if symbol_col is None:
+            raise ValueError(f"DataFrame missing 'Symbol' column. Available columns: {list(df.columns)}")
     
     symbols = df[symbol_col].astype(str).tolist()
     shard_symbol_lists = base.split_into_shards(symbols, shard_count)
@@ -289,13 +293,15 @@ def run_prepare(args) -> dict:
         df = df.head(args.max_symbols).copy()
 
     # Detect Symbol column name case-insensitively
-    symbol_col = None
-    for col in df.columns:
-        if col.lower() == 'symbol':
-            symbol_col = col
-            break
     if symbol_col is None:
-        raise ValueError(f"DataFrame missing 'Symbol' column. Available columns: {list(df.columns)}")
+        # Auto-detect if not provided
+        symbol_col = None
+        for col in df.columns:
+            if col.lower() == 'symbol':
+                symbol_col = col
+                break
+        if symbol_col is None:
+            raise ValueError(f"DataFrame missing 'Symbol' column. Available columns: {list(df.columns)}")
 
     us_symbols_csv = source_dir / 'us_symbols.csv'
     # Use actual Symbol column name for CSV output
@@ -342,13 +348,14 @@ def run_shard(args) -> dict:
     stderr_path = results_dir / f'shard_{shard_index:02d}.stderr.log'
     if stderr_path.exists():
         stderr_path.unlink()
-
+    
     rows, generated_symbols, smallcap_symbols, missing_symbols = build_exclusion_rows(
         df,
         stderr_path=str(stderr_path),
         period=args.period or prepare_payload['period'],
         batch=int(args.batch or prepare_payload['batch']),
         phase=f'MONTHLY_EXCLUSION_SHARD_{shard_index:02d}',
+        symbol_col=symbol_col,
     )
     payload = {
         'status': 'completed',
