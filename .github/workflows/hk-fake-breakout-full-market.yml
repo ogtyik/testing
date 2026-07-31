@@ -1,0 +1,121 @@
+name: hk-fake-breakout-full-market
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_mode:
+        description: 'Run scope'
+        required: false
+        type: choice
+        options:
+          - full
+          - smoke_200
+        default: full
+      max_symbols:
+        description: 'Optional explicit override; leave blank to use run_mode'
+        required: false
+        default: ''
+      stage1_period:
+        description: 'Stage1 liquidity lookback window'
+        required: false
+        default: '1mo'
+      stage1_batch:
+        description: 'Stage1 batch size'
+        required: false
+        default: '120'
+      stage2_batch:
+        description: 'Stage2 batch size per worker shard'
+        required: false
+        default: '100'
+      universe_shards:
+        description: 'How many universe shards to split before workers start'
+        required: false
+        default: '4'
+      worker_concurrency:
+        description: 'How many workers to run in parallel on the same runner'
+        required: false
+        default: '4'
+      stage2_shards_per_worker:
+        description: 'How many stage2 sub-shards each worker should process'
+        required: false
+        default: '1'
+      worker_stagger:
+        description: 'Seconds to stagger worker launches'
+        required: false
+        default: '0.5'
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    env:
+      PYTHONUNBUFFERED: '1'
+      HERMES_SCAN_MAX_SYMBOLS: ${{ github.event.inputs.max_symbols || '' }}
+      HERMES_SCAN_STAGE1_PERIOD: ${{ github.event.inputs.stage1_period || '1mo' }}
+      HERMES_SCAN_STAGE1_BATCH: ${{ github.event.inputs.stage1_batch || '120' }}
+      HERMES_SCAN_STAGE2_BATCH: ${{ github.event.inputs.stage2_batch || '100' }}
+      HERMES_SCAN_UNIVERSE_SHARDS: ${{ github.event.inputs.universe_shards || '4' }}
+      HERMES_SCAN_WORKER_CONCURRENCY: ${{ github.event.inputs.worker_concurrency || '4' }}
+      HERMES_SCAN_STAGE2_SHARDS_PER_WORKER: ${{ github.event.inputs.stage2_shards_per_worker || '1' }}
+      HERMES_SCAN_WORKER_STAGGER: ${{ github.event.inputs.worker_stagger || '0.5' }}
+    steps:
+      - name: Resolve effective scan params
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$HERMES_SCAN_MAX_SYMBOLS" ] && [ "${{ github.event.inputs.run_mode || 'full' }}" = 'smoke_200' ]; then
+            echo 'HERMES_SCAN_MAX_SYMBOLS=200' >> "$GITHUB_ENV"
+          fi
+          effective_max="${HERMES_SCAN_MAX_SYMBOLS:-all}"
+          if [ -z "$effective_max" ]; then
+            effective_max='all'
+          fi
+          echo "Resolved run_mode=${{ github.event.inputs.run_mode || 'full' }} max_symbols=${effective_max} universe_shards=${HERMES_SCAN_UNIVERSE_SHARDS} worker_concurrency=${HERMES_SCAN_WORKER_CONCURRENCY} stage2_shards_per_worker=${HERMES_SCAN_STAGE2_SHARDS_PER_WORKER}"
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Ensure local HK universe cache and monthly exclusions exist
+        shell: bash
+        run: |
+          if [ ! -f data/universe/hk_symbols.csv ] || [ ! -f data/universe/manifest.json ] || [ ! -f data/universe/monthly_excluded_symbols.json ]; then
+            echo 'Local HK universe cache or monthly exclusions missing; refreshing once before scan.'
+            python scripts/update_symbol_universe.py
+          fi
+
+      - name: Run scan with local multi-worker fan-out
+        run: bash scripts/run_hk_patterns_combined.sh
+
+      - name: Upload output artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: hk-fake-breakout-full-market-${{ github.run_id }}
+          path: output/
+          if-no-files-found: error
+
+      - name: Append latest markdown to job summary
+        shell: bash
+        run: |
+          latest_md=$(find output -name 'hk_patterns_combined.md' | sort | tail -n 1)
+          echo '## Latest combined report' >> "$GITHUB_STEP_SUMMARY"
+          echo '' >> "$GITHUB_STEP_SUMMARY"
+          cat "$latest_md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Send latest markdown to Discord webhook
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        if: success() && env.DISCORD_WEBHOOK_URL != ''
+        run: |
+          latest_md=$(find output -name 'hk_patterns_combined.md' | sort | tail -n 1)
+          python scripts/post_to_discord.py "$latest_md"
