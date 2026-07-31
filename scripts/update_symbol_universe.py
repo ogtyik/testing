@@ -4,7 +4,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+import subprocess
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -15,15 +18,16 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import us_pattern_scan as base
+import us_vcp_scan as base
 
 NASDAQ_LISTED_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt"
 OTHER_LISTED_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt"
-UA = "Mozilla/5.0 (X11; Linux x86_64) fake-breakout-scan-github-action/1.0"
-SMALLCAP_AVG_DOLLAR_VOLUME_30D_USD = 15_000_000
+UA = "Mozilla/5.0 (X11; Linux x86_64) us-vcp-scan-github-template/1.1"
+MIN_AVG_DOLLAR_VOLUME_30D_USD = 15_000_000
 DEFAULT_SCAN_PERIOD = '2mo'
 DEFAULT_BATCH = 80
 DEFAULT_SHARD_COUNT = 4
+DEFAULT_MAX_PARALLEL = 4
 MANUAL_EXCLUSION_FILENAME = 'exclude_symbols.txt'
 MONTHLY_EXCLUSION_FILENAME = 'monthly_excluded_symbols.json'
 REQUIRED_CACHE_FILES = (
@@ -119,7 +123,7 @@ def build_exclusion_rows(df: pd.DataFrame, *, stderr_path: str, period: str, bat
     bars, misses = base.download_bars(yahoo_symbols, period, stderr_path, batch=batch, phase=phase)
     meta_by_symbol = {str(row['Symbol']): row for row in df.to_dict('records')}
     rows: list[dict] = []
-    smallcap_symbols: list[str] = []
+    illiquid_symbols: list[str] = []
     missing_symbols: list[str] = []
 
     for yahoo_sym in sorted(misses):
@@ -151,8 +155,8 @@ def build_exclusion_rows(df: pd.DataFrame, *, stderr_path: str, period: str, bat
             })
             continue
         avg_dollar_volume_30d = base.trailing_avg_dollar_volume(x, len(x) - 1, days=30)
-        if avg_dollar_volume_30d is not None and avg_dollar_volume_30d < SMALLCAP_AVG_DOLLAR_VOLUME_30D_USD:
-            smallcap_symbols.append(symbol)
+        if avg_dollar_volume_30d is not None and avg_dollar_volume_30d < MIN_AVG_DOLLAR_VOLUME_30D_USD:
+            illiquid_symbols.append(symbol)
             rows.append({
                 'symbol': symbol,
                 'yahoo_symbol': yahoo_sym,
@@ -162,9 +166,9 @@ def build_exclusion_rows(df: pd.DataFrame, *, stderr_path: str, period: str, bat
                 'valid_days': int(len(x)),
             })
 
-    generated_symbols = sorted(set(smallcap_symbols) | set(missing_symbols))
+    generated_symbols = sorted(set(illiquid_symbols) | set(missing_symbols))
     rows.sort(key=lambda row: (row['reason'], row['symbol']))
-    return rows, generated_symbols, sorted(set(smallcap_symbols)), sorted(set(missing_symbols))
+    return rows, generated_symbols, sorted(set(illiquid_symbols)), sorted(set(missing_symbols))
 
 
 def workspace_dir_from_arg(raw: str | None) -> Path:
@@ -232,8 +236,8 @@ def run_prepare(args) -> dict:
     if args.max_symbols and args.max_symbols > 0:
         df = df.head(args.max_symbols).copy()
 
-    us_symbols_csv = source_dir / 'us_symbols.csv'
-    df.to_csv(us_symbols_csv, index=False, encoding='utf-8')
+    regular_symbols_csv = source_dir / 'regular_symbols.csv'
+    df.to_csv(regular_symbols_csv, index=False, encoding='utf-8')
     shards_meta = write_shard_frames(df, workspace_dir, args.shard_count)
     payload = {
         'status': 'prepared',
@@ -249,7 +253,7 @@ def run_prepare(args) -> dict:
         'source_files': {
             'nasdaqlisted.txt': str((source_dir / 'nasdaqlisted.txt').relative_to(workspace_dir)),
             'otherlisted.txt': str((source_dir / 'otherlisted.txt').relative_to(workspace_dir)),
-            'us_symbols.csv': str(us_symbols_csv.relative_to(workspace_dir)),
+            'regular_symbols.csv': str(regular_symbols_csv.relative_to(workspace_dir)),
         },
         'shards': shards_meta,
         'matrix': [{'shard_index': item['shard_index']} for item in shards_meta],
@@ -272,12 +276,12 @@ def run_shard(args) -> dict:
     if stderr_path.exists():
         stderr_path.unlink()
 
-    rows, generated_symbols, smallcap_symbols, missing_symbols = build_exclusion_rows(
+    rows, generated_symbols, illiquid_symbols, missing_symbols = build_exclusion_rows(
         df,
         stderr_path=str(stderr_path),
         period=args.period or prepare_payload['period'],
         batch=int(args.batch or prepare_payload['batch']),
-        phase=f'MONTHLY_EXCLUSION_SHARD_{shard_index:02d}',
+        phase=f'MONTHLY_POOL_SHARD_{shard_index:02d}',
     )
     payload = {
         'status': 'completed',
@@ -287,7 +291,7 @@ def run_shard(args) -> dict:
         'period': args.period or prepare_payload['period'],
         'batch': int(args.batch or prepare_payload['batch']),
         'generated_symbols': generated_symbols,
-        'smallcap_symbols': smallcap_symbols,
+        'illiquid_symbols': illiquid_symbols,
         'missing_symbols': missing_symbols,
         'rows': rows,
         'stderr_file': str(stderr_path.relative_to(workspace_dir)),
@@ -297,7 +301,8 @@ def run_shard(args) -> dict:
     return payload
 
 
-def build_manifest(*, nasdaq_text: str, other_text: str, us_symbols_csv: Path, exclusion_json_path: Path, exclusion_csv_path: Path, exclusion_txt_path: Path, generated_symbols: list[str], smallcap_symbols: list[str], missing_symbols: list[str], updater_details: dict) -> dict:
+def build_manifest(*, nasdaq_text: str, other_text: str, us_symbols_csv: Path, exclusion_json_path: Path, exclusion_csv_path: Path, exclusion_txt_path: Path, regular_symbol_count: int, generated_symbols: list[str], illiquid_symbols: list[str], missing_symbols: list[str], updater_details: dict) -> dict:
+    scan_symbol_count = int(pd.read_csv(us_symbols_csv).shape[0]) if us_symbols_csv.exists() else 0
     return {
         'updated_at_utc': now_utc().isoformat(),
         'sources': {
@@ -307,12 +312,13 @@ def build_manifest(*, nasdaq_text: str, other_text: str, us_symbols_csv: Path, e
         },
         'rules': {
             'universe_filter': 'Nasdaq Trader regular securities + Yahoo-friendly filter',
-            'pre_scan_generated_exclusions': '30日平均成交額 < 1500萬美元，或 Yahoo 對不到 / 可能已退市 / 未上市代號',
+            'pre_scan_monthly_pool': '掃描前優先讀取月更流動性股票池；排除30日平均成交額 < 1500萬美元，以及 Yahoo 下載失敗 / 可能已退市 / 未上市代號',
         },
         'counts': {
-            'symbols': int(pd.read_csv(us_symbols_csv).shape[0]),
+            'regular_symbols': int(regular_symbol_count),
+            'scan_symbols': int(scan_symbol_count),
             'generated_exclusions': int(len(generated_symbols)),
-            'smallcap_symbols': int(len(smallcap_symbols)),
+            'illiquid_symbols': int(len(illiquid_symbols)),
             'missing_symbols': int(len(missing_symbols)),
         },
         'updater': updater_details,
@@ -360,14 +366,14 @@ def run_aggregate(args) -> dict:
 
     rows: list[dict] = []
     generated_symbols: set[str] = set()
-    smallcap_symbols: set[str] = set()
+    illiquid_symbols: set[str] = set()
     missing_symbols: set[str] = set()
     shards_summary = []
     for shard_file in shard_files:
         payload = json.loads(shard_file.read_text(encoding='utf-8'))
         rows.extend(payload.get('rows', []))
         generated_symbols.update(payload.get('generated_symbols', []) or [])
-        smallcap_symbols.update(payload.get('smallcap_symbols', []) or [])
+        illiquid_symbols.update(payload.get('illiquid_symbols', []) or [])
         missing_symbols.update(payload.get('missing_symbols', []) or [])
         shards_summary.append({
             'shard_index': int(payload.get('shard_index', 0)),
@@ -378,35 +384,41 @@ def run_aggregate(args) -> dict:
 
     rows.sort(key=lambda row: (row.get('reason', ''), row.get('symbol', '')))
     generated_symbols_sorted = sorted(generated_symbols)
-    smallcap_symbols_sorted = sorted(smallcap_symbols)
+    illiquid_symbols_sorted = sorted(illiquid_symbols)
     missing_symbols_sorted = sorted(missing_symbols)
 
     source_dir = workspace_dir / 'source'
     nasdaq_text = (source_dir / 'nasdaqlisted.txt').read_text(encoding='utf-8')
     other_text = (source_dir / 'otherlisted.txt').read_text(encoding='utf-8')
-    us_symbols_csv_workspace = source_dir / 'us_symbols.csv'
+    regular_symbols_csv = source_dir / 'regular_symbols.csv'
+    regular_df = pd.read_csv(regular_symbols_csv)
+    if 'Symbol' not in regular_df.columns:
+        raise RuntimeError('regular_symbols.csv missing Symbol column')
+    regular_df['Symbol'] = regular_df['Symbol'].astype(str).str.upper()
+    filtered_df = regular_df[~regular_df['Symbol'].isin(set(generated_symbols_sorted))].copy().reset_index(drop=True)
 
     (out_dir / 'nasdaqlisted.txt').write_text(nasdaq_text, encoding='utf-8')
     (out_dir / 'otherlisted.txt').write_text(other_text, encoding='utf-8')
     us_symbols_csv = out_dir / 'us_symbols.csv'
-    us_symbols_csv.write_bytes(us_symbols_csv_workspace.read_bytes())
+    filtered_df.to_csv(us_symbols_csv, index=False, encoding='utf-8')
 
     exclusion_payload = {
         'updated_at_utc': now_utc().isoformat(),
         'thresholds': {
-            'smallcap_avg_dollar_volume_30d_usd': SMALLCAP_AVG_DOLLAR_VOLUME_30D_USD,
+            'min_avg_dollar_volume_30d_usd': MIN_AVG_DOLLAR_VOLUME_30D_USD,
             'market_data_period': args.period or prepare_payload['period'],
             'market_data_batch': int(args.batch or prepare_payload['batch']),
         },
         'counts': {
-            'symbols': int(pd.read_csv(us_symbols_csv).shape[0]),
-            'smallcap_symbols': int(len(smallcap_symbols_sorted)),
+            'regular_symbols': int(len(regular_df)),
+            'scan_symbols': int(len(filtered_df)),
+            'illiquid_symbols': int(len(illiquid_symbols_sorted)),
             'missing_symbols': int(len(missing_symbols_sorted)),
             'generated_symbols': int(len(generated_symbols_sorted)),
             'manual_exclusions': int(len(load_manual_exclusions(manual_exclude_path))),
         },
         'generated_symbols': generated_symbols_sorted,
-        'smallcap_symbols': smallcap_symbols_sorted,
+        'illiquid_symbols': illiquid_symbols_sorted,
         'missing_symbols': missing_symbols_sorted,
         'rows': rows,
     }
@@ -431,8 +443,9 @@ def run_aggregate(args) -> dict:
         exclusion_json_path=exclusion_json_path,
         exclusion_csv_path=exclusion_csv_path,
         exclusion_txt_path=exclusion_txt_path,
+        regular_symbol_count=len(regular_df),
         generated_symbols=generated_symbols_sorted,
-        smallcap_symbols=smallcap_symbols_sorted,
+        illiquid_symbols=illiquid_symbols_sorted,
         missing_symbols=missing_symbols_sorted,
         updater_details=updater_details,
     )
@@ -451,32 +464,79 @@ def run_full(args) -> dict:
     prepare_payload = run_prepare(args)
     if prepare_payload.get('status') == 'skipped_fresh_cache':
         return prepare_payload
-    for item in prepare_payload.get('matrix', []):
-        shard_ns = argparse.Namespace(
-            workspace_dir=args.workspace_dir,
-            shard_index=int(item['shard_index']),
-            period=args.period,
-            batch=args.batch,
-        )
-        run_shard(shard_ns)
+
+    matrix = prepare_payload.get('matrix', []) or []
+    max_parallel = max(1, int(getattr(args, 'max_parallel', DEFAULT_MAX_PARALLEL) or DEFAULT_MAX_PARALLEL))
+    script_path = Path(__file__).resolve()
+    base_cmd = [sys.executable, str(script_path), '--mode', 'shard', '--workspace-dir', args.workspace_dir]
+    if args.period:
+        base_cmd.extend(['--period', str(args.period)])
+    if args.batch:
+        base_cmd.extend(['--batch', str(int(args.batch))])
+
+    active: list[tuple[int, subprocess.Popen]] = []
+    failures: list[dict] = []
+    completed: list[int] = []
+
+    def drain(block: bool) -> None:
+        nonlocal active, failures, completed
+        while active:
+            progressed = False
+            remaining = []
+            for sidx, p in active:
+                rc = p.poll()
+                if rc is None:
+                    remaining.append((sidx, p))
+                    continue
+                progressed = True
+                if rc == 0:
+                    completed.append(sidx)
+                else:
+                    failures.append({'shard_index': sidx, 'returncode': int(rc)})
+            active = remaining
+            if not block or progressed:
+                break
+            time.sleep(0.2)
+
+    for item in matrix:
+        shard_index = int(item['shard_index'])
+        cmd = [*base_cmd, '--shard-index', str(shard_index)]
+        active.append((shard_index, subprocess.Popen(cmd, cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)))
+        while len(active) >= max_parallel:
+            drain(block=True)
+        time.sleep(0.15)
+
+    while active:
+        drain(block=True)
+
+    if failures:
+        raise RuntimeError(f'local parallel shard update failed: {failures}')
+
     aggregate_ns = argparse.Namespace(
         workspace_dir=args.workspace_dir,
         period=args.period,
         batch=args.batch,
     )
-    return run_aggregate(aggregate_ns)
+    payload = run_aggregate(aggregate_ns)
+    payload['local_parallel'] = {
+        'enabled': True,
+        'shard_count': len(matrix),
+        'max_parallel': max_parallel,
+        'completed_shards': sorted(completed),
+    }
+    return payload
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description='Update US universe cache and monthly exclusion list.')
+    parser = argparse.ArgumentParser(description='Update monthly US liquidity universe and exclusion pool.')
     parser.add_argument('--mode', choices=['full', 'prepare', 'shard', 'aggregate'], default='full')
     parser.add_argument('--workspace-dir', default='')
     parser.add_argument('--shard-count', type=int, default=DEFAULT_SHARD_COUNT)
     parser.add_argument('--shard-index', type=int, default=0)
+    parser.add_argument('--max-parallel', type=int, default=DEFAULT_MAX_PARALLEL, help='Local full-mode parallel shard workers.')
     parser.add_argument('--max-symbols', type=int, default=0, help='Optional cap for smoke tests.')
     parser.add_argument('--batch', type=int, default=DEFAULT_BATCH)
     parser.add_argument('--period', default=DEFAULT_SCAN_PERIOD)
-    parser.add_argument('--stderr-path', default='')
     parser.add_argument('--skip-if-fresh-days', type=float, default=0, help='Skip rebuild if manifest/cache files are newer than this many days.')
     parser.add_argument('--force-refresh', action='store_true', help='Ignore freshness guard and rebuild anyway.')
     args = parser.parse_args()
