@@ -2,45 +2,33 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-OUT_DIR="${HERMES_SCAN_OUT_DIR:-$ROOT_DIR/output}"
-PYTHON_BIN="${HERMES_SCAN_PYTHON:-python}"
+OUT_DIR="${OUT_DIR:-$ROOT_DIR/output}"
 mkdir -p "$OUT_DIR"
-STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-ARTIFACT_DIR="$OUT_DIR/$STAMP"
-STDERR_PATH="$ARTIFACT_DIR/us_pattern_scan_stderr.log"
-mkdir -p "$ARTIFACT_DIR"
 
-export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}"
-export OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-1}"
-export MKL_NUM_THREADS="${MKL_NUM_THREADS:-1}"
-export NUMEXPR_NUM_THREADS="${NUMEXPR_NUM_THREADS:-1}"
+TS="$(date -u +%Y%m%dT%H%M%SZ)"
+RUN_DIR="$OUT_DIR/$TS"
+mkdir -p "$RUN_DIR/artifacts"
 
-# Run the CLI - always output markdown to file, json to artifact
-FORMAT="${HERMES_SCAN_FORMAT:-markdown}"
+STDERR_PATH="$RUN_DIR/pullback_scan.stderr.log"
+JSON_PATH="$RUN_DIR/pullback_scan.json"
+MD_PATH="$RUN_DIR/pullback_scan.md"
+ARTIFACT_DIR="$RUN_DIR/artifacts"
 
-if [[ "$FORMAT" == "markdown" ]]; then
-    # Output markdown to file and stdout
-    "$PYTHON_BIN" "$ROOT_DIR/scan_cli.py" \
-        --format "markdown" \
-        --max-symbols "${HERMES_SCAN_MAX_SYMBOLS:-0}" \
-        --stderr-path "$STDERR_PATH" \
-        --shards "${HERMES_SCAN_SHARDS:-4}" \
-        --artifact-dir "$ARTIFACT_DIR" \
-        --stage1-period "${HERMES_SCAN_STAGE1_PERIOD:-1mo}" \
-        --stage1-batch "${HERMES_SCAN_STAGE1_BATCH:-90}" \
-        --stage2-batch "${HERMES_SCAN_STAGE2_BATCH:-120}" \
-        | tee "$ARTIFACT_DIR/pullback_scan.md"
-else
-    # Output JSON to artifact
-    "$PYTHON_BIN" "$ROOT_DIR/scan_cli.py" \
-        --format "json" \
-        --max-symbols "${HERMES_SCAN_MAX_SYMBOLS:-0}" \
-        --stderr-path "$STDERR_PATH" \
-        --shards "${HERMES_SCAN_SHARDS:-4}" \
-        --artifact-dir "$ARTIFACT_DIR" \
-        --stage1-period "${HERMES_SCAN_STAGE1_PERIOD:-1mo}" \
-        --stage1-batch "${HERMES_SCAN_STAGE1_BATCH:-90}" \
-        --stage2-batch "${HERMES_SCAN_STAGE2_BATCH:-120}"
-fi
+EXTRA_ARGS=()
+[[ -n "${HERMES_SCAN_MAX_SYMBOLS:-}" ]] && EXTRA_ARGS+=(--max-symbols "$HERMES_SCAN_MAX_SYMBOLS")
+[[ -n "${HERMES_SCAN_SHARDS:-}" ]] && EXTRA_ARGS+=(--shards "$HERMES_SCAN_SHARDS")
+[[ -n "${HERMES_SCAN_STAGE1_PERIOD:-}" ]] && EXTRA_ARGS+=(--stage1-period "$HERMES_SCAN_STAGE1_PERIOD")
+[[ -n "${HERMES_SCAN_STAGE1_BATCH:-}" ]] && EXTRA_ARGS+=(--stage1-batch "$HERMES_SCAN_STAGE1_BATCH")
+[[ -n "${HERMES_SCAN_STAGE2_BATCH:-}" ]] && EXTRA_ARGS+=(--stage2-batch "$HERMES_SCAN_STAGE2_BATCH")
 
-echo "Scan complete. Artifacts in: $ARTIFACT_DIR"
+python "$ROOT_DIR/us_pattern_scan.py" \
+  --format json \
+  --stderr-path "$STDERR_PATH" \
+  --artifact-dir "$ARTIFACT_DIR" \
+  "${EXTRA_ARGS[@]}" \
+  > "$JSON_PATH"
+
+python "$ROOT_DIR/scripts/render_report.py" "$JSON_PATH" "$MD_PATH"
+
+printf '\n\n---\n產物目錄：%s\nMarkdown：%s\nJSON：%s\n日誌：%s\n分片目錄：%s\n' \
+  "$RUN_DIR" "$MD_PATH" "$JSON_PATH" "$STDERR_PATH" "$ARTIFACT_DIR"

@@ -17,34 +17,16 @@ import numpy as np
 import pandas as pd
 import yfinance as yf
 
-# Import config and utilities
-from config import (
-    CONFIG, SWING_WINDOW, SHORT_TREND_LOOKBACK, LONG_TREND_LOOKBACK,
-    LONG_TERM_TREND_BONUS, MIN_DOUBLE_STRUCTURE_GAP,
-    DOUBLE_STRUCTURE_WIDE_GAP_BONUS, DOUBLE_STRUCTURE_WIDE_GAP_THRESHOLD,
-    DIRECTION_FILTER_DAYS, DIRECTION_FILTER_MIN_PCT,
-    WEEK52_PROXIMITY_BONUS_MAX, WEEK52_LOOKBACK,
-    PULLBACK_20D_FILTER, MIN_CLOSE_POSITION_PCT,
-    PULLBACK_MAX_CONFIRM_AGE_DAYS
-)
-from logging_utils import get_logger, log_info, log_warning, log_error, log_debug
-from cache_utils import get_cache, BarCache
-
-# Forward declarations for functions used by aggregate_shard_results (to avoid circular imports)
-# These are defined later in this module
-# clone_row_for_liquidity_band, render_markdown_report
-
-# Compatibility function for scan_cli.py
-def append_log(log_path: str, message: str):
-    """Legacy append_log function - uses standard logging instead."""
-    import logging
-    logger = logging.getLogger('pullback_scan')
-    logger.info(message)
-
-UA = "Mozilla/5.0 (X11; Linux x86_64) Hermes-Agent/1.0"
-
 NASDAQ_LISTED_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt"
 OTHER_LISTED_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt"
+UA = "Mozilla/5.0 (X11; Linux x86_64) Hermes-Agent/1.0"
+SWING_WINDOW = 3
+SHORT_TREND_LOOKBACK = 30
+LONG_TREND_LOOKBACK = 90
+LONG_TERM_TREND_BONUS = 5
+MIN_DOUBLE_STRUCTURE_GAP = 20
+DOUBLE_STRUCTURE_WIDE_GAP_BONUS = 5
+DOUBLE_STRUCTURE_WIDE_GAP_THRESHOLD = 60
 
 
 def _hard_timeout_handler(signum, frame):
@@ -99,6 +81,10 @@ GOOD_STOCK_PATTERNS = [
     " common stock", " common shares", " ordinary shares", " common share", " ordinary share", " class a common", " class b common"
 ]
 DEFAULT_BAD_SYMBOLS_FILE = Path(__file__).resolve().parent / 'data' / 'universe' / 'yahoo_bad_symbols.txt'
+DEFAULT_UNIVERSE_DIR = Path(__file__).resolve().parent / 'data' / 'universe'
+DEFAULT_US_SYMBOLS_CACHE = DEFAULT_UNIVERSE_DIR / 'us_symbols.csv'
+DEFAULT_MONTHLY_EXCLUDED_JSON = DEFAULT_UNIVERSE_DIR / 'monthly_excluded_symbols.json'
+DEFAULT_MANUAL_EXCLUDE_FILE = Path(__file__).resolve().parent / 'config' / 'exclude_symbols.txt'
 BAD_SYMBOL_SUFFIXES = (
     '-V', '.V',
     '-WI', '.WI',
@@ -197,40 +183,21 @@ def split_into_shards(seq, shard_count):
     return out
 
 
-
+def append_log(stderr_path: str, message: str):
+    ts = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    with open(stderr_path, 'a', encoding='utf-8') as f:
+        f.write(f"[{ts}] {message}\n")
 
 
 def download_bars(symbols, period, stderr_path, batch=200, phase='DOWNLOAD'):
     frames = []
     misses = set()
-    
-    # Initialize cache
-    from cache_utils import get_cache
-    cache = get_cache()
-    
-    # 1. Try to get from cache first
-    cached_frames = {}
-    to_download = []
-    cache_hits = 0
-    cache_misses = 0
-    
-    for sym in symbols:
-        cached = cache.get(sym, period)
-        if cached is not None:
-            cached_frames[sym] = cached
-            cache_hits += 1
-        else:
-            to_download.append(sym)
-            cache_misses += 1
-    
-    if cache_hits > 0:
-        log_info(f"Cache: hits={cache_hits} misses={cache_misses} for {len(symbols)} symbols period={period}")
-    
-    total_batches = max(1, math.ceil(len(to_download) / batch)) if to_download else 0
-    for group_idx, group in enumerate(chunked(to_download, batch), start=1):
+    total_batches = max(1, math.ceil(len(symbols) / batch)) if symbols else 0
+    for group_idx, group in enumerate(chunked(symbols, batch), start=1):
         batch_start = time.time()
-        log_info(
-            f"{phase}_BATCH_START period={period} batch={group_idx}/{total_batches} size={len(group)} accumulated_ok={len(frames) + len(cached_frames)} accumulated_miss={len(misses)}"
+        append_log(
+            stderr_path,
+            f"{phase}_BATCH_START period={period} batch={group_idx}/{total_batches} size={len(group)} accumulated_ok={len(frames)} accumulated_miss={len(misses)}"
         )
         tickers = ' '.join(group)
         time.sleep(0.35 + random.uniform(0.0, 0.55))
@@ -258,13 +225,15 @@ def download_bars(symbols, period, stderr_path, batch=200, phase='DOWNLOAD'):
             except Exception as e:
                 last_error = e
             wait_s = 0.8 * attempt + random.uniform(0.6, 1.8)
-            log_info(
+            append_log(
+                stderr_path,
                 f"{phase}_RETRY period={period} batch={group_idx}/{total_batches} attempt={attempt} size={len(group)} wait={wait_s:.2f}s error={last_error}"
             )
             if attempt < 3:
                 time.sleep(wait_s)
         if data is None or len(data) == 0:
-            log_info(
+            append_log(
+                stderr_path,
                 f"{phase}_ERROR period={period} batch={group_idx}/{total_batches} sample={group[:5]} error={last_error}"
             )
             misses.update(group)
@@ -310,22 +279,13 @@ def download_bars(symbols, period, stderr_path, batch=200, phase='DOWNLOAD'):
         batch_ok = len(frames) - before_frames
         batch_miss = len(misses) - before_misses
         elapsed = time.time() - batch_start
-        log_info(
+        append_log(
+            stderr_path,
             f"{phase}_BATCH_DONE period={period} batch={group_idx}/{total_batches} size={len(group)} ok={batch_ok} miss={batch_miss} cumulative_ok={len(frames)} cumulative_miss={len(misses)} elapsed={elapsed:.2f}s"
         )
         time.sleep(0.15)
-    
-    # Merge cached frames with downloaded frames
-    all_frames = cached_frames.copy()
-    for sym, df in frames:
-        all_frames[sym] = df
-    
-    # Save downloaded frames to cache
-    for sym, df in frames:
-        cache.set(sym, period, df)
-    
     out = {}
-    for sym, df in all_frames.items():
+    for sym, df in frames:
         cols = {c.lower(): c for c in df.columns}
         needed = [cols.get('date'), cols.get('open'), cols.get('high'), cols.get('low'), cols.get('close'), cols.get('volume')]
         if any(c is None for c in needed):
@@ -394,46 +354,25 @@ def score_confirm_day(df, idx, bullish=True):
     return score
 
 
-def reference_close_n_trading_days_ago(df, idx, days=DIRECTION_FILTER_DAYS):
+def reference_close_n_trading_days_ago(df, idx, days=20):
     ref_idx = idx - days
     if idx < 0 or idx >= len(df) or ref_idx < 0:
         return None
     return float(df.iloc[ref_idx]['Close'])
 
 
-def passes_direction_filter_on_idx(df, idx, bullish=True, days=DIRECTION_FILTER_DAYS, min_pct=DIRECTION_FILTER_MIN_PCT):
-    """
-    Direction filter with close position as bonus (not hard filter).
-    For bullish: close in upper 40% gives bonus, relative 5-day gain >= 1% required
-    For bearish: close in lower 40% gives bonus, relative 5-day drop >= 1% required
-    """
+def passes_direction_filter_on_idx(df, idx, bullish=True, days=20, min_pct=0.0):
     ref_close = reference_close_n_trading_days_ago(df, idx, days=days)
     if ref_close is None:
-        return False, 0
+        return False
     current_close = float(df.iloc[idx]['Close'])
-    
-    bonus = 0
-    # Close position as bonus (not hard filter)
-    high = float(df.iloc[idx]['High'])
-    low = float(df.iloc[idx]['Low'])
-    if high > low:
-        close_position = (current_close - low) / (high - low)
-        if bullish and close_position >= MIN_CLOSE_POSITION_PCT:
-            bonus += 4
-        elif (not bullish) and close_position <= (1 - MIN_CLOSE_POSITION_PCT):
-            bonus += 4
-    
-    # Traditional direction filter (primary check)
     pct = (current_close / ref_close - 1.0) * 100.0
     if bullish:
-        passed = pct >= min_pct
-    else:
-        passed = pct <= -min_pct
-    
-    return passed, bonus
+        return pct >= min_pct
+    return pct <= -min_pct
 
 
-def trailing_avg_dollar_volume(df, idx, days=5):
+def trailing_avg_dollar_volume(df, idx, days=20):
     if idx < 0 or idx >= len(df):
         return None
     left = max(0, idx - days + 1)
@@ -456,7 +395,7 @@ def liquidity_band_from_avg_dollar_volume(avg_dollar_volume):
     return None
 
 
-def filter_recent_windows_by_direction(df, windows, bullish=True, days=DIRECTION_FILTER_DAYS, min_pct=DIRECTION_FILTER_MIN_PCT):
+def filter_recent_windows_by_direction(df, windows, bullish=True, days=20, min_pct=1.0):
     filtered = []
     if not windows:
         return filtered
@@ -475,8 +414,7 @@ def filter_recent_windows_by_direction(df, windows, bullish=True, days=DIRECTION
         liquidity_band = liquidity_band_from_avg_dollar_volume(avg_dollar_volume)
         if not liquidity_band:
             continue
-        passed, _ = passes_direction_filter_on_idx(df, idx, bullish=bullish, days=days, min_pct=min_pct)
-        if passed:
+        if passes_direction_filter_on_idx(df, idx, bullish=bullish, days=days, min_pct=min_pct):
             new_w = dict(w)
             avg_dollar_volume_val = float(avg_dollar_volume if avg_dollar_volume is not None else 0.0)
             new_w['avg_20d_dollar_volume'] = round(avg_dollar_volume_val, 2)
@@ -500,10 +438,6 @@ def find_platform_zone(series, around_idx, direction='long'):
 
 
 def find_chip_dense_zone(df, around_idx, lookback=30, bins=24):
-    """
-    Find chip dense zone with time weighting.
-    Returns: (low, high, mid, time_weight) where time_weight is 1.0 for recent, decaying for older
-    """
     left = max(0, around_idx - lookback + 1)
     seg = df.iloc[left:around_idx+1].dropna(subset=['High', 'Low', 'Close', 'Volume'])
     if len(seg) < 8:
@@ -539,174 +473,28 @@ def find_chip_dense_zone(df, around_idx, lookback=30, bins=24):
     peak_idx = int(np.argmax(weights))
     peak_mid = float((edges[peak_idx] + edges[peak_idx + 1]) / 2.0)
     width = max((price_high - price_low) / bins * 1.5, peak_mid * 0.006)
-    
-    # Calculate time weight based on when peak formed
-    # Find the date of peak formation by finding the bar with max volume in the peak price bin
-    peak_bin_low = float(edges[peak_idx])
-    peak_bin_high = float(edges[peak_idx + 1])
-    
-    # Find rows that contributed to this peak bin
-    peak_vol_contrib = 0.0
-    peak_date = df.iloc[around_idx]['Date']  # fallback to current date
-    
-    for _, row in seg.iterrows():
-        lo = float(row['Low'])
-        hi = float(row['High'])
-        if not np.isfinite(lo) or not np.isfinite(hi) or hi < lo:
-            continue
-        # Check if this bar overlaps with the peak bin
-        overlap = max(0.0, min(hi, peak_bin_high) - max(lo, peak_bin_low))
-        if overlap > 0:
-            span = hi - lo
-            vol = max(float(row['Volume']), 0.0)
-            contrib = vol * (overlap / span) if span > 0 else 0.0
-            if contrib > peak_vol_contrib:
-                peak_vol_contrib = contrib
-                peak_date = row['Date']
-    
-    # Weight decreases with age - recent peaks get higher weight
-    days_ago = (df.iloc[around_idx]['Date'] - peak_date).days if isinstance(peak_date, pd.Timestamp) else 0
-    time_weight = max(0.5, 1.0 - days_ago / 30.0)
-    
-    return peak_mid - width, peak_mid + width, peak_mid, time_weight
-
-
-def _recent_desc_break_from_anchors(df, confirm_idx, anchors, min_gap=3, overshoot_tol=0.0075):
-    if len(anchors) < 2:
-        return None
-    for b in range(len(anchors) - 1, 0, -1):
-        for a in range(b - 1, -1, -1):
-            idx1, p1 = anchors[a]
-            idx2, p2 = anchors[b]
-            if idx2 - idx1 < min_gap or p2 >= p1:
-                continue
-            slope = (p2 - p1) / (idx2 - idx1)
-            line_at_confirm = p1 + slope * (confirm_idx - idx1)
-            close_confirm = float(df.iloc[confirm_idx]['Close'])
-            if close_confirm <= line_at_confirm:
-                continue
-            seg_ok = True
-            for t in range(idx1 + 1, confirm_idx):
-                line_t = p1 + slope * (t - idx1)
-                if float(df.iloc[t]['Close']) > line_t * (1.0 + overshoot_tol):
-                    seg_ok = False
-                    break
-            if not seg_ok:
-                continue
-            prev_idx = max(idx2, confirm_idx - 3)
-            prev_close = float(df.iloc[prev_idx]['Close']) if prev_idx < confirm_idx else float(df.iloc[confirm_idx - 1]['Close'])
-            line_prev = p1 + slope * (prev_idx - idx1)
-            recent_touch = prev_close <= line_prev * (1.0 + overshoot_tol)
-            return {
-                'anchor1': idx1,
-                'anchor2': idx2,
-                'line_value': line_at_confirm,
-                'recent_touch': recent_touch,
-            }
-    return None
-
-
-def _recent_asc_break_from_anchors(df, confirm_idx, anchors, min_gap=3, overshoot_tol=0.0075):
-    if len(anchors) < 2:
-        return None
-    for b in range(len(anchors) - 1, 0, -1):
-        for a in range(b - 1, -1, -1):
-            idx1, p1 = anchors[a]
-            idx2, p2 = anchors[b]
-            if idx2 - idx1 < min_gap or p2 <= p1:
-                continue
-            slope = (p2 - p1) / (idx2 - idx1)
-            line_at_confirm = p1 + slope * (confirm_idx - idx1)
-            close_confirm = float(df.iloc[confirm_idx]['Close'])
-            if close_confirm >= line_at_confirm:
-                continue
-            seg_ok = True
-            for t in range(idx1 + 1, confirm_idx):
-                line_t = p1 + slope * (t - idx1)
-                if float(df.iloc[t]['Close']) < line_t * (1.0 - overshoot_tol):
-                    seg_ok = False
-                    break
-            if not seg_ok:
-                continue
-            prev_idx = max(idx2, confirm_idx - 3)
-            prev_close = float(df.iloc[prev_idx]['Close']) if prev_idx < confirm_idx else float(df.iloc[confirm_idx - 1]['Close'])
-            line_prev = p1 + slope * (prev_idx - idx1)
-            recent_touch = prev_close >= line_prev * (1.0 - overshoot_tol)
-            return {
-                'anchor1': idx1,
-                'anchor2': idx2,
-                'line_value': line_at_confirm,
-                'recent_touch': recent_touch,
-            }
-    return None
-
-
-def _fallback_desc_anchors(seg, start, max_points=12):
-    highs = seg['High'].astype(float)
-    ranked = sorted(range(len(seg) - 1), key=lambda i: (float(highs.iloc[i]), -i), reverse=True)
-    out = []
-    seen = set()
-    for idx in ranked:
-        if idx in seen:
-            continue
-        seen.add(idx)
-        out.append((start + idx, float(highs.iloc[idx])))
-        if len(out) >= max_points:
-            break
-    out.sort(key=lambda x: x[0])
-    return out
-
-
-def _fallback_asc_anchors(seg, start, max_points=12):
-    lows = seg['Low'].astype(float)
-    ranked = sorted(range(len(seg) - 1), key=lambda i: (float(lows.iloc[i]), i))
-    out = []
-    seen = set()
-    for idx in ranked:
-        if idx in seen:
-            continue
-        seen.add(idx)
-        out.append((start + idx, float(lows.iloc[idx])))
-        if len(out) >= max_points:
-            break
-    out.sort(key=lambda x: x[0])
-    return out
-
-
-def trendline_break_regression(df, idx, lookback, direction='desc'):
-    """Linear regression trendline break check."""
-    start = max(0, idx - lookback)
-    seg = df.iloc[start:idx+1]
-    if len(seg) < 5:
-        return None
-    y = seg['High'].values if direction == 'desc' else seg['Low'].values
-    x = np.arange(len(y))
-    try:
-        slope, intercept = np.polyfit(x, y, 1)
-        line_val = intercept + slope * (idx - start)
-        close = float(df.iloc[idx]['Close'])
-        if direction == 'desc':
-            return close > line_val
-        else:
-            return close < line_val
-    except Exception:
-        return None
+    return peak_mid - width, peak_mid + width, peak_mid
 
 
 def find_recent_desc_trendline_break(df, confirm_idx, lookback=SHORT_TREND_LOOKBACK, window=SWING_WINDOW):
     start = max(0, confirm_idx - lookback)
     seg = df.iloc[start:confirm_idx+1].reset_index(drop=True)
     _, highs = local_extrema(seg, 'high', lookback=len(seg), window=window)
-    anchors = [(start + idx, float(seg.iloc[idx]['High'])) for idx in highs]
-    result = _recent_desc_break_from_anchors(df, confirm_idx, anchors)
-    if result is not None:
-        result['source'] = 'swing'
-        return result
-    fallback_anchors = _fallback_desc_anchors(seg, start)
-    result = _recent_desc_break_from_anchors(df, confirm_idx, fallback_anchors)
-    if result is not None:
-        result['source'] = 'fallback'
-        return result
+    anchors = []
+    for idx in highs:
+        anchors.append((start + idx, float(seg.iloc[idx]['High'])))
+    if len(anchors) < 2:
+        return None
+    for b in range(len(anchors) - 1, 0, -1):
+        for a in range(b - 1, -1, -1):
+            idx1, p1 = anchors[a]
+            idx2, p2 = anchors[b]
+            if idx2 <= idx1 or p2 >= p1:
+                continue
+            slope = (p2 - p1) / (idx2 - idx1)
+            line_at_confirm = p1 + slope * (confirm_idx - idx1)
+            if float(df.iloc[confirm_idx]['Close']) > line_at_confirm:
+                return {'anchor1': idx1, 'anchor2': idx2, 'line_value': line_at_confirm}
     return None
 
 
@@ -714,16 +502,21 @@ def find_recent_asc_trendline_break(df, confirm_idx, lookback=SHORT_TREND_LOOKBA
     start = max(0, confirm_idx - lookback)
     seg = df.iloc[start:confirm_idx+1].reset_index(drop=True)
     _, lows = local_extrema(seg, 'low', lookback=len(seg), window=window)
-    anchors = [(start + idx, float(seg.iloc[idx]['Low'])) for idx in lows]
-    result = _recent_asc_break_from_anchors(df, confirm_idx, anchors)
-    if result is not None:
-        result['source'] = 'swing'
-        return result
-    fallback_anchors = _fallback_asc_anchors(seg, start)
-    result = _recent_asc_break_from_anchors(df, confirm_idx, fallback_anchors)
-    if result is not None:
-        result['source'] = 'fallback'
-        return result
+    anchors = []
+    for idx in lows:
+        anchors.append((start + idx, float(seg.iloc[idx]['Low'])))
+    if len(anchors) < 2:
+        return None
+    for b in range(len(anchors) - 1, 0, -1):
+        for a in range(b - 1, -1, -1):
+            idx1, p1 = anchors[a]
+            idx2, p2 = anchors[b]
+            if idx2 <= idx1 or p2 <= p1:
+                continue
+            slope = (p2 - p1) / (idx2 - idx1)
+            line_at_confirm = p1 + slope * (confirm_idx - idx1)
+            if float(df.iloc[confirm_idx]['Close']) < line_at_confirm:
+                return {'anchor1': idx1, 'anchor2': idx2, 'line_value': line_at_confirm}
     return None
 
 
@@ -777,78 +570,6 @@ def nearest_swing_low(df, start_idx, end_idx):
         return None
     idx = int(seg['Low'].idxmin())
     return idx
-
-
-def pct_diff(a, b):
-    denom = (abs(a)+abs(b))/2.0
-    return abs(a-b)/denom if denom else 999
-
-
-def get_week52_high_low(df, idx, lookback=WEEK52_LOOKBACK):
-    """獲取過去52週的最高價和最低價"""
-    start = max(0, idx - lookback + 1)
-    seg = df.iloc[start:idx+1]
-    if len(seg) < 20:  # 至少需要20天數據
-        return None, None
-    high52 = float(seg['High'].max())
-    low52 = float(seg['Low'].min())
-    return high52, low52
-
-
-def calc_week52_proximity_bonus_long(df, pullback_idx):
-    """做多：回調位置越接近52週最低位，加分越高"""
-    if not PULLBACK_20D_FILTER and not WEEK52_PROXIMITY_BONUS_MAX:
-        return 0
-    high52, low52 = get_week52_high_low(df, pullback_idx)
-    if low52 is None:
-        return 0
-    close = float(df.iloc[pullback_idx]['Close'])
-    # 計算接近度：(close - low52) / (high52 - low52) * 100%
-    # 越接近low52（即比例越小），分數越高
-    if high52 == low52:
-        return 0
-    proximity = (close - low52) / (high52 - low52)
-    # proximity 在 [0, 1] 之間，越接近0(接近low52)分數越高
-    bonus = WEEK52_PROXIMITY_BONUS_MAX * (1 - proximity)
-    return max(0, round(bonus, 1))
-
-
-def calc_week52_proximity_bonus_short(df, pullback_idx):
-    """做空：回抽位置越接近52週最高位，加分越高"""
-    if not PULLBACK_20D_FILTER and not WEEK52_PROXIMITY_BONUS_MAX:
-        return 0
-    high52, low52 = get_week52_high_low(df, pullback_idx)
-    if high52 is None:
-        return 0
-    close = float(df.iloc[pullback_idx]['Close'])
-    if high52 == low52:
-        return 0
-    proximity = (high52 - close) / (high52 - low52)
-    # proximity 在 [0, 1] 之間，越接近0(接近high52)分數越高
-    bonus = WEEK52_PROXIMITY_BONUS_MAX * (1 - proximity)
-    return max(0, round(bonus, 1))
-
-
-def check_pullback_20d_filter_long(df, pullback_idx):
-    """做多：回調日收盤價 >= 20個交易日前收盤價"""
-    if not PULLBACK_20D_FILTER:
-        return True
-    if pullback_idx < 20:
-        return False
-    close_today = float(df.iloc[pullback_idx]['Close'])
-    close_20d_ago = float(df.iloc[pullback_idx - 20]['Close'])
-    return close_today >= close_20d_ago
-
-
-def check_pullback_20d_filter_short(df, pullback_idx):
-    """做空：回抽日收盤價 <= 20個交易日前收盤價"""
-    if not PULLBACK_20D_FILTER:
-        return True
-    if pullback_idx < 20:
-        return False
-    close_today = float(df.iloc[pullback_idx]['Close'])
-    close_20d_ago = float(df.iloc[pullback_idx - 20]['Close'])
-    return close_today <= close_20d_ago
 
 
 def pct_diff(a, b):
@@ -957,55 +678,50 @@ def clone_row_for_liquidity_band(row, band_key):
 
 def render_markdown_report(out: dict) -> str:
     lines = []
-    lines.append("# 美股回调交易形态简报")
+    lines.append("# 📉 美股假突破和破底翻每日簡報")
     lines.append("")
+    generated_at = str(out.get('generated_at_utc', ''))
+    report_date = generated_at[:10] if len(generated_at) >= 10 else '未知'
+    data_sources = [str(x).replace('日线', '日線').replace('数据', '數據').replace('代码', '代碼') for x in (out.get('data_sources') or [])]
+    lines.append(f"🔎 數據來源：{'｜'.join(data_sources)}")
+    lines.append(f"📅 數據日期：{report_date}")
     miss_total = int(out.get('stage1_misses', 0)) + int(out.get('stage2_misses', 0))
-    miss_note = f"；数据下载失败 {miss_total} 个" if miss_total else ""
+    miss_note = f"｜下載失敗 {miss_total}" if miss_total else ""
+    lines.append("")
     lines.append(
-        f"摘要：共扫描 {out.get('universe_total', 0)} 个标的，"
-        f"通过流动性过滤 {out.get('liquid_count', 0)} 个，"
-        f"深度扫描 {out.get('deep_scan_count', 0)} 个，"
-        f"形成候选 {out.get('candidate_total', 0)} 个，"
-        f"其中做多 {out.get('long_candidates', 0)} 个、做空 {out.get('short_candidates', 0)} 个，"
-        f"最终输出前 {len(out.get('top10', []))} 个{miss_note}。"
+        f"📌 摘要：掃描 {out.get('universe_total', 0)}｜流動性通過 {out.get('liquid_count', 0)}｜深掃 {out.get('deep_scan_count', 0)}｜候選 {out.get('candidate_total', 0)}｜做多 {out.get('long_candidates', 0)}｜做空 {out.get('short_candidates', 0)}{miss_note}"
     )
     lines.append("")
-    top10 = out.get('top10', []) or []
-    if not top10:
-        lines.append("今日无符合‘确认后回调再介入’条件的标的。")
-        if out.get('stderr_log'):
+
+    def fmt_mmdd(date_str: str) -> str:
+        s = str(date_str)
+        return s[5:10] if len(s) >= 10 else (s or '-')
+
+    def add_table(title: str, icon: str, rows: list[dict]) -> None:
+        lines.append(f"### {icon} {title}")
+        lines.append("")
+        if not rows:
+            lines.append("今日沒有符合條件的標的。")
             lines.append("")
-            lines.append(f"日志：`{out['stderr_log']}`")
-        return "\n".join(lines)
+            return
+        lines.append('```text')
+        lines.append('代碼     方向  形態    確認日   參考位')
+        lines.append('-------  ----  ------  -------  -------')
+        for row in rows[:10]:
+            symbol = str(row.get('symbol', '-'))[:7].ljust(7)
+            direction = str(row.get('direction', '-'))[:4].ljust(4)
+            pattern = str(row.get('pattern', '-')).replace('确认', '')[:6].ljust(6)
+            confirm = fmt_mmdd(row.get('confirm_date', ''))
+            fib = f"{float(row.get('fib618', 0.0)):.2f}" if row.get('fib618') is not None else '-'
+            lines.append(f"{symbol}  {direction}  {pattern}  {confirm:<7}  {fib:<7}")
+        lines.append('```')
+        lines.append("")
 
-    lines.append("| 代码 | 方向 | 形态 | 支撑/阻力区 | 母形态事件日 | 确认日 | 最近回调/回抽日 | 现价 | 0.618关键位 | 量能特征 | 减速特征 | 质量分 | 一句话逻辑 |")
-    lines.append("|---|---|---|---|---|---|---|---:|---:|---|---|---:|---|")
-
-    def display_pullback_dates(row: dict) -> str:
-        windows = row.get('recent_windows') or []
-        if windows:
-            return ' / '.join(w.get('representative_date', '') for w in windows if w.get('representative_date'))
-        return row['pullback_date']
-
-    for row in top10:
-        lines.append(
-            f"| {row['symbol']} | {row['direction']} | {row['pattern']} | {row['zone']} | {row['event_date']} | {row['confirm_date']} | {display_pullback_dates(row)} | {row['price']:.2f} | {row['fib618']:.2f} | {row['volume_feature']} | {row['slowdown_feature']} | {row['score']:.1f} | {row['logic']} |"
-        )
-
-    lines.append("")
-    lines.append("## 观察要点")
-    lines.append("")
-    long_top = [x for x in top10 if x['direction'] == '做多']
-    short_top = [x for x in top10 if x['direction'] == '做空']
-    qty_shrink = sum(1 for x in top10 if x['volume_feature'] == '量缩')
-    qty_slow = sum(1 for x in top10 if '减速' in x['slowdown_feature'])
-    newest = top10[0]
-    lines.append(f"- 今日最优先关注的是最近回调/回抽日最新的标的：**{newest['symbol']}**（{newest['direction']} / {newest['pattern']}）。")
-    lines.append(f"- 前10中量缩回踩/回抽共有 **{qty_shrink}** 个，说明不少候选属于缩量测试关键区的类型。")
-    lines.append(f"- 前10中出现减速回调/减速回抽特征的共有 **{qty_slow}** 个，这类通常更接近理想二次介入结构。")
-    lines.append(f"- 多头候选 **{len(long_top)}** 个，空头候选 **{len(short_top)}** 个，可用来判断当天偏风险偏好还是偏防守。")
-    lines.append("- 支撑/阻力区、筹码密集区中轴、0.618 位置均为日线近似计算，适合做盘后筛选，不替代盘中确认。")
-    lines.append("- 若次日出现放量重新站上支撑/跌回阻力下方，通常比单纯到位但未确认的胜率更高。")
+    add_table('破底翻做多前10名（50M+）', '🟢', out.get('top10_long_50m_plus', []) or [])
+    add_table('破底翻做多前10名（20M-50M）', '🔍', out.get('top10_long_20m_to_50m', []) or [])
+    add_table('假突破做空前10名（50M+）', '🚨', out.get('top10_short_50m_plus', []) or [])
+    add_table('假突破做空前10名（20M-50M）', '⚠️', out.get('top10_short_20m_to_50m', []) or [])
+    lines.append('⚠️ 風險提示：這是 AI 掃描出的參考買賣點，不涉及投資建議，做多或做空都有風險。')
     return "\n".join(lines)
 
 
@@ -1013,15 +729,13 @@ def scan_stage2_dataset(stage2, mapped, stderr_path):
     results = []
     long_count = 0
     short_count = 0
-    # Cache local_extrema results per symbol
-    extrema_cache = {}
     for ys, df in stage2.items():
         try:
             df = df.dropna(subset=['Open', 'High', 'Low', 'Close', 'Volume']).reset_index(drop=True)
             if len(df) < 120:
                 continue
-            long_r = scan_long(mapped[ys], df, extrema_cache)
-            short_r = scan_short(mapped[ys], df, extrema_cache)
+            long_r = scan_long(mapped[ys], df)
+            short_r = scan_short(mapped[ys], df)
             if long_r:
                 results.append(long_r)
                 long_count += 1
@@ -1029,23 +743,15 @@ def scan_stage2_dataset(stage2, mapped, stderr_path):
                 results.append(short_r)
                 short_count += 1
         except Exception as e:
-            log_error(f"SCAN_ERROR {ys} {e}\\n{traceback.format_exc()}")
+            append_log(stderr_path, f"SCAN_ERROR {ys} {e}\\n{traceback.format_exc()}")
     return results, long_count, short_count
 
 
-def scan_long(symbol, df, extrema_cache=None):
+def scan_long(symbol, df):
     if len(df) < 140:
         return None
-    if extrema_cache is not None and symbol in extrema_cache and 'low' in extrema_cache[symbol]:
-        sdf, lows = extrema_cache[symbol]['low']
-    else:
-        sdf, lows = local_extrema(df, 'low', 90, SWING_WINDOW)
-        if extrema_cache is not None:
-            if symbol not in extrema_cache:
-                extrema_cache[symbol] = {}
-            extrema_cache[symbol]['low'] = (sdf, lows)
+    sdf, lows = local_extrema(df, 'low', 90, SWING_WINDOW)
     candidates = []
-    all_window_points = []
     base_offset = len(df) - len(sdf)
     for i in range(len(lows)):
         for j in range(i+1, len(lows)):
@@ -1056,10 +762,8 @@ def scan_long(symbol, df, extrema_cache=None):
             if pct_diff(p1, p2) > 0.03:
                 continue
             zone_low = min(p1, p2)
-            zone_high = max(p1, p2)
-            zone_mid = (zone_low + zone_high)/2.0
             post = sdf.iloc[lj+1:].copy()
-            if len(post) < 8:
+            if len(post) < 3:
                 continue
             breakdown_idx = None
             breakdown_mag = None
@@ -1072,186 +776,84 @@ def scan_long(symbol, df, extrema_cache=None):
                     breakdown_idx = k
                     breakdown_mag = mag
                     break
-            if breakdown_idx is None:
+            if breakdown_idx is None or breakdown_idx <= 0:
                 continue
+            prev_bar = sdf.iloc[breakdown_idx - 1]
+            reclaim_low = min(float(prev_bar['Open']), float(prev_bar['Close']))
+            reclaim_high = max(float(prev_bar['Open']), float(prev_bar['Close']))
             confirm_idx = None
-            for k in range(breakdown_idx+1, len(sdf)):
+            for k in range(breakdown_idx + 1, len(sdf)):
                 close = float(sdf.iloc[k]['Close'])
-                if close >= zone_high:
-                    global_k = base_offset + k
+                high = float(sdf.iloc[k]['High'])
+                if close >= reclaim_low or high >= reclaim_low:
                     confirm_idx = k
                     break
             if confirm_idx is None:
                 continue
+            global_breakdown = base_offset + breakdown_idx
             global_confirm = base_offset + confirm_idx
-            # Check confirm age limit
-            if (len(df) - global_confirm) > PULLBACK_MAX_CONFIRM_AGE_DAYS:
-                continue
             if global_confirm < len(df) - 30:
                 continue
-            trendline_break = find_recent_desc_trendline_break(df, global_confirm, lookback=SHORT_TREND_LOOKBACK, window=SWING_WINDOW)
-            if trendline_break is None:
+            avg_dollar_volume = trailing_avg_dollar_volume(df, global_confirm, days=20)
+            liquidity_band = liquidity_band_from_avg_dollar_volume(avg_dollar_volume)
+            if not liquidity_band or avg_dollar_volume is None:
                 continue
-            long_term_trend_break = find_recent_desc_trendline_break(df, global_confirm, lookback=LONG_TREND_LOOKBACK, window=SWING_WINDOW)
-            # find recent pullback after confirm
-            post_conf = df.iloc[global_confirm+1:].copy()
-            if len(post_conf) < 3:
-                continue
-            wave_low_idx = nearest_swing_low(df, max(0, global_confirm-20), global_confirm)
-            wave_high_idx = nearest_swing_high(df, global_confirm, len(df)-1)
-            if wave_low_idx is None or wave_high_idx is None or wave_high_idx <= wave_low_idx:
-                continue
-            wave_low = float(df.iloc[wave_low_idx]['Low'])
-            wave_high = float(df.iloc[wave_high_idx]['High'])
-            fib618 = wave_high - 0.618 * (wave_high - wave_low)
-            recent_pullback = None
-            qualifying_pullbacks = []
-            best_bonus = -1e9
-            slowdown_feature = '一般'
-            volume_feature = '量平/放量'
-            zone_text = f"{zone_low:.2f}-{zone_high:.2f}"
-            chip_zone = find_chip_dense_zone(df, global_confirm, lookback=30)
-            for k in range(global_confirm+2, len(df)-1):
-                close = float(df.iloc[k]['Close'])
-                low = float(df.iloc[k]['Low'])
-                fib_ok, fib_reclaim = qualifies_reclaim_after_fib_break_long(df, fib618, k, max_days=5)
-                if not fib_ok:
-                    continue
-                touched_support = (zone_low * 0.985 <= low <= zone_high * 1.015)
-                touched_chip = False
-                if chip_zone:
-                    cl, ch, _, time_weight = chip_zone
-                    touched_chip = (cl*0.99 <= close <= ch*1.01) or (cl*0.99 <= low <= ch*1.01)
-                    # time_weight is used later when bonus is calculated
-                if not (touched_support or touched_chip):
-                    continue
-                # local pullback low (recent once)
-                if k+1 < len(df) and low <= float(df.iloc[k-1]['Low']) and low <= float(df.iloc[k+1]['Low']):
-                    rise_seg = df.iloc[global_confirm: max(global_confirm+1, min(wave_high_idx+1, k))]
-                    pb_seg = df.iloc[max(global_confirm+1, wave_high_idx):k+1] if wave_high_idx < k else df.iloc[global_confirm+1:k+1]
-                    slowdown = 0
-                    if len(rise_seg) >= 3 and len(pb_seg) >= 2:
-                        if avg_body(pb_seg) < avg_body(rise_seg) * 0.85:
-                            slowdown += 1
-                        if avg_tr(pb_seg) < avg_tr(rise_seg) * 0.9:
-                            slowdown += 1
-                    vol20 = float(df.iloc[max(0, k-20):k]['Volume'].mean()) if k > 0 else 0
-                    vol_ratio = float(df.iloc[k]['Volume']) / vol20 if vol20 > 0 else 1.0
-                    vol_shrink = vol_ratio < 1.0
-                    bonus = 0
-                    # Tiered volume shrink bonus
-                    if vol_ratio < 0.5:
-                        bonus += 10
-                    elif vol_ratio < 0.8:
-                        bonus += 6
-                    elif vol_ratio < 1.0:
-                        bonus += 3
-                    if touched_support:
-                        bonus += 8
-                    if touched_chip:
-                        time_weight = chip_zone[3] if chip_zone and len(chip_zone) > 3 else 1.0
-                        bonus += 6 * time_weight
-                    if touched_support and touched_chip:
-                        bonus += 4
-                    if close >= fib618:
-                        bonus += 8
-                    elif low >= fib618 * 0.995:
-                        bonus += 5
-                    elif fib_reclaim:
-                        bonus += 4
-                    bonus += slowdown * 4
-                    qualifying_pullbacks.append({
-                        'idx': k,
-                        'price_level': low,
-                    })
-                    if bonus >= best_bonus or (recent_pullback is None or k > recent_pullback):
-                        best_bonus = bonus
-                        recent_pullback = k
-                        slowdown_feature = '减速回调+5日内收回0.618' if fib_reclaim and slowdown >= 1 else ('5日内收回0.618' if fib_reclaim else ('减速回调' if slowdown >= 1 else '一般'))
-                        volume_feature = '量缩' if vol_shrink else '量平/放量'
-                        zone_text = f"{zone_low:.2f}-{zone_high:.2f}"
-                        if touched_chip and chip_zone:
-                            zone_text += f" / 筹码密集区中轴约{chip_zone[2]:.2f}"
-                        if touched_support and touched_chip:
-                            zone_text += " / 同時碰平台位 + 籌碼密集區更佳"
-            if recent_pullback is None:
-                continue
-            recent_windows = build_recent_windows(df, qualifying_pullbacks, bullish=True, max_windows=3, max_gap_days=3)
-            recent_windows = filter_recent_windows_by_direction(df, recent_windows, bullish=True, days=DIRECTION_FILTER_DAYS, min_pct=DIRECTION_FILTER_MIN_PCT)
-            pullback_ok, pullback_bonus = passes_direction_filter_on_idx(df, recent_pullback, bullish=True, days=DIRECTION_FILTER_DAYS, min_pct=DIRECTION_FILTER_MIN_PCT)
-            latest_ok, latest_bonus = passes_direction_filter_on_idx(df, len(df) - 1, bullish=True, days=DIRECTION_FILTER_DAYS, min_pct=DIRECTION_FILTER_MIN_PCT)
-            pullback_or_latest_ok = pullback_ok or latest_ok
-            direction_bonus = max(pullback_bonus, latest_bonus)
-            if not pullback_or_latest_ok:
-                continue
-            if recent_windows:
-                filtered_pullback = date_to_index(df, recent_windows[-1]['representative_date'])
-                if filtered_pullback is not None:
-                    recent_pullback = filtered_pullback
-            all_window_points.extend(qualifying_pullbacks)
-            breakdown_vol20 = float(df.iloc[max(0, base_offset + breakdown_idx - 20):base_offset + breakdown_idx]['Volume'].mean()) if (base_offset + breakdown_idx) > 0 else 0.0
-            breakout_vol_bonus = 5 if breakdown_vol20 > 0 and float(df.iloc[base_offset + breakdown_idx]['Volume']) < breakdown_vol20 else 0
+            confirm_close = float(df.iloc[global_confirm]['Close'])
+            confirm_high = float(df.iloc[global_confirm]['High'])
+            confirm_low = float(df.iloc[global_confirm]['Low'])
+            fib618 = reclaim_low + 0.618 * (reclaim_high - reclaim_low)
+            avg20_vol = float(df.iloc[max(0, global_confirm - 20):global_confirm]['Volume'].mean()) if global_confirm > 0 else 0.0
+            confirm_vol = float(df.iloc[global_confirm]['Volume'])
+            volume_feature = '确认放量' if avg20_vol > 0 and confirm_vol > avg20_vol else '一般'
+            recent_windows = [{
+                'start_date': df.iloc[global_confirm]['Date'].strftime('%Y-%m-%d'),
+                'end_date': df.iloc[global_confirm]['Date'].strftime('%Y-%m-%d'),
+                'representative_date': df.iloc[global_confirm]['Date'].strftime('%Y-%m-%d'),
+                'representative_price': round(confirm_close, 2),
+                'count': 1,
+                'avg_20d_dollar_volume': round(float(avg_dollar_volume), 2),
+                'liquidity_band': liquidity_band,
+            }]
             score = 50
-            score += max(0, 15 - pct_diff(p1, p2)*500)
+            score += max(0, 15 - pct_diff(p1, p2) * 500)
             if (lj - li) >= DOUBLE_STRUCTURE_WIDE_GAP_THRESHOLD:
                 score += DOUBLE_STRUCTURE_WIDE_GAP_BONUS
-            score += max(0, 10 - abs(breakdown_mag - 0.025)*120)
+            score += max(0, 10 - abs(float(breakdown_mag or 0.0) - 0.025) * 120)
             score += score_confirm_day(df, global_confirm, bullish=True)
-            score += best_bonus
-            score += breakout_vol_bonus
-            if long_term_trend_break is not None:
-                score += LONG_TERM_TREND_BONUS
-            score += direction_bonus
-            logic = '双底下破后回升站回支撑区上方并打破最近下降趋势线，近期回踩支撑/籌碼密集區；同時碰平台位 + 籌碼密集區更佳，中途若跌穿0.618需5日内阳烛或裂口收回'
-            # 新增：52週最低位接近度加分
-            week52_bonus = calc_week52_proximity_bonus_long(df, recent_pullback)
-            score += week52_bonus
-            # 新增：20日均線過濾條件
-            if not check_pullback_20d_filter_long(df, recent_pullback):
-                continue
+            if confirm_close >= reclaim_high:
+                score += 6
+            elif confirm_high >= reclaim_high:
+                score += 3
+            if confirm_low >= zone_low:
+                score += 4
+            logic = '破底翻本體：近似雙底被向下跌破後，價格拉回至跌破日前一天陰陽燭區間；不包含突破趨勢線後再找回調的延伸條件'
             candidates.append(make_result(
                 symbol=symbol,
                 direction='做多',
-                pattern='破底翻回调',
-                zone=zone_text,
-                event_date=df.iloc[base_offset + breakdown_idx]['Date'],
+                pattern='破底翻确认',
+                zone=f"前一日陰陽燭區間 {reclaim_low:.2f}-{reclaim_high:.2f}",
+                event_date=df.iloc[global_breakdown]['Date'],
                 confirm_date=df.iloc[global_confirm]['Date'],
-                pullback_date=df.iloc[recent_pullback]['Date'],
+                pullback_date=df.iloc[global_confirm]['Date'],
                 price=df.iloc[-1]['Close'],
                 fib618=fib618,
                 volume_feature=volume_feature,
-                slowdown_feature=slowdown_feature,
+                slowdown_feature='不適用',
                 score=score,
                 logic=logic,
                 recent_windows=recent_windows,
             ))
     if not candidates:
         return None
-    candidates.sort(key=lambda x: (x['score'], x['_sort_event'], x['_sort_confirm']), reverse=True)
-    best = candidates[0]
-    best['recent_windows'] = filter_recent_windows_by_direction(
-        df,
-        build_recent_windows(df, all_window_points, bullish=True, max_windows=3, max_gap_days=3),
-        bullish=True,
-        days=DIRECTION_FILTER_DAYS,
-        min_pct=DIRECTION_FILTER_MIN_PCT,
-    )
-    return best
+    candidates.sort(key=lambda x: (x['score'], x['_sort_confirm'], x['_sort_event']), reverse=True)
+    return candidates[0]
 
 
-def scan_short(symbol, df, extrema_cache=None):
+def scan_short(symbol, df):
     if len(df) < 140:
         return None
-    if extrema_cache is not None and symbol in extrema_cache and 'high' in extrema_cache[symbol]:
-        sdf, highs = extrema_cache[symbol]['high']
-    else:
-        sdf, highs = local_extrema(df, 'high', 90, SWING_WINDOW)
-        if extrema_cache is not None:
-            if symbol not in extrema_cache:
-                extrema_cache[symbol] = {}
-            extrema_cache[symbol]['high'] = (sdf, highs)
+    sdf, highs = local_extrema(df, 'high', 90, SWING_WINDOW)
     candidates = []
-    all_window_points = []
     base_offset = len(df) - len(sdf)
     for i in range(len(highs)):
         for j in range(i+1, len(highs)):
@@ -1263,7 +865,9 @@ def scan_short(symbol, df, extrema_cache=None):
                 continue
             zone_low = min(p1, p2)
             zone_high = max(p1, p2)
-            zone_mid = (zone_low + zone_high)/2.0
+            post = sdf.iloc[hj+1:].copy()
+            if len(post) < 3:
+                continue
             breakout_idx = None
             breakout_mag = None
             for k in range(hj+1, len(sdf)):
@@ -1278,340 +882,165 @@ def scan_short(symbol, df, extrema_cache=None):
             if breakout_idx is None:
                 continue
             confirm_idx = None
-            for k in range(breakout_idx+1, len(sdf)):
+            for k in range(breakout_idx + 1, len(sdf)):
                 close = float(sdf.iloc[k]['Close'])
                 if close <= zone_low:
-                    global_k = base_offset + k
                     confirm_idx = k
                     break
             if confirm_idx is None:
                 continue
+            global_breakout = base_offset + breakout_idx
             global_confirm = base_offset + confirm_idx
-            # Check confirm age limit
-            if (len(df) - global_confirm) > PULLBACK_MAX_CONFIRM_AGE_DAYS:
-                continue
             if global_confirm < len(df) - 30:
                 continue
-            trendline_break = find_recent_asc_trendline_break(df, global_confirm, lookback=SHORT_TREND_LOOKBACK, window=SWING_WINDOW)
-            if trendline_break is None:
+            avg_dollar_volume = trailing_avg_dollar_volume(df, global_confirm, days=20)
+            liquidity_band = liquidity_band_from_avg_dollar_volume(avg_dollar_volume)
+            if not liquidity_band or avg_dollar_volume is None:
                 continue
-            long_term_trend_break = find_recent_asc_trendline_break(df, global_confirm, lookback=LONG_TREND_LOOKBACK, window=SWING_WINDOW)
-            post_conf = df.iloc[global_confirm+1:].copy()
-            if len(post_conf) < 3:
-                continue
-            wave_high_idx = nearest_swing_high(df, max(0, global_confirm-20), global_confirm)
-            wave_low_idx = nearest_swing_low(df, global_confirm, len(df)-1)
-            if wave_low_idx is None or wave_high_idx is None or wave_low_idx <= wave_high_idx:
-                continue
-            wave_high = float(df.iloc[wave_high_idx]['High'])
-            wave_low = float(df.iloc[wave_low_idx]['Low'])
-            fib618 = wave_low + 0.618 * (wave_high - wave_low)
-            recent_pullback = None
-            qualifying_pullbacks = []
-            best_bonus = -1e9
-            slowdown_feature = '一般'
-            volume_feature = '量平/放量'
-            zone_text = f"{zone_low:.2f}-{zone_high:.2f}"
-            chip_zone = find_chip_dense_zone(df, global_confirm, lookback=30)
-            for k in range(global_confirm+2, len(df)-1):
-                close = float(df.iloc[k]['Close'])
-                high = float(df.iloc[k]['High'])
-                fib_ok, fib_reclaim = qualifies_reclaim_after_fib_break_short(df, fib618, k, max_days=5)
-                if not fib_ok:
-                    continue
-                touched_res = (zone_low * 0.985 <= high <= zone_high * 1.015)
-                touched_chip = False
-                if chip_zone:
-                    cl, ch, _, time_weight = chip_zone
-                    touched_chip = (cl*0.99 <= close <= ch*1.01) or (cl*0.99 <= high <= ch*1.01)
-                    # time_weight is used later when bonus is calculated
-                if not (touched_res or touched_chip):
-                    continue
-                if k+1 < len(df) and high >= float(df.iloc[k-1]['High']) and high >= float(df.iloc[k+1]['High']):
-                    fall_seg = df.iloc[global_confirm: max(global_confirm+1, min(wave_low_idx+1, k))]
-                    rb_seg = df.iloc[max(global_confirm+1, wave_low_idx):k+1] if wave_low_idx < k else df.iloc[global_confirm+1:k+1]
-                    slowdown = 0
-                    if len(fall_seg) >= 3 and len(rb_seg) >= 2:
-                        if avg_body(rb_seg) < avg_body(fall_seg) * 0.85:
-                            slowdown += 1
-                        if avg_tr(rb_seg) < avg_tr(fall_seg) * 0.9:
-                            slowdown += 1
-                    vol20 = float(df.iloc[max(0, k-20):k]['Volume'].mean()) if k > 0 else 0
-                    vol_ratio = float(df.iloc[k]['Volume']) / vol20 if vol20 > 0 else 1.0
-                    vol_shrink = vol_ratio < 1.0
-                    bonus = 0
-                    # Tiered volume shrink bonus
-                    if vol_ratio < 0.5:
-                        bonus += 10
-                    elif vol_ratio < 0.8:
-                        bonus += 6
-                    elif vol_ratio < 1.0:
-                        bonus += 3
-                    if touched_res:
-                        bonus += 8
-                    if touched_chip:
-                        time_weight = chip_zone[3] if chip_zone and len(chip_zone) > 3 else 1.0
-                        bonus += 6 * time_weight
-                    if touched_res and touched_chip:
-                        bonus += 4
-                    if close <= fib618:
-                        bonus += 8
-                    elif high <= fib618 * 1.005:
-                        bonus += 5
-                    elif fib_reclaim:
-                        bonus += 4
-                    bonus += slowdown * 4
-                    qualifying_pullbacks.append({
-                        'idx': k,
-                        'price_level': high,
-                    })
-                    if bonus >= best_bonus or (recent_pullback is None or k > recent_pullback):
-                        best_bonus = bonus
-                        recent_pullback = k
-                        slowdown_feature = '减速回抽+5日内跌回0.618下方' if fib_reclaim and slowdown >= 1 else ('5日内跌回0.618下方' if fib_reclaim else ('减速回抽' if slowdown >= 1 else '一般'))
-                        volume_feature = '量缩' if vol_shrink else '量平/放量'
-                        zone_text = f"{zone_low:.2f}-{zone_high:.2f}"
-                        if touched_chip and chip_zone:
-                            zone_text += f" / 筹码密集区中轴约{chip_zone[2]:.2f}"
-                        if touched_res and touched_chip:
-                            zone_text += " / 同時碰平台位 + 籌碼密集區更佳"
-            if recent_pullback is None:
-                continue
-            recent_windows = build_recent_windows(df, qualifying_pullbacks, bullish=False, max_windows=3, max_gap_days=3)
-            recent_windows = filter_recent_windows_by_direction(df, recent_windows, bullish=False, days=DIRECTION_FILTER_DAYS, min_pct=DIRECTION_FILTER_MIN_PCT)
-            pullback_ok, pullback_bonus = passes_direction_filter_on_idx(df, recent_pullback, bullish=False, days=DIRECTION_FILTER_DAYS, min_pct=DIRECTION_FILTER_MIN_PCT)
-            latest_ok, latest_bonus = passes_direction_filter_on_idx(df, len(df) - 1, bullish=False, days=DIRECTION_FILTER_DAYS, min_pct=DIRECTION_FILTER_MIN_PCT)
-            pullback_or_latest_ok = pullback_ok or latest_ok
-            direction_bonus = max(pullback_bonus, latest_bonus)
-            if not pullback_or_latest_ok:
-                continue
-            if recent_windows:
-                filtered_pullback = date_to_index(df, recent_windows[-1]['representative_date'])
-                if filtered_pullback is not None:
-                    recent_pullback = filtered_pullback
-            all_window_points.extend(qualifying_pullbacks)
-            breakout_vol20 = float(df.iloc[max(0, base_offset + breakout_idx - 20):base_offset + breakout_idx]['Volume'].mean()) if (base_offset + breakout_idx) > 0 else 0.0
-            breakout_vol_bonus = 5 if breakout_vol20 > 0 and float(df.iloc[base_offset + breakout_idx]['Volume']) < breakout_vol20 else 0
+            confirm_close = float(df.iloc[global_confirm]['Close'])
+            confirm_high = float(df.iloc[global_confirm]['High'])
+            confirm_low = float(df.iloc[global_confirm]['Low'])
+            fib618 = zone_low + 0.618 * (zone_high - zone_low)
+            avg20_vol = float(df.iloc[max(0, global_confirm - 20):global_confirm]['Volume'].mean()) if global_confirm > 0 else 0.0
+            confirm_vol = float(df.iloc[global_confirm]['Volume'])
+            volume_feature = '确认放量' if avg20_vol > 0 and confirm_vol > avg20_vol else '一般'
+            recent_windows = [{
+                'start_date': df.iloc[global_confirm]['Date'].strftime('%Y-%m-%d'),
+                'end_date': df.iloc[global_confirm]['Date'].strftime('%Y-%m-%d'),
+                'representative_date': df.iloc[global_confirm]['Date'].strftime('%Y-%m-%d'),
+                'representative_price': round(confirm_close, 2),
+                'count': 1,
+                'avg_20d_dollar_volume': round(float(avg_dollar_volume), 2),
+                'liquidity_band': liquidity_band,
+            }]
             score = 50
-            score += max(0, 15 - pct_diff(p1, p2)*500)
+            score += max(0, 15 - pct_diff(p1, p2) * 500)
             if (hj - hi) >= DOUBLE_STRUCTURE_WIDE_GAP_THRESHOLD:
                 score += DOUBLE_STRUCTURE_WIDE_GAP_BONUS
-            score += max(0, 10 - abs(breakout_mag - 0.025)*120)
+            score += max(0, 10 - abs(float(breakout_mag) - 0.025) * 120)
             score += score_confirm_day(df, global_confirm, bullish=False)
-            score += best_bonus
-            score += breakout_vol_bonus
-            if long_term_trend_break is not None:
-                score += LONG_TERM_TREND_BONUS
-            score += direction_bonus
-            logic = '双顶上破后跌回阻力区下方并跌破最近上升趋势线，近期回抽阻力/籌碼密集區；同時碰平台位 + 籌碼密集區更佳，中途若升穿0.618需5日内阴烛或裂口跌回'
-            # 新增：52週最高位接近度加分
-            week52_bonus = calc_week52_proximity_bonus_short(df, recent_pullback)
-            score += week52_bonus
-            # 新增：20日均線過濾條件
-            if not check_pullback_20d_filter_short(df, recent_pullback):
-                continue
+            if confirm_close <= zone_low:
+                score += 6
+            elif confirm_low <= zone_low:
+                score += 3
+            if confirm_high <= zone_high:
+                score += 4
+            logic = '假突破本體：近似雙頂被向上假突破後，價格重新跌回原阻力區下方；不包含跌破趨勢線後再等回抽的延伸條件'
             candidates.append(make_result(
                 symbol=symbol,
                 direction='做空',
-                pattern='假突破回抽',
-                zone=zone_text,
-                event_date=df.iloc[base_offset + breakout_idx]['Date'],
+                pattern='假突破确认',
+                zone=f"原阻力區 {zone_low:.2f}-{zone_high:.2f}",
+                event_date=df.iloc[global_breakout]['Date'],
                 confirm_date=df.iloc[global_confirm]['Date'],
-                pullback_date=df.iloc[recent_pullback]['Date'],
+                pullback_date=df.iloc[global_confirm]['Date'],
                 price=df.iloc[-1]['Close'],
                 fib618=fib618,
                 volume_feature=volume_feature,
-                slowdown_feature=slowdown_feature,
+                slowdown_feature='不適用',
                 score=score,
                 logic=logic,
                 recent_windows=recent_windows,
             ))
     if not candidates:
         return None
-    candidates.sort(key=lambda x: (x['score'], x['_sort_event'], x['_sort_confirm']), reverse=True)
-    best = candidates[0]
-    best['recent_windows'] = filter_recent_windows_by_direction(
-        df,
-        build_recent_windows(df, all_window_points, bullish=False, max_windows=3, max_gap_days=3),
-        bullish=False,
-        days=DIRECTION_FILTER_DAYS,
-        min_pct=DIRECTION_FILTER_MIN_PCT,
-    )
-    return best
+    candidates.sort(key=lambda x: (x['score'], x['_sort_confirm'], x['_sort_event']), reverse=True)
+    return candidates[0]
 
 
-
-
-def aggregate_shard_results(artifact_dir: str, output_dir: str = '') -> str:
-    """
-    Aggregate shard results from matrix parallel scan.
-    
-    Args:
-        artifact_dir: Directory containing shard_*.json files
-        output_dir: Optional output directory for final results
-    
-    Returns:
-        JSON string or markdown string of aggregated results
-    """
-    import json
-    from pathlib import Path
-    from datetime import datetime, timezone
-    
-    artifact_path = Path(artifact_dir)
-    if not artifact_path.exists():
-        raise ValueError(f"Artifact directory not found: {artifact_dir}")
-    
-    # Find all shard JSON files (recursive to handle subdirectories from merged artifacts)
-    shard_files = sorted(artifact_path.glob('**/shard_*.json'))
-    if not shard_files:
-        raise ValueError(f"No shard files found in {artifact_dir}")
-    
-    all_results = []
-    total_long = 0
-    total_short = 0
-    total_deep_scan = 0
-    total_misses = set()
-    shard_summaries = []
-    
-    for shard_file in shard_files:
-        with open(shard_file, 'r', encoding='utf-8') as f:
-            data = json.load(f)
-        
-        shard_summaries.append(data.get('summary', {}))
-        all_results.extend(data.get('results', []))
-        total_misses.update(data.get('miss_symbols', []))
-        
-        summary = data.get('summary', {})
-        total_long += summary.get('long_candidates', 0)
-        total_short += summary.get('short_candidates', 0)
-        total_deep_scan += summary.get('downloaded_symbols', 0)
-    
-    # Sort and deduplicate
-    all_results.sort(key=lambda x: (x.get('_sort_pullback', 0), x.get('score', 0), x.get('_sort_event', 0), x.get('_sort_confirm', 0)), reverse=True)
-    deduped = []
-    seen = set()
-    for row in all_results:
-        sym = row.get('symbol', '')
-        if sym in seen:
+def load_symbol_exclusions(path: Path | None) -> set[str]:
+    target = Path(path) if path else None
+    if not target or not target.exists():
+        return set()
+    out = set()
+    for raw in target.read_text(encoding='utf-8').splitlines():
+        line = raw.strip().upper()
+        if not line or line.startswith('#'):
             continue
-        deduped.append(row)
-        seen.add(sym)
-    
-    top10 = deduped[:10]
-    top10_long = [r for r in deduped if r.get('direction') == '做多'][:10]
-    top10_short = [r for r in deduped if r.get('direction') == '做空'][:10]
-    
-    # Band rows
-    band_rows_20m_to_50m = []
-    band_rows_50m_plus = []
-    for row in deduped:
-        row_20m_to_50m = clone_row_for_liquidity_band(row, '20m_to_50m')
-        row_50m_plus = clone_row_for_liquidity_band(row, '50m_plus')
-        if row_20m_to_50m:
-            band_rows_20m_to_50m.append(row_20m_to_50m)
-        if row_50m_plus:
-            band_rows_50m_plus.append(row_50m_plus)
-    
-    band_rows_20m_to_50m.sort(key=lambda x: (x.get('_sort_pullback', 0), x.get('score', 0), x.get('_sort_event', 0), x.get('_sort_confirm', 0)), reverse=True)
-    band_rows_50m_plus.sort(key=lambda x: (x.get('_sort_pullback', 0), x.get('score', 0), x.get('_sort_event', 0), x.get('_sort_confirm', 0)), reverse=True)
-    
-    top10_long_20m_to_50m = [r for r in band_rows_20m_to_50m if r.get('direction') == '做多'][:10]
-    top10_short_20m_to_50m = [r for r in band_rows_20m_to_50m if r.get('direction') == '做空'][:10]
-    top10_long_50m_plus = [r for r in band_rows_50m_plus if r.get('direction') == '做多'][:10]
-    top10_short_50m_plus = [r for r in band_rows_50m_plus if r.get('direction') == '做空'][:10]
-    
-    # Build output
-    out = {
-        'generated_at_utc': datetime.now(timezone.utc).isoformat(),
-        'data_sources': [
-            'Nasdaq Trader nasdaqlisted.txt',
-            'Nasdaq Trader otherlisted.txt',
-            'Yahoo Finance / yfinance 日线 OHLCV',
-            '回調日過去20個交易日平均交易額分組（2000萬-5000萬美元；5000萬美元以上）',
-        ],
-        'universe_total': 0,  # Will be updated from prepare metadata if available
-        'liquid_count': 0,
-        'deep_scan_count': total_deep_scan,
-        'stage1_misses': 0,
-        'stage2_misses': len(total_misses),
-        'candidate_total': len(all_results),
-        'long_candidates': total_long,
-        'short_candidates': total_short,
-        'stderr_log': '',
-        'artifact_dir': artifact_dir,
-        'shard_count': len(shard_files),
-        'shards': shard_summaries,
-        'top10': top10,
-        'top10_long': top10_long,
-        'top10_short': top10_short,
-        'top10_long_20m_to_50m': top10_long_20m_to_50m,
-        'top10_short_20m_to_50m': top10_short_20m_to_50m,
-        'top10_long_50m_plus': top10_long_50m_plus,
-        'top10_short_50m_plus': top10_short_50m_plus,
-    }
-    
-    # Try to load prepare metadata
-    prepare_file = artifact_path / 'prepare.json'
-    if prepare_file.exists():
-        with open(prepare_file, 'r', encoding='utf-8') as f:
-            prepare_data = json.load(f)
-            out['universe_total'] = prepare_data.get('total_symbols', 0)
-            # In matrix mode, liquid_count equals total_symbols (all symbols passed Stage 1 filter in prepare)
-            liquid_count = prepare_data.get('liquid_count', 0)
-            if liquid_count == 0 and out['universe_total'] > 0:
-                # Matrix mode: all symbols are pre-filtered and considered liquid
-                out['liquid_count'] = out['universe_total']
-            else:
-                out['liquid_count'] = liquid_count
-            out['stage1_misses'] = prepare_data.get('stage1_misses', 0)
-    
-    # Save final output
-    if output_dir:
-        output_path = Path(output_dir)
-    else:
-        output_path = artifact_path
-    output_path.mkdir(parents=True, exist_ok=True)
-    
-    final_output = output_path / 'final_output.json'
-    final_output.write_text(json.dumps(out, ensure_ascii=False, indent=2, default=str), encoding='utf-8')
-    
-    # Return markdown report
-    from us_pattern_scan import render_markdown_report
-    return render_markdown_report(out)
+        out.add(line)
+        out.add(line.replace('-', '.'))
+        out.add(line.replace('.', '-'))
+    return out
 
-def main():
-    parser = argparse.ArgumentParser(description='U.S. pullback pattern scan')
-    parser.add_argument('--format', choices=['json', 'markdown'], default='json')
-    parser.add_argument('--max-symbols', type=int, default=0, help='Optional cap on universe size for smoke tests')
-    parser.add_argument('--stderr-path', default='/tmp/us_pattern_scan_yf_stderr.log')
-    parser.add_argument('--shards', type=int, default=int(os.environ.get('HERMES_SCAN_SHARDS', '4')), help='Number of internal stage2 shards')
-    parser.add_argument('--artifact-dir', default=os.environ.get('HERMES_SCAN_ARTIFACT_DIR', ''), help='Optional directory for shard artifacts')
-    parser.add_argument('--stage1-period', default=os.environ.get('HERMES_SCAN_STAGE1_PERIOD', '1mo'), help='Short lookback window used for liquidity screening')
-    parser.add_argument('--stage1-batch', type=int, default=int(os.environ.get('HERMES_SCAN_STAGE1_BATCH', '90')), help='Batch size for stage1 liquidity download')
-    parser.add_argument('--stage2-batch', type=int, default=int(os.environ.get('HERMES_SCAN_STAGE2_BATCH', '120')), help='Batch size for stage2 deep-history download')
-    args = parser.parse_args()
 
-    stderr_path = args.stderr_path
-    open(stderr_path, 'w').close()
-    artifact_dir = Path(args.artifact_dir).expanduser() if args.artifact_dir else Path(stderr_path).resolve().parent / (Path(stderr_path).stem + '.artifacts')
-    artifact_dir.mkdir(parents=True, exist_ok=True)
+def load_generated_exclusions(path: Path | None = None) -> set[str]:
+    target = Path(path) if path else DEFAULT_MONTHLY_EXCLUDED_JSON
+    if not target.exists():
+        return set()
+    try:
+        payload = json.loads(target.read_text(encoding='utf-8'))
+    except Exception:
+        return set()
+    out = set()
+    for sym in payload.get('generated_symbols', []) or []:
+        s = str(sym).strip().upper()
+        if not s:
+            continue
+        out.add(s)
+        out.add(s.replace('-', '.'))
+        out.add(s.replace('.', '-'))
+    return out
 
-    log_info(
-        f"SCAN_START format={args.format} max_symbols={args.max_symbols or 'all'} shards={max(1, args.shards)} stage1_period={args.stage1_period} stage1_batch={args.stage1_batch} stage2_batch={args.stage2_batch}"
-    )
+
+def build_live_universe_frame() -> pd.DataFrame:
     nasdaq = parse_nasdaq_listed(fetch_text(NASDAQ_LISTED_URL))
     other = parse_other_listed(fetch_text(OTHER_LISTED_URL))
     uni = pd.concat([nasdaq, other], ignore_index=True)
     uni = uni.drop_duplicates(subset=['Symbol']).reset_index(drop=True)
     uni['keep'] = uni.apply(lambda r: is_regular_security(r['Symbol'], r['name'], bool(r['etf']), bool(r['test_issue'])), axis=1)
-    uni = uni[uni['keep']].copy()
-    if args.max_symbols and args.max_symbols > 0:
-        uni = uni.head(args.max_symbols).copy()
+    return uni[uni['keep']].copy().reset_index(drop=True)
+
+
+def load_cached_universe_frame(path: Path | None = None) -> pd.DataFrame | None:
+    target = Path(path) if path else DEFAULT_US_SYMBOLS_CACHE
+    if not target.exists():
+        return None
+    try:
+        df = pd.read_csv(target)
+    except Exception:
+        return None
+    if 'Symbol' not in df.columns:
+        return None
+    return df.copy()
+
+
+def prepare_universe(max_symbols: int, *, prefer_local_cache: bool = True, apply_exclusions: bool = True):
+    universe_source = 'live_download'
+    uni = load_cached_universe_frame() if prefer_local_cache else None
+    if uni is not None:
+        universe_source = 'local_cache'
+    else:
+        uni = build_live_universe_frame()
+    uni['Symbol'] = uni['Symbol'].astype(str).str.upper()
+    pre_filter_count = len(uni)
+    manual_exclusions = set()
+    generated_exclusions = set()
+    if apply_exclusions:
+        manual_exclusions = load_symbol_exclusions(DEFAULT_MANUAL_EXCLUDE_FILE)
+        generated_exclusions = load_generated_exclusions(DEFAULT_MONTHLY_EXCLUDED_JSON)
+        uni = uni[~uni['Symbol'].isin(manual_exclusions | generated_exclusions)].copy().reset_index(drop=True)
+    if max_symbols and max_symbols > 0:
+        uni = uni.head(max_symbols).copy()
     original_symbols = uni['Symbol'].tolist()
     mapped = {yahoo_symbol(sym): sym for sym in original_symbols}
-    yahoo_symbols = list(mapped.keys())
-    log_info(f"STAGE1_START universe={len(yahoo_symbols)}")
+    meta = {
+        'universe_source': universe_source,
+        'pre_filter_count': int(pre_filter_count),
+        'post_filter_count': int(len(original_symbols)),
+        'manual_exclusions': int(len(manual_exclusions)),
+        'generated_exclusions': int(len(generated_exclusions)),
+    }
+    return original_symbols, mapped, list(mapped.keys()), meta
 
+
+def load_universe(max_symbols: int):
+    original_symbols, mapped, yahoo_symbols, _meta = prepare_universe(max_symbols)
+    return original_symbols, mapped, yahoo_symbols
+
+
+def run_stage1_only(args, stderr_path: str, artifact_dir: Path):
+    original_symbols, mapped, yahoo_symbols, universe_meta = prepare_universe(args.max_symbols)
+    append_log(stderr_path, f"STAGE1_START universe={len(yahoo_symbols)} source={universe_meta['universe_source']} pre_filter={universe_meta['pre_filter_count']} generated_exclusions={universe_meta['generated_exclusions']} manual_exclusions={universe_meta['manual_exclusions']}")
     stage1, miss1 = download_bars(yahoo_symbols, args.stage1_period, stderr_path, batch=args.stage1_batch, phase='STAGE1')
     liquid = []
     for ys, df in stage1.items():
@@ -1621,19 +1050,35 @@ def main():
         avg_dollar_vol_20d = trailing_avg_dollar_volume(x, len(x) - 1, days=20)
         if avg_dollar_vol_20d is not None and avg_dollar_vol_20d >= 20_000_000:
             liquid.append(ys)
-    log_info(f"STAGE1_DONE ok={len(stage1)} liquid={len(liquid)} misses={len(miss1)}")
+    out = {
+        'generated_at_utc': datetime.now(timezone.utc).isoformat(),
+        'universe_total': len(yahoo_symbols),
+        'liquid_count': len(liquid),
+        'stage1_misses': len(miss1),
+        'liquid_symbols': liquid,
+        'universe_source': universe_meta['universe_source'],
+        'pre_filter_count': universe_meta['pre_filter_count'],
+        'manual_exclusions': universe_meta['manual_exclusions'],
+        'generated_exclusions': universe_meta['generated_exclusions'],
+    }
+    append_log(stderr_path, f"STAGE1_DONE ok={len(stage1)} liquid={len(liquid)} misses={len(miss1)}")
+    (artifact_dir / 'liquid_symbols.json').write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding='utf-8')
+    return out, original_symbols, mapped, liquid
 
-    (artifact_dir / 'liquid_symbols.json').write_text(
-        json.dumps({
-            'generated_at_utc': datetime.now(timezone.utc).isoformat(),
-            'universe_total': len(yahoo_symbols),
-            'liquid_count': len(liquid),
-            'liquid_symbols': liquid,
-        }, ensure_ascii=False, indent=2),
-        encoding='utf-8',
-    )
 
-    shard_lists = split_into_shards(liquid, max(1, args.shards))
+def run_stage2_shards(liquid, mapped, args, stderr_path: str, artifact_dir: Path, *, shard_count_override=None, selected_shard_index=None):
+    if selected_shard_index is not None:
+        shard_count = max(1, int(shard_count_override or 1))
+        all_shards = split_into_shards(liquid, shard_count)
+        shard_symbols = all_shards[selected_shard_index - 1] if 1 <= selected_shard_index <= len(all_shards) else []
+        shard_lists = [shard_symbols]
+        shard_numbers = [selected_shard_index]
+        shard_total = shard_count
+    else:
+        shard_total = max(1, int(shard_count_override or args.shards))
+        shard_lists = split_into_shards(liquid, shard_total)
+        shard_numbers = list(range(1, len(shard_lists) + 1))
+
     results = []
     long_count = 0
     short_count = 0
@@ -1641,9 +1086,9 @@ def main():
     miss2 = set()
     shard_summaries = []
 
-    for shard_idx, shard_symbols in enumerate(shard_lists, start=1):
-        log_info(f"STAGE2_SHARD_START shard={shard_idx}/{len(shard_lists)} symbols={len(shard_symbols)}")
-        stage2, shard_miss = download_bars(shard_symbols, '1y', stderr_path, batch=args.stage2_batch, phase=f'STAGE2_SHARD_{shard_idx:02d}')
+    for shard_number, shard_symbols in zip(shard_numbers, shard_lists):
+        append_log(stderr_path, f"STAGE2_SHARD_START shard={shard_number}/{shard_total} symbols={len(shard_symbols)}")
+        stage2, shard_miss = download_bars(shard_symbols, '8mo', stderr_path, batch=args.stage2_batch, phase=f'STAGE2_SHARD_{shard_number:02d}')
         shard_results, shard_long, shard_short = scan_stage2_dataset(stage2, mapped, stderr_path)
         deep_scan_count += len(stage2)
         miss2.update(shard_miss)
@@ -1651,7 +1096,7 @@ def main():
         long_count += shard_long
         short_count += shard_short
         shard_summary = {
-            'shard': shard_idx,
+            'shard': shard_number,
             'input_symbols': len(shard_symbols),
             'downloaded_symbols': len(stage2),
             'misses': len(shard_miss),
@@ -1660,19 +1105,37 @@ def main():
             'short_candidates': shard_short,
         }
         shard_summaries.append(shard_summary)
-        shard_path = artifact_dir / f'shard_{shard_idx:02d}.json'
+        shard_path = artifact_dir / f'shard_{shard_number:02d}.json'
         shard_path.write_text(
             json.dumps({
                 'generated_at_utc': datetime.now(timezone.utc).isoformat(),
                 'summary': shard_summary,
+                'deep_scan_count': len(stage2),
                 'results': shard_results,
                 'miss_symbols': sorted(list(shard_miss)),
             }, ensure_ascii=False, indent=2, default=str),
             encoding='utf-8',
         )
-        log_info(
-            f"STAGE2_SHARD_DONE shard={shard_idx}/{len(shard_lists)} downloaded={len(stage2)} misses={len(shard_miss)} candidates={len(shard_results)}"
-        )
+        append_log(stderr_path, f"STAGE2_SHARD_DONE shard={shard_number}/{shard_total} downloaded={len(stage2)} misses={len(shard_miss)} candidates={len(shard_results)}")
+
+    return {
+        'results': results,
+        'long_count': long_count,
+        'short_count': short_count,
+        'deep_scan_count': deep_scan_count,
+        'miss2': miss2,
+        'shard_summaries': shard_summaries,
+        'shard_count': shard_total if selected_shard_index is None else 1,
+    }
+
+
+def build_full_output(original_symbols, liquid, stage1_misses, stage2_payload, stderr_path: str, artifact_dir: Path):
+    results = stage2_payload['results']
+    long_count = stage2_payload['long_count']
+    short_count = stage2_payload['short_count']
+    deep_scan_count = stage2_payload['deep_scan_count']
+    miss2 = stage2_payload['miss2']
+    shard_summaries = stage2_payload['shard_summaries']
 
     results.sort(key=lambda x: (x['_sort_pullback'], x['score'], x['_sort_event'], x['_sort_confirm']), reverse=True)
     deduped = []
@@ -1710,19 +1173,19 @@ def main():
             'Nasdaq Trader nasdaqlisted.txt',
             'Nasdaq Trader otherlisted.txt',
             'Yahoo Finance / yfinance 日线 OHLCV',
-            '回調日過去20個交易日平均交易額分組（2000萬-5000萬美元；5000萬美元以上）',
+            '確認日過去20個交易日平均成交額分組（2000萬-5000萬美元；5000萬美元以上）',
         ],
         'universe_total': int(len(original_symbols)),
         'liquid_count': int(len(liquid)),
         'deep_scan_count': int(deep_scan_count),
-        'stage1_misses': int(len(miss1)),
+        'stage1_misses': int(stage1_misses),
         'stage2_misses': int(len(miss2)),
         'candidate_total': int(len(results)),
         'long_candidates': int(long_count),
         'short_candidates': int(short_count),
         'stderr_log': stderr_path,
         'artifact_dir': str(artifact_dir),
-        'shard_count': len(shard_lists),
+        'shard_count': len(shard_summaries),
         'shards': shard_summaries,
         'top10': top10,
         'top10_long': top10_long,
@@ -1733,7 +1196,81 @@ def main():
         'top10_short_50m_plus': top10_short_50m_plus,
     }
     (artifact_dir / 'final_output.json').write_text(json.dumps(out, ensure_ascii=False, indent=2, default=str), encoding='utf-8')
-    log_info(f"SCAN_DONE deep_scan={deep_scan_count} candidates={len(results)} deduped={len(deduped)}")
+    append_log(stderr_path, f"SCAN_DONE deep_scan={deep_scan_count} candidates={len(results)} deduped={len(deduped)}")
+    return out
+
+
+def main():
+    parser = argparse.ArgumentParser(description='U.S. pullback pattern scan')
+    parser.add_argument('--format', choices=['json', 'markdown'], default='json')
+    parser.add_argument('--mode', choices=['full', 'stage1', 'stage2'], default='full')
+    parser.add_argument('--max-symbols', type=int, default=0, help='Optional cap on universe size for smoke tests')
+    parser.add_argument('--stderr-path', default='/tmp/us_pattern_scan_yf_stderr.log')
+    parser.add_argument('--shards', type=int, default=int(os.environ.get('HERMES_SCAN_SHARDS', '4')), help='Number of internal stage2 shards')
+    parser.add_argument('--artifact-dir', default=os.environ.get('HERMES_SCAN_ARTIFACT_DIR', ''), help='Optional directory for shard artifacts')
+    parser.add_argument('--stage1-period', default=os.environ.get('HERMES_SCAN_STAGE1_PERIOD', '20d'), help='Short lookback window used for liquidity screening')
+    parser.add_argument('--stage1-batch', type=int, default=int(os.environ.get('HERMES_SCAN_STAGE1_BATCH', '90')), help='Batch size for stage1 liquidity download')
+    parser.add_argument('--stage2-batch', type=int, default=int(os.environ.get('HERMES_SCAN_STAGE2_BATCH', '120')), help='Batch size for stage2 deep-history download')
+    parser.add_argument('--symbols-file', default='')
+    parser.add_argument('--shard-index', type=int, default=1)
+    parser.add_argument('--shard-count', type=int, default=0)
+    args = parser.parse_args()
+
+    stderr_path = args.stderr_path
+    open(stderr_path, 'w').close()
+    artifact_dir = Path(args.artifact_dir).expanduser() if args.artifact_dir else Path(stderr_path).resolve().parent / (Path(stderr_path).stem + '.artifacts')
+    artifact_dir.mkdir(parents=True, exist_ok=True)
+
+    append_log(
+        stderr_path,
+        f"SCAN_START mode={args.mode} format={args.format} max_symbols={args.max_symbols or 'all'} shards={max(1, args.shards)} stage1_period={args.stage1_period} stage1_batch={args.stage1_batch} stage2_batch={args.stage2_batch}"
+    )
+
+    if args.mode == 'stage1':
+        out, _original_symbols, _mapped, _liquid = run_stage1_only(args, stderr_path, artifact_dir)
+        print(json.dumps(out, ensure_ascii=False, indent=2, default=str))
+        return
+
+    if args.mode == 'stage2':
+        if not args.symbols_file:
+            raise SystemExit('--symbols-file is required for --mode stage2')
+        stage1_payload = json.loads(Path(args.symbols_file).read_text(encoding='utf-8'))
+        liquid = list(stage1_payload.get('liquid_symbols') or [])
+        shard_count = max(1, int(args.shard_count or args.shards or 1))
+        _original_symbols, mapped, _yahoo_symbols = load_universe(0)
+        stage2_payload = run_stage2_shards(liquid, mapped, args, stderr_path, artifact_dir, shard_count_override=shard_count, selected_shard_index=args.shard_index)
+        if not stage2_payload['shard_summaries']:
+            out = {
+                'generated_at_utc': datetime.now(timezone.utc).isoformat(),
+                'summary': {
+                    'shard': args.shard_index,
+                    'input_symbols': 0,
+                    'downloaded_symbols': 0,
+                    'misses': 0,
+                    'candidates': 0,
+                    'long_candidates': 0,
+                    'short_candidates': 0,
+                },
+                'deep_scan_count': 0,
+                'results': [],
+                'miss_symbols': [],
+            }
+        else:
+            shard_summary = stage2_payload['shard_summaries'][0]
+            shard_path = artifact_dir / f"shard_{args.shard_index:02d}.json"
+            out = json.loads(shard_path.read_text(encoding='utf-8')) if shard_path.exists() else {
+                'generated_at_utc': datetime.now(timezone.utc).isoformat(),
+                'summary': shard_summary,
+                'deep_scan_count': stage2_payload['deep_scan_count'],
+                'results': stage2_payload['results'],
+                'miss_symbols': sorted(list(stage2_payload['miss2'])),
+            }
+        print(json.dumps(out, ensure_ascii=False, indent=2, default=str))
+        return
+
+    stage1_out, original_symbols, mapped, liquid = run_stage1_only(args, stderr_path, artifact_dir)
+    stage2_payload = run_stage2_shards(liquid, mapped, args, stderr_path, artifact_dir)
+    out = build_full_output(original_symbols, liquid, stage1_out['stage1_misses'], stage2_payload, stderr_path, artifact_dir)
     if args.format == 'markdown':
         print(render_markdown_report(out))
     else:
