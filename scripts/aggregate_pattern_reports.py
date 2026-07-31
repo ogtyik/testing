@@ -10,17 +10,9 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from us_pattern_scan import clone_row_for_liquidity_band
-from us_pattern_subset_report import build_subset_output, render_subset_report
-
-
-def strip_first_heading(md: str) -> str:
-    lines = md.splitlines()
-    if lines and lines[0].startswith('# '):
-        lines = lines[1:]
-        while lines and not lines[0].strip():
-            lines = lines[1:]
-    return '\n'.join(lines).strip()
+from hk_pattern_scan import clone_row_for_liquidity_band
+from hk_pattern_subset_report import build_subset_output, render_subset_report
+from render_report import render as render_combined_report
 
 
 def copy_inputs(stage1_path: Path, shard_dir: Path, artifact_dir: Path) -> list[dict]:
@@ -84,13 +76,13 @@ def build_base_output(stage1_summary: dict, shard_payloads: list[dict], *, stder
     top10_long_50m_plus = [row for row in band_rows_50m_plus if row.get('direction') == '做多'][:10]
     top10_short_50m_plus = [row for row in band_rows_50m_plus if row.get('direction') == '做空'][:10]
 
-    source_note = '本地月更股票池快取（Nasdaq Trader 清單優先）' if universe_source == 'local_cache' else 'Nasdaq Trader 即時下載'
+    source_note = '本地月更港股股票池快取（HKEX 清單優先）' if universe_source == 'local_cache' else 'HKEX 即時下載'
     return {
         'generated_at_utc': datetime.now(timezone.utc).isoformat(),
         'data_sources': [
-            f'{source_note}（nasdaqlisted.txt / otherlisted.txt）',
+            f'{source_note}（掃描前先排除每月小流動性/失效代號池；hk_symbols.csv / hkex_ListOfSecurities.xlsx）',
             'Yahoo Finance / yfinance 日線 OHLCV',
-            '確認日過去20個交易日平均成交額分組（2000萬-5000萬美元；5000萬美元以上）',
+            '收復日過去20個交易日平均成交額分組（2000萬-5000萬港元；5000萬港元以上）',
         ],
         'universe_total': int(stage1_summary.get('universe_total') or 0),
         'liquid_count': int(stage1_summary.get('liquid_count') or 0),
@@ -118,7 +110,7 @@ def build_base_output(stage1_summary: dict, shard_payloads: list[dict], *, stder
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description='Aggregate staged US pattern scan outputs and render combined reports')
+    parser = argparse.ArgumentParser(description='Aggregate staged HK pattern scan outputs and render combined reports')
     parser.add_argument('--stage1', required=True, help='Path to stage1 liquid_symbols.json')
     parser.add_argument('--shard-dir', required=True, help='Directory containing shard_*.json files')
     parser.add_argument('--stderr-path', required=True, help='Path to stderr log for metadata')
@@ -144,26 +136,24 @@ def main() -> None:
         artifact_dir=artifact_dir,
     )
 
-    base_json_path = output_dir / 'pullback_scan.json'
+    base_json_path = output_dir / 'hk_pattern_scan.json'
     base_json_path.write_text(json.dumps(base_out, ensure_ascii=False, indent=2, default=str), encoding='utf-8')
 
     false_out = build_subset_output(stage1_summary, shard_payloads, stderr_path=args.stderr_path, report_kind='false_breakout')
     break_out = build_subset_output(stage1_summary, shard_payloads, stderr_path=args.stderr_path, report_kind='breakdown_reclaim')
 
-    false_json = output_dir / 'us_false_breakout.json'
-    false_md = output_dir / 'us_false_breakout.md'
-    break_json = output_dir / 'us_breakdown_reclaim.json'
-    break_md = output_dir / 'us_breakdown_reclaim.md'
-    combined_md = output_dir / 'us_patterns_combined.md'
+    false_json = output_dir / 'hk_false_breakout.json'
+    false_md = output_dir / 'hk_false_breakout.md'
+    break_json = output_dir / 'hk_breakdown_reclaim.json'
+    break_md = output_dir / 'hk_breakdown_reclaim.md'
+    combined_md = output_dir / 'hk_patterns_combined.md'
 
     false_json.write_text(json.dumps(false_out, ensure_ascii=False, indent=2, default=str), encoding='utf-8')
-    false_text = render_subset_report(false_out)
-    false_md.write_text(false_text, encoding='utf-8')
+    false_md.write_text(render_subset_report(false_out), encoding='utf-8')
     break_json.write_text(json.dumps(break_out, ensure_ascii=False, indent=2, default=str), encoding='utf-8')
-    break_text = render_subset_report(break_out)
-    break_md.write_text(break_text, encoding='utf-8')
+    break_md.write_text(render_subset_report(break_out), encoding='utf-8')
 
-    combined_text = '# 📊 美股假突破和破底翻每日簡報\n\n' + strip_first_heading(break_text) + '\n\n---\n\n' + strip_first_heading(false_text)
+    combined_text = render_combined_report(base_out)
     combined_md.write_text(combined_text, encoding='utf-8')
     print(combined_text)
 

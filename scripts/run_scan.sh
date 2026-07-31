@@ -21,7 +21,7 @@ EXTRA_ARGS=()
 [[ -n "${HERMES_SCAN_STAGE1_BATCH:-}" ]] && EXTRA_ARGS+=(--stage1-batch "$HERMES_SCAN_STAGE1_BATCH")
 [[ -n "${HERMES_SCAN_STAGE2_BATCH:-}" ]] && EXTRA_ARGS+=(--stage2-batch "$HERMES_SCAN_STAGE2_BATCH")
 
-python "$ROOT_DIR/us_pattern_scan.py" \
+python "$ROOT_DIR/hk_pattern_scan.py" \
   --format json \
   --stderr-path "$STDERR_PATH" \
   --artifact-dir "$ARTIFACT_DIR" \
