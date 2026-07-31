@@ -389,13 +389,12 @@ def download_bars(
         group_list = [symbols[i:i+batch] for i in range(0, len(symbols), batch)]
         group_list = [(i+1, g) for i, g in enumerate(group_list)]
         
-        # Single worker to avoid 429
-        with ThreadPoolExecutor(max_workers=1) as executor:
+        # Multiple workers for speed, curl_cffi handles rate limiting
+        with ThreadPoolExecutor(max_workers=4) as executor:
             futures = []
             for idx, g in group_list:
                 future = executor.submit(download_one_batch, idx, g)
                 futures.append(future)
-                time.sleep(random.uniform(1.0, 3.0))
             
             for future in as_completed(futures):
                 local_frames, local_misses = future.result()
@@ -426,7 +425,7 @@ def download_bars(
             append_log(stderr_path, f"{phase}_BATCH_START period={period} batch={group_idx}/{total_batches} size={len(group)}")
             
             for sym in group:
-                time.sleep(0.5 + random.uniform(0, 0.5))
+                time.sleep(0.1 + random.uniform(0, 0.1))
                 df = fetch_yahoo_chart(sym, period, interval, stderr_path=stderr_path, phase=phase, prefer_backend=prefer_backend)
                 if df is not None:
                     # Normalize columns
@@ -450,7 +449,6 @@ def download_bars(
             ok_count = len([f for f in all_frames if f in group])
             miss_count = len([m for m in all_misses if m in group])
             append_log(stderr_path, f"{phase}_BATCH_DONE period={period} batch={group_idx}/{total_batches} ok={ok_count} miss={miss_count} elapsed={elapsed:.1f}s")
-            time.sleep(0.3)
         
         return all_frames, all_misses
 
