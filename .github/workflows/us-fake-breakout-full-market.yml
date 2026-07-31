@@ -96,6 +96,21 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # ===== 新增：从共享仓库拉取股票池 =====
+      - name: Pull shared universe data
+        uses: actions/checkout@v4
+        with:
+          repository: ogtyik/data-share
+          path: .tmp/shared-universe
+          fetch-depth: 1
+          # 如果仓库是私有，请取消注释并提供 token：
+          # token: ${{ secrets.PAT_FOR_DATA_SHARE }}
+
+      - name: Copy universe files to local data/universe
+        run: |
+          mkdir -p data/universe
+          cp -r .tmp/shared-universe/data/universe/* data/universe/
+
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
@@ -107,6 +122,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      # 注意：下面这个 step 中原本会检查本地文件是否存在，如果缺失则更新；
+      # 但现在我们已经从共享仓库复制了文件，所以该 step 中的 if 条件会为 false，
+      # 不会执行更新。如果你希望彻底禁止更新，可以删除或注释掉这个 step。
       - name: Ensure local universe cache exists
         shell: bash
         run: |
