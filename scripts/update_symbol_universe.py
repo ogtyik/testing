@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Monthly Universe Update Script - Simplified Version
-匹配成功運行的簡化邏輯：硬編碼 'Symbol'、無緩存、直接用 yfinance
+Monthly Universe Update Script - Production Version
+使用 curl_cffi 模擬瀏覽器指紋，避免 Yahoo Finance 封禁
 """
 import argparse
 import json
@@ -11,11 +11,18 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 import pandas as pd
-import yfinance as yf
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+
+# 導入 curl_cffi 版的 Yahoo 下載器
+try:
+    from yahoo_fetcher import download_bars as download_daily_bars, fetch_yahoo_chart
+    USE_CURL_CFFI = True
+except ImportError:
+    USE_CURL_CFFI = False
+    import yfinance as yf
 
 NASDAQ_LISTED_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt"
 OTHER_LISTED_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt"
@@ -78,7 +85,7 @@ def build_universe_frame(nasdaq_text: str, other_text: str) -> pd.DataFrame:
 
 
 def download_bars_yfinance(symbols, period, stderr_path, batch=80, phase="DOWNLOAD"):
-    """Download daily bars using yfinance directly"""
+    """Fallback: Download daily bars using yfinance directly"""
     frames = {}
     misses = set()
     
@@ -102,7 +109,6 @@ def download_bars_yfinance(symbols, period, stderr_path, batch=80, phase="DOWNLO
                         else:
                             misses.add(sym)
                 else:
-                    # Single symbol
                     sym = batch_symbols[0]
                     sym_data = data.dropna(subset=['Close', 'Volume'])
                     if len(sym_data) > 0:
@@ -114,6 +120,27 @@ def download_bars_yfinance(symbols, period, stderr_path, batch=80, phase="DOWNLO
         except Exception as e:
             with open(stderr_path, 'a') as f:
                 f.write(f"{phase} error for {batch_symbols}: {e}\n")
+            misses.update(batch_symbols)
+    return frames, misses
+
+
+def download_bars_curl_cffi(symbols, period, stderr_path, batch=80, phase="DOWNLOAD"):
+    """Download using curl_cffi with Chrome fingerprint"""
+    frames = {}
+    misses = set()
+    
+    for i in range(0, len(symbols), batch):
+        batch_symbols = symbols[i:i+batch]
+        try:
+            bars_dict, batch_misses = download_daily_bars(
+                batch_symbols, period=period, stderr_path=stderr_path, 
+                batch=batch, phase=phase
+            )
+            frames.update(bars_dict)
+            misses.update(batch_misses)
+        except Exception as e:
+            with open(stderr_path, 'a') as f:
+                f.write(f"{phase} curl_cffi error for {batch_symbols}: {e}\n")
             misses.update(batch_symbols)
     return frames, misses
 
@@ -135,8 +162,11 @@ def build_exclusion_rows(df: pd.DataFrame, *, stderr_path: str, period: str, bat
     mapped = {s.replace('.', '-'): s for s in symbols}
     yahoo_symbols = list(mapped.keys())
     
-    # 直接下載，無緩存
-    bars, misses = download_bars_yfinance(yahoo_symbols, period, stderr_path, batch=batch, phase=phase)
+    # 優先使用 curl_cffi，失敗回退到 yfinance
+    if USE_CURL_CFFI:
+        bars, misses = download_bars_curl_cffi(yahoo_symbols, period, stderr_path, batch=batch, phase=phase)
+    else:
+        bars, misses = download_bars_yfinance(yahoo_symbols, period, stderr_path, batch=batch, phase=phase)
     
     meta_by_symbol = {str(row['Symbol']): row for row in df.to_dict('records')}
     rows = []
@@ -201,7 +231,6 @@ def write_json(path: Path, payload: dict | list) -> None:
 
 def write_shard_frames(df: pd.DataFrame, workspace_dir: Path, shard_count: int) -> list[dict]:
     shard_count = max(1, int(shard_count))
-    # 硬編碼 'Symbol'
     symbols = df['Symbol'].astype(str).tolist()
     shard_symbol_lists = split_into_shards(symbols, shard_count)
     by_symbol = {str(row['Symbol']): row for row in df.to_dict('records')}
@@ -210,7 +239,6 @@ def write_shard_frames(df: pd.DataFrame, workspace_dir: Path, shard_count: int) 
     shards_meta = []
     for idx, shard_symbols in enumerate(shard_symbol_lists, start=1):
         rows = [by_symbol[sym] for sym in shard_symbols if sym in by_symbol]
-        # 硬編碼列名
         cols = ['Symbol', 'yahoo_symbol', 'name', 'etf', 'test_issue', 'source']
         shard_df = pd.DataFrame(rows, columns=cols)
         shard_path = shards_dir / f'shard_{idx:02d}.csv'
@@ -275,7 +303,6 @@ def run_prepare(args) -> dict:
         df = df.head(args.max_symbols).copy()
 
     us_symbols_csv = source_dir / 'us_symbols.csv'
-    # 硬編碼列名
     output_cols = ['Symbol', 'yahoo_symbol', 'name', 'etf', 'test_issue', 'source']
     df[output_cols].to_csv(us_symbols_csv, index=False, encoding='utf-8')
     shards_meta = write_shard_frames(df, workspace_dir, args.shard_count)
