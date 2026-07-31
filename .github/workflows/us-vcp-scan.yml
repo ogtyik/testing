@@ -46,6 +46,21 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # === 新增：從共享倉庫拉取股票池 ===
+      - name: Pull shared universe data
+        uses: actions/checkout@v4
+        with:
+          repository: ogtyik/data-share
+          path: .tmp/shared-universe
+          fetch-depth: 1
+          # 如果倉庫是私有的，請取消註解並設定 secret：
+          # token: ${{ secrets.PAT_FOR_DATA_SHARE }}
+
+      - name: Copy universe files to local data/universe
+        run: |
+          mkdir -p data/universe
+          cp -r .tmp/shared-universe/data/universe/* data/universe/
+
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
@@ -56,28 +71,6 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-
-      - name: Ensure local monthly liquidity pool is present and not sample-sized
-        shell: bash
-        run: |
-          set -euo pipefail
-          refresh_reason=''
-
-          if [ ! -f data/universe/nasdaqlisted.txt ] || [ ! -f data/universe/otherlisted.txt ] || [ ! -f data/universe/us_symbols.csv ] || [ ! -f data/universe/monthly_excluded_symbols.json ] || [ ! -f data/universe/manifest.json ]; then
-            refresh_reason='missing cache files'
-          else
-            universe_rows=$(python -c "import csv; from pathlib import Path; p=Path('data/universe/us_symbols.csv'); print(sum(1 for _ in csv.DictReader(p.open('r', encoding='utf-8', newline=''))))")
-            scan_symbols=$(python -c "import json; from pathlib import Path; obj=json.loads(Path('data/universe/monthly_excluded_symbols.json').read_text(encoding='utf-8')); print(int(obj.get('counts', {}).get('scan_symbols', 0) or 0))")
-            echo "Local cache stats: us_symbols.csv rows=${universe_rows}, monthly scan_symbols=${scan_symbols}"
-            if [ "$universe_rows" -lt 1000 ] || [ "$scan_symbols" -lt 1000 ]; then
-              refresh_reason="cache too small (rows=${universe_rows}, scan_symbols=${scan_symbols})"
-            fi
-          fi
-
-          if [ -n "$refresh_reason" ]; then
-            echo "Refreshing universe cache: $refresh_reason"
-            python scripts/update_symbol_universe.py
-          fi
 
       - name: Resolve effective params
         id: resolve
