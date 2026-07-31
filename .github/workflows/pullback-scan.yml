@@ -287,7 +287,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           pattern: scan-shard-*
-          merge-multiple: false
+          merge-multiple: true
           path: .tmp/scan_artifacts
 
       - name: Download prepare workspace
@@ -296,19 +296,9 @@ jobs:
           name: scan-prepare
           path: .tmp/scan_prepare
 
-      - name: Flatten shard artifacts for aggregate
+      - name: Copy prepare.json to scan_artifacts for aggregate
         run: |
-          # Each shard artifact is in .tmp/scan_artifacts/scan-shard-N/shard_01.json
-          # Move all shard_*.json to .tmp/scan_artifacts/ with unique names
-          mkdir -p .tmp/scan_artifacts/flattened
-          for dir in .tmp/scan_artifacts/scan-shard-*/; do
-            shard_num=$(basename "$dir" | sed 's/scan-shard-//')
-            if [ -f "$dir/shard_01.json" ]; then
-              cp "$dir/shard_01.json" ".tmp/scan_artifacts/flattened/shard_${shard_num}.json"
-            fi
-          done
-          # Copy prepare.json
-          cp .tmp/scan_prepare/prepare.json .tmp/scan_artifacts/flattened/prepare.json
+          cp .tmp/scan_prepare/prepare.json .tmp/scan_artifacts/prepare.json
 
       - name: Aggregate results
         shell: bash
@@ -316,7 +306,7 @@ jobs:
           set -euo pipefail
           python scripts/scan_cli.py \
             --format markdown \
-            --aggregate .tmp/scan_artifacts/flattened \
+            --aggregate .tmp/scan_artifacts \
             --output output/
 
       - name: Upload output artifacts
