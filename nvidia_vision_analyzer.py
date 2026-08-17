@@ -35,6 +35,8 @@ class ChartGenerator:
         plot_df = df.copy()
         plot_df.index = pd.to_datetime(plot_df['Date'])
         plot_df = plot_df[['Open','High','Low','Close','Volume']].tail(bars)
+        # 去除 NaN 值，避免 mplfinance 計算軸範圍失敗
+        plot_df = plot_df.dropna()
         
         apds = []
         for period, color, width in [(20, '#2196F3', 1), (50, '#FF9800', 1), (200, '#9C27B0', 1.5)]:
