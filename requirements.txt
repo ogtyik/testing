@@ -1,4 +1,7 @@
 yfinance
 pandas
 numpy
-pyarrow
+pyyaml
+openai
+mplfinance
+matplotlib

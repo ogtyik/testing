@@ -733,9 +733,24 @@ def render_markdown(out: dict) -> str:
     lines.append('')
     lines.append('🔎 數據來源：Nasdaq Trader 股票/ETF 名單 + Yahoo Finance / yfinance 日線 OHLCV')
     lines.append(f'📅 數據日期：{data_date}')
+    
+    # 視覺分析覆蓋率統計
+    all_results = out.get('results', [])
+    visual_ok = 0
+    visual_total = 0
+    for row in all_results:
+        va = row.get('visual_analysis')
+        if va:
+            visual_total += 1
+            if isinstance(va, dict) and 'error' not in va:
+                visual_ok += 1
+    if visual_total > 0:
+        lines.append(f'👁️ 視覺分析覆蓋率：{visual_ok}/{visual_total}')
     lines.append('')
+    
     lines.append(f"📌 摘要：掃描 {out.get('universe_total', 0)}｜流動性通過 {out.get('liquid_count', 0)}｜深掃 {out.get('deep_scan_count', 0)}｜候選 {out.get('candidate_total', 0)}")
     lines.append(f"🧩 缺口：stage1 misses {out.get('stage1_misses', 0)}｜stage2 misses {out.get('stage2_misses', 0)}")
+    lines.append('')
     lines.append('')
 
     # 從完整 results 篩選各模式，而非只用 top10
@@ -797,7 +812,7 @@ def main():
     parser.add_argument('--universe-shard-count', type=int, default=1)
     parser.add_argument('--universe-shard-index', type=int, default=0)
     parser.add_argument('--nasdaq-listed-path', default=os.environ.get('HERMES_VCP_NASDAQ_LISTED_PATH', ''))
-    parser.add_argument('--other-listed-path', default=os.environ.get('HERMES_VCP_OTHER_LISTED_PATH', ''))
+    parser.add_argument('--other-listed-path', default=os.environ.get('HERMES_VCP_OVER_LISTED_PATH', ''))
     parser.add_argument('--symbols-file', default=os.environ.get('HERMES_VCP_SYMBOLS_FILE', ''))
     parser.add_argument('--stderr-path', default='/tmp/us_vcp_scan_yf_stderr.log')
     parser.add_argument('--shards', type=int, default=int(os.environ.get('HERMES_VCP_SHARDS', '4')))
@@ -805,6 +820,7 @@ def main():
     parser.add_argument('--stage1-period', default=os.environ.get('HERMES_VCP_STAGE1_PERIOD', '20d'))
     parser.add_argument('--stage1-batch', type=int, default=int(os.environ.get('HERMES_VCP_STAGE1_BATCH', '90')))
     parser.add_argument('--stage2-batch', type=int, default=int(os.environ.get('HERMES_VCP_STAGE2_BATCH', '100')))
+    parser.add_argument('--worker-dir', default=os.environ.get('HERMES_VCP_WORKER_DIR', ''))
     args = parser.parse_args()
 
     stderr_path = args.stderr_path
@@ -862,42 +878,50 @@ def main():
     shard_summaries = []
 
     for shard_idx, shard_symbols in enumerate(shard_lists, start=1):
-        append_log(stderr_path, f"STAGE2_SHARD_START shard={shard_idx}/{len(shard_lists)} symbols={len(shard_symbols)}")
-        stage2, shard_miss = download_bars(shard_symbols, '10mo', stderr_path, batch=args.stage2_batch, phase=f'STAGE2_SHARD_{shard_idx:02d}')
-        shard_rows = []
-        for ys, df in stage2.items():
-            try:
-                row = detect_best_pattern(mapped[ys], df)
-                if row:
-                    # 質量過濾：分階段門檻
-                    if QUALITY_FILTER_ENABLED:
-                        stage = row.get('stage', '整理末端')
-                        min_score = QUALITY_MIN_SCORE_BY_STAGE.get(stage, DEFAULT_QUALITY_MIN_SCORE)
-                        score = row.get('score', 0)
-                        if score < min_score:
-                            append_log(stderr_path, f"QUALITY_FILTER {ys} stage={stage} score={score:.1f} < {min_score}")
-                            continue
-                    shard_rows.append(row)
-            except Exception as e:
-                append_log(stderr_path, f"SCAN_ERROR {ys} {e}\n{traceback.format_exc()}")
-        results.extend(shard_rows)
-        deep_scan_count += len(stage2)
-        miss2.update(shard_miss)
-        shard_summary = {
-            'shard': shard_idx,
-            'input_symbols': len(shard_symbols),
-            'downloaded_symbols': len(stage2),
-            'misses': len(shard_miss),
-            'candidates': len(shard_rows),
-        }
-        shard_summaries.append(shard_summary)
-        (artifact_dir / f'shard_{shard_idx:02d}.json').write_text(json.dumps({
-            'generated_at_utc': datetime.now(timezone.utc).isoformat(),
-            'summary': shard_summary,
-            'results': shard_rows,
-            'miss_symbols': sorted(list(shard_miss)),
-        }, ensure_ascii=False, indent=2, default=str), encoding='utf-8')
-        append_log(stderr_path, f"STAGE2_SHARD_DONE shard={shard_idx}/{len(shard_lists)} downloaded={len(stage2)} misses={len(shard_miss)} candidates={len(shard_rows)}")
+            append_log(stderr_path, f"STAGE2_SHARD_START shard={shard_idx}/{len(shard_lists)} symbols={len(shard_symbols)}")
+            stage2, shard_miss = download_bars(shard_symbols, '10mo', stderr_path, batch=args.stage2_batch, phase=f'STAGE2_SHARD_{shard_idx:02d}')
+
+            # ========== 新增：儲存 stage2 原始資料供視覺分析使用 ==========
+            import pickle
+            stage2_pickle_path = artifact_dir / f'shard_{shard_idx:02d}_data.pkl'
+            with open(stage2_pickle_path, 'wb') as f:
+                pickle.dump(stage2, f)
+            # ===========================================
+
+            shard_rows = []
+            for ys, df in stage2.items():
+                try:
+                    row = detect_best_pattern(mapped[ys], df)
+                    if row:
+                        # 質量過濾：分階段門檻
+                        if QUALITY_FILTER_ENABLED:
+                            stage = row.get('stage', '整理末端')
+                            min_score = QUALITY_MIN_SCORE_BY_STAGE.get(stage, DEFAULT_QUALITY_MIN_SCORE)
+                            score = row.get('score', 0)
+                            if score < min_score:
+                                append_log(stderr_path, f"QUALITY_FILTER {ys} stage={stage} score={score:.1f} < {min_score}")
+                                continue
+                        shard_rows.append(row)
+                except Exception as e:
+                    append_log(stderr_path, f"SCAN_ERROR {ys} {e}\\n{traceback.format_exc()}")
+            results.extend(shard_rows)
+            deep_scan_count += len(stage2)
+            miss2.update(shard_miss)
+            shard_summary = {
+                'shard': shard_idx,
+                'input_symbols': len(shard_symbols),
+                'downloaded_symbols': len(stage2),
+                'misses': len(shard_miss),
+                'candidates': len(shard_rows),
+            }
+            shard_summaries.append(shard_summary)
+            (artifact_dir / f'shard_{shard_idx:02d}.json').write_text(json.dumps({
+                'generated_at_utc': datetime.now(timezone.utc).isoformat(),
+                'summary': shard_summary,
+                'results': shard_rows,
+                'miss_symbols': sorted(list(shard_miss)),
+            }, ensure_ascii=False, indent=2, default=str), encoding='utf-8')
+            append_log(stderr_path, f"STAGE2_SHARD_DONE shard={shard_idx}/{len(shard_lists)} downloaded={len(stage2)} misses={len(shard_miss)} candidates={len(shard_rows)}")
 
     results.sort(key=sort_key, reverse=True)
     raw_candidate_total = len(results)

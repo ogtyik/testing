@@ -5,6 +5,7 @@ ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 OUT_DIR="${HERMES_VCP_OUT_DIR:-$ROOT_DIR/output}"
 PYTHON_BIN="${HERMES_VCP_PYTHON:-python}"
 mkdir -p "$OUT_DIR"
+
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 ARTIFACT_DIR="$OUT_DIR/$STAMP"
 STDERR_PATH="$ARTIFACT_DIR/us_vcp_scan_stderr.log"
@@ -111,6 +112,15 @@ STAGE1_PERIOD="${HERMES_VCP_STAGE1_PERIOD:-20d}"
 WORKER_STAGGER="${HERMES_VCP_WORKER_STAGGER:-0.5}"
 export WORKER_CONCURRENCY PER_WORKER_STAGE2_SHARDS STAGE1_BATCH STAGE2_BATCH STAGE1_PERIOD WORKER_STAGGER
 
+UNIVERSE_SHARDS="${HERMES_VCP_UNIVERSE_SHARDS:-18}"
+WORKER_CONCURRENCY="${HERMES_VCP_WORKER_CONCURRENCY:-6}"
+PER_WORKER_STAGE2_SHARDS="${HERMES_VCP_STAGE2_SHARDS_PER_WORKER:-1}"
+STAGE1_BATCH="${HERMES_VCP_STAGE1_BATCH:-120}"
+STAGE2_BATCH="${HERMES_VCP_STAGE2_BATCH:-100}"
+STAGE1_PERIOD="${HERMES_VCP_STAGE1_PERIOD:-20d}"
+WORKER_STAGGER="${HERMES_VCP_WORKER_STAGGER:-0.5}"
+export WORKER_CONCURRENCY PER_WORKER_STAGE2_SHARDS STAGE1_BATCH STAGE2_BATCH STAGE1_PERIOD WORKER_STAGGER
+
 WORKER_DIRS=()
 ACTIVE_JOBS=0
 FAILURES=0
@@ -133,6 +143,7 @@ for idx, shard in enumerate(us_vcp_scan.split_into_shards(symbols, universe_shar
     print(path)
 PY
 )
+
 ACTUAL_UNIVERSE_SHARDS=${#SHARD_SYMBOL_FILES[@]}
 if (( ACTUAL_UNIVERSE_SHARDS == 0 )); then
   echo "No symbols remained after prefilter; nothing to scan." >&2
@@ -150,6 +161,7 @@ for ((i=0; i<ACTUAL_UNIVERSE_SHARDS; i++)); do
       --symbols-file "$SYMBOLS_FILE" \
       --stderr-path "$WORKER_DIR/us_vcp_scan_stderr.log" \
       --artifact-dir "$WORKER_DIR" \
+      --worker-dir "$WORKER_DIR" \
       --shards "$PER_WORKER_STAGE2_SHARDS" \
       --stage1-period "$STAGE1_PERIOD" \
       --stage1-batch "$STAGE1_BATCH" \
@@ -179,6 +191,8 @@ export WORKER_DIRS_JOINED FAILURES ARTIFACT_DIR UNIVERSE_SHARDS
 import json
 import os
 import sys
+import pickle
+from datetime import datetime, timezone
 from pathlib import Path
 
 root = Path(os.environ['ROOT_DIR'])
@@ -191,19 +205,7 @@ artifact_dir = Path(os.environ['ARTIFACT_DIR'])
 requested_universe_shards = int(os.environ.get('UNIVERSE_SHARDS', '1'))
 actual_universe_shards = int(os.environ.get('ACTUAL_UNIVERSE_SHARDS', '1'))
 
-loaded = []
-for worker_dir in worker_dirs:
-    result_path = worker_dir / 'result.json'
-    if not result_path.exists():
-        continue
-    try:
-        loaded.append(json.loads(result_path.read_text(encoding='utf-8')))
-    except Exception:
-        continue
-
-if not loaded:
-    raise SystemExit('VCP full-market shard run failed: no worker result.json could be loaded')
-
+# Load results from all workers
 results = []
 shards = []
 stage1_misses = 0
@@ -212,23 +214,166 @@ universe_total = 0
 liquid_count = 0
 deep_scan_count = 0
 candidate_total = 0
-for out in loaded:
-    results.extend(out.get('results', []) or [])
-    shards.extend(out.get('shards', []) or [])
-    stage1_misses += int(out.get('stage1_misses', 0) or 0)
-    stage2_misses += int(out.get('stage2_misses', 0) or 0)
-    universe_total += int(out.get('universe_total', 0) or 0)
-    liquid_count += int(out.get('liquid_count', 0) or 0)
-    deep_scan_count += int(out.get('deep_scan_count', 0) or 0)
-    candidate_total += int(out.get('candidate_total', 0) or 0)
+all_liquid = []
+miss2 = set()
+shard_summaries = []
+stderr_chunks = []
 
+for worker_dir in worker_dirs:
+    result_path = worker_dir / 'result.json'
+    if not result_path.exists():
+        continue
+    try:
+        payload = json.loads(result_path.read_text(encoding='utf-8'))
+    except Exception:
+        continue
+    
+    # Aggregate from result.json
+    results.extend(payload.get('results', []) or [])
+    shards.extend(payload.get('shards', []) or [])
+    stage1_misses += int(payload.get('stage1_misses', 0) or 0)
+    stage2_misses += int(payload.get('stage2_misses', 0) or 0)
+    universe_total += int(payload.get('universe_total', 0) or 0)
+    liquid_count += int(payload.get('liquid_count', 0) or 0)
+    deep_scan_count += int(payload.get('deep_scan_count', 0) or 0)
+    candidate_total += int(payload.get('candidate_total', 0) or 0)
+    all_liquid.extend(payload.get('liquid_symbols') or [])
+    miss2.update(payload.get('miss_symbols') or [])
+    
+    # Collect stderr
+    stderr_path = worker_dir / 'us_vcp_scan_stderr.log'
+    if stderr_path.exists():
+        stderr_chunks.append(f"===== {worker_dir.name} =====\n" + stderr_path.read_text(encoding='utf-8'))
+    
+    # Collect shard summaries
+    worker_name = worker_dir.name
+    worker_num = int(worker_name.split('_')[-1]) if '_' in worker_name and worker_name.split('_')[-1].isdigit() else None
+    for path in sorted(worker_dir.glob('shard_*.json')):
+        shard_payload = json.loads(path.read_text(encoding='utf-8'))
+        summary = dict(shard_payload.get('summary') or {})
+        summary['worker'] = worker_num
+        summary['worker_label'] = worker_name
+        summary['local_shard'] = int(summary.get('shard') or 0)
+        summary['shard'] = len(shard_summaries) + 1
+        shard_summaries.append(summary)
+
+# Deduplicate liquid symbols
+unique_liquid = []
+seen = set()
+for sym in all_liquid:
+    if sym and sym not in seen:
+        seen.add(sym)
+        unique_liquid.append(sym)
+
+# Save combined stage1 summary
+stage1_summary = {
+    'generated_at_utc': datetime.now(timezone.utc).isoformat(),
+    'universe_total': universe_total,
+    'liquid_count': len(unique_liquid),
+    'stage1_misses': stage1_misses,
+    'liquid_symbols': unique_liquid,
+    'universe_source': 'local_cache',
+    'run_config': {
+        'mode': 'single-cron full-market',
+        'requested_universe_shards': int(os.environ.get('UNIVERSE_SHARDS', '0') or 0),
+        'worker_concurrency': int(os.environ.get('WORKER_CONCURRENCY', '0') or 0),
+        'stage1_period': os.environ.get('STAGE1_PERIOD', ''),
+        'stage1_batch': int(os.environ.get('STAGE1_BATCH', '0') or 0),
+        'stage2_batch': int(os.environ.get('STAGE2_BATCH', '0') or 0),
+        'stage2_shards_per_worker': int(os.environ.get('PER_WORKER_STAGE2_SHARDS', '0') or 0),
+        'worker_stagger_seconds': float(os.environ.get('WORKER_STAGGER', '0') or 0),
+        'max_symbols': os.environ.get('MAX_SYMBOLS', '') or 'all',
+    },
+}
+(artifact_dir / 'combined_stage1.json').write_text(json.dumps(stage1_summary, ensure_ascii=False, indent=2), encoding='utf-8')
+(artifact_dir / 'combined_stderr_note.txt').write_text('\n\n'.join(stderr_chunks), encoding='utf-8')
+
+# Sort results by score
 results.sort(key=lambda x: (x['_sort_breakout_date'], x['_sort_pullback_date'], x['_sort_score']), reverse=True)
+
+# ========== 新增：載入所有 stage2 pickle ==========
+stage2_data = {}
+for worker_dir in worker_dirs:
+    for pkl_path in worker_dir.glob('shard_*_data.pkl'):
+        with open(pkl_path, 'rb') as f:
+            shard_data = pickle.load(f)
+            stage2_data.update(shard_data)
+# Also check artifact_dir for pickles (fallback)
+for pkl_path in artifact_dir.glob('shard_*_data.pkl'):
+    with open(pkl_path, 'rb') as f:
+        shard_data = pickle.load(f)
+        stage2_data.update(shard_data)
+# ================================================
+
+# ========== 新增：執行視覺分析（只針對前 20 檔） ==========
+api_key = os.environ.get('NVIDIA_API_KEY')
+if api_key and results:
+    try:
+        from nvidia_vision_analyzer import analyze_top20
+        top_candidates = results[:20]
+        updated_top = analyze_top20(
+            top_candidates,
+            stage2_data,
+            artifact_dir,
+            api_key,
+            top_n=20,
+            max_concurrent=3
+        )
+        updated_map = {item['symbol']: item for item in updated_top}
+        for i, row in enumerate(results):
+            if row['symbol'] in updated_map:
+                results[i] = updated_map[row['symbol']]
+        results.sort(key=lambda x: x.get('final_score', x['_sort_score']), reverse=True)
+        print(f"Visual analysis completed for {len(updated_top)} candidates")
+    except Exception as e:
+        print(f"Visual analysis error: {e}")
+# ====================================================
+
 near_rows = sorted([row for row in results if row.get('stage') == '近突破點'], key=lambda x: (x['_sort_breakout_date'], x['_sort_pullback_date'], x['_sort_score']), reverse=True)
 breakout_rows = sorted([row for row in results if row.get('stage') == '剛突破'], key=lambda x: (x['_sort_breakout_date'], x['_sort_pullback_date'], x['_sort_score']), reverse=True)
 early_rows = sorted([row for row in results if row.get('stage') == '整理末端'], key=lambda x: (x['_sort_breakout_date'], x['_sort_pullback_date'], x['_sort_score']), reverse=True)
+both_rows = sorted([row for row in results if row.get('stage') == '雙重共振'], key=lambda x: (x['_sort_breakout_date'], x['_sort_pullback_date'], x['_sort_score']), reverse=True)
 
-base = max(loaded, key=lambda x: int(x.get('universe_total', 0) or 0))
+top10 = results[:10]
+top10_near_pivot = near_rows[:10]
+top10_breakout = breakout_rows[:10]
+top10_early_setup = early_rows[:10]
+top10_both = both_rows[:10]
+
+base = {'generated_at_utc': datetime.now(timezone.utc).isoformat(), 'data_sources': []}
 merged = {
+    'generated_at_utc': base.get('generated_at_utc'),
+    'data_sources': base.get('data_sources', []),
+    'run_config': {
+        'mode': 'single-cron full-market',
+        'requested_universe_shards': requested_universe_shards,
+        'actual_universe_shards': actual_universe_shards,
+        'worker_concurrency': int(os.environ.get('WORKER_CONCURRENCY', '0') or 0),
+        'stage1_period': os.environ.get('STAGE1_PERIOD', ''),
+        'stage1_batch': int(os.environ.get('STAGE1_BATCH', '0') or 0),
+        'stage2_batch': int(os.environ.get('STAGE2_BATCH', '0') or 0),
+        'stage2_shards_per_worker': int(os.environ.get('PER_WORKER_STAGE2_SHARDS', '0') or 0),
+        'worker_stagger_seconds': float(os.environ.get('WORKER_STAGGER', '0') or 0),
+    },
+    'universe_total': universe_total,
+    'liquid_count': len(unique_liquid),
+    'deep_scan_count': deep_scan_count,
+    'stage1_misses': stage1_misses,
+    'stage2_misses': stage2_misses,
+    'candidate_total': candidate_total,
+    'stderr_log': str(artifact_dir / 'combined_stderr_note.txt'),
+    'artifact_dir': str(artifact_dir),
+    'requested_universe_shard_count': requested_universe_shards,
+    'actual_universe_shard_count': actual_universe_shards,
+    'shard_count': len(shard_summaries),
+    'shards': shard_summaries,
+    'results': results,
+    'top10': top10,
+    'top10_near_pivot': top10_near_pivot,
+    'top10_breakout': top10_breakout,
+    'top10_early_setup': top10_early_setup,
+    'top10_both': top10_both,
+}
     'generated_at_utc': base.get('generated_at_utc'),
     'data_sources': base.get('data_sources', []),
     'run_config': {
@@ -255,10 +400,11 @@ merged = {
     'shard_count': len(shards),
     'shards': shards,
     'results': results,
-    'top10': results[:10],
-    'top10_near_pivot': near_rows[:10],
-    'top10_breakout': breakout_rows[:10],
-    'top10_early_setup': early_rows[:10],
+    'top10': top10,
+    'top10_near_pivot': top10_near_pivot,
+    'top10_breakout': top10_breakout,
+    'top10_early_setup': top10_early_setup,
+    'top10_both': top10_both,
 }
 prefilter_path = artifact_dir / 'prefilter_summary.json'
 if prefilter_path.exists():
