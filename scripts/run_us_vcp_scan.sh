@@ -310,9 +310,15 @@ if api_key and results:
             if row['symbol'] in updated_map:
                 results[i] = updated_map[row['symbol']]
         results.sort(key=lambda x: x.get('final_score', x['_sort_score']), reverse=True)
-        print(f"Visual analysis completed for {len(updated_top)} candidates")
+        print(f"Visual analysis completed for {len(updated_top)} candidates", file=sys.stderr)
+        
+        # Debug: show which candidates have visual analysis errors
+        for row in results[:20]:
+            va = row.get('visual_analysis')
+            if va and isinstance(va, dict) and 'error' in va:
+                print(f"WARNING: {row['symbol']} visual analysis error: {va.get('error')}", file=sys.stderr)
     except Exception as e:
-        print(f"Visual analysis error: {e}")
+        print(f"Visual analysis error: {e}", file=sys.stderr)
 
 # Derive stage-specific lists
 near_rows = sorted([row for row in results if row.get('stage') == '近突破點'], key=lambda x: (x['_sort_breakout_date'], x['_sort_pullback_date'], x['_sort_score']), reverse=True)
