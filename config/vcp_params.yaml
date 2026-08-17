@@ -34,18 +34,18 @@ vcp:
 
   # 回撤递减因子：后一次回撤 ≤ 前一次 × factor + offset
   # 收紧：从 0.90 降到 0.80，要求更明显的递减
-  drawdown_decrease_factor: 0.80
+  drawdown_decrease_factor: 0.9
   drawdown_decrease_offset: 0.005
 
   # 低点容忍度：后一次低点 ≥ 前一次低点 × tolerance
   # 收紧：从 0.92 提高到 0.95，要求低点明显抬高
-  low_price_tolerance: 0.95
+  low_price_tolerance: 0.92
 
   # 两次回撤低点之间的最小间隔（交易日）
   min_bars_between_lows: 5
 
   # 最少回撤次数（收紧：从 2 改为 3）
-  min_pullbacks: 3
+  min_pullbacks: 2
   # 最多回撤次数（用于搜索序列）
   max_pullbacks: 4
 
