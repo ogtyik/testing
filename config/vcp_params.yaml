@@ -1,255 +1,179 @@
-# VCP Scanner Configuration
-# All thresholds and parameters for VCP and Cup-handle pattern detection
-# Supports dynamic adjustment based on market volatility
+# ============================================================
+# 美股 VCP + 杯柄扫描器参数配置
+# 环境变量可覆盖本文件中的任何值（变量名见注释）
+# ============================================================
 
-# ============================================================
-# 核心趋势过滤参数
-# ============================================================
+# ---------- 趋势过滤 ----------
 trend_filter:
-  # 價格相對 SMA150 的要求 (放寬：不再強制要求 Close > SMA50 > SMA150)
-  require_close_above_sma150: true          # 必須：收盤價 > SMA150
-  require_sma150_rising: true               # 必須：SMA150 向上 (當前 > 20日前)
-  sma50_as_bonus: true                      # SMA50 作為加分項而非強制
-  sma50_bonus_score: 3.0                    # Close > SMA50 時的加分
-  
-  # 年度高點位置要求 (放寬：0.8 -> 0.65，並支援波動率動態調整)
-  min_price_to_year_high_pct: 0.65          # 最低價格/年度高點 (65%)
-  use_atr_adjustment: true                  # 使用 ATR 動態調整
-  atr_period: 14
-  atr_multiplier: 0.5                       # ATR 調整係數
+  # 价格相对于 52 周高点的最小比例（低于此值被淘汰）
+  # 环境变量: HERMES_VCP_MIN_PRICE_TO_YEAR_HIGH_PCT
+  min_price_to_year_high_pct: 0.65
 
-# ============================================================
-# VCP 收縮形態參數
-# ============================================================
+# ---------- VCP 形态核心参数 ----------
 vcp:
-  contraction_lookback: 80                  # 收縮回看期 (K線數)
-  min_pullbacks: 2                          # 最少回撤次數
-  max_pullbacks: 4                          # 最多回撤次數
-  pivot_window: 15                          # 樞軸點窗口
-  last_tight_window: 10                     # 最後收窄窗口
-  
-  # 回撤深度 (放寬：允許小幅反向)
-  min_drawdown: 0.03                        # 最小回撤 3%
-  max_drawdown: 0.35                        # 最大回撤 35% (原 35%)
-  drawdown_decrease_factor: 0.90            # 回撤遞減因子 (原 0.90)
-  drawdown_decrease_offset: 0.01            # 回撤遞減偏移 (原 0.01)
-  low_price_tolerance: 0.90                 # 低點不得低於前低的 90% (原 92%)
-  
-  # 間隔要求 (放寬：5 -> 3 根K線)
-  min_bars_between_lows: 3                  # 低點間最小間隔
-  last_low_recency: 25                      # 最後低點的近期性
-  tight_range_max_pct: 12.0                 # 最近10日震幅上限 (%)
-  
-  # 收縮階段成交量遞減檢查
-  require_volume_contraction: true
-  volume_contraction_threshold: 0.85        # 每期成交量 < 前期的 85%
-  
-  # 突破條件
-  breakout_volume_multiplier: 1.2           # 突破放量倍數
-  distance_to_pivot_min: -5.0               # 距樞軸最小距離 (%)
-  distance_to_pivot_max: 3.0                # 距樞軸最大距離 (%) (從 6.0 收窄到 3.0，防止過度延伸)
-  
-  # 最近窄幅區間
-  last_tight_window: 10
-  
-  # 流動性要求
-  min_avg_dollar_vol_20m: 20_000_000        # 20日平均成交額 $20M
-
-# ============================================================
-# 杯柄形態參數
-# ============================================================
-cup_handle:
-  cup_lookback: 180                         # 杯身回看期
-  cup_min_bars: 30                          # 杯身最少天數
-  handle_min_bars: 3                        # 柄最少天數
-  handle_max_bars: 25                       # 柄最多天數
+  # 寻找价格高点的回看天数
+  price_high_lookback: 120
+  # 收缩形态分析的回看天数
+  contraction_lookback: 80
+  # 计算 pivot（支点）时参考的窗口大小
   pivot_window: 15
-  
-  # 杯身深度 (放寬：12%-35% -> 10%-45%)
-  cup_depth_min: 0.10                       # 杯深最小 10% (原 12%)
-  cup_depth_max: 0.45                       # 杯深最大 45% (原 35%)
-  
-  # 柄深度 (放寬：3%-15% -> 2%-20%)
-  handle_depth_min: 0.02                    # 柄深最小 2% (原 3%)
-  handle_depth_max: 0.20                    # 柄深最大 20% (原 15%)
-  handle_allow_below_midline: true          # 允許柄在杯身中位線以下 (扣分)
-  handle_below_midline_penalty: -3.0        # 柄在中位線以下的扣分
-  
-  # 杯沿對齊 (放寬：0.88/1.05 -> 0.85/1.08)
-  rim_alignment_min: 0.85                   # 右杯沿/左杯沿 ≥ 85%
-  rim_alignment_max: 1.08                   # 右杯沿/左杯沿 ≤ 108%
-  
-  # 杯底圓潤度
-  cup_bottom_min_bars_at_low: 3             # 杯底附近最少K線數
-  cup_bottom_price_tolerance: 0.05          # 杯底價格容差 5%
-  
-  # 突破條件
-  breakout_volume_multiplier: 1.2
-  distance_to_pivot_min: -5.0
-  distance_to_pivot_max: 3.0                # 距樞軸最大距離 (%) (從 6.0 收窄到 3.0，防止過度延伸)
-  tight_range_max_pct: 12.0
-  
-  # 流動性
-  min_avg_dollar_vol_20m: 20_000_000
+  # 最后 N 根 K 线要求收盘紧密收缩
+  last_tight_window: 10
 
-# ============================================================
-# 近突破/突破點窗口 (收窄以區分「整理末端」與「近突破點」)
-# ============================================================
+  # 杯柄相关（也用于 VCP 共用逻辑）
+  cup_lookback: 180
+  cup_min_bars: 30
+  handle_min_bars: 3
+  handle_max_bars: 25
+
+  # ---------- 回撤参数（已收紧） ----------
+  # 单次回撤最小幅度（3%）
+  min_drawdown: 0.03
+  # 单次回撤最大幅度（35%）
+  max_drawdown: 0.35
+
+  # 回撤递减因子：后一次回撤 ≤ 前一次 × factor + offset
+  # 收紧：从 0.90 降到 0.80，要求更明显的递减
+  drawdown_decrease_factor: 0.80
+  drawdown_decrease_offset: 0.005
+
+  # 低点容忍度：后一次低点 ≥ 前一次低点 × tolerance
+  # 收紧：从 0.92 提高到 0.95，要求低点明显抬高
+  low_price_tolerance: 0.95
+
+  # 两次回撤低点之间的最小间隔（交易日）
+  min_bars_between_lows: 5
+
+  # 最少回撤次数（收紧：从 2 改为 3）
+  min_pullbacks: 3
+  # 最多回撤次数（用于搜索序列）
+  max_pullbacks: 4
+
+  # 最后一个低点距离当前日期的最大天数（收紧：从 25 改为 15）
+  last_low_recency: 15
+
+  # 最近 10 日价格区间振幅最大百分比（收紧：从 10% 改为 7%）
+  tight_range_max_pct: 7.0
+
+# ---------- 近突破 / 突破窗口 ----------
 near_pivot:
-  window_min_pct: -3.0                      # -3% (從 -6.0 收窄)
-  window_max_pct: 1.5                       # +1.5% (從 3.0 收窄)
+  # 距离 pivot（支点）的价格范围（-6% ~ +3%）
+  window_min_pct: -6.0
+  window_max_pct: 3.0
 
-# ============================================================
-# 成交量特徵閾值
-# ============================================================
+# ---------- 成交量参数 ----------
 volume:
-  dry_threshold: 0.85                       # 10日均量 < 50日均量 * 0.85 (量縮)
-  breakout_vol_multiplier: 1.2              # 突破放量倍數
-  shrink_threshold: 0.85                    # 回踩時量縮判定
+  # 缩量阈值：近 10 日均量 < 近 50 日均量 × threshold
+  dry_threshold: 0.85
+  # 突破放量倍数：当日成交量 ≥ 20 日均量 × multiplier
+  breakout_vol_multiplier: 1.2
+  # 收缩量判断（用于加分）
+  shrink_threshold: 0.85
 
-# ============================================================
-# 趨勢線與結構
-# ============================================================
+# ---------- 结构 / 趋势线参数 ----------
 structure:
-  short_trend_lookback: 30                  # 短期趨勢回看
-  long_trend_lookback: 90                   # 長期趨勢回看
-  swing_window: 3                           # 波動窗口
-  min_bars_between_swings: 5                # 波峰/波谷間最小間隔
-  long_term_trend_bonus: 5                  # 長期趨勢線突破加分
+  short_trend_lookback: 30
+  long_trend_lookback: 90
+  swing_window: 3
+  min_bars_between_swings: 5
+  long_term_trend_bonus: 5.0
 
-# ============================================================
-# 筹码密集区 (Chip dense zone)
-# ============================================================
-chip_zone:
-  lookback: 30
-  bins: 24
-  width_multiplier: 1.5
-
-# ============================================================
-# 0.618 黃金分割回踩確認
-# ============================================================
+# ---------- 斐波那契 0.618 相关 ----------
 fibonacci:
-  max_reclaim_days: 5                       # 5日內收回
-  reclaim_close_above: true                 # 收盤價站上 0.618
-  reclaim_gap_ok: true                      # 跳空收回也算
-  touch_tolerance_pct: 0.015                # 觸碰支撐/阻力容差 1.5%
+  max_reclaim_days: 5
+  reclaim_close_above: true
+  reclaim_gap_ok: true
+  touch_tolerance_pct: 0.015
 
-# ============================================================
-# 回踩/回抽確認
-# ============================================================
+# ---------- 确认日（蜡烛质量）参数 ----------
 confirmation:
-  min_body_shrink_pct: 0.85                 # 實體縮小 85%
-  min_tr_shrink_pct: 0.90                   # 振幅縮小 90%
-  vol_shrink_threshold: 1.0                 # 量縮判定
+  min_body_shrink_pct: 0.85
+  min_tr_shrink_pct: 0.90
+  vol_shrink_threshold: 1.0
 
-# ============================================================
-# 评分权重
-# ============================================================
+# ---------- 评分权重 ----------
 scoring:
   vcp:
     base_score: 50.0
     per_contraction: 8.0
-    distance_weight: 4.0              # 從 2.0 提高到 4.0
+    distance_weight: 2.0
     tight_range_weight: 0.8
     trend_strength_weight: 0.6
     volume_dry_bonus: 8.0
     breakout_vol_bonus: 8.0
     breakout_today_bonus: 4.0
-    strong_contraction_bonus: 6.0           # 最後回撤 ≤ 首次 * 60%
-    max_distance_score: 20.0                # 最大距離分數 (從 12.0 提高到 20.0)
+    strong_contraction_bonus: 6.0
+
   cup_handle:
     base_score: 56.0
-    distance_weight: 4.0              # 從 2.0 提高到 4.0
+    distance_weight: 2.0
     cup_depth_weight: 30.0
     handle_depth_weight: 80.0
     trend_strength_weight: 0.6
     volume_dry_bonus: 6.0
     breakout_vol_bonus: 8.0
     breakout_today_bonus: 4.0
-    handle_days_bonus: 3.0                  # 柄≥5天加分
-  pattern:
-    vcp_base: 2                             # VCP 基礎優先級
-    cup_base: 1                             # 杯柄基礎優先級
-    both_bonus: 3                           # 雙重共振加權
+    handle_days_bonus: 3.0
 
-# ============================================================
-# 動態參數調整 (基於波動率)
-# ============================================================
+# ---------- 动态调整（基于 ATR） ----------
 dynamic_adjustment:
   enabled: true
   atr_period: 14
-  # 根據 ATR 百分位調整參數
-  high_volatility_percentile: 80            # 高波動環境閾值
-  low_volatility_percentile: 20             # 低波動環境閾值
-  
-  # 高波動環境放寬參數
-  high_vol:
-    min_drawdown_mult: 0.8                  # 回撤要求 * 0.8
-    max_drawdown_mult: 1.2                  # 最大回撤 * 1.2
-    cup_depth_max_mult: 1.15
-    handle_depth_max_mult: 1.25
-    distance_to_pivot_max_add: 3.0          # 距樞軸窗口 +3%
-    
-  # 低波動環境收緊參數
-  low_vol:
-    min_drawdown_mult: 1.1
-    max_drawdown_mult: 0.9
-    cup_depth_max_mult: 0.9
-    handle_depth_max_mult: 0.9
+  high_volatility_percentile: 80
+  low_volatility_percentile: 20
 
-# ============================================================
-# 數據獲取參數
-# ============================================================
+# ---------- 杯柄形态专用参数（已收紧） ----------
+cup_handle:
+  # 柄低于杯身中线的扣分
+  handle_below_midline_penalty: -3.0
+  # 左右杯沿对齐的最小/最大比例
+  rim_alignment_min: 0.85
+  rim_alignment_max: 1.08
+  # 杯身深度范围（10% ~ 45%）
+  cup_depth_min: 0.10
+  cup_depth_max: 0.45
+  # 柄深度范围（2% ~ 20%）
+  handle_depth_min: 0.02
+  handle_depth_max: 0.20
+  # 柄相对于杯身中线的最大高度比例（10% 以内）
+  handle_max_height_pct: 0.10
+  # 是否允许柄跌破杯身中线（false 表示不允许，硬性约束）
+  handle_allow_below_midline: false
+
+# ---------- 数据获取 ----------
 data_fetch:
-  stage1_period: "20d"                      # 階段1下載期
-  stage2_period: "10mo"                     # 階段2下載期 (合併下載)
-  stage1_batch: 90                          # 階段1批次大小
-  stage2_batch: 100                         # 階段2批次大小
-  download_timeout: 30                      # 下載超時秒數
-  max_retries: 3                            # 最大重試次數
-  retry_delay: 5                            # 重試延遲秒數
-  nasdaq_cache_hours: 24                    # NASDAQ列表緩存小時
+  stage1_period: "20d"
+  stage2_period: "10mo"
+  stage1_batch: 90
+  stage2_batch: 100
+  download_timeout: 30
+  max_retries: 3
+  retry_delay: 5.0
+  nasdaq_cache_hours: 24
 
-# ============================================================
-# 並行處理
-# ============================================================
+# ---------- 并行处理 ----------
 parallel:
   stage1_batch_size: 90
   stage2_batch_size: 100
-  max_workers: 8                            # 最大並發數
-  universe_shard_count: 18                  # 全市場分片數
-  worker_concurrency: 6                     # Worker 並發
+  max_workers: 8
+  universe_shard_count: 18
+  worker_concurrency: 6
 
-# ============================================================
-# 輸出與報告
-# ============================================================
+# ---------- 输出 ----------
 output:
-  top_n: 10                                 # 每類展示前N
+  top_n: 10
   markdown_format: true
-  include_logic: true                       # 包含邏輯說明
-  include_recent_windows: true              # 包含近期回踩窗口
+  include_logic: true
+  include_recent_windows: true
 
-# ============================================================
-# 質量過濾
-# ============================================================
+# ---------- 质量过滤 ----------
 quality_filter:
   enabled: true
-  # 分階段質量門檻 - 不同階段有不同的分數要求
   min_score_by_stage:
-    剛突破: 70.0      # 剛突破要求最高 (從 65 提高到 70)
-    近突破點: 60.0    # 近突破點中等 (從 55 提高到 60)
-    整理末端: 45.0    # 整理末端最低 (從 40 提高到 45)
-  default_min_score: 55.0  # 預設門檻 (從 50 提高到 55)
+    剛突破: 65.0
+    近突破點: 55.0
+    整理末端: 40.0
+  default_min_score: 50.0
 
-# ============================================================
-# 風險提示
-# ============================================================
+# ---------- 风险提示（文本） ----------
 risk_disclaimer: "這是 AI 掃描出的參考買賣點，不涉及投資建議，做多/做空有風險。"
-
-# ============================================================
-# 開發/調試選項
-# ============================================================
-debug:
-  dry_run: false                            # 僅輸出待掃描symbol列表
-  verbose: false                            # 詳細日誌
-  save_intermediate: false                  # 保存中間結果
