@@ -82,17 +82,16 @@ CUP_MIN_BARS = get_env_int("HERMES_VCP_CUP_MIN_BARS", _vcp.get("cup_min_bars", 3
 HANDLE_MIN_BARS = get_env_int("HERMES_VCP_HANDLE_MIN_BARS", _vcp.get("handle_min_bars", 3))
 HANDLE_MAX_BARS = get_env_int("HERMES_VCP_HANDLE_MAX_BARS", _vcp.get("handle_max_bars", 25))
 
-# VCP 形態檢測參數（收紧）
 MIN_DRAWDOWN = get_env_float("HERMES_VCP_MIN_DRAWDOWN", _vcp.get("min_drawdown", 0.03))
 MAX_DRAWDOWN = get_env_float("HERMES_VCP_MAX_DRAWDOWN", _vcp.get("max_drawdown", 0.35))
-DRAWDOWN_DECREASE_FACTOR = get_env_float("HERMES_VCP_DRAWDOWN_DECREASE_FACTOR", _vcp.get("drawdown_decrease_factor", 0.80))   # 收紧
-DRAWDOWN_DECREASE_OFFSET = get_env_float("HERMES_VCP_DRAWDOWN_DECREASE_OFFSET", _vcp.get("drawdown_decrease_offset", 0.005))  # 收紧
-LOW_PRICE_TOLERANCE = get_env_float("HERMES_VCP_LOW_PRICE_TOLERANCE", _vcp.get("low_price_tolerance", 0.95))                # 收紧
+DRAWDOWN_DECREASE_FACTOR = get_env_float("HERMES_VCP_DRAWDOWN_DECREASE_FACTOR", _vcp.get("drawdown_decrease_factor", 0.80))
+DRAWDOWN_DECREASE_OFFSET = get_env_float("HERMES_VCP_DRAWDOWN_DECREASE_OFFSET", _vcp.get("drawdown_decrease_offset", 0.005))
+LOW_PRICE_TOLERANCE = get_env_float("HERMES_VCP_LOW_PRICE_TOLERANCE", _vcp.get("low_price_tolerance", 0.95))
 MIN_BARS_BETWEEN_LOWS = get_env_int("HERMES_VCP_MIN_BARS_BETWEEN_LOWS", _vcp.get("min_bars_between_lows", 5))
-MIN_PULLBACKS = get_env_int("HERMES_VCP_MIN_PULLBACKS", _vcp.get("min_pullbacks", 3))                                     # 收紧
+MIN_PULLBACKS = get_env_int("HERMES_VCP_MIN_PULLBACKS", _vcp.get("min_pullbacks", 3))
 MAX_PULLBACKS = get_env_int("HERMES_VCP_MAX_PULLBACKS", _vcp.get("max_pullbacks", 4))
-LAST_LOW_RECENCY = get_env_int("HERMES_VCP_LAST_LOW_RECENCY", _vcp.get("last_low_recency", 15))                           # 收紧
-TIGHT_RANGE_MAX_PCT = get_env_float("HERMES_VCP_TIGHT_RANGE_MAX_PCT", _vcp.get("tight_range_max_pct", 7.0))               # 收紧
+LAST_LOW_RECENCY = get_env_int("HERMES_VCP_LAST_LOW_RECENCY", _vcp.get("last_low_recency", 15))
+TIGHT_RANGE_MAX_PCT = get_env_float("HERMES_VCP_TIGHT_RANGE_MAX_PCT", _vcp.get("tight_range_max_pct", 7.0))
 
 NEAR_PIVOT_MIN_PCT = get_env_float("HERMES_VCP_NEAR_PIVOT_MIN_PCT", _near_pivot.get("window_min_pct", -6.0))
 NEAR_PIVOT_MAX_PCT = get_env_float("HERMES_VCP_NEAR_PIVOT_MAX_PCT", _near_pivot.get("window_max_pct", 3.0))
@@ -116,7 +115,6 @@ CONF_MIN_BODY_SHRINK = get_env_float("HERMES_VCP_CONF_MIN_BODY_SHRINK", _confirm
 CONF_MIN_TR_SHRINK = get_env_float("HERMES_VCP_CONF_MIN_TR_SHRINK", _confirmation.get("min_tr_shrink_pct", 0.90))
 CONF_VOL_SHRINK = get_env_float("HERMES_VCP_CONF_VOL_SHRINK", _confirmation.get("vol_shrink_threshold", 1.0))
 
-# 评分
 VCP_BASE_SCORE = get_env_float("HERMES_VCP_BASE_SCORE", _scoring.get("vcp", {}).get("base_score", 50.0))
 VCP_PER_CONTRACTION = get_env_float("HERMES_VCP_PER_CONTRACTION", _scoring.get("vcp", {}).get("per_contraction", 8.0))
 VCP_DISTANCE_WEIGHT = get_env_float("HERMES_VCP_DISTANCE_WEIGHT", _scoring.get("vcp", {}).get("distance_weight", 2.0))
@@ -155,7 +153,6 @@ HANDLE_DEPTH_MAX = get_env_float("HERMES_VCP_HANDLE_DEPTH_MAX", _cup.get("handle
 HANDLE_MAX_HEIGHT_PCT = get_env_float("HERMES_VCP_HANDLE_MAX_HEIGHT_PCT", _cup.get("handle_max_height_pct", 0.10))
 HANDLE_ALLOW_BELOW_MIDLINE = get_env_float("HERMES_VCP_HANDLE_ALLOW_BELOW_MIDLINE", _cup.get("handle_allow_below_midline", False))
 
-# 数据获取
 STAGE1_PERIOD = os.environ.get('HERMES_VCP_STAGE1_PERIOD', _data_fetch.get("stage1_period", "20d"))
 STAGE2_PERIOD = os.environ.get('HERMES_VCP_STAGE2_PERIOD', _data_fetch.get("stage2_period", "10mo"))
 STAGE1_BATCH = get_env_int("HERMES_VCP_STAGE1_BATCH", _data_fetch.get("stage1_batch", 90))
@@ -165,7 +162,6 @@ MAX_RETRIES = get_env_int("HERMES_VCP_MAX_RETRIES", _data_fetch.get("max_retries
 RETRY_DELAY = get_env_float("HERMES_VCP_RETRY_DELAY", _data_fetch.get("retry_delay", 5.0))
 NASDAQ_CACHE_HOURS = get_env_int("HERMES_VCP_NASDAQ_CACHE_HOURS", _data_fetch.get("nasdaq_cache_hours", 24))
 
-# 并行
 STAGE1_BATCH_SIZE = get_env_int("HERMES_VCP_STAGE1_BATCH", _parallel.get("stage1_batch_size", 90))
 STAGE2_BATCH_SIZE = get_env_int("HERMES_VCP_STAGE2_BATCH", _parallel.get("stage2_batch_size", 100))
 MAX_WORKERS = get_env_int("HERMES_VCP_MAX_WORKERS", _parallel.get("max_workers", 8))
@@ -188,7 +184,7 @@ DEFAULT_QUALITY_MIN_SCORE = _quality_filter.get("default_min_score", 50.0)
 RISK_DISCLAIMER = _risk
 
 # ============================================================
-# 核心检测函数
+# 核心函数
 # ============================================================
 
 def calculate_atr(df, period=14):
@@ -311,13 +307,13 @@ def detect_vcp(symbol: str, df: pd.DataFrame):
     if not best:
         return None
 
-    # ---- 新增：高点收敛检查 ----
+    # 高点收敛检查
     high_prices = [float(recent.iloc[p['high_idx']]['High']) for p in best]
     for i in range(1, len(high_prices)):
         if high_prices[i] >= high_prices[i-1]:
             return None
 
-    # ---- 波动率收缩检查 ----
+    # 波动率收缩检查
     atr_80 = calculate_atr(df, 80).iloc[-1]
     atr_20 = calculate_atr(df, 20).iloc[-1]
     if not pd.isna(atr_80) and not pd.isna(atr_20) and atr_20 > atr_80 * 0.85:
@@ -346,7 +342,7 @@ def detect_vcp(symbol: str, df: pd.DataFrame):
     breakout_vol = float(vol.iloc[-1]) > avg_vol_20 * BREAKOUT_VOL_MULTIPLIER if avg_vol_20 > 0 else False
     near_pivot = NEAR_PIVOT_MIN_PCT <= distance_to_pivot_pct <= NEAR_PIVOT_MAX_PCT
 
-    # ---- 强化成交量条件：必须量缩或突破 ----
+    # 强化成交量条件
     if not (breakout_today or volume_dry):
         return None
 
@@ -417,7 +413,537 @@ def detect_vcp(symbol: str, df: pd.DataFrame):
         '_sort_pullback_date': pd.Timestamp(last_low['date']).isoformat(),
     }
 
+def detect_cup_handle(symbol: str, df: pd.DataFrame):
+    df = df.dropna(subset=['Open', 'High', 'Low', 'Close', 'Volume']).reset_index(drop=True).copy()
+    if len(df) < 200:
+        return None
 
-# 以下 detect_cup_handle, detect_best_pattern, pattern_code, sort_key, render_stage_table, render_markdown, main 等函数
-# 与之前版本完全相同（您已提供，这里省略以节省篇幅，实际交付时需包含全部）。
-# 请确保完整复制之前版本中的这些函数，或直接使用您已有代码。
+    close = df['Close'].astype(float)
+    high = df['High'].astype(float)
+    low = df['Low'].astype(float)
+    vol = df['Volume'].astype(float)
+    df['sma50'] = rolling_sma(close, 50)
+    df['sma150'] = rolling_sma(close, 150)
+    if pd.isna(df.iloc[-1]['sma50']) or pd.isna(df.iloc[-1]['sma150']) or pd.isna(df.iloc[-21]['sma150']):
+        return None
+
+    latest_close = float(close.iloc[-1])
+    sma50 = float(df.iloc[-1]['sma50'])
+    sma150 = float(df.iloc[-1]['sma150'])
+    sma150_prev20 = float(df.iloc[-21]['sma150'])
+    year_high = float(high.tail(PRICE_HIGH_LOOKBACK).max())
+    if year_high <= 0:
+        return None
+
+    min_price_to_year_high = MIN_PRICE_TO_YEAR_HIGH_PCT
+    if DYNAMIC_ADJUSTMENT_ENABLED and len(df) >= ATR_PERIOD + 20:
+        atr_series = calculate_atr(df, ATR_PERIOD)
+        if not pd.isna(atr_series.iloc[-1]):
+            atr_pct = (atr_series.iloc[-1] / latest_close) * 100
+            if atr_pct > 3.0:
+                min_price_to_year_high = max(0.55, MIN_PRICE_TO_YEAR_HIGH_PCT - 0.05)
+            elif atr_pct < 1.5:
+                min_price_to_year_high = min(0.75, MIN_PRICE_TO_YEAR_HIGH_PCT + 0.05)
+
+    if not (latest_close > sma150 and sma150 > sma150_prev20):
+        return None
+    sma50_bonus = 0.0
+    if latest_close > sma50 > sma150:
+        sma50_bonus = 3.0
+
+    min_price_threshold = year_high * min_price_to_year_high
+    if latest_close < min_price_threshold:
+        return None
+
+    avg_dollar_vol_20 = float((close.tail(20) * vol.tail(20)).mean())
+    if not np.isfinite(avg_dollar_vol_20) or avg_dollar_vol_20 < 20_000_000:
+        return None
+
+    recent = df.tail(CUP_LOOKBACK).reset_index(drop=True)
+    if len(recent) < CUP_MIN_BARS + HANDLE_MIN_BARS + 20:
+        return None
+
+    right_search_end = len(recent) - HANDLE_MIN_BARS
+    if right_search_end <= 60:
+        return None
+    left_peak_idx = int(recent.iloc[: right_search_end - 20]['High'].astype(float).idxmax())
+    left_peak = float(recent.iloc[left_peak_idx]['High'])
+    right_search_start = max(left_peak_idx + 25, len(recent) // 2)
+    if right_search_start >= right_search_end:
+        return None
+    right_peak_idx = int(recent.iloc[right_search_start:right_search_end]['High'].astype(float).idxmax())
+    right_peak = float(recent.iloc[right_peak_idx]['High'])
+
+    if right_peak < left_peak * RIM_ALIGNMENT_MIN or right_peak > left_peak * RIM_ALIGNMENT_MAX:
+        return None
+    if right_peak_idx - left_peak_idx < CUP_MIN_BARS:
+        return None
+
+    cup_low_idx = int(recent.iloc[left_peak_idx:right_peak_idx + 1]['Low'].astype(float).idxmin())
+    cup_low = float(recent.iloc[cup_low_idx]['Low'])
+    cup_peak = max(left_peak, right_peak)
+    if cup_peak <= 0 or cup_low >= cup_peak:
+        return None
+    cup_depth = (cup_peak - cup_low) / cup_peak
+    if not (CUP_DEPTH_MIN <= cup_depth <= CUP_DEPTH_MAX):
+        return None
+    if cup_low_idx - left_peak_idx < 12 or right_peak_idx - cup_low_idx < 12:
+        return None
+
+    bottom_left = max(left_peak_idx, cup_low_idx - 3)
+    bottom_right = min(right_peak_idx, cup_low_idx + 3)
+    bottom_zone = recent.iloc[bottom_left:bottom_right + 1]
+    if len(bottom_zone) < 3 or int((bottom_zone['Low'].astype(float) <= cup_low * 1.05).sum()) < 3:
+        return None
+
+    handle = recent.iloc[right_peak_idx + 1:right_peak_idx + 1 + HANDLE_MAX_BARS].copy()
+    if len(handle) < HANDLE_MIN_BARS:
+        return None
+    handle_low_idx = int(handle['Low'].astype(float).idxmin())
+    handle_low = float(handle.loc[handle_low_idx, 'Low'])
+    handle_depth = (right_peak - handle_low) / right_peak if right_peak > 0 else 0.0
+
+    # 严格柄检查
+    if not (HANDLE_DEPTH_MIN <= handle_depth <= HANDLE_DEPTH_MAX):
+        return None
+
+    cup_mid = cup_low + 0.5 * (cup_peak - cup_low)
+    handle_high = float(handle['High'].astype(float).max())
+    if handle_high > cup_mid + (cup_peak - cup_low) * HANDLE_MAX_HEIGHT_PCT:
+        return None
+
+    if not HANDLE_ALLOW_BELOW_MIDLINE and handle_low < cup_mid:
+        return None
+
+    handle_range_pct = (handle_high - handle_low) / handle_low * 100
+    if handle_range_pct > TIGHT_RANGE_MAX_PCT:
+        return None
+
+    handle_vol = float(handle['Volume'].mean())
+    avg_vol_50 = float(vol.tail(50).mean())
+    if handle_vol > avg_vol_50 * 0.75:
+        return None
+
+    handle_days = int(handle_low_idx - right_peak_idx)
+    if not (HANDLE_MIN_BARS <= handle_days <= HANDLE_MAX_BARS):
+        return None
+
+    cup_mid = cup_low + 0.5 * (cup_peak - cup_low)
+    handle_below_mid = handle_low < cup_mid
+
+    pivot = float(max(right_peak, handle['High'].astype(float).max()))
+    if pivot <= 0:
+        return None
+    distance_to_pivot_pct = pct(latest_close, pivot)
+    if distance_to_pivot_pct < NEAR_PIVOT_MIN_PCT or distance_to_pivot_pct > NEAR_PIVOT_MAX_PCT:
+        return None
+
+    avg_vol_10 = float(vol.tail(10).mean())
+    avg_vol_20 = float(vol.tail(20).mean())
+    avg_vol_50 = float(vol.tail(50).mean())
+    volume_dry = avg_vol_10 < avg_vol_50 * VOLUME_DRY_THRESHOLD
+    breakout_today = latest_close > pivot
+    breakout_vol = float(vol.iloc[-1]) > avg_vol_20 * BREAKOUT_VOL_MULTIPLIER if avg_vol_20 > 0 else False
+    near_pivot = NEAR_PIVOT_MIN_PCT <= distance_to_pivot_pct <= NEAR_PIVOT_MAX_PCT
+
+    if not (breakout_today or volume_dry or near_pivot):
+        return None
+
+    if breakout_today:
+        vol_ratio = float(vol.iloc[-1]) / avg_vol_20 if avg_vol_20 > 0 else 0
+        if vol_ratio < 1.5:
+            return None
+
+    breakout_date = None
+    if breakout_today:
+        breakout_date = pd.Timestamp(df.iloc[-1]['Date'])
+
+    handle_days = int(handle_low_idx - right_peak_idx)
+    last_pullback_date = pd.Timestamp(recent.loc[handle_low_idx, 'Date'])
+    stage = '剛突破' if breakout_today else ('近突破點' if near_pivot else '整理末端')
+
+    if stage == '剛突破' and breakout_date is not None:
+        days_since_breakout = (pd.Timestamp(df.iloc[-1]['Date']) - breakout_date).days
+        if days_since_breakout > 5:
+            return None
+
+    score = CUP_BASE_SCORE
+    score += max(0.0, 12.0 - abs(distance_to_pivot_pct) * CUP_DISTANCE_WEIGHT)
+    score += max(0.0, 12.0 - cup_depth * CUP_DEPTH_WEIGHT)
+    score += max(0.0, 10.0 - handle_depth * CUP_HANDLE_DEPTH_WEIGHT)
+    score += min(10.0, pct(latest_close, sma50) * CUP_TREND_STRENGTH_WEIGHT)
+    if handle_below_mid:
+        score += HANDLE_BELOW_MIDLINE_PENALTY
+    if volume_dry:
+        score += CUP_VOLUME_DRY_BONUS
+    if breakout_today and breakout_vol:
+        score += CUP_BREAKOUT_VOL_BONUS
+    elif breakout_today:
+        score += CUP_BREAKOUT_TODAY_BONUS
+    if handle_days >= 5:
+        score += CUP_HANDLE_DAYS_BONUS
+
+    return {
+        'symbol': symbol,
+        'stage': stage,
+        'pattern': '杯柄',
+        'feature_label': f'柄{handle_days}天',
+        'cup_depth_pct': round(cup_depth * 100.0, 1),
+        'handle_depth_pct': round(handle_depth * 100.0, 1),
+        'handle_days': handle_days,
+        'pivot': round(pivot, 2),
+        'price': round(latest_close, 2),
+        'distance_to_pivot_pct': round(distance_to_pivot_pct, 2),
+        'volume_feature': '量縮乾淨' if volume_dry else ('突破放量' if breakout_today and breakout_vol else '一般'),
+        'last_pullback_date': last_pullback_date.strftime('%Y-%m-%d'),
+        'breakout_date': breakout_date.strftime('%Y-%m-%d') if breakout_date is not None else '',
+        'avg_20d_dollar_volume_m': round(avg_dollar_vol_20 / 1_000_000, 1),
+        'score': round(score, 1),
+        '_sort_score': score,
+        '_sort_breakout_date': breakout_date.isoformat() if breakout_date is not None else '',
+        '_sort_pullback_date': last_pullback_date.isoformat(),
+    }
+
+def detect_best_pattern(symbol: str, df: pd.DataFrame):
+    candidates = []
+    for detector in (detect_vcp, detect_cup_handle):
+        row = detector(symbol, df)
+        if row:
+            candidates.append(row)
+    if not candidates:
+        return None
+    if len(candidates) >= 2:
+        patterns = [c.get('pattern') for c in candidates]
+        best = sorted(
+            candidates,
+            key=lambda x: (x.get('_sort_score', 0.0), 1 if x.get('pattern') == '杯柄' else 0),
+            reverse=True,
+        )[0]
+        best['pattern'] = 'BOTH'
+        best['matched_patterns'] = patterns
+        return best
+    best = sorted(
+        candidates,
+        key=lambda x: (x.get('_sort_score', 0.0), 1 if x.get('pattern') == '杯柄' else 0),
+        reverse=True,
+    )[0]
+    matched = [x.get('pattern') for x in candidates if x.get('pattern')]
+    best['matched_patterns'] = matched
+    return best
+
+def pattern_code(row: dict) -> str:
+    matched = set(row.get('matched_patterns') or [])
+    if {'VCP', '杯柄'}.issubset(matched):
+        return 'BOTH'
+    pattern = row.get('pattern', '')
+    if pattern == 'VCP':
+        return 'VCP'
+    if pattern == '杯柄':
+        return 'CUP'
+    return '-'
+
+def pattern_priority(row: dict) -> int:
+    code = pattern_code(row)
+    if code == 'BOTH':
+        return 3
+    if code == 'VCP':
+        return 2
+    if code == 'CUP':
+        return 1
+    return 0
+
+def latest_signal_date(row: dict) -> str:
+    breakout = str(row.get('_sort_breakout_date') or '')
+    pullback = str(row.get('_sort_pullback_date') or '')
+    return max(breakout, pullback)
+
+def sort_key(row: dict):
+    return (
+        latest_signal_date(row),
+        pattern_priority(row),
+        str(row.get('_sort_breakout_date') or ''),
+        str(row.get('_sort_pullback_date') or ''),
+        float(row.get('_sort_score') or 0.0),
+    )
+
+def feature_code(row: dict) -> str:
+    pattern = row.get('pattern', '')
+    if pattern == 'VCP':
+        return f"{int(row.get('contraction_count', 0))}xCT"
+    if pattern == '杯柄':
+        return f"H{int(row.get('handle_days', 0)):02d}d"
+    feature = str(row.get('feature_label', '-'))
+    return feature[:8]
+
+def render_stage_table(lines, title: str, icon: str, rows: list[dict]):
+    lines.append(f'### {icon} {title}')
+    lines.append('')
+    if not rows:
+        lines.append('今日沒有符合條件的標的。')
+        lines.append('')
+        return
+    lines.append('```text')
+    lines.append('代碼     PAT   整理日   突破日')
+    lines.append('-------  ----  -------  -------')
+    for row in rows:
+        symbol = str(row.get('symbol', '-'))[:7].ljust(7)
+        pat = pattern_code(row).ljust(4)
+        pullback = str(row.get('last_pullback_date', ''))[5:] or '-'
+        breakout = (str(row.get('breakout_date', ''))[5:] if row.get('breakout_date') else '-')
+        lines.append(f'{symbol}  {pat}  {pullback:<7}  {breakout:<7}')
+    lines.append('```')
+    lines.append('PAT: BOTH=雙重共振｜VCP=波幅收縮｜CUP=杯柄')
+    lines.append('')
+
+def filter_rows_by_pat(rows: list[dict], code: str) -> list[dict]:
+    return [row for row in rows if pattern_code(row) == code]
+
+def exclude_symbols(rows: list[dict], excluded_symbols: set[str]) -> list[dict]:
+    return [row for row in rows if str(row.get('symbol', '')) not in excluded_symbols]
+
+def render_markdown(out: dict) -> str:
+    lines = []
+    data_date = str(out.get('generated_at_utc', ''))[:10]
+    lines.append('# 📈 美股 VCP + 杯柄形態掃描')
+    lines.append('')
+    lines.append('🔎 數據來源：Nasdaq Trader 股票/ETF 名單 + Yahoo Finance / yfinance 日線 OHLCV')
+    lines.append(f'📅 數據日期：{data_date}')
+
+    # 視覺分析覆蓋率統計
+    all_results = out.get('results', [])
+    visual_ok = 0
+    visual_total = 0
+    for row in all_results:
+        va = row.get('visual_analysis')
+        if va:
+            visual_total += 1
+            if isinstance(va, dict) and 'error' not in va:
+                visual_ok += 1
+    if visual_total > 0:
+        lines.append(f'👁️ 視覺分析覆蓋率：{visual_ok}/{visual_total}')
+    lines.append('')
+
+    lines.append(f"📌 摘要：掃描 {out.get('universe_total', 0)}｜流動性通過 {out.get('liquid_count', 0)}｜深掃 {out.get('deep_scan_count', 0)}｜候選 {out.get('candidate_total', 0)}")
+    lines.append(f"🧩 缺口：stage1 misses {out.get('stage1_misses', 0)}｜stage2 misses {out.get('stage2_misses', 0)}")
+    lines.append('')
+    lines.append('')
+
+    # 從完整 results 篩選各模式，而非只用 top10
+    all_results = out.get('results', [])
+
+    both_rows = [row for row in all_results if pattern_code(row) == 'BOTH']
+    vcp_rows = [row for row in all_results if pattern_code(row) == 'VCP']
+    cup_rows = [row for row in all_results if pattern_code(row) == 'CUP']
+
+    both_near_rows = [row for row in both_rows if row.get('stage') == '近突破點']
+    both_breakout_rows = [row for row in both_rows if row.get('stage') == '剛突破']
+
+    vcp_near_rows = [row for row in vcp_rows if row.get('stage') == '近突破點']
+    vcp_breakout_rows = [row for row in vcp_rows if row.get('stage') == '剛突破']
+
+    cup_near_rows = [row for row in cup_rows if row.get('stage') == '近突破點']
+    cup_breakout_rows = [row for row in cup_rows if row.get('stage') == '剛突破']
+
+    early_rows = out.get('top10_early_setup', []) or []
+    lines.append('## 整理末端（觀察區）')
+    lines.append('')
+    render_stage_table(lines, '前10名', '🔍', early_rows[:10])
+    lines.append('')
+
+    if not vcp_near_rows and not vcp_breakout_rows and not both_near_rows and not both_breakout_rows and not cup_near_rows and not cup_breakout_rows:
+        lines.append('今日沒有篩出符合條件的 雙重共振 / VCP / CUP 候選。')
+        lines.append('')
+        lines.append('⚠️ 風險提示：這是 AI 掃描出的參考買賣點，不涉及投資建議，做多有風險。')
+        return '\n'.join(lines)
+
+    raw_candidate_total = out.get('raw_candidate_total', out.get('candidate_total', 0))
+    filtered_out = max(0, raw_candidate_total - out.get('candidate_total', 0))
+    if filtered_out > 0:
+        lines.append(f"（原始 {raw_candidate_total}，質量過濾淘汰 {filtered_out}）")
+        lines.append('')
+    lines.append('## 雙重共振')
+    lines.append('')
+    render_stage_table(lines, '近突破點前10名', '🎯', both_near_rows[:10])
+    render_stage_table(lines, '剛突破前10名', '🚀', both_breakout_rows[:10])
+    lines.append('## VCP')
+    lines.append('')
+    render_stage_table(lines, '近突破點前10名', '🎯', vcp_near_rows[:10])
+    render_stage_table(lines, '剛突破前10名', '🚀', vcp_breakout_rows[:10])
+    lines.append('## CUP')
+    lines.append('')
+    render_stage_table(lines, '近突破點前10名', '🎯', cup_near_rows[:10])
+    render_stage_table(lines, '剛突破前10名', '🚀', cup_breakout_rows[:10])
+    lines.append('⚠️ 風險提示：這是 AI 掃描出的參考買賣點，不涉及投資建議，做多有風險。')
+    return '\n'.join(lines)
+
+# ============================================================
+# 命令行入口
+# ============================================================
+
+def main():
+    parser = argparse.ArgumentParser(description='U.S. VCP market scan')
+    parser.add_argument('--format', choices=['json', 'markdown'], default='markdown')
+    parser.add_argument('--max-symbols', type=int, default=0)
+    parser.add_argument('--universe-shard-count', type=int, default=1)
+    parser.add_argument('--universe-shard-index', type=int, default=0)
+    parser.add_argument('--nasdaq-listed-path', default=os.environ.get('HERMES_VCP_NASDAQ_LISTED_PATH', ''))
+    parser.add_argument('--other-listed-path', default=os.environ.get('HERMES_VCP_OTHER_LISTED_PATH', ''))
+    parser.add_argument('--symbols-file', default=os.environ.get('HERMES_VCP_SYMBOLS_FILE', ''))
+    parser.add_argument('--stderr-path', default='/tmp/us_vcp_scan_yf_stderr.log')
+    parser.add_argument('--shards', type=int, default=int(os.environ.get('HERMES_VCP_SHARDS', '4')))
+    parser.add_argument('--artifact-dir', default=os.environ.get('HERMES_VCP_ARTIFACT_DIR', ''))
+    parser.add_argument('--stage1-period', default=os.environ.get('HERMES_VCP_STAGE1_PERIOD', '20d'))
+    parser.add_argument('--stage1-batch', type=int, default=int(os.environ.get('HERMES_VCP_STAGE1_BATCH', '90')))
+    parser.add_argument('--stage2-batch', type=int, default=int(os.environ.get('HERMES_VCP_STAGE2_BATCH', '100')))
+    parser.add_argument('--worker-dir', default=os.environ.get('HERMES_VCP_WORKER_DIR', ''))
+    args = parser.parse_args()
+
+    stderr_path = args.stderr_path
+    open(stderr_path, 'w').close()
+    artifact_dir = Path(args.artifact_dir).expanduser() if args.artifact_dir else Path(stderr_path).resolve().parent / (Path(stderr_path).stem + '.artifacts')
+    artifact_dir.mkdir(parents=True, exist_ok=True)
+
+    append_log(stderr_path, f"SCAN_START report=VCP format={args.format} max_symbols={args.max_symbols or 'all'} shards={max(1, args.shards)} universe_shard={args.universe_shard_index + 1}/{max(1, args.universe_shard_count)} stage1_period={args.stage1_period} stage1_batch={args.stage1_batch} stage2_batch={args.stage2_batch}")
+
+    if args.symbols_file:
+        original_symbols = [line.strip() for line in Path(args.symbols_file).read_text(encoding='utf-8').splitlines() if line.strip()]
+    else:
+        nasdaq_text = Path(args.nasdaq_listed_path).read_text(encoding='utf-8') if args.nasdaq_listed_path else fetch_text(NASDAQ_LISTED_URL)
+        other_text = Path(args.other_listed_path).read_text(encoding='utf-8') if args.other_listed_path else fetch_text(OTHER_LISTED_URL)
+        nasdaq = parse_nasdaq_listed(nasdaq_text)
+        other = parse_other_listed(other_text)
+        uni = pd.concat([nasdaq, other], ignore_index=True)
+        uni = uni.drop_duplicates(subset=['Symbol']).reset_index(drop=True)
+        uni['keep'] = uni.apply(lambda r: is_regular_security(r['Symbol'], r['name'], bool(r['etf']), bool(r['test_issue'])), axis=1)
+        uni = uni[uni['keep']].copy()
+        if args.max_symbols and args.max_symbols > 0:
+            uni = uni.head(args.max_symbols).copy()
+        if args.universe_shard_count > 1:
+            symbol_shards = split_into_shards(uni['Symbol'].tolist(), args.universe_shard_count)
+            shard_index = max(0, min(args.universe_shard_index, len(symbol_shards) - 1)) if symbol_shards else 0
+            selected_symbols = set(symbol_shards[shard_index]) if symbol_shards else set()
+            uni = uni[uni['Symbol'].isin(selected_symbols)].copy().reset_index(drop=True)
+        original_symbols = uni['Symbol'].tolist()
+    mapped = {yahoo_symbol(sym): sym for sym in original_symbols}
+    yahoo_symbols = list(mapped.keys())
+
+    append_log(stderr_path, f"STAGE1_START universe={len(yahoo_symbols)}")
+    stage1, miss1 = download_bars(yahoo_symbols, args.stage1_period, stderr_path, batch=args.stage1_batch, phase='STAGE1')
+    liquid = []
+    for ys, xdf in stage1.items():
+        x = xdf.dropna(subset=['Close', 'Volume']).reset_index(drop=True)
+        if len(x) == 0:
+            continue
+        avg_dollar_vol_20d = trailing_avg_dollar_volume(x, len(x) - 1, days=20)
+        if avg_dollar_vol_20d is not None and avg_dollar_vol_20d >= 20_000_000:
+            liquid.append(ys)
+    append_log(stderr_path, f"STAGE1_DONE ok={len(stage1)} liquid={len(liquid)} misses={len(miss1)}")
+
+    (artifact_dir / 'liquid_symbols.json').write_text(json.dumps({
+        'generated_at_utc': datetime.now(timezone.utc).isoformat(),
+        'universe_total': len(yahoo_symbols),
+        'liquid_count': len(liquid),
+        'liquid_symbols': liquid,
+    }, ensure_ascii=False, indent=2), encoding='utf-8')
+
+    shard_lists = split_into_shards(liquid, max(1, args.shards))
+    results = []
+    miss2 = set()
+    deep_scan_count = 0
+    shard_summaries = []
+
+    for shard_idx, shard_symbols in enumerate(shard_lists, start=1):
+        append_log(stderr_path, f"STAGE2_SHARD_START shard={shard_idx}/{len(shard_lists)} symbols={len(shard_symbols)}")
+        stage2, shard_miss = download_bars(shard_symbols, '10mo', stderr_path, batch=args.stage2_batch, phase=f'STAGE2_SHARD_{shard_idx:02d}')
+
+        # 儲存 stage2 原始資料供視覺分析使用
+        import pickle
+        stage2_pickle_path = artifact_dir / f'shard_{shard_idx:02d}_data.pkl'
+        with open(stage2_pickle_path, 'wb') as f:
+            pickle.dump(stage2, f)
+
+        shard_rows = []
+        for ys, df in stage2.items():
+            try:
+                row = detect_best_pattern(mapped[ys], df)
+                if row:
+                    if QUALITY_FILTER_ENABLED:
+                        stage = row.get('stage', '整理末端')
+                        min_score = QUALITY_MIN_SCORE_BY_STAGE.get(stage, DEFAULT_QUALITY_MIN_SCORE)
+                        score = row.get('score', 0)
+                        if score < min_score:
+                            append_log(stderr_path, f"QUALITY_FILTER {ys} stage={stage} score={score:.1f} < {min_score}")
+                            continue
+                    shard_rows.append(row)
+            except Exception as e:
+                append_log(stderr_path, f"SCAN_ERROR {ys} {e}\\n{traceback.format_exc()}")
+        results.extend(shard_rows)
+        deep_scan_count += len(stage2)
+        miss2.update(shard_miss)
+        shard_summary = {
+            'shard': shard_idx,
+            'input_symbols': len(shard_symbols),
+            'downloaded_symbols': len(stage2),
+            'misses': len(shard_miss),
+            'candidates': len(shard_rows),
+        }
+        shard_summaries.append(shard_summary)
+        (artifact_dir / f'shard_{shard_idx:02d}.json').write_text(json.dumps({
+            'generated_at_utc': datetime.now(timezone.utc).isoformat(),
+            'summary': shard_summary,
+            'results': shard_rows,
+            'miss_symbols': sorted(list(shard_miss)),
+        }, ensure_ascii=False, indent=2, default=str), encoding='utf-8')
+        append_log(stderr_path, f"STAGE2_SHARD_DONE shard={shard_idx}/{len(shard_lists)} downloaded={len(stage2)} misses={len(shard_miss)} candidates={len(shard_rows)}")
+
+    results.sort(key=sort_key, reverse=True)
+    raw_candidate_total = len(results)
+
+    both_rows = sorted([row for row in results if row.get('stage') == '雙重共振'], key=sort_key, reverse=True)
+    near_rows = sorted([row for row in results if row.get('stage') == '近突破點'], key=sort_key, reverse=True)
+    breakout_rows = sorted([row for row in results if row.get('stage') == '剛突破'], key=sort_key, reverse=True)
+    early_rows = sorted([row for row in results if row.get('stage') == '整理末端'], key=sort_key, reverse=True)
+
+    top10 = results[:10]
+    top10_near_pivot = near_rows[:10]
+    top10_breakout = breakout_rows[:10]
+    top10_early_setup = early_rows[:10]
+    top10_both = both_rows[:10]
+
+    out = {
+        'generated_at_utc': datetime.now(timezone.utc).isoformat(),
+        'data_sources': [
+            'Nasdaq Trader nasdaqlisted.txt',
+            'Nasdaq Trader otherlisted.txt',
+            'Yahoo Finance / yfinance 日線 OHLCV',
+            'VCP / 杯柄 = 上升趨勢 + 收縮整理結構；VCP 側重多次波幅收窄，杯柄側重圓弧杯身 + 上半部短柄 + 接近/突破樞軸位',
+        ],
+        'universe_total': int(len(original_symbols)),
+        'liquid_count': int(len(liquid)),
+        'deep_scan_count': int(deep_scan_count),
+        'stage1_misses': int(len(miss1)),
+        'stage2_misses': int(len(miss2)),
+        'candidate_total': int(len(results)),
+        'raw_candidate_total': int(raw_candidate_total),
+        'stderr_log': stderr_path,
+        'artifact_dir': str(artifact_dir),
+        'universe_shard_count': int(args.universe_shard_count),
+        'universe_shard_index': int(args.universe_shard_index),
+        'shard_count': len(shard_lists),
+        'shards': shard_summaries,
+        'results': results,
+        'top10': top10,
+        'top10_near_pivot': top10_near_pivot,
+        'top10_breakout': top10_breakout,
+        'top10_early_setup': top10_early_setup,
+        'top10_both': top10_both,
+    }
+    (artifact_dir / 'final_output.json').write_text(json.dumps(out, ensure_ascii=False, indent=2, default=str), encoding='utf-8')
+    append_log(stderr_path, f"SCAN_DONE report=VCP deep_scan={deep_scan_count} candidates={len(results)}")
+    if args.format == 'markdown':
+        print(render_markdown(out))
+    else:
+        print(json.dumps(out, ensure_ascii=False, indent=2, default=str))
+
+if __name__ == '__main__':
+    main()
