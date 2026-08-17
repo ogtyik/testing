@@ -47,7 +47,7 @@ vcp:
   # 突破條件
   breakout_volume_multiplier: 1.2           # 突破放量倍數
   distance_to_pivot_min: -5.0               # 距樞軸最小距離 (%)
-  distance_to_pivot_max: 6.0                # 距樞軸最大距離 (%)
+  distance_to_pivot_max: 3.0                # 距樞軸最大距離 (%) (從 6.0 收窄到 3.0，防止過度延伸)
   
   # 最近窄幅區間
   last_tight_window: 10
@@ -86,7 +86,7 @@ cup_handle:
   # 突破條件
   breakout_volume_multiplier: 1.2
   distance_to_pivot_min: -5.0
-  distance_to_pivot_max: 6.0
+  distance_to_pivot_max: 3.0                # 距樞軸最大距離 (%) (從 6.0 收窄到 3.0，防止過度延伸)
   tight_range_max_pct: 12.0
   
   # 流動性

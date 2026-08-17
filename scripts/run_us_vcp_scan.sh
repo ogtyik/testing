@@ -320,11 +320,19 @@ if api_key and results:
     except Exception as e:
         print(f"Visual analysis error: {e}", file=sys.stderr)
 
+# 重新排序：日期優先，分數次之
+def _sort_key(row):
+    return (
+        str(row.get('_sort_breakout_date') or row.get('_sort_pullback_date') or ''),
+        float(row.get('final_score', row.get('_sort_score', 0.0)))
+    )
+results.sort(key=_sort_key, reverse=True)
+
 # Derive stage-specific lists
-near_rows = sorted([row for row in results if row.get('stage') == '近突破點'], key=lambda x: (x['_sort_breakout_date'], x['_sort_pullback_date'], x['_sort_score']), reverse=True)
-breakout_rows = sorted([row for row in results if row.get('stage') == '剛突破'], key=lambda x: (x['_sort_breakout_date'], x['_sort_pullback_date'], x['_sort_score']), reverse=True)
-early_rows = sorted([row for row in results if row.get('stage') == '整理末端'], key=lambda x: (x['_sort_breakout_date'], x['_sort_pullback_date'], x['_sort_score']), reverse=True)
-both_rows = sorted([row for row in results if row.get('stage') == '雙重共振'], key=lambda x: (x['_sort_breakout_date'], x['_sort_pullback_date'], x['_sort_score']), reverse=True)
+near_rows = sorted([row for row in results if row.get('stage') == '近突破點'], key=_sort_key, reverse=True)
+breakout_rows = sorted([row for row in results if row.get('stage') == '剛突破'], key=_sort_key, reverse=True)
+early_rows = sorted([row for row in results if row.get('stage') == '整理末端'], key=_sort_key, reverse=True)
+both_rows = sorted([row for row in results if row.get('stage') == '雙重共振'], key=_sort_key, reverse=True)
 
 top10 = results[:10]
 top10_near_pivot = near_rows[:10]
