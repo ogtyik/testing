@@ -95,6 +95,7 @@ jobs:
           HERMES_VCP_STAGE2_BATCH: ${{ github.event.inputs.stage2_batch || '100' }}
           HERMES_VCP_UNIVERSE_SHARDS: ${{ github.event.inputs.universe_shards || '18' }}
           HERMES_VCP_WORKER_CONCURRENCY: ${{ github.event.inputs.worker_concurrency || '6' }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
         run: |
           chmod +x scripts/run_us_vcp_scan.sh
           extra_args=()
