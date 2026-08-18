@@ -257,7 +257,7 @@ for sym in all_liquid:
 stage1_summary = {
     'generated_at_utc': datetime.now(timezone.utc).isoformat(),
     'universe_total': universe_total,
-    'liquid_count': len(unique_liquid),
+    'liquid_count': liquid_count,  # FIX: 使用正確累加的變數，而非 unique_liquid 長度
     'stage1_misses': stage1_misses,
     'liquid_symbols': unique_liquid,
     'universe_source': 'local_cache',
@@ -361,7 +361,7 @@ merged = {
         'worker_stagger_seconds': float(os.environ.get('WORKER_STAGGER', '0') or 0),
     },
     'universe_total': universe_total,
-    'liquid_count': len(unique_liquid),
+    'liquid_count': liquid_count,  # FIX: 使用正確累加的變數
     'deep_scan_count': deep_scan_count,
     'stage1_misses': stage1_misses,
     'stage2_misses': stage2_misses,

@@ -199,9 +199,11 @@ def calculate_atr(df, period=14):
     atr = tr.rolling(period).mean()
     return atr
 
-def detect_vcp(symbol: str, df: pd.DataFrame):
+def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None):
     df = df.dropna(subset=['Open', 'High', 'Low', 'Close', 'Volume']).reset_index(drop=True).copy()
     if len(df) < 180:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: insufficient data ({len(df)} < 180)")
         return None
 
     close = df['Close'].astype(float)
@@ -211,6 +213,8 @@ def detect_vcp(symbol: str, df: pd.DataFrame):
     df['sma50'] = rolling_sma(close, 50)
     df['sma150'] = rolling_sma(close, 150)
     if pd.isna(df.iloc[-1]['sma50']) or pd.isna(df.iloc[-1]['sma150']) or pd.isna(df.iloc[-21]['sma150']):
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: SMA NaN (sma50={df.iloc[-1]['sma50']}, sma150={df.iloc[-1]['sma150']}, sma150_prev20={df.iloc[-21]['sma150']})")
         return None
 
     latest_close = float(close.iloc[-1])
@@ -219,6 +223,8 @@ def detect_vcp(symbol: str, df: pd.DataFrame):
     sma150_prev20 = float(df.iloc[-21]['sma150'])
     year_high = float(high.tail(PRICE_HIGH_LOOKBACK).max())
     if year_high <= 0:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: year_high <= 0")
         return None
 
     min_price_to_year_high = MIN_PRICE_TO_YEAR_HIGH_PCT
@@ -232,6 +238,8 @@ def detect_vcp(symbol: str, df: pd.DataFrame):
                 min_price_to_year_high = min(0.75, MIN_PRICE_TO_YEAR_HIGH_PCT + 0.05)
 
     if not (latest_close > sma150 and sma150 > sma150_prev20):
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: trend filter fail (close={latest_close:.2f}, sma150={sma150:.2f}, sma150_prev20={sma150_prev20:.2f})")
         return None
     sma50_bonus = 0.0
     if latest_close > sma50 > sma150:
@@ -239,16 +247,22 @@ def detect_vcp(symbol: str, df: pd.DataFrame):
 
     min_price_threshold = year_high * min_price_to_year_high
     if latest_close < min_price_threshold:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: price below {min_price_to_year_high:.0%} of year_high (close={latest_close:.2f}, year_high={year_high:.2f}, threshold={min_price_threshold:.2f})")
         return None
 
     avg_dollar_vol_20 = float((close.tail(20) * vol.tail(20)).mean())
     if not np.isfinite(avg_dollar_vol_20) or avg_dollar_vol_20 < 20_000_000:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: avg dollar vol < 20M ({avg_dollar_vol_20:,.0f})")
         return None
 
     recent = df.tail(CONTRACTION_LOOKBACK).reset_index(drop=True)
     _, highs = local_extrema(recent, 'high', lookback=len(recent), window=3, max_results=None)
     _, lows = local_extrema(recent, 'low', lookback=len(recent), window=3, max_results=None)
     if len(highs) < 2 or len(lows) < 2:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: insufficient extrema (highs={len(highs)}, lows={len(lows)})")
         return None
 
     pullbacks = []
@@ -265,6 +279,8 @@ def detect_vcp(symbol: str, df: pd.DataFrame):
             continue
         dd = (h_price - l_price) / h_price
         if not (MIN_DRAWDOWN <= dd <= MAX_DRAWDOWN):
+            if stderr_path:
+                append_log(stderr_path, f"DEBUG_VCP {symbol}: pullback dd={dd:.2%} out of range [{MIN_DRAWDOWN:.0%},{MAX_DRAWDOWN:.0%}] (high_idx={hi}, low_idx={li})")
             continue
         pullbacks.append({
             'high_idx': hi,
@@ -276,6 +292,8 @@ def detect_vcp(symbol: str, df: pd.DataFrame):
         })
 
     if len(pullbacks) < MIN_PULLBACKS:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: pullbacks={len(pullbacks)} < MIN_PULLBACKS={MIN_PULLBACKS}")
         return None
 
     best = None
@@ -288,50 +306,72 @@ def detect_vcp(symbol: str, df: pd.DataFrame):
                 prev = seq[i - 1]
                 cur = seq[i]
                 if cur['drawdown'] > prev['drawdown'] * DRAWDOWN_DECREASE_FACTOR + DRAWDOWN_DECREASE_OFFSET:
+                    if stderr_path:
+                        append_log(stderr_path, f"DEBUG_VCP {symbol}: contraction fail dd_not_decrease (prev_dd={prev['drawdown']:.2%}, cur_dd={cur['drawdown']:.2%}, factor={DRAWDOWN_DECREASE_FACTOR}, offset={DRAWDOWN_DECREASE_OFFSET})")
                     ok = False
                     break
                 if cur['low_price'] < prev['low_price'] * LOW_PRICE_TOLERANCE:
+                    if stderr_path:
+                        append_log(stderr_path, f"DEBUG_VCP {symbol}: contraction fail low_not_higher (prev_low={prev['low_price']:.2f}, cur_low={cur['low_price']:.2f}, tolerance={LOW_PRICE_TOLERANCE})")
                     ok = False
                     break
                 if cur['low_idx'] - prev['low_idx'] < MIN_BARS_BETWEEN_LOWS:
+                    if stderr_path:
+                        append_log(stderr_path, f"DEBUG_VCP {symbol}: contraction fail bars_between_lows (prev_idx={prev['low_idx']}, cur_idx={cur['low_idx']}, min={MIN_BARS_BETWEEN_LOWS})")
                     ok = False
                     break
             if not ok:
                 continue
             last_low_idx = seq[-1]['low_idx']
             if last_low_idx < len(recent) - LAST_LOW_RECENCY:
+                if stderr_path:
+                    append_log(stderr_path, f"DEBUG_VCP {symbol}: last_low too old (idx={last_low_idx}, recency_limit={LAST_LOW_RECENCY}, recent_len={len(recent)})")
                 continue
             if best is None or (len(seq), seq[-1]['low_idx'], -seq[-1]['drawdown']) > (len(best), best[-1]['low_idx'], -best[-1]['drawdown']):
                 best = seq
 
     if not best:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: no valid contraction sequence found")
         return None
 
     # 高点收敛检查
     high_prices = [float(recent.iloc[p['high_idx']]['High']) for p in best]
     for i in range(1, len(high_prices)):
         if high_prices[i] >= high_prices[i-1]:
+            if stderr_path:
+                append_log(stderr_path, f"DEBUG_VCP {symbol}: highs not converging (high_prices={high_prices})")
             return None
 
     # 波动率收缩检查
     atr_80 = calculate_atr(df, 80).iloc[-1]
     atr_20 = calculate_atr(df, 20).iloc[-1]
     if not pd.isna(atr_80) and not pd.isna(atr_20) and atr_20 > atr_80 * 0.85:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: ATR not contracted (atr_20={atr_20:.4f}, atr_80={atr_80:.4f}, ratio={atr_20/atr_80:.2f})")
         return None
 
     latest_seg = df.tail(LAST_TIGHT_WINDOW)
     tight_range_pct = (float(latest_seg['High'].max()) - float(latest_seg['Low'].min())) / latest_close * 100.0
     if tight_range_pct > TIGHT_RANGE_MAX_PCT:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: tight_range_pct={tight_range_pct:.2f}% > max={TIGHT_RANGE_MAX_PCT}%")
         return None
 
     pivot_seg = df.iloc[-(PIVOT_WINDOW + 1):-1].copy()
     if len(pivot_seg) < PIVOT_WINDOW:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: pivot_seg too short ({len(pivot_seg)} < {PIVOT_WINDOW})")
         return None
     pivot = float(pivot_seg['High'].max())
     if pivot <= 0:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: pivot <= 0")
         return None
     distance_to_pivot_pct = pct(latest_close, pivot)
     if distance_to_pivot_pct < NEAR_PIVOT_MIN_PCT or distance_to_pivot_pct > NEAR_PIVOT_MAX_PCT:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: distance_to_pivot={distance_to_pivot_pct:.2f}% out of range [{NEAR_PIVOT_MIN_PCT},{NEAR_PIVOT_MAX_PCT}] (pivot={pivot:.2f})")
         return None
 
     avg_vol_10 = float(vol.tail(10).mean())
@@ -344,11 +384,15 @@ def detect_vcp(symbol: str, df: pd.DataFrame):
 
     # 强化成交量条件
     if not (breakout_today or volume_dry):
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: volume condition fail (breakout_today={breakout_today}, volume_dry={volume_dry}, vol10={avg_vol_10:.0f}, vol50={avg_vol_50:.0f}, threshold={VOLUME_DRY_THRESHOLD})")
         return None
 
     if breakout_today:
         vol_ratio = float(vol.iloc[-1]) / avg_vol_20 if avg_vol_20 > 0 else 0
         if vol_ratio < 1.5:
+            if stderr_path:
+                append_log(stderr_path, f"DEBUG_VCP {symbol}: breakout vol_ratio={vol_ratio:.2f} < 1.5")
             return None
 
     breakout_date = None
@@ -360,14 +404,20 @@ def detect_vcp(symbol: str, df: pd.DataFrame):
 
     contraction_pcts = [round(x['drawdown'] * 100.0, 1) for x in best]
     if contraction_pcts[-1] > contraction_pcts[0]:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: last contraction > first ({contraction_pcts})")
         return None
 
     last_low = best[-1]
     last_low_global = len(df) - len(recent) + last_low['low_idx']
     if last_low_global < 20:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: last_low_global < 20 ({last_low_global})")
         return None
     last_low_avg_dv = trailing_avg_dollar_volume(df, last_low_global, days=20)
     if last_low_avg_dv is None or last_low_avg_dv < 20_000_000:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: last_low avg dollar vol < 20M ({last_low_avg_dv})")
         return None
 
     stage = '剛突破' if breakout_today else ('近突破點' if near_pivot else '整理末端')
@@ -375,6 +425,8 @@ def detect_vcp(symbol: str, df: pd.DataFrame):
     if stage == '剛突破' and breakout_date is not None:
         days_since_breakout = (pd.Timestamp(df.iloc[-1]['Date']) - breakout_date).days
         if days_since_breakout > 5:
+            if stderr_path:
+                append_log(stderr_path, f"DEBUG_VCP {symbol}: days_since_breakout={days_since_breakout} > 5")
             return None
 
     score = VCP_BASE_SCORE
@@ -391,6 +443,9 @@ def detect_vcp(symbol: str, df: pd.DataFrame):
         score += VCP_BREAKOUT_TODAY_BONUS
     if contraction_pcts[-1] <= contraction_pcts[0] * 0.60:
         score += VCP_STRONG_CONTRACTION_BONUS
+
+    if stderr_path:
+        append_log(stderr_path, f"DEBUG_VCP {symbol}: PASS stage={stage} score={score:.1f} contractions={len(best)} pivot={pivot:.2f} dist={distance_to_pivot_pct:.2f}% tight={tight_range_pct:.2f}% vol_dry={volume_dry}")
 
     return {
         'symbol': symbol,
@@ -413,9 +468,11 @@ def detect_vcp(symbol: str, df: pd.DataFrame):
         '_sort_pullback_date': pd.Timestamp(last_low['date']).isoformat(),
     }
 
-def detect_cup_handle(symbol: str, df: pd.DataFrame):
+def detect_cup_handle(symbol: str, df: pd.DataFrame, stderr_path: str = None):
     df = df.dropna(subset=['Open', 'High', 'Low', 'Close', 'Volume']).reset_index(drop=True).copy()
     if len(df) < 200:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: insufficient data ({len(df)} < 200)")
         return None
 
     close = df['Close'].astype(float)
@@ -425,6 +482,8 @@ def detect_cup_handle(symbol: str, df: pd.DataFrame):
     df['sma50'] = rolling_sma(close, 50)
     df['sma150'] = rolling_sma(close, 150)
     if pd.isna(df.iloc[-1]['sma50']) or pd.isna(df.iloc[-1]['sma150']) or pd.isna(df.iloc[-21]['sma150']):
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: SMA NaN (sma50={df.iloc[-1]['sma50']}, sma150={df.iloc[-1]['sma150']}, sma150_prev20={df.iloc[-21]['sma150']})")
         return None
 
     latest_close = float(close.iloc[-1])
@@ -433,6 +492,8 @@ def detect_cup_handle(symbol: str, df: pd.DataFrame):
     sma150_prev20 = float(df.iloc[-21]['sma150'])
     year_high = float(high.tail(PRICE_HIGH_LOOKBACK).max())
     if year_high <= 0:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: year_high <= 0")
         return None
 
     min_price_to_year_high = MIN_PRICE_TO_YEAR_HIGH_PCT
@@ -446,6 +507,8 @@ def detect_cup_handle(symbol: str, df: pd.DataFrame):
                 min_price_to_year_high = min(0.75, MIN_PRICE_TO_YEAR_HIGH_PCT + 0.05)
 
     if not (latest_close > sma150 and sma150 > sma150_prev20):
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: trend filter fail (close={latest_close:.2f}, sma150={sma150:.2f}, sma150_prev20={sma150_prev20:.2f})")
         return None
     sma50_bonus = 0.0
     if latest_close > sma50 > sma150:
@@ -453,51 +516,75 @@ def detect_cup_handle(symbol: str, df: pd.DataFrame):
 
     min_price_threshold = year_high * min_price_to_year_high
     if latest_close < min_price_threshold:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: price below {min_price_to_year_high:.0%} of year_high (close={latest_close:.2f}, year_high={year_high:.2f}, threshold={min_price_threshold:.2f})")
         return None
 
     avg_dollar_vol_20 = float((close.tail(20) * vol.tail(20)).mean())
     if not np.isfinite(avg_dollar_vol_20) or avg_dollar_vol_20 < 20_000_000:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: avg dollar vol < 20M ({avg_dollar_vol_20:,.0f})")
         return None
 
     recent = df.tail(CUP_LOOKBACK).reset_index(drop=True)
     if len(recent) < CUP_MIN_BARS + HANDLE_MIN_BARS + 20:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: recent too short ({len(recent)} < {CUP_MIN_BARS + HANDLE_MIN_BARS + 20})")
         return None
 
     right_search_end = len(recent) - HANDLE_MIN_BARS
     if right_search_end <= 60:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: right_search_end <= 60 ({right_search_end})")
         return None
     left_peak_idx = int(recent.iloc[: right_search_end - 20]['High'].astype(float).idxmax())
     left_peak = float(recent.iloc[left_peak_idx]['High'])
     right_search_start = max(left_peak_idx + 25, len(recent) // 2)
     if right_search_start >= right_search_end:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: right_search_start >= right_search_end ({right_search_start} >= {right_search_end})")
         return None
     right_peak_idx = int(recent.iloc[right_search_start:right_search_end]['High'].astype(float).idxmax())
     right_peak = float(recent.iloc[right_peak_idx]['High'])
 
     if right_peak < left_peak * RIM_ALIGNMENT_MIN or right_peak > left_peak * RIM_ALIGNMENT_MAX:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: rim alignment fail (left_peak={left_peak:.2f}, right_peak={right_peak:.2f}, min={RIM_ALIGNMENT_MIN}, max={RIM_ALIGNMENT_MAX})")
         return None
     if right_peak_idx - left_peak_idx < CUP_MIN_BARS:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: cup_min_bars fail (right_peak_idx={right_peak_idx}, left_peak_idx={left_peak_idx}, min={CUP_MIN_BARS})")
         return None
 
     cup_low_idx = int(recent.iloc[left_peak_idx:right_peak_idx + 1]['Low'].astype(float).idxmin())
     cup_low = float(recent.iloc[cup_low_idx]['Low'])
     cup_peak = max(left_peak, right_peak)
     if cup_peak <= 0 or cup_low >= cup_peak:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: invalid cup (cup_peak={cup_peak:.2f}, cup_low={cup_low:.2f})")
         return None
     cup_depth = (cup_peak - cup_low) / cup_peak
     if not (CUP_DEPTH_MIN <= cup_depth <= CUP_DEPTH_MAX):
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: cup_depth={cup_depth:.2%} out of range [{CUP_DEPTH_MIN:.0%},{CUP_DEPTH_MAX:.0%}]")
         return None
     if cup_low_idx - left_peak_idx < 12 or right_peak_idx - cup_low_idx < 12:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: cup shape fail (left_to_low={cup_low_idx - left_peak_idx}, low_to_right={right_peak_idx - cup_low_idx})")
         return None
 
     bottom_left = max(left_peak_idx, cup_low_idx - 3)
     bottom_right = min(right_peak_idx, cup_low_idx + 3)
     bottom_zone = recent.iloc[bottom_left:bottom_right + 1]
     if len(bottom_zone) < 3 or int((bottom_zone['Low'].astype(float) <= cup_low * 1.05).sum()) < 3:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: bottom zone fail (len={len(bottom_zone)}, touches={(bottom_zone['Low'].astype(float) <= cup_low * 1.05).sum()})")
         return None
 
     handle = recent.iloc[right_peak_idx + 1:right_peak_idx + 1 + HANDLE_MAX_BARS].copy()
     if len(handle) < HANDLE_MIN_BARS:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: handle too short ({len(handle)} < {HANDLE_MIN_BARS})")
         return None
     handle_low_idx = int(handle['Low'].astype(float).idxmin())
     handle_low = float(handle.loc[handle_low_idx, 'Low'])
@@ -505,27 +592,39 @@ def detect_cup_handle(symbol: str, df: pd.DataFrame):
 
     # 严格柄检查
     if not (HANDLE_DEPTH_MIN <= handle_depth <= HANDLE_DEPTH_MAX):
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: handle_depth={handle_depth:.2%} out of range [{HANDLE_DEPTH_MIN:.0%},{HANDLE_DEPTH_MAX:.0%}]")
         return None
 
     cup_mid = cup_low + 0.5 * (cup_peak - cup_low)
     handle_high = float(handle['High'].astype(float).max())
     if handle_high > cup_mid + (cup_peak - cup_low) * HANDLE_MAX_HEIGHT_PCT:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: handle_height fail (handle_high={handle_high:.2f}, cup_mid={cup_mid:.2f}, max_pct={HANDLE_MAX_HEIGHT_PCT})")
         return None
 
     if not HANDLE_ALLOW_BELOW_MIDLINE and handle_low < cup_mid:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: handle below midline (handle_low={handle_low:.2f}, cup_mid={cup_mid:.2f})")
         return None
 
     handle_range_pct = (handle_high - handle_low) / handle_low * 100
     if handle_range_pct > TIGHT_RANGE_MAX_PCT:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: handle_range_pct={handle_range_pct:.2f}% > max={TIGHT_RANGE_MAX_PCT}%")
         return None
 
     handle_vol = float(handle['Volume'].mean())
     avg_vol_50 = float(vol.tail(50).mean())
     if handle_vol > avg_vol_50 * 0.75:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: handle_vol too high (handle_vol={handle_vol:.0f}, avg_vol_50={avg_vol_50:.0f}, ratio={handle_vol/avg_vol_50:.2f})")
         return None
 
     handle_days = int(handle_low_idx - right_peak_idx)
     if not (HANDLE_MIN_BARS <= handle_days <= HANDLE_MAX_BARS):
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: handle_days={handle_days} out of range [{HANDLE_MIN_BARS},{HANDLE_MAX_BARS}]")
         return None
 
     cup_mid = cup_low + 0.5 * (cup_peak - cup_low)
@@ -533,9 +632,13 @@ def detect_cup_handle(symbol: str, df: pd.DataFrame):
 
     pivot = float(max(right_peak, handle['High'].astype(float).max()))
     if pivot <= 0:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: pivot <= 0")
         return None
     distance_to_pivot_pct = pct(latest_close, pivot)
     if distance_to_pivot_pct < NEAR_PIVOT_MIN_PCT or distance_to_pivot_pct > NEAR_PIVOT_MAX_PCT:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: distance_to_pivot={distance_to_pivot_pct:.2f}% out of range [{NEAR_PIVOT_MIN_PCT},{NEAR_PIVOT_MAX_PCT}] (pivot={pivot:.2f})")
         return None
 
     avg_vol_10 = float(vol.tail(10).mean())
@@ -547,11 +650,15 @@ def detect_cup_handle(symbol: str, df: pd.DataFrame):
     near_pivot = NEAR_PIVOT_MIN_PCT <= distance_to_pivot_pct <= NEAR_PIVOT_MAX_PCT
 
     if not (breakout_today or volume_dry or near_pivot):
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: volume/position condition fail (breakout_today={breakout_today}, volume_dry={volume_dry}, near_pivot={near_pivot}, vol10={avg_vol_10:.0f}, vol50={avg_vol_50:.0f}, threshold={VOLUME_DRY_THRESHOLD})")
         return None
 
     if breakout_today:
         vol_ratio = float(vol.iloc[-1]) / avg_vol_20 if avg_vol_20 > 0 else 0
         if vol_ratio < 1.5:
+            if stderr_path:
+                append_log(stderr_path, f"DEBUG_CUP {symbol}: breakout vol_ratio={vol_ratio:.2f} < 1.5")
             return None
 
     breakout_date = None
@@ -565,6 +672,8 @@ def detect_cup_handle(symbol: str, df: pd.DataFrame):
     if stage == '剛突破' and breakout_date is not None:
         days_since_breakout = (pd.Timestamp(df.iloc[-1]['Date']) - breakout_date).days
         if days_since_breakout > 5:
+            if stderr_path:
+                append_log(stderr_path, f"DEBUG_CUP {symbol}: days_since_breakout={days_since_breakout} > 5")
             return None
 
     score = CUP_BASE_SCORE
@@ -582,6 +691,9 @@ def detect_cup_handle(symbol: str, df: pd.DataFrame):
         score += CUP_BREAKOUT_TODAY_BONUS
     if handle_days >= 5:
         score += CUP_HANDLE_DAYS_BONUS
+
+    if stderr_path:
+        append_log(stderr_path, f"DEBUG_CUP {symbol}: PASS stage={stage} score={score:.1f} cup_depth={cup_depth:.2%} handle_depth={handle_depth:.2%} handle_days={handle_days} pivot={pivot:.2f} dist={distance_to_pivot_pct:.2f}% vol_dry={volume_dry}")
 
     return {
         'symbol': symbol,
@@ -604,10 +716,10 @@ def detect_cup_handle(symbol: str, df: pd.DataFrame):
         '_sort_pullback_date': last_pullback_date.isoformat(),
     }
 
-def detect_best_pattern(symbol: str, df: pd.DataFrame):
+def detect_best_pattern(symbol: str, df: pd.DataFrame, stderr_path: str = None):
     candidates = []
     for detector in (detect_vcp, detect_cup_handle):
-        row = detector(symbol, df)
+        row = detector(symbol, df, stderr_path)
         if row:
             candidates.append(row)
     if not candidates:
@@ -865,7 +977,7 @@ def main():
         shard_rows = []
         for ys, df in stage2.items():
             try:
-                row = detect_best_pattern(mapped[ys], df)
+                row = detect_best_pattern(mapped[ys], df, stderr_path)
                 if row:
                     if QUALITY_FILTER_ENABLED:
                         stage = row.get('stage', '整理末端')
