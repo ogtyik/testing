@@ -227,6 +227,13 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None):
             append_log(stderr_path, f"DEBUG_VCP {symbol}: year_high <= 0")
         return None
 
+    # 趨勢結構：不再硬性要求，改為加分項
+    trend_structure_ok = (latest_close > sma150 and sma150 > sma150_prev20)
+    sma50_bonus = 0.0
+    if latest_close > sma50 > sma150:
+        sma50_bonus = 3.0
+
+    # 價格相對 52 週高點：min_price_to_year_high_pct=0 時不限制
     min_price_to_year_high = MIN_PRICE_TO_YEAR_HIGH_PCT
     if DYNAMIC_ADJUSTMENT_ENABLED and len(df) >= ATR_PERIOD + 20:
         atr_series = calculate_atr(df, ATR_PERIOD)
@@ -237,16 +244,8 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None):
             elif atr_pct < 1.5:
                 min_price_to_year_high = min(0.75, MIN_PRICE_TO_YEAR_HIGH_PCT + 0.05)
 
-    if not (latest_close > sma150 and sma150 > sma150_prev20):
-        if stderr_path:
-            append_log(stderr_path, f"DEBUG_VCP {symbol}: trend filter fail (close={latest_close:.2f}, sma150={sma150:.2f}, sma150_prev20={sma150_prev20:.2f})")
-        return None
-    sma50_bonus = 0.0
-    if latest_close > sma50 > sma150:
-        sma50_bonus = 3.0
-
     min_price_threshold = year_high * min_price_to_year_high
-    if latest_close < min_price_threshold:
+    if min_price_to_year_high > 0 and latest_close < min_price_threshold:
         if stderr_path:
             append_log(stderr_path, f"DEBUG_VCP {symbol}: price below {min_price_to_year_high:.0%} of year_high (close={latest_close:.2f}, year_high={year_high:.2f}, threshold={min_price_threshold:.2f})")
         return None
@@ -305,11 +304,13 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None):
             for i in range(1, len(seq)):
                 prev = seq[i - 1]
                 cur = seq[i]
-                if cur['drawdown'] > prev['drawdown'] * DRAWDOWN_DECREASE_FACTOR + DRAWDOWN_DECREASE_OFFSET:
+                # 放寬：只要後波回撤 < 前波即可（factor=1.0, offset=0）
+                if cur['drawdown'] >= prev['drawdown']:
                     if stderr_path:
-                        append_log(stderr_path, f"DEBUG_VCP {symbol}: contraction fail dd_not_decrease (prev_dd={prev['drawdown']:.2%}, cur_dd={cur['drawdown']:.2%}, factor={DRAWDOWN_DECREASE_FACTOR}, offset={DRAWDOWN_DECREASE_OFFSET})")
+                        append_log(stderr_path, f"DEBUG_VCP {symbol}: contraction fail dd_not_decrease (prev_dd={prev['drawdown']:.2%}, cur_dd={cur['drawdown']:.2%})")
                     ok = False
                     break
+                # 低點容忍：low_price_tolerance=1.0 允許平齊或略微下探
                 if cur['low_price'] < prev['low_price'] * LOW_PRICE_TOLERANCE:
                     if stderr_path:
                         append_log(stderr_path, f"DEBUG_VCP {symbol}: contraction fail low_not_higher (prev_low={prev['low_price']:.2f}, cur_low={cur['low_price']:.2f}, tolerance={LOW_PRICE_TOLERANCE})")
@@ -335,21 +336,25 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None):
             append_log(stderr_path, f"DEBUG_VCP {symbol}: no valid contraction sequence found")
         return None
 
-    # 高点收敛检查
+    # 高点收敛检查 - 改為加分項
     high_prices = [float(recent.iloc[p['high_idx']]['High']) for p in best]
+    highs_converging = True
     for i in range(1, len(high_prices)):
         if high_prices[i] >= high_prices[i-1]:
+            highs_converging = False
             if stderr_path:
-                append_log(stderr_path, f"DEBUG_VCP {symbol}: highs not converging (high_prices={high_prices})")
-            return None
+                append_log(stderr_path, f"DEBUG_VCP {symbol}: highs not converging (high_prices={high_prices}) - no bonus")
+            break
 
-    # 波动率收缩检查
+    # 波动率收缩检查 - 改為加分項
     atr_80 = calculate_atr(df, 80).iloc[-1]
     atr_20 = calculate_atr(df, 20).iloc[-1]
-    if not pd.isna(atr_80) and not pd.isna(atr_20) and atr_20 > atr_80 * 0.85:
+    atr_contracted = False
+    if not pd.isna(atr_80) and not pd.isna(atr_20) and atr_20 <= atr_80 * 0.85:
+        atr_contracted = True
+    else:
         if stderr_path:
-            append_log(stderr_path, f"DEBUG_VCP {symbol}: ATR not contracted (atr_20={atr_20:.4f}, atr_80={atr_80:.4f}, ratio={atr_20/atr_80:.2f})")
-        return None
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: ATR not contracted (atr_20={atr_20:.4f}, atr_80={atr_80:.4f}, ratio={atr_20/atr_80:.2f}) - no bonus")
 
     latest_seg = df.tail(LAST_TIGHT_WINDOW)
     tight_range_pct = (float(latest_seg['High'].max()) - float(latest_seg['Low'].min())) / latest_close * 100.0
@@ -382,18 +387,16 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None):
     breakout_vol = float(vol.iloc[-1]) > avg_vol_20 * BREAKOUT_VOL_MULTIPLIER if avg_vol_20 > 0 else False
     near_pivot = NEAR_PIVOT_MIN_PCT <= distance_to_pivot_pct <= NEAR_PIVOT_MAX_PCT
 
-    # 强化成交量条件
-    if not (breakout_today or volume_dry):
+    # 成交量/位置條件：只要滿足其一即可（不再硬性要求 volume_dry 或 breakout_vol）
+    if not (breakout_today or volume_dry or near_pivot):
         if stderr_path:
-            append_log(stderr_path, f"DEBUG_VCP {symbol}: volume condition fail (breakout_today={breakout_today}, volume_dry={volume_dry}, vol10={avg_vol_10:.0f}, vol50={avg_vol_50:.0f}, threshold={VOLUME_DRY_THRESHOLD})")
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: volume/position condition fail (breakout_today={breakout_today}, volume_dry={volume_dry}, near_pivot={near_pivot}, vol10={avg_vol_10:.0f}, vol50={avg_vol_50:.0f}, threshold={VOLUME_DRY_THRESHOLD})")
         return None
 
+    # 突破日成交量：不再硬性要求 1.5 倍
     if breakout_today:
         vol_ratio = float(vol.iloc[-1]) / avg_vol_20 if avg_vol_20 > 0 else 0
-        if vol_ratio < 1.5:
-            if stderr_path:
-                append_log(stderr_path, f"DEBUG_VCP {symbol}: breakout vol_ratio={vol_ratio:.2f} < 1.5")
-            return None
+        # 不再因 vol_ratio < 1.5 而拒絕
 
     breakout_date = None
     if breakout_today:
@@ -435,6 +438,13 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None):
     score += max(0.0, 10.0 - tight_range_pct * VCP_TIGHT_RANGE_WEIGHT)
     score += min(10.0, pct(latest_close, sma50) * VCP_TREND_STRENGTH_WEIGHT)
     score += sma50_bonus
+    # 新增加分項（配合 config.yaml）
+    if trend_structure_ok:
+        score += 10.0  # trend_structure_bonus
+    if atr_contracted:
+        score += 8.0   # atr_contraction_bonus
+    if highs_converging:
+        score += 8.0   # highs_convergence_bonus
     if volume_dry:
         score += VCP_VOLUME_DRY_BONUS
     if breakout_today and breakout_vol:
@@ -496,6 +506,13 @@ def detect_cup_handle(symbol: str, df: pd.DataFrame, stderr_path: str = None):
             append_log(stderr_path, f"DEBUG_CUP {symbol}: year_high <= 0")
         return None
 
+    # 趨勢結構：不再硬性要求，改為加分項
+    trend_structure_ok = (latest_close > sma150 and sma150 > sma150_prev20)
+    sma50_bonus = 0.0
+    if latest_close > sma50 > sma150:
+        sma50_bonus = 3.0
+
+    # 價格相對 52 週高點：min_price_to_year_high_pct=0 時不限制
     min_price_to_year_high = MIN_PRICE_TO_YEAR_HIGH_PCT
     if DYNAMIC_ADJUSTMENT_ENABLED and len(df) >= ATR_PERIOD + 20:
         atr_series = calculate_atr(df, ATR_PERIOD)
@@ -506,16 +523,8 @@ def detect_cup_handle(symbol: str, df: pd.DataFrame, stderr_path: str = None):
             elif atr_pct < 1.5:
                 min_price_to_year_high = min(0.75, MIN_PRICE_TO_YEAR_HIGH_PCT + 0.05)
 
-    if not (latest_close > sma150 and sma150 > sma150_prev20):
-        if stderr_path:
-            append_log(stderr_path, f"DEBUG_CUP {symbol}: trend filter fail (close={latest_close:.2f}, sma150={sma150:.2f}, sma150_prev20={sma150_prev20:.2f})")
-        return None
-    sma50_bonus = 0.0
-    if latest_close > sma50 > sma150:
-        sma50_bonus = 3.0
-
     min_price_threshold = year_high * min_price_to_year_high
-    if latest_close < min_price_threshold:
+    if min_price_to_year_high > 0 and latest_close < min_price_threshold:
         if stderr_path:
             append_log(stderr_path, f"DEBUG_CUP {symbol}: price below {min_price_to_year_high:.0%} of year_high (close={latest_close:.2f}, year_high={year_high:.2f}, threshold={min_price_threshold:.2f})")
         return None
@@ -641,6 +650,21 @@ def detect_cup_handle(symbol: str, df: pd.DataFrame, stderr_path: str = None):
             append_log(stderr_path, f"DEBUG_CUP {symbol}: distance_to_pivot={distance_to_pivot_pct:.2f}% out of range [{NEAR_PIVOT_MIN_PCT},{NEAR_PIVOT_MAX_PCT}] (pivot={pivot:.2f})")
         return None
 
+    # 高點收斂檢查 - 改為加分項
+    high_prices = [left_peak, right_peak]
+    highs_converging = (right_peak < left_peak)
+    if not highs_converging and stderr_path:
+        append_log(stderr_path, f"DEBUG_CUP {symbol}: highs not converging (left={left_peak:.2f}, right={right_peak:.2f}) - no bonus")
+
+    # 波動率收縮檢查 - 改為加分項
+    atr_80 = calculate_atr(df, 80).iloc[-1]
+    atr_20 = calculate_atr(df, 20).iloc[-1]
+    atr_contracted = False
+    if not pd.isna(atr_80) and not pd.isna(atr_20) and atr_20 <= atr_80 * 0.85:
+        atr_contracted = True
+    elif stderr_path:
+        append_log(stderr_path, f"DEBUG_CUP {symbol}: ATR not contracted (atr_20={atr_20:.4f}, atr_80={atr_80:.4f}, ratio={atr_20/atr_80:.2f}) - no bonus")
+
     avg_vol_10 = float(vol.tail(10).mean())
     avg_vol_20 = float(vol.tail(20).mean())
     avg_vol_50 = float(vol.tail(50).mean())
@@ -649,17 +673,16 @@ def detect_cup_handle(symbol: str, df: pd.DataFrame, stderr_path: str = None):
     breakout_vol = float(vol.iloc[-1]) > avg_vol_20 * BREAKOUT_VOL_MULTIPLIER if avg_vol_20 > 0 else False
     near_pivot = NEAR_PIVOT_MIN_PCT <= distance_to_pivot_pct <= NEAR_PIVOT_MAX_PCT
 
+    # 成交量/位置條件：只要滿足其一即可（不再硬性要求 volume_dry 或 breakout_vol）
     if not (breakout_today or volume_dry or near_pivot):
         if stderr_path:
             append_log(stderr_path, f"DEBUG_CUP {symbol}: volume/position condition fail (breakout_today={breakout_today}, volume_dry={volume_dry}, near_pivot={near_pivot}, vol10={avg_vol_10:.0f}, vol50={avg_vol_50:.0f}, threshold={VOLUME_DRY_THRESHOLD})")
         return None
 
+    # 突破日成交量：不再硬性要求 1.5 倍
     if breakout_today:
         vol_ratio = float(vol.iloc[-1]) / avg_vol_20 if avg_vol_20 > 0 else 0
-        if vol_ratio < 1.5:
-            if stderr_path:
-                append_log(stderr_path, f"DEBUG_CUP {symbol}: breakout vol_ratio={vol_ratio:.2f} < 1.5")
-            return None
+        # 不再因 vol_ratio < 1.5 而拒絕
 
     breakout_date = None
     if breakout_today:
@@ -683,6 +706,13 @@ def detect_cup_handle(symbol: str, df: pd.DataFrame, stderr_path: str = None):
     score += min(10.0, pct(latest_close, sma50) * CUP_TREND_STRENGTH_WEIGHT)
     if handle_below_mid:
         score += HANDLE_BELOW_MIDLINE_PENALTY
+    # 新增加分項（配合 config.yaml）
+    if trend_structure_ok:
+        score += 10.0  # trend_structure_bonus
+    if atr_contracted:
+        score += 8.0   # atr_contraction_bonus
+    if highs_converging:
+        score += 8.0   # highs_convergence_bonus
     if volume_dry:
         score += CUP_VOLUME_DRY_BONUS
     if breakout_today and breakout_vol:
