@@ -131,13 +131,13 @@ dynamic_adjustment:
   high_volatility_percentile: 80
   low_volatility_percentile: 20
 
-# ---------- 杯柄形態專用參數（極度放寬） ----------
+# 杯柄形態專用參數（極度放寬） ----------
 cup_handle:
   # 柄低於杯身中線的扣分（減輕懲罰）
   handle_below_midline_penalty: -1.0
-  # 左右杯沿對齊的最小/最大比例（極度放寬）
+  # 左右杯沿對齊的最小/最大比例（右杯沿不得高於左杯沿 1%）
   rim_alignment_min: 0.70
-  rim_alignment_max: 1.20
+  rim_alignment_max: 1.01
   # 杯身深度範圍（放寬）
   cup_depth_min: 0.08
   cup_depth_max: 0.50
@@ -146,8 +146,10 @@ cup_handle:
   handle_depth_max: 0.30
   # 柄相對於杯身中線的最大高度比例（放寬）
   handle_max_height_pct: 0.20
-  # 允許柄跌破杯身中線
-  handle_allow_below_midline: true
+  # 是否允許柄跌破杯身中線（改為 false，改用 0.618 斐波那契限制）
+  handle_allow_below_midline: false
+  # 柄不得跌破杯身 0.618 斐波那契回撤位
+  handle_max_fib_retracement: 0.618
 
 # ---------- 數據獲取 ----------
 data_fetch:

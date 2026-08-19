@@ -155,6 +155,7 @@ HANDLE_DEPTH_MIN = get_env_float("HERMES_VCP_HANDLE_DEPTH_MIN", _cup.get("handle
 HANDLE_DEPTH_MAX = get_env_float("HERMES_VCP_HANDLE_DEPTH_MAX", _cup.get("handle_depth_max", 0.20))
 HANDLE_MAX_HEIGHT_PCT = get_env_float("HERMES_VCP_HANDLE_MAX_HEIGHT_PCT", _cup.get("handle_max_height_pct", 0.10))
 HANDLE_ALLOW_BELOW_MIDLINE = get_env_float("HERMES_VCP_HANDLE_ALLOW_BELOW_MIDLINE", _cup.get("handle_allow_below_midline", False))
+HANDLE_MAX_FIB_RETRACEMENT = get_env_float("HERMES_VCP_HANDLE_MAX_FIB_RETRACEMENT", _cup.get("handle_max_fib_retracement", 0.618))
 
 STAGE1_PERIOD = os.environ.get('HERMES_VCP_STAGE1_PERIOD', _data_fetch.get("stage1_period", "20d"))
 STAGE2_PERIOD = os.environ.get('HERMES_VCP_STAGE2_PERIOD', _data_fetch.get("stage2_period", "10mo"))
@@ -618,9 +619,11 @@ def detect_cup_handle(symbol: str, df: pd.DataFrame, stderr_path: str = None):
             append_log(stderr_path, f"DEBUG_CUP {symbol}: handle_height fail (handle_high={handle_high:.2f}, cup_mid={cup_mid:.2f}, max_pct={HANDLE_MAX_HEIGHT_PCT})")
         return None
 
-    if not HANDLE_ALLOW_BELOW_MIDLINE and handle_low < cup_mid:
+    # 計算 0.618 斐波那契回撤位：cup_low + 0.618 * (cup_peak - cup_low)
+    fib_618 = cup_low + HANDLE_MAX_FIB_RETRACEMENT * (cup_peak - cup_low)
+    if handle_low < fib_618:
         if stderr_path:
-            append_log(stderr_path, f"DEBUG_CUP {symbol}: handle below midline (handle_low={handle_low:.2f}, cup_mid={cup_mid:.2f})")
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: handle below 0.618 fib (handle_low={handle_low:.2f}, fib_618={fib_618:.2f}, cup_low={cup_low:.2f}, cup_peak={cup_peak:.2f})")
         return None
 
     handle_range_pct = (handle_high - handle_low) / handle_low * 100
