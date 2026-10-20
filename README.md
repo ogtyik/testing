@@ -1,267 +1,107 @@
-# us-vcp-cup-handle-scan-github-template
+# 每日港股盘前简报（GitHub Actions 版）
 
-這是可直接上 GitHub 的 **美股 VCP + 杯柄（Cup with Handle）全市場掃描模板**，現已改成：
+把原本在豆包内定时执行的「每日港股盘前简报」任务，移植为可在 **GitHub 上部署、由 GitHub Actions 定时运行** 的项目。
 
-- 掃描前 **優先讀取每月更新的流動性股票池**
-- 每月 updater 改成 **prepare → matrix shard → aggregate**
-- 本地直接跑月更時，預設也會像掃描任務一樣 **4 路並行**
-- 先排除不需要的股票，再進入正式掃描
+- **触发时间**：工作日（周一至周五）北京时间 **08:30**，港股开盘前
+- **生成模型**：NVIDIA NIM `nvidia/nemotron-3-ultra-550b-a55b`（OpenAI 兼容接口，开启思考链）
+- **产物**：`output/<日期>/briefing.md`（正文）、`briefing.html`（含 ECharts 图表）、`reasoning.md`（模型思考过程）
 
-## 這個模板現在內建了什麼
+---
 
-- **VCP + 杯柄** 共用全市場掃描架構
-- 正式掃描前優先讀取 `data/universe/us_symbols.csv`
-- 每月自動更新 **流動性股票池**
-- 月更時自動排除：
-  - **過去 30 天平均成交額 < 1500 萬美元** 的股票
-  - Yahoo 報錯 / 可能已退市 / 可能未上市 / 空 bars 的股票
-- 內建 **18 分片 + 6 並發** 的正式掃描預設
-- Discord / 手機端友好的 Markdown 簡報
-- 可選自動發送到 Discord webhook
+## 一、效果
 
-## 掃描前預篩設計
+每天 08:30 自动生成 11 个模块的盘前简报：
 
-正式掃描前，`scripts/run_us_vcp_scan.sh` 會優先讀取：
+1. 隔夜美股盘后分析（道指/标普/纳指、板块、权重股）
+2. 宏观与资产（2Y/10Y 美债、DXY、原油、黄金、VIX）
+3. ADR 盘前折价（腾讯/阿里/美团/京东/百度/网易 折算价与折溢价）
+4. 夜期与期指（恒指期货、期现基差）
+5. 南向资金（当日净流入 + 跨天连续趋势）
+6. 权重板块速览
+7. 港股今日焦点（亚太市场、A 股）
+8. CCASS 核心权重持仓变动（精简版，best-effort）
+9. 牛熊证街货分布（best-effort）
+10. 关键支持/阻力位
+11. 开盘预测总结 + 今日重点观察清单
 
-- `data/universe/us_symbols.csv`：月更後保留下來的掃描股票池
-- `data/universe/monthly_excluded_symbols.json`：月更時判定需排除的股票
-- `config/exclude_symbols.txt`：你手動指定不要掃的股票
+简报正文结论前置；HTML 附 ECharts 图表：**牛熊街货双向条形图**（牛证蓝 `#2563EB`、熊证红 `#DC2626`、收回价高→低、现货居中标注）与**恒指/恒生科技近 8 日走势**图。
 
-流程是：
+## 二、部署到 GitHub（5 分钟）
 
-1. 先讀月更股票池 `us_symbols.csv`
-2. 再用 `monthly_excluded_symbols.json` 做安全二次排除
-3. 再套用 `config/exclude_symbols.txt`
-4. 最後才切 shard、做 stage1 / stage2 掃描
+1. **把本目录推送到你的 GitHub 仓库**（新建仓库或 fork 后推送）。
+2. **配置 Secret**：仓库 → `Settings` → `Secrets and variables` → `Actions` → `New repository secret`
+   - Name：`NVIDIA_API_KEY`
+   - Value：你的 NVIDIA API Key（[build.nvidia.com](https://build.nvidia.com) 获取）
+3. **启用 Actions**：仓库 → `Actions` 页确认 workflow 已列出（首次推送后自动出现）。
+4. **验证**：Actions 页 → 选中 `Daily HK-US Stock Briefing` → `Run workflow` 手动触发一次；成功后 `output/<日期>/briefing.md` 会被提交回仓库，并在 `Actions` 运行日志中打印摘要。
 
-也就是說，以後掃描前會先把：
-- 月更判定流動性不足的股票
-- 可能已退市 / 未上市 / Yahoo 對不到的股票
-- 你手動想排除的股票
+> 定时触发已内置（`30 0 * * 1-5` UTC = 08:30 北京时间），无需额外配置。
+> 若希望每天多份或指定香港假期跳过，见下方「自定义」。
 
-先剔掉，再做正式掃描。
-
-## 形態邏輯
-
-- **VCP**：偏向多次回撤遞減、波幅收窄、量能乾淨、貼近或突破 pivot 的收縮整理
-- **杯柄（Cup with Handle）**：偏向較長時間圓弧杯身，右側回到前高附近後形成上半部短柄，最後貼近或突破 pivot
-- 同一標的會同時檢查 **VCP** 與 **杯柄**
-- 若同時符合，保留分數較高者為主輸出，並在 JSON 保留 `matched_patterns`
-
-## 目前掃描本身的流動性條件
-
-掃描器本身仍保留原本的 stage1 / 形態流動性邏輯：
-
-- **stage1**：過去 20 個交易日平均成交額 ≥ 2000 萬美元
-- VCP / 杯柄偵測中，也會要求近 20 日成交額達標
-
-所以現在是 **兩層篩法**：
-
-1. **月更股票池**：30 日平均成交額 < 1500 萬美元者先剔掉
-2. **正式掃描**：再用原本 20 日 / 2000 萬美元邏輯做進一步流動性過濾
-
-## 目錄結構
-
-- `us_vcp_scan.py`：VCP + 杯柄掃描主程式
-- `us_pattern_scan.py`：共用下載 / 流動性 / 股票池工具
-- `scripts/run_us_vcp_scan.sh`：本地與 GitHub Actions 共用掃描入口
-- `scripts/update_symbol_universe.py`：每月更新流動性股票池與排除池
-- `scripts/post_to_discord.py`：可選 Discord webhook 發送
-- `.github/workflows/us-vcp-scan.yml`：工作日掃描 workflow
-- `.github/workflows/update-universe-cache.yml`：每月 matrix 股票池 updater
-- `data/universe/`：股票池與月更排除池快取
-- `config/exclude_symbols.txt`：手動排除清單
-
-## 本地使用
-
-### 1) 安裝依賴
+## 三、本地运行（测试/调试）
 
 ```bash
-python -m pip install -r requirements.txt
+pip install -r requirements.txt
+# 复制 .env.example 为 .env，填入 NVIDIA_API_KEY
+python main.py
+# 指定日期回测：
+# BRIEFING_DATE=2026-10-20 python main.py
 ```
 
-### 2) 先更新一次每月流動性股票池
+产物生成到 `output/<日期>/`。`briefing.html` 直接浏览器打开即可（图表需联网加载 ECharts CDN）。
 
-```bash
-python scripts/update_symbol_universe.py
+## 四、数据源（全部免 API Key）
+
+| 模块 | 主源 | 备用 | 说明 |
+|---|---|---|---|
+| 美股指数/板块/权重股 | 新浪财经 `hq.sinajs.cn` | — | 已验证 |
+| 港股/ADR/汇率 | 新浪财经 `rt_hk*` / `gb_*` / `fx_*` | — | ADR 折算比见 `briefing/config.py`，拆股后需复核 |
+| 恒指期货（夜期） | 新浪 `hf_HSI` | yfinance `HSI=F` | OI 无免费源，简报注明暂缺 |
+| 2Y/10Y 美债 | FRED `fredgraph.csv` | yfinance `^TNX`/`^FVX` | 已验证 |
+| VIX / DXY / 亚太指数 | yfinance | 新浪 | — |
+| 南向资金 | 东方财富 `kamt/get` | — | 当日实时 + 自存 `state/state.json` 累积历史趋势 |
+| CCASS 持仓 | 港交所 CCASS 搜索表单 | — | 标准流程；部分网络环境（如本机 IP）会被拦截，失败自动降级 |
+| 牛熊街货分布 | 港交所每日牛熊证报告 xls | — | 接口不稳，失败自动降级为「数据暂缺」并保留图表占位 |
+
+> 数据源均为免费公开接口，未配置任何第三方 Key；部分接口对**数据中心 IP（含 GitHub Runner）**存在限流/拦截可能，脚本已做多级降级，不会中断整份简报。
+
+## 五、自定义
+
+### 1. 简报内容
+- 覆盖股票 / ADR 折算比：编辑 `briefing/config.py` 中的 `HK_CORE`、`ADR_MAP`、`US_MEGACAP`、`CCASS_WATCH`
+- 提示词与模块结构：编辑 `briefing/prompt.py`
+- 图表配色：`briefing/config.py` 的 `CHART_STYLE`（保持牛蓝/熊红约定）
+
+### 2. 触发时间
+- 修改 `.github/workflows/daily-briefing.yml` 中 `schedule.cron`（注意：GitHub cron 为 **UTC**，北京时间 08:30 = `30 0 * * 1-5`）
+
+### 3. 模型参数
+- `.env.example` / workflow env：`NVIDIA_BASE_URL`、`NVIDIA_MODEL`、温度/采样由 `briefing/config.py` 控制
+
+## 六、已知限制
+
+- **牛熊证街货 / CCASS**：免费接口不稳定，脚本会降级并在简报头部注明「数据暂缺」，不阻断其他模块。
+- **新闻/财报事件**：未接入新闻 API，模块 7 的事件面基于权重股与板块强弱推断，并标注为「推测」。
+- **节假日**：不维护完整交易日历，数据以接口实际可取得的最新值为主。
+- **思考链**：nemotron 思考过程较长，单次运行（含采集）通常 1~4 分钟，Actions 超时上限 20 分钟。
+
+## 七、目录结构
+
+```
+├── .github/workflows/daily-briefing.yml   # 定时任务（08:30 工作日）
+├── main.py                                # 入口
+├── briefing/
+│   ├── config.py                          # 行情代码 / ADR 折算 / 图表风格
+│   ├── sources.py                         # 数据采集（新浪/FRED/东财/yfinance/CCASS）
+│   ├── llm.py                             # NVIDIA nemotron 客户端（流式+思考链）
+│   ├── prompt.py                          # 11 模块提示词
+│   └── render.py                          # Markdown + ECharts HTML
+├── output/<日期>/briefing.md|html         # 每日产物（随仓库提交）
+├── state/state.json                       # 南向资金历史（跨天趋势）
+├── requirements.txt
+└── .env.example
 ```
 
-這會自動執行：
+## 八、免责声明
 
-- `prepare`
-- `4 個 shard（本地最多同時 4 路）`
-- `aggregate`
-
-如需手動指定本地並行數：
-
-```bash
-python scripts/update_symbol_universe.py --shard-count 4 --max-parallel 4
-```
-
-並產生：
-
-- `data/universe/us_symbols.csv`
-- `data/universe/monthly_excluded_symbols.json`
-- `data/universe/monthly_excluded_symbols.csv`
-- `data/universe/monthly_excluded_symbols.txt`
-- `data/universe/manifest.json`
-
-### 3) Smoke test（只掃 200 個）
-
-```bash
-bash scripts/run_us_vcp_scan.sh --max-symbols 200
-```
-
-### 4) 全量掃描
-
-```bash
-bash scripts/run_us_vcp_scan.sh
-```
-
-## 本地 matrix 月更 updater（可分段手動跑）
-
-```bash
-# 1) prepare
-python scripts/update_symbol_universe.py --mode prepare --workspace-dir .tmp/universe_update --shard-count 4
-
-# 2) shard（也可手動平行跑）
-python scripts/update_symbol_universe.py --mode shard --workspace-dir .tmp/universe_update --shard-index 1
-python scripts/update_symbol_universe.py --mode shard --workspace-dir .tmp/universe_update --shard-index 2
-python scripts/update_symbol_universe.py --mode shard --workspace-dir .tmp/universe_update --shard-index 3
-python scripts/update_symbol_universe.py --mode shard --workspace-dir .tmp/universe_update --shard-index 4
-
-# 3) aggregate
-python scripts/update_symbol_universe.py --mode aggregate --workspace-dir .tmp/universe_update
-```
-
-也支援 freshness guard：
-
-```bash
-python scripts/update_symbol_universe.py --skip-if-fresh-days 25
-```
-
-如果 `manifest.json` 和所需 cache 檔都存在，而且距離上次更新未超過 25 天，就會直接跳過。
-
-如需強制重跑：
-
-```bash
-python scripts/update_symbol_universe.py --force-refresh
-```
-
-## GitHub Actions
-
-### 1) 工作日掃描
-
-workflow：`.github/workflows/us-vcp-scan.yml`
-
-預設定時：
-
-```yaml
-schedule:
-  - cron: '20 22 * * 1-5'
-```
-
-掃描 workflow 會先檢查本地是否已有：
-
-- `data/universe/us_symbols.csv`
-- `data/universe/monthly_excluded_symbols.json`
-- `data/universe/manifest.json`
-
-若缺少，就會先自動跑一次 `scripts/update_symbol_universe.py` 再掃描。
-
-### 2) 每月更新流動性股票池
-
-workflow：`.github/workflows/update-universe-cache.yml`
-
-預設定時：
-
-```yaml
-schedule:
-  - cron: '0 2 1 * *'
-```
-
-即：**每月 1 號 UTC 02:00** 自動更新一次月更流動性股票池。
-
-現在已改成三段式：
-
-1. **prepare**
-   - 下載 Nasdaq Trader 名單
-   - 整理 regular securities
-   - 切成 matrix shards
-2. **update-shards**
-   - 每個 shard 平行下載近 2 個月 Yahoo bars
-   - 判斷 30 日平均成交額是否 < 1500 萬美元
-   - 收集可能已退市 / 未上市 / 對不到的代號
-3. **aggregate**
-   - 匯總所有 shard 結果
-   - 生成最終 `us_symbols.csv` 與月更排除池
-   - commit + push 回 repo
-
-### workflow_dispatch 可調參數
-
-手動跑月更 updater 時可調：
-
-- `force_refresh`
-- `shard_count`
-- `max_parallel`
-
-預設：
-
-- `shard_count = 4`
-- `max_parallel = 4`
-
-本地 `python scripts/update_symbol_universe.py` 的 `full` 模式現在也會沿用這組預設：
-
-- `shard_count = 4`
-- `max_parallel = 4`
-
-## 手動排除股票
-
-你可以編輯：
-
-```text
-config/exclude_symbols.txt
-```
-
-一行一個代碼，例如：
-
-```text
-AAPL
-TSLA
-BRK.B
-```
-
-正式掃描前會自動套用。
-
-## Discord webhook（可選）
-
-如在 GitHub repository secrets 設定：
-
-- `DISCORD_WEBHOOK_URL`
-
-workflow 跑完後，會把最新 Markdown 發到該 webhook 對應頻道。
-
-## 每次掃描輸出
-
-在最新 `output/<timestamp>/` 目錄可看到：
-
-- `all_symbols.txt`
-- `prefilter_summary.json`
-- `final_output.json`
-- `us_vcp_scan_stderr.log`
-- `shard_*.json` 或 `worker_*`
-- `us_vcp_scan.md`（GitHub Actions 內會另外複製）
-
-其中：
-
-- `all_symbols.txt` = 預篩後真正進入掃描的股票列表
-- `prefilter_summary.json` = 本次掃描前套用了多少股票池 / 月更排除 / 手動排除
-
-## 推薦上線順序
-
-1. 本地先跑 `python scripts/update_symbol_universe.py`
-2. 本地再跑 `bash scripts/run_us_vcp_scan.sh --max-symbols 200`
-3. GitHub Actions 手動跑 `update-universe-cache`
-4. GitHub Actions 手動跑 `us-vcp-cup-handle-scan` 的 `smoke_200`
-5. 檢查 Markdown / artifact / 月更 commit 是否正常
-6. 再啟用全量定時掃描
+本项目的市场数据来自第三方公开接口，简报内容由大模型自动生成，仅供研究参考，**不构成任何投资建议**。

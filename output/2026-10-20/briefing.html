@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>港股盘前简报 2026-10-20</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<style>
+  body { font-family: -apple-system, "Microsoft YaHei", sans-serif; margin: 0; background: #F9FAFB; color: #111827; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 22px; }
+  .charts { display: flex; flex-wrap: wrap; gap: 16px; margin: 20px 0; }
+  .chart-box { background: #fff; border: 1px solid #E5E7EB; border-radius: 8px; padding: 8px; flex: 1 1 46%; min-width: 340px; }
+  .chart-box h3 { font-size: 14px; margin: 6px 10px; color: #374151; }
+  .chart { width: 100%; height: 420px; }
+  .briefing { background: #fff; border: 1px solid #E5E7EB; border-radius: 8px; padding: 16px 24px; line-height: 1.75; }
+  .briefing h2 { font-size: 18px; margin: 20px 0 8px; border-left: 4px solid #2563EB; padding-left: 10px; }
+  .briefing h3 { font-size: 15px; }
+  .briefing pre { background: #F3F4F6; padding: 10px 14px; border-radius: 6px; overflow-x: auto; }
+  .briefing code { background: #F3F4F6; padding: 1px 5px; border-radius: 4px; }
+  .briefing table { border-collapse: collapse; margin: 10px 0; }
+  .briefing th, .briefing td { border: 1px solid #E5E7EB; padding: 6px 10px; }
+  .briefing blockquote { margin: 0; padding: 4px 14px; border-left: 4px solid #D1D5DB; color: #6B7280; }
+  .note { color: #6B7280; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>每日港股盘前简报（2026-10-20）</h1>
+  <p class="note">数据时点：2026-10-19 收盘 / 隔夜美股及夜期 ｜ 生成：NVIDIA nemotron-3-ultra-550b-a55b</p>
+  <div class="charts">
+    <div class="chart-box"><h3>恒指牛熊证街货分布（收回价指数区间 高→低，牛蓝/熊红）</h3><div id="chart_street" class="chart"></div></div>
+    <div class="chart-box"><h3>恒指/恒生科技近 8 日收盘与期现基差</h3><div id="chart_trend" class="chart"></div></div>
+  </div>
+  <div class="briefing">
+<h3>开盘总判断
+
+<p>预计恒指今日<strong>低开</strong>概率较大（约 60%）：隔夜纳指收涨但道指收跌，ADR 折价整体小幅，南向资金连续净流入提供底部支撑。</p>
+
+<h2>1. 隔夜美股盘后分析
+
+<ul>
+<li>道琼斯 51966.03（-0.07%），标普500 7690.73（+0.41%），纳斯达克 26430.89（+1.11%）。</li>
+<li>板块：科技（+1.36%）领涨，金融（-0.83%）走弱，能源（-0.64%）。</li>
+<li>权重股：AMZN +4.98%、TSLA +3.76%、NVDA +1.38% 领涨；META -0.55%、AAPL -0.15% 落后。</li>
+</ul>
+
+<h2>2. 宏观与资产
+
+<table><thead><tr><th>资产</th><th>最新</th><th>涨跌</th></tr></thead><tbody>
+<tr><td>10Y 美债</td><td>5.09%</td><td>-</td></tr>
+<tr><td>2Y 美债</td><td>4.74%</td><td>-</td></tr>
+<tr><td>WTI 原油</td><td>99.40</td><td>-0.12%</td></tr>
+<tr><td>COMEX 黄金</td><td>4140.98</td><td>-</td></tr>
+</tbody></table>
+
+<h2>3. ADR 盘前折价
+
+<ul>
+<li>腾讯：折算 411.20 vs 昨收 417.80，折价 -1.58%（推测：恒指权重开盘承压）。</li>
+<li>阿里：折算 105.24 vs 昨收 108.80，折价 -3.27%。</li>
+</ul>
+
+<h2>9. 牛熊证街货分布分析
+
+<p>本期牛熊街货数据暂缺（免费数据源未取到），建议以技术位与期现基差作为开盘参考。</p>
+
+<h2>11. 开盘预测总结
+
+<p>大概率低开，重点观察：① 南向资金是否延续净流入；② 恒指 23800 支撑；③ 科技板块能否对冲金融拖累。</p>
+
+  </div>
+  <p class="note">本简报由自动数据采集与模型生成，仅供研究参考，不构成投资建议。</p>
+</div>
+<script>
+echarts.init(document.getElementById('chart_street')).setOption({"title": {"text": "牛熊街货数据暂缺（港交所牛熊证每日报告未取到，街货数据本期暂缺）", "left": "center", "top": "middle", "textStyle": {"fontSize": 13, "color": "#9CA3AF"}}, "xAxis": {"type": "value", "show": false}, "yAxis": {"type": "category", "show": false}, "series": []});
+echarts.init(document.getElementById('chart_trend')).setOption({"tooltip": {"trigger": "axis"}, "legend": {"data": ["恒指", "恒生科技"], "top": 0}, "grid": {"left": 60, "right": 60, "top": 32, "bottom": 30}, "xAxis": {"type": "category", "data": []}, "yAxis": [{"type": "value", "name": "指数"}, {"type": "value", "name": "基差", "splitLine": {"show": false}}], "series": [{"name": "恒指", "type": "line", "data": [], "smooth": true, "itemStyle": {"color": "#2563EB"}}, {"name": "恒生科技", "type": "line", "data": [], "smooth": true, "itemStyle": {"color": "#7C3AED"}}], "title": {"text": "（期现基差 +9.34 点）", "left": "right", "textStyle": {"fontSize": 12, "color": "#6B7280"}}});
+</script>
+</body>
+</html>
