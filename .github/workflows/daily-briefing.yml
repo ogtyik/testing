@@ -1,0 +1,59 @@
+# 每日港股盘前简报（GitHub Actions 定时任务）
+#
+# 计划：工作日 08:30（Asia/Shanghai）= 00:30 UTC，即 cron: 30 0 * * 1-5
+# 说明：GitHub Actions 的 cron 一律按 UTC 解释，08:30 北京时间 = 00:30 UTC。
+#       工作日为周一至周五（1-5）。
+name: Daily HK-US Stock Briefing
+
+on:
+  schedule:
+    - cron: '30 0 * * 1-5'
+  workflow_dispatch:        # 支持手动触发（测试用）
+
+concurrency:
+  group: daily-briefing
+  cancel-in-progress: true
+
+permissions:
+  contents: write           # 允许把 output/ 与 state/ 提交回仓库
+
+jobs:
+  briefing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TZ: Asia/Shanghai
+      NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run briefing generator
+        run: python main.py
+
+      - name: Upload briefing artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: briefing-${{ github.run_id }}
+          path: output/
+          if-no-files-found: error
+
+      - name: Commit output & state
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add output/ state/ || true
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "briefing: $(TZ=Asia/Shanghai date +%Y-%m-%d)"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
