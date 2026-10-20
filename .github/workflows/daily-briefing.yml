@@ -6,8 +6,6 @@
 name: Daily HK-US Stock Briefing
 
 on:
-  schedule:
-    - cron: '30 0 * * 1-5'
   workflow_dispatch:        # 支持手动触发（测试用）
 
 concurrency:
