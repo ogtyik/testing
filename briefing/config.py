@@ -22,6 +22,9 @@ NVIDIA_TOP_P = 0.95
 NVIDIA_MAX_TOKENS = 16384
 NVIDIA_ENABLE_THINKING = True
 
+# ---------- Discord 推送（可选）----------
+DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "")
+
 # ---------- 美股指数 / 行业板块 ETF（新浪 gb_ 代码）----------
 US_INDEX_SINA = {"dji": "gb_dji", "spx": "gb_inx", "ixic": "gb_ixic"}
 US_SECTOR_ETF = {
@@ -35,15 +38,15 @@ US_MEGACAP = {
 }
 
 # ---------- ADR 折算（新浪美股代码 + 与港股的兑换比例）----------
-# 折算港股参考价 = ADR价(USD) × ratio ÷ USDHKD；折溢价 = (折算价 - 港股昨收) / 港股昨收
-# 注：ratio 会因拆股/合股变化，需定期核对
+# 折算港股参考价(HKD) = ADR价(USD) × USDHKD ÷ ratio；折溢价 = (折算价 - 港股昨收) / 港股昨收
+# 注：ratio 会因拆股/合股变化，需定期核对（腾讯1:1、阿里1:8、美团1:2、京东1:2、百度1:8、网易1:5(2020-09-30起)）
 ADR_MAP = {
     "0700.HK":  {"gb": "gb_tcehy", "name": "腾讯控股", "ratio": 1},
     "9988.HK":  {"gb": "gb_baba",  "name": "阿里巴巴-W", "ratio": 8},
-    "3690.HK":  {"gb": "gb_mpngy", "name": "美团-W", "ratio": 1},
+    "3690.HK":  {"gb": "gb_mpngy", "name": "美团-W", "ratio": 2},
     "9618.HK":  {"gb": "gb_jd",    "name": "京东集团-SW", "ratio": 2},
     "9888.HK":  {"gb": "gb_bidu",  "name": "百度集团-SW", "ratio": 8},
-    "9999.HK":  {"gb": "gb_ntes",  "name": "网易-S", "ratio": 25},
+    "9999.HK":  {"gb": "gb_ntes",  "name": "网易-S", "ratio": 5},
     "Pinduoduo": {"gb": "gb_pdd",  "name": "拼多多", "ratio": 4, "hk": None},
 }
 

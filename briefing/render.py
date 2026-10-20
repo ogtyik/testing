@@ -50,7 +50,8 @@ def _collect_gaps(data: dict) -> list[str]:
     if not data.get("rates_assets", {}).get("yields"):
         gaps.append("美债收益率：数据暂缺")
     if not data.get("southbound", {}).get("today"):
-        gaps.append("南向资金当日数据：数据暂缺")
+        sb_note = data.get("southbound", {}).get("note") or "接口暂不可用"
+        gaps.append(f"南向资金当日数据：数据暂缺（{sb_note}）")
     if not data.get("futures", {}).get("futures"):
         gaps.append("恒指期货/夜期：数据暂缺")
     return gaps

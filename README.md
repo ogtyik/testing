@@ -32,6 +32,7 @@
 2. **配置 Secret**：仓库 → `Settings` → `Secrets and variables` → `Actions` → `New repository secret`
    - Name：`NVIDIA_API_KEY`
    - Value：你的 NVIDIA API Key（[build.nvidia.com](https://build.nvidia.com) 获取）
+   - （可选）Name：`DISCORD_WEBHOOK_URL`，Value：Discord 频道 Webhook URL（用于自动推送简报，见下方「五、Discord 推送」）
 3. **启用 Actions**：仓库 → `Actions` 页确认 workflow 已列出（首次推送后自动出现）。
 4. **验证**：Actions 页 → 选中 `Daily HK-US Stock Briefing` → `Run workflow` 手动触发一次；成功后 `output/<日期>/briefing.md` 会被提交回仓库，并在 `Actions` 运行日志中打印摘要。
 
@@ -57,10 +58,11 @@ python main.py
 | 美股指数/板块/权重股 | 新浪财经 `hq.sinajs.cn` | — | 已验证 |
 | 港股/ADR/汇率 | 新浪财经 `rt_hk*` / `gb_*` / `fx_*` | — | ADR 折算比见 `briefing/config.py`，拆股后需复核 |
 | 恒指期货（夜期） | 新浪 `hf_HSI` | yfinance `HSI=F` | OI 无免费源，简报注明暂缺 |
-| 2Y/10Y 美债 | FRED `fredgraph.csv` | yfinance `^TNX`/`^FVX` | 已验证 |
+| 2Y/10Y 美债 | FRED `fredgraph.csv`（重试×3） | — | runner 偶发超时，已加重试 |
 | VIX / DXY / 亚太指数 | yfinance | 新浪 | — |
-| 南向资金 | 东方财富 `kamt/get` | — | 当日实时 + 自存 `state/state.json` 累积历史趋势 |
-| CCASS 持仓 | 港交所 CCASS 搜索表单 | — | 标准流程；部分网络环境（如本机 IP）会被拦截，失败自动降级 |
+| 南向资金 | 东方财富 `kamt/get` | — | 万元口径换算为亿元；休市占位值（净流入=当日额度）自动识别为暂缺 |
+| 恒指/恒生科技历史序列 | 腾讯财经 `fqkline/get`（hkHSI / hkHSTECH） | yfinance `^HSI` | Yahoo 无 `^HSTECH` 符号，恒生科技改走腾讯接口 |
+| CCASS 持仓 | 港交所 CCASS 搜索表单 | — | 标准 ASP.NET 流程（`__EVENTTARGET=btnSearch`）；部分网络环境会被拦截，失败自动降级 |
 | 牛熊街货分布 | 港交所每日牛熊证报告 xls | — | 接口不稳，失败自动降级为「数据暂缺」并保留图表占位 |
 
 > 数据源均为免费公开接口，未配置任何第三方 Key；部分接口对**数据中心 IP（含 GitHub Runner）**存在限流/拦截可能，脚本已做多级降级，不会中断整份简报。
@@ -78,6 +80,20 @@ python main.py
 ### 3. 模型参数
 - `.env.example` / workflow env：`NVIDIA_BASE_URL`、`NVIDIA_MODEL`、温度/采样由 `briefing/config.py` 控制
 
+## 五、Discord 自动推送
+
+配置了 `DISCORD_WEBHOOK_URL` 后，每次简报生成完毕会自动推送到 Discord 频道（含摘要文本 + `briefing.md` / `briefing.html` / `reasoning.md` 附件）。
+
+**创建 Webhook（1 分钟）：**
+1. Discord 桌面/网页端 → 进入目标频道 → 齿轮图标「编辑频道」
+2. 「集成」→「Webhook」→「新建 Webhook」→ 给机器人起名（如 `港股盘前简报`）
+3. 复制 Webhook URL，填入：
+   - GitHub：仓库 `Settings → Secrets and variables → Actions` 新建 secret，Name `DISCORD_WEBHOOK_URL`，Value 粘贴 URL
+   - 本地：`.env` 中 `DISCORD_WEBHOOK_URL=你的URL`
+4. 留空/不配置则自动跳过推送，不影响简报生成
+
+> 注意：Webhook URL 相当于频道写入权限，请勿公开分享。更换/失效后只需更新 secret 并重新触发一次 workflow。
+
 ## 六、已知限制
 
 - **牛熊证街货 / CCASS**：免费接口不稳定，脚本会降级并在简报头部注明「数据暂缺」，不阻断其他模块。
@@ -91,10 +107,11 @@ python main.py
 ├── .github/workflows/daily-briefing.yml   # 定时任务（08:30 工作日）
 ├── main.py                                # 入口
 ├── briefing/
-│   ├── config.py                          # 行情代码 / ADR 折算 / 图表风格
-│   ├── sources.py                         # 数据采集（新浪/FRED/东财/yfinance/CCASS）
+│   ├── config.py                          # 行情代码 / ADR 折算 / 图表风格 / Discord
+│   ├── sources.py                         # 数据采集（新浪/FRED/东财/腾讯K线/CCASS）
 │   ├── llm.py                             # NVIDIA nemotron 客户端（流式+思考链）
 │   ├── prompt.py                          # 11 模块提示词
+│   ├── notify.py                          # Discord Webhook 推送
 │   └── render.py                          # Markdown + ECharts HTML
 ├── output/<日期>/briefing.md|html         # 每日产物（随仓库提交）
 ├── state/state.json                       # 南向资金历史（跨天趋势）

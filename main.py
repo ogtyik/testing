@@ -85,6 +85,19 @@ def main() -> int:
     render.render_html(data, result.content, out_dir)
     save_state(state, data)
 
+    # 4.5 Discord 推送（可选：配置了 DISCORD_WEBHOOK_URL 才发送）
+    if config.DISCORD_WEBHOOK_URL:
+        from briefing import notify
+        md_text = (out_dir / "briefing.md").read_text(encoding="utf-8")
+        summary = notify.build_summary(data, md_text)
+        files = [out_dir / "briefing.md", out_dir / "briefing.html"]
+        if (out_dir / "reasoning.md").exists():
+            files.append(out_dir / "reasoning.md")
+        ok = notify.send_discord(config.DISCORD_WEBHOOK_URL, summary, files)
+        log.info("discord push: %s", "ok" if ok else "skipped/failed")
+    else:
+        log.info("DISCORD_WEBHOOK_URL 未配置，跳过 Discord 推送")
+
     # 5. 摘要（GitHub Actions 日志可见）
     print("\n===== 简报生成完成 =====")
     print(f"日期: {today}")

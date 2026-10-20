@@ -15,6 +15,7 @@ from __future__ import annotations
 import datetime as dt
 import logging
 import re
+import time
 from typing import Any, Optional
 
 import requests
@@ -45,6 +46,20 @@ def _safe(fn, default=None):
     except Exception as e:  # noqa: BLE001
         log.warning("source call failed: %s", e)
         return default
+
+
+def _retry(fn, tries: int = 3, delay: float = 2.0):
+    """带退避重试的 _safe：网络抖动（如 FRED 偶发超时）时更稳。"""
+    last = None
+    for i in range(tries):
+        try:
+            return fn()
+        except Exception as e:  # noqa: BLE001
+            last = e
+            if i < tries - 1:
+                time.sleep(delay * (i + 1))
+    log.warning("source call failed after %d tries: %s", tries, last)
+    return None
 
 
 # --------------------------------------------------------------------------
@@ -153,17 +168,17 @@ def collect_rates_and_assets() -> dict:
     """模块2：美债 2Y/10Y（FRED 主源 + yfinance 备用）、油、金、VIX、DXY。"""
     out = {"yields": {}, "commodities": {}, "vix": None, "dxy": None, "source": {}}
 
-    # 美债：FRED
+    # 美债：FRED（GitHub runner 上偶发超时，加重试）
     def _fred():
         url = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS2,DGS10"
-        r = requests.get(url, headers=UA, timeout=25)
+        r = requests.get(url, headers=UA, timeout=30)
         r.raise_for_status()
         lines = [l for l in r.text.strip().splitlines() if l and l[0].isdigit()]
         if not lines:
             return {}
         last = lines[-1].split(",")
         return {"date": last[0], "y2": _to_float(last[1]), "y10": _to_float(last[2])}
-    fred = _safe(_fred, {})
+    fred = _retry(_fred, tries=3, delay=2.0) or {}
     if fred.get("y2") and fred.get("y10"):
         out["yields"] = {"date": fred.get("date"), "y2": fred["y2"], "y10": fred["y10"]}
         out["source"]["yields"] = "fred"
@@ -206,18 +221,21 @@ def yf_last(ticker: str) -> Optional[dict]:
 def collect_adr_premarket() -> dict:
     """模块3：ADR 盘前折价（对比港股昨收）。"""
     gb_codes = ",".join(v["gb"] for v in config.ADR_MAP.values())
-    hk_codes = ",".join("rt_hk" + k.split(".")[0] for k in config.ADR_MAP if k.endswith(".HK"))
+    # 新浪 rt_hk 港股代码须 5 位补零（如 0700 → 00700）
+    hk_codes = ",".join("rt_hk" + k.split(".")[0].zfill(5)
+                        for k in config.ADR_MAP if k.endswith(".HK"))
     data = _safe(lambda: sina_fetch(gb_codes + "," + hk_codes + ",fx_susdhkd"), {})
 
     usdhkd = parse_fx(data.get("fx_susdhkd"))
     rows = []
     for hk_code, cfg in config.ADR_MAP.items():
         adr = parse_gb(data.get(cfg["gb"]))
-        hk = parse_rt_hk(data.get("rt_hk" + hk_code.split(".")[0])) if hk_code.endswith(".HK") else None
+        hk = (parse_rt_hk(data.get("rt_hk" + hk_code.split(".")[0].zfill(5)))
+              if hk_code.endswith(".HK") else None)
         row = {"name": cfg["name"], "hk_code": hk_code, "adr": adr, "hk": hk}
-        # 折算价与折溢价
+        # 折算价与折溢价：港股折算价(HKD) = ADR价(USD) × USDHKD ÷ 每股ADR对应港股股数(ratio)
         if adr and adr.get("last") and hk and hk.get("prev_close") and usdhkd and usdhkd.get("last"):
-            implied = adr["last"] * cfg["ratio"] / usdhkd["last"]
+            implied = adr["last"] * usdhkd["last"] / cfg["ratio"]
             discount = (implied / hk["prev_close"] - 1) * 100
             row["implied_hkd"] = round(implied, 2)
             row["discount_pct"] = round(discount, 2)
@@ -251,22 +269,53 @@ def collect_southbound(state: dict) -> dict:
         out = {}
         for k in ("sh2hk", "sz2hk", "hk2sh", "hk2sz"):
             v = d.get(k)
-            out[k] = {"net": _to_float(v.get("dayNetAmtIn")) if v else None,
-                      "date": v.get("date2") if v else None}
+            if not v:
+                out[k] = {"net": None, "date": None, "placeholder": True}
+                continue
+            net = _to_float(v.get("dayNetAmtIn"))
+            th = _to_float(v.get("dayAmtThreshold"))
+            # 休市/未刷新时东财返回占位值：净流入==当日额度 且 剩余额度==0（status=3）
+            placeholder = (
+                net is not None and th is not None
+                and net >= th
+                and _to_float(v.get("dayAmtRemain")) == 0
+            )
+            out[k] = {"net": None if placeholder else net,
+                      "date": v.get("date2"),
+                      "placeholder": placeholder}
         return out
     em = _safe(_em, {})
+    placeholder_hit = False
     if em:
-        sh = em.get("sh2hk", {}).get("net")
-        sz = em.get("sz2hk", {}).get("net")
+        sh_raw = em.get("sh2hk", {}).get("net")
+        sz_raw = em.get("sz2hk", {}).get("net")
+        placeholder_hit = bool(em.get("sh2hk", {}).get("placeholder")
+                              or em.get("sz2hk", {}).get("placeholder"))
+        # 东财口径为万元：日额度 4200000 = 420 亿元 → ÷10000 换算为亿元
+        sh = round(sh_raw / 10000, 2) if sh_raw is not None else None
+        sz = round(sz_raw / 10000, 2) if sz_raw is not None else None
         if sh is not None or sz is not None:
             today = {"sh2hk": sh, "sz2hk": sz,
-                     "total": (sh or 0) + (sz or 0),
+                     "total": round((sh or 0) + (sz or 0), 2),
+                     "unit": "亿元人民币（东财日净流入口径，万元÷10000）",
                      "date": em.get("sh2hk", {}).get("date"),
                      "status": em.get("sh2hk", {}).get("status")}
-    # 历史趋势（上次运行起累计）
-    history = state.get("southbound_history", []) if state else []
+    if placeholder_hit and not today:
+        today = {}
+    # 历史趋势（上次运行起累计；兼容旧条目：原始万元口径 total≥100000 视为未换算）
+    history = []
+    for h in (state.get("southbound_history", []) if state else []):
+        total = h.get("total")
+        if total is None:
+            continue
+        if total >= 100000:  # 旧条目为万元口径 → 换算为亿元
+            total = round(total / 10000, 2)
+        if total >= 400:  # ≥400 亿 = 占满每日额度的占位签名，丢弃
+            continue
+        history.append(dict(h, total=total, unit="亿元人民币"))
     return {"today": today, "history": history[-10:], "source": "eastmoney_kamt",
-            "status": "ok" if today else "missing"}
+            "status": "ok" if today else "missing",
+            "note": "" if today else "东财南向接口返回占位值（休市未刷新，净流入=当日额度），本期数据暂缺"}
 
 
 def collect_global_indices() -> dict:
@@ -302,11 +351,35 @@ def collect_hk_stocks() -> dict:
     return {"stocks": out, "source": "sina_rt_hk", "status": "ok" if out else "missing"}
 
 
+def tencent_kline(symbol: str, days: int = 8) -> list[dict]:
+    """腾讯财经日 K 线：symbol 形如 hkHSI / hkHSTECH（已实测可用）。
+
+    返回 [{date, close}]，按日期升序。Yahoo 无 ^HSTECH 符号，恒生科技改用此源。
+    """
+    url = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={symbol},day,,,{days + 2},qfq"
+    r = requests.get(url, headers=UA, timeout=20)
+    j = r.json()
+    if j.get("code") != 0:
+        return []
+    node = j.get("data", {}).get(symbol, {})
+    rows_raw = node.get("day") or node.get("qfqday") or []
+    rows = []
+    for row in rows_raw:
+        if len(row) < 3:
+            continue
+        close = _to_float(row[2])  # [date, open, close, high, low, vol]
+        if close is not None:
+            rows.append({"date": row[0], "close": round(close, 2)})
+    return rows[-days:]
+
+
 def collect_hsi_history(days: int = 8) -> dict:
-    """恒指/恒生科技近 N 个交易日收盘序列（yfinance 备用，失败返回空）。"""
+    """恒指/恒生科技近 N 个交易日收盘序列（腾讯 K 线主源，yfinance 备用）。"""
     out = {}
-    for key, ticker in (("HSI", "^HSI"), ("HSTECH", "^HSTECH")):
-        h = _safe(lambda t=ticker, d=days: yf_history(t, d), [])
+    for key, symbol in (("HSI", "hkHSI"), ("HSTECH", "hkHSTECH")):
+        h = _safe(lambda s=symbol, d=days: tencent_kline(s, d), [])
+        if not h:
+            h = _safe(lambda s=key, d=days: yf_history({"HSI": "^HSI", "HSTECH": "^HSTECH"}[s], d), [])
         if h:
             out[key] = h
     return out
@@ -332,8 +405,13 @@ def yf_history(ticker: str, days: int = 8):
 def collect_ccass(date_str: str) -> dict:
     """模块8：CCASS 核心权重持仓变动（精简版）。
 
-    标准 ASP.NET 表单流程：GET 搜索页取 __VIEWSTATE → POST 提交 → 解析表格。
-    本机 IP 可能被港交所拦截（500），GitHub Actions 中可用性更高；失败则降级。
+    标准 ASP.NET 表单流程（已实测修复）：
+    - 搜索按钮是 LinkButton（__doPostBack），提交必须带 __EVENTTARGET=btnSearch；
+    - 日期格式必须为 YYYY/MM/DD（txtShareholdingDate / originalShareholdingDate），
+      today 为紧凑 YYYYMMDD；
+    - 每次 POST 后 __VIEWSTATE 会更新，下一次查询必须复用新的令牌；
+    - 成功标志：返回表格含 class 'table-sort' / 'table-mobile-list'。
+    失败则优雅降级，由渲染层标注暂缺。
     """
     try:
         import bs4
@@ -345,32 +423,53 @@ def collect_ccass(date_str: str) -> dict:
         if not (vs and vg):
             return {"status": "missing", "note": "无法获取 CCASS 表单令牌"}
 
+        y, m, d = date_str.split("-")
+        date_slash = f"{y}/{m}/{d}"
+        date_compact = f"{y}{m}{d}"
+
         results = {}
         ok_count = 0
+        viewstate = vs.group(1)
+        viewgen = vg.group(1)
         for code in config.CCASS_WATCH:
             data = {
-                "__VIEWSTATE": vs.group(1), "__VIEWSTATEGENERATOR": vg.group(1),
-                "__EVENTTARGET": "", "__EVENTARGUMENT": "",
-                "today": date_str, "sortBy": "shareholding", "sortDirection": "desc",
-                "originalShareholdingDate": date_str, "alertMsg": "",
-                "txtShareholdingDate": date_str, "txtStockCode": code, "txtStockName": "",
+                "__VIEWSTATE": viewstate, "__VIEWSTATEGENERATOR": viewgen,
+                "__EVENTTARGET": "btnSearch", "__EVENTARGUMENT": "",
+                "today": date_compact, "sortBy": "shareholding", "sortDirection": "desc",
+                "originalShareholdingDate": date_slash, "alertMsg": "",
+                "txtShareholdingDate": date_slash, "txtStockCode": code, "txtStockName": "",
                 "txtParticipantID": "", "txtParticipantName": "", "txtSelPartID": "",
-                "btnSearch.x": "50", "btnSearch.y": "20",
             }
             r = s.post("https://www3.hkexnews.hk/sdw/search/searchsdw.aspx", data=data, timeout=40)
-            if "searchTable" not in r.text:
-                results[code] = {"error": "search did not return table"}
-                continue
+            # 下一次查询复用本次返回的新 VIEWSTATE
+            m_vs = re.search(r'name="__VIEWSTATE" id="__VIEWSTATE" value="([^"]*)"', r.text)
+            if m_vs:
+                viewstate = m_vs.group(1)
+            m_vg = re.search(r'name="__VIEWSTATEGENERATOR" id="__VIEWSTATEGENERATOR" value="([^"]*)"', r.text)
+            if m_vg:
+                viewgen = m_vg.group(1)
+
             soup = bs4.BeautifulSoup(r.text, "lxml")
-            tbl = soup.find("table", {"id": "searchResult"}) or soup.find("table", class_=re.compile("mobile-list"))
+            tbl = (soup.find("table", class_=re.compile("table-sort"))
+                   or soup.find("table", class_=re.compile("mobile-list"))
+                   or soup.find("table", {"id": "searchResult"}))
             if not tbl:
                 results[code] = {"error": "no result table"}
                 continue
             rows = []
             for tr in tbl.find_all("tr")[1:]:
                 tds = [td.get_text(strip=True) for td in tr.find_all("td")]
-                if len(tds) >= 4:
-                    rows.append({"participant": tds[0], "shares": tds[2], "pct": tds[3]})
+                if len(tds) >= 5:
+                    pid = re.sub(r"^Participant ID\s*:?\s*", "", tds[0])
+                    name = re.sub(r"^Name of CCASS Participant[^:]*:?\s*", "", tds[1])
+                    shares = re.sub(r"[^\d]", "", tds[3])
+                    pct_raw = re.sub(r"^% of the total[^:]*:?\s*", "", tds[4])
+                    pct = re.sub(r"[^\d.%-]", "", pct_raw)
+                    rows.append({"participant": name, "id": pid,
+                                 "shares": shares, "pct": pct})
+            if not rows:
+                results[code] = {"error": "empty table"}
+                continue
             results[code] = {"top": rows[:8], "total_rows": len(rows)}
             ok_count += 1
         if ok_count == 0:
