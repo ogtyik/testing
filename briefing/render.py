@@ -1,290 +1,348 @@
 # -*- coding: utf-8 -*-
-"""渲染层：Markdown 简报 + ECharts HTML（牛熊街货双向条形图 / 恒指趋势图）。
-
-图表约定（与原豆包定时任务保持一致）：
-- 牛证：蓝色 #2563EB；熊证：红色 #DC2626
-- 收回价指数区间由高至低排列（高收回价在上方、低收回价在下方、现货价居中标注）
-"""
-from __future__ import annotations
-
+"""美股盤前簡報 — 渲染（繁體 Markdown + HTML + ECharts）"""
+import html as _html
 import json
-import re
-from typing import Any, Optional
+from pathlib import Path
 
 from . import config
 
-ECHARTS_CDN = "https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"
+
+def render_markdown(data: dict, content: str, reasoning: str = "") -> str:
+    us = data["us_stocks"]["stocks"]
+    stk_lines = "".join(
+        f"| {x['name']} | {x['code']} | {x['last']:.2f} | {x['chg_pct']:+.2f}% | {x['prev_close']:.2f} |\n"
+        for x in us if x["status"] == "ok")
+    stk_missing = "、".join(x["code"] for x in us if x["status"] != "ok")
+    fut = data["us_futures"]["futures"]
+    fut_lines = "".join(
+        f"| {x['name']} | {x['last']:.2f} | {x['chg_pct']:+.2f}% |\n"
+        for x in fut if x["status"] == "ok" and x.get("last"))
+    com = data["commodities"]["assets"]
+    com_lines = "".join(
+        f"| {x['name']}（{x['cat']}） | {x['last']:.2f} | {x['chg_pct']:+.2f}% |\n"
+        for x in com if x["status"] == "ok" and x.get("last"))
+    fx = data["fx"]["pairs"]
+    fx_lines = "".join(
+        f"| {x['name']}（{x['disp']}） | {x['last']:.4f} | {x['chg_pct']:+.2f}% |\n"
+        for x in fx if x["status"] == "ok" and x.get("last"))
+    y = data["rates"].get("yields")
+    rates_txt = "數據暫缺" if not y else (
+        f"2年 {y.get('y2')}% ｜ 10年 {y.get('y10')}% ｜ 30年 {y.get('y30')}% ｜ 10年-2年利差 {y.get('spread_10_2')}pp（數據日期 {y.get('date')}）")
+    og = data["oil_gold"]
+    og_txt = "數據暫缺" if not og.get("ratio") else (
+        f"現價比 {og['ratio']:.4f}（原油/黃金）" +
+        (f"，近30日 {og['chg_pct']:+.2f}%" if og.get("chg_pct") is not None else ""))
+
+    md = f"""# 📊 美股盤前簡報（繁體中文）
+
+**日期**：{data['briefing_date']} ｜ **上一交易日**：{data['last_trade_date']} ｜ **生成方式**：NVIDIA {config.NVIDIA_MODEL}（AI 自動生成）
+
+> ⚠️ 本簡報由 AI 自動生成，僅供參考，不構成任何投資建議。
+
+## 重點股盤前報價
+| 股票 | 代碼 | 盤前價 | 漲跌幅 | 昨收 |
+|---|---|---|---|---|
+{stk_lines or '|（數據暫缺）|||||'}
+{f'*數據暫缺：{stk_missing}*' if stk_missing else ''}
+
+## 美股指數期貨（盤前實時）
+| 期貨 | 盤前 | 漲跌幅 |
+|---|---|---|
+{fut_lines or '|（數據暫缺）|||'}
+
+## 大宗商品 / 加密貨幣（實時）
+| 資產 | 現價 | 漲跌幅 |
+|---|---|---|
+{com_lines or '|（數據暫缺）|||'}
+
+## 外匯（實時）
+| 貨幣對 | 現價 | 漲跌幅 |
+|---|---|---|
+{fx_lines or '|（數據暫缺）|||'}
+
+## 美債收益率
+{rates_txt}
+
+## 油金比
+{og_txt}
+
+---
+## 📄 盤前簡報正文
+{content}
+
+"""
+    if reasoning:
+        md += f"""
+<details><summary>🧠 模型推理鏈（點擊展開）</summary>
+
+{reasoning}
+
+</details>
+"""
+    return md
 
 
-# --------------------------------------------------------------------------
-# Markdown 输出
-# --------------------------------------------------------------------------
-def render_markdown(content: str, reasoning: str, data: dict, output_dir) -> None:
-    """输出 briefing.md 与 reasoning.md（思考过程）。"""
-    date = data["briefing_date"]
-    gap_lines = _collect_gaps(data)
-    md = (
-        f"# 每日港股盘前简报（{date}）\n\n"
-        f"> 数据时点：{data.get('last_trade_date', '-')} 收盘 / 隔夜美股及夜期\n"
-        f"> 生成方式：GitHub Actions 定时任务 + NVIDIA nemotron-3-ultra-550b-a55b\n\n"
-    )
-    if gap_lines:
-        md += "**数据可用性提示：**\n\n" + "\n".join(f"- {g}" for g in gap_lines) + "\n\n---\n\n"
-    md += content.strip() + "\n"
-    if reasoning.strip():
-        md += "\n---\n\n<details><summary>模型思考过程（推理链，可展开）</summary>\n\n```\n" + reasoning.strip() + "\n```\n\n</details>\n"
-    (output_dir / "briefing.md").write_text(md, encoding="utf-8")
-    if reasoning.strip():
-        (output_dir / "reasoning.md").write_text(reasoning.strip(), encoding="utf-8")
-
-
-def _collect_gaps(data: dict) -> list[str]:
-    """汇总本期数据暂缺的模块，供简报头部提示。"""
-    gaps = []
-    st = data.get("cbbc_street", {}).get("status")
-    if st != "ok":
-        gaps.append("牛熊证街货分布：数据暂缺（" + (data.get("cbbc_street", {}).get("note", "无免费稳定接口") or "") + "）")
-    cc = data.get("ccass", {}).get("status")
-    if cc != "ok":
-        gaps.append("CCASS 持仓变动：数据暂缺（" + (data.get("ccass", {}).get("note", "接口不可用") or "") + "）")
-    if not data.get("rates_assets", {}).get("yields"):
-        gaps.append("美债收益率：数据暂缺")
-    if not data.get("southbound", {}).get("today"):
-        sb_note = data.get("southbound", {}).get("note") or "接口暂不可用"
-        gaps.append(f"南向资金当日数据：数据暂缺（{sb_note}）")
-    if not data.get("futures", {}).get("futures"):
-        gaps.append("恒指期货/夜期：数据暂缺")
-    return gaps
-
-
-# --------------------------------------------------------------------------
-# HTML 输出
-# --------------------------------------------------------------------------
-def render_html(data: dict, content: str, output_dir) -> None:
-    date = data["briefing_date"]
-    charts_js = _build_charts_js(data)
-    body_html = _md_to_html(content)
-    html = f"""<!DOCTYPE html>
-<html lang="zh-CN">
+def render_html(data: dict, content: str, reasoning: str = "") -> str:
+    charts = _build_charts(data)
+    summary = _collect_summary(data)
+    c = _html.escape(content)
+    r = _html.escape(reasoning or "")
+    j = json.dumps(charts, ensure_ascii=False)
+    return f"""<!DOCTYPE html>
+<html lang="zh-Hant">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>港股盘前简报 {date}</title>
-<script src="{ECHARTS_CDN}"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>美股盤前簡報 {data['briefing_date']}</title>
+<script src="{config.ECHARTS_CDN}"></script>
 <style>
-  body {{ font-family: -apple-system, "Microsoft YaHei", sans-serif; margin: 0; background: #F9FAFB; color: #111827; }}
-  .wrap {{ max-width: 1080px; margin: 0 auto; padding: 24px 16px 64px; }}
-  h1 {{ font-size: 22px; }}
-  .charts {{ display: flex; flex-wrap: wrap; gap: 16px; margin: 20px 0; }}
-  .chart-box {{ background: #fff; border: 1px solid #E5E7EB; border-radius: 8px; padding: 8px; flex: 1 1 46%; min-width: 340px; }}
-  .chart-box h3 {{ font-size: 14px; margin: 6px 10px; color: #374151; }}
-  .chart {{ width: 100%; height: 420px; }}
-  .briefing {{ background: #fff; border: 1px solid #E5E7EB; border-radius: 8px; padding: 16px 24px; line-height: 1.75; }}
-  .briefing h2 {{ font-size: 18px; margin: 20px 0 8px; border-left: 4px solid #2563EB; padding-left: 10px; }}
-  .briefing h3 {{ font-size: 15px; }}
-  .briefing pre {{ background: #F3F4F6; padding: 10px 14px; border-radius: 6px; overflow-x: auto; }}
-  .briefing code {{ background: #F3F4F6; padding: 1px 5px; border-radius: 4px; }}
-  .briefing table {{ border-collapse: collapse; margin: 10px 0; }}
-  .briefing th, .briefing td {{ border: 1px solid #E5E7EB; padding: 6px 10px; }}
-  .briefing blockquote {{ margin: 0; padding: 4px 14px; border-left: 4px solid #D1D5DB; color: #6B7280; }}
-  .note {{ color: #6B7280; font-size: 13px; }}
+  :root {{ --up:#DC2626; --down:#2563EB; --flat:#9CA3AF; --ink:#111827; --sub:#6B7280; --bg:#F8FAFC; --card:#FFFFFF; --line:#E5E7EB; }}
+  * {{ box-sizing:border-box; margin:0; padding:0; }}
+  body {{ font-family:'Microsoft JhengHei','PingFang TC','Noto Sans TC',sans-serif; background:var(--bg); color:var(--ink); line-height:1.7; }}
+  .wrap {{ max-width:960px; margin:0 auto; padding:24px 16px 48px; }}
+  header {{ padding:24px 0 16px; border-bottom:3px solid var(--ink); margin-bottom:24px; }}
+  h1 {{ font-size:26px; letter-spacing:1px; }}
+  .meta {{ color:var(--sub); font-size:13px; margin-top:6px; }}
+  .disclaimer {{ background:#FEF3C7; border:1px solid #FDE68A; color:#92400E; font-size:13px; padding:8px 12px; border-radius:8px; margin:12px 0 24px; }}
+  h2 {{ font-size:19px; margin:28px 0 12px; padding-left:10px; border-left:4px solid var(--ink); }}
+  .card {{ background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 12px 8px; margin:10px 0; }}
+  .chart {{ width:100%; height:340px; }}
+  .kpis {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:12px 0; }}
+  .kpi {{ background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }}
+  .kpi .k {{ font-size:12px; color:var(--sub); }}
+  .kpi .v {{ font-size:20px; font-weight:600; margin-top:2px; }}
+  .kpi .d {{ font-size:12px; margin-top:2px; }}
+  .up {{ color:var(--up); }} .down {{ color:var(--down); }} .flat {{ color:var(--flat); }}
+  article {{ background:var(--card); border:1px solid var(--line); border-radius:10px; padding:20px 22px; margin-top:12px; }}
+  article h3 {{ font-size:16px; margin:18px 0 8px; color:var(--ink); }}
+  article p, article li {{ font-size:14.5px; }}
+  article ul {{ padding-left:20px; }}
+  details {{ margin-top:16px; font-size:13px; color:var(--sub); }}
+  details summary {{ cursor:pointer; }}
+  details pre {{ background:#111827; color:#E5E7EB; padding:12px; border-radius:8px; overflow-x:auto; font-size:12px; margin-top:8px; white-space:pre-wrap; }}
+  table {{ border-collapse:collapse; width:100%; font-size:13.5px; margin:8px 0; }}
+  th,td {{ border:1px solid var(--line); padding:6px 10px; text-align:left; }}
+  th {{ background:#F1F5F9; }}
+  .missing {{ color:var(--sub); font-style:italic; }}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>每日港股盘前简报（{date}）</h1>
-  <p class="note">数据时点：{data.get('last_trade_date', '-')} 收盘 / 隔夜美股及夜期 ｜ 生成：NVIDIA nemotron-3-ultra-550b-a55b</p>
-  <div class="charts">
-    <div class="chart-box"><h3>恒指牛熊证街货分布（收回价指数区间 高→低，牛蓝/熊红）</h3><div id="chart_street" class="chart"></div></div>
-    <div class="chart-box"><h3>恒指/恒生科技近 8 日收盘与期现基差</h3><div id="chart_trend" class="chart"></div></div>
-  </div>
-  <div class="briefing">
-{body_html}
-  </div>
-  <p class="note">本简报由自动数据采集与模型生成，仅供研究参考，不构成投资建议。</p>
+  <header>
+    <h1>🇺🇸 美股盤前簡報</h1>
+    <div class="meta">日期：{data['briefing_date']} ｜ 上一交易日：{data['last_trade_date']} ｜ 生成方式：NVIDIA {config.NVIDIA_MODEL}</div>
+  </header>
+  <div class="disclaimer">⚠️ 本簡報由 AI 自動生成，僅供參考，不構成任何投資建議。</div>
+
+  {_kpi_html(summary)}
+
+  <h2>重點股盤前報價</h2>
+  <div class="card"><div id="ch_stocks" class="chart"></div></div>
+
+  <h2>資產全景漲跌（實時）</h2>
+  <div class="card"><div id="ch_assets" class="chart"></div></div>
+
+  <h2>美債收益率</h2>
+  <div class="card"><div id="ch_rates" class="chart"></div></div>
+
+  <h2>油金比（近30日）</h2>
+  <div class="card"><div id="ch_og" class="chart"></div></div>
+
+  <h2>亞洲收盤 / 歐洲盤中</h2>
+  <div class="card"><div id="ch_markets" class="chart"></div></div>
+
+  <h2>VIX 近30日</h2>
+  <div class="card"><div id="ch_vix" class="chart"></div></div>
+
+  <h2>📄 盤前簡報正文</h2>
+  <article>{c}</article>
+
+  <details><summary>🧠 模型推理鏈（點擊展開）</summary><pre>{r}</pre></details>
 </div>
 <script>
-{charts_js}
+(function(){{
+  var charts = {j};
+  function base(title) {{
+    return {{
+      title: {{ text: title, left: 'center', textStyle: {{ fontSize: 14, color: '#111827' }} }},
+      tooltip: {{ trigger: 'axis', axisPointer: {{ type: 'shadow' }} }},
+      grid: {{ left: 60, right: 40, top: 44, bottom: 40 }},
+      backgroundColor: '#FFFFFF'
+    }};
+  }}
+  var colors = {{ up: '#DC2626', down: '#2563EB', flat: '#9CA3AF' }};
+
+  if (charts.stocks) {{
+    var opt = base('重點股盤前漲跌幅 (%)');
+    opt.xAxis = {{ type: 'value' }};
+    opt.yAxis = {{ type: 'category', data: charts.stocks.names, axisLabel: {{ fontSize: 12 }} }};
+    opt.series = [{{
+      type: 'bar', data: charts.stocks.vals, barWidth: '60%',
+      itemStyle: {{ color: function(p) {{ return p.value >= 0 ? colors.up : colors.down; }} }},
+      label: {{ show: true, position: 'right', formatter: '{{c}}%' }}
+    }}];
+    echarts.init(document.getElementById('ch_stocks')).setOption(opt);
+  }}
+  if (charts.assets) {{
+    var opt = base('資產全景漲跌幅 (%)');
+    opt.xAxis = {{ type: 'category', data: charts.assets.names, axisLabel: {{ rotate: 30, fontSize: 11 }} }};
+    opt.yAxis = {{ type: 'value' }};
+    opt.series = [{{
+      type: 'bar', data: charts.assets.vals, barWidth: '55%',
+      itemStyle: {{ color: function(p) {{ return p.value >= 0 ? colors.up : colors.down; }} }},
+      label: {{ show: true, position: 'top', formatter: '{{c}}%' }}
+    }}];
+    echarts.init(document.getElementById('ch_assets')).setOption(opt);
+  }}
+  if (charts.rates) {{
+    var opt = base('美債收益率 (%)');
+    opt.xAxis = {{ type: 'category', data: charts.rates.names, axisLabel: {{ fontSize: 12 }} }};
+    opt.yAxis = {{ type: 'value' }};
+    opt.series = [{{
+      type: 'bar', data: charts.rates.vals, barWidth: '50%',
+      itemStyle: {{ color: '#F59E0B' }},
+      label: {{ show: true, position: 'top', formatter: '{{c}}%' }}
+    }}];
+    if (charts.rates.spread !== null) {{
+      opt.graphic = [{{ type:'text', left:'center', top:4, style:{{ text:'10年-2年利差：' + charts.rates.spread + ' pp', fill:'#111827', fontSize:12 }} }}];
+    }}
+    echarts.init(document.getElementById('ch_rates')).setOption(opt);
+  }}
+  if (charts.og) {{
+    var opt = base('油金比趨勢（原油 ÷ 黃金）');
+    opt.tooltip = {{ trigger: 'axis' }};
+    opt.xAxis = {{ type: 'category', data: charts.og.dates, axisLabel: {{ fontSize: 10 }} }};
+    opt.yAxis = {{ type: 'value', scale: true }};
+    opt.series = [{{
+      type: 'line', data: charts.og.vals, smooth: true, symbol: 'none',
+      lineStyle: {{ color: '#2563EB', width: 2 }},
+      areaStyle: {{ color: 'rgba(37,99,235,0.08)' }}
+    }}];
+    echarts.init(document.getElementById('ch_og')).setOption(opt);
+  }}
+  if (charts.markets) {{
+    var opt = base('亞洲收盤 / 歐洲盤中漲跌幅 (%)');
+    opt.xAxis = {{ type: 'category', data: charts.markets.names, axisLabel: {{ rotate: 25, fontSize: 11 }} }};
+    opt.yAxis = {{ type: 'value' }};
+    opt.series = [{{
+      type: 'bar', data: charts.markets.vals, barWidth: '55%',
+      itemStyle: {{ color: function(p) {{ return p.value >= 0 ? colors.up : colors.down; }} }},
+      label: {{ show: true, position: 'top', formatter: '{{c}}%' }}
+    }}];
+    echarts.init(document.getElementById('ch_markets')).setOption(opt);
+  }}
+  if (charts.vix) {{
+    var opt = base('VIX 近30日');
+    opt.tooltip = {{ trigger: 'axis' }};
+    opt.xAxis = {{ type: 'category', data: charts.vix.dates, axisLabel: {{ fontSize: 10 }} }};
+    opt.yAxis = {{ type: 'value', scale: true }};
+    opt.series = [{{
+      type: 'line', data: charts.vix.vals, smooth: true, symbol: 'none',
+      lineStyle: {{ color: '#DC2626', width: 2 }},
+      areaStyle: {{ color: 'rgba(220,38,38,0.08)' }}
+    }}];
+    echarts.init(document.getElementById('ch_vix')).setOption(opt);
+  }}
+}})();
 </script>
 </body>
-</html>
-"""
-    (output_dir / "briefing.html").write_text(html, encoding="utf-8")
+</html>"""
 
 
-def _md_to_html(md: str) -> str:
-    """轻量 Markdown → HTML（标题/加粗/斜体/列表/表格/代码块/引用/分隔线），无第三方依赖。"""
-    lines = md.split("\n")
-    out: list[str] = []
-    i, n = 0, len(lines)
-    in_code = False
-    in_list = False
-    while i < n:
-        line = lines[i]
-        # 代码块
-        if line.strip().startswith("```"):
-            if in_list:
-                out.append("</ul>")
-                in_list = False
-            if not in_code:
-                out.append("<pre><code>")
-                in_code = True
-            else:
-                out.append("</code></pre>")
-                in_code = False
-            i += 1
-            continue
-        if in_code:
-            out.append(line.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
-            i += 1
-            continue
-        # 表格
-        if line.strip().startswith("|") and i + 1 < n and re.match(r"^\s*\|[\s:|-]+\|\s*$", lines[i + 1]):
-            if in_list:
-                out.append("</ul>")
-                in_list = False
-            header = [c.strip() for c in line.strip().strip("|").split("|")]
-            out.append("<table><thead><tr>" + "".join(f"<th>{h}</th>" for h in header) + "</tr></thead><tbody>")
-            i += 2
-            while i < n and lines[i].strip().startswith("|"):
-                cells = [c.strip() for c in lines[i].strip().strip("|").split("|")]
-                out.append("<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>")
-                i += 1
-            out.append("</tbody></table>")
-            continue
-        s = line
-        s = re.sub(r"^######\s+", "<h6>", s)
-        s = re.sub(r"^#####\s+", "<h5>", s)
-        s = re.sub(r"^####\s+", "<h4>", s)
-        s = re.sub(r"^###\s+", "<h3>", s)
-        s = re.sub(r"^##\s+", "<h2>", s)
-        s = re.sub(r"^#\s+", "<h3>", s)  # 简报正文不用一级标题
-        s = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", s)
-        s = re.sub(r"\*(.+?)\*", r"<em>\1</em>", s)
-        s = re.sub(r"`([^`]+?)`", r"<code>\1</code>", s)
-        # 标题补闭合标签
-        m = re.match(r"^(<h[2-6]>)(.*)$", s)
-        if m:
-            s = m.group(1) + m.group(2) + m.group(1).replace("<", "</")
-        if s.startswith("<h"):
-            if in_list:
-                out.append("</ul>")
-                in_list = False
-            out.append(s)
-        elif s.startswith("- "):
-            if not in_list:
-                out.append("<ul>")
-                in_list = True
-            out.append("<li>" + s[2:] + "</li>")
-        elif s.startswith("> "):
-            if in_list:
-                out.append("</ul>")
-                in_list = False
-            out.append("<blockquote>" + s[2:] + "</blockquote>")
-        elif s.strip() == "---":
-            if in_list:
-                out.append("</ul>")
-                in_list = False
-            out.append("<hr>")
-        elif s.strip() == "":
-            if in_list:
-                out.append("</ul>")
-                in_list = False
-            out.append("")
-        else:
-            if in_list:
-                out.append("</ul>")
-                in_list = False
-            out.append("<p>" + s + "</p>")
-        i += 1
-    if in_code:
-        out.append("</code></pre>")
-    if in_list:
-        out.append("</ul>")
-    return "\n".join(out)
+def _kpi_html(s):
+    cells = []
+    for k, v, cls in s:
+        cells.append(f'<div class="kpi"><div class="k">{_html.escape(k)}</div>'
+                     f'<div class="v {cls}">{v}</div></div>')
+    return f'<div class="kpis">{"".join(cells)}</div>'
 
 
-# --------------------------------------------------------------------------
-# ECharts
-# --------------------------------------------------------------------------
-def _build_charts_js(data: dict) -> str:
-    street = data.get("cbbc_street", {})
-    hist = data.get("hsi_history", {})
-    fut = data.get("futures", {})
-    js: list[str] = []
+def _collect_summary(data):
+    """頂部 KPI：標普期貨、納指期貨、比特幣、黃金、原油、VIX、10年美債、油金比。"""
+    out = []
+    fut = {x["name"]: x for x in data["us_futures"]["futures"] if x.get("status") == "ok" and x.get("last")}
+    if fut.get("標普500期貨"):
+        x = fut["標普500期貨"]
+        out.append(("標普500期貨", f"{x['last']:.0f}", "up" if (x['chg_pct'] or 0) >= 0 else "down"))
+    if fut.get("納斯達克期貨"):
+        x = fut["納斯達克期貨"]
+        out.append(("納斯達克期貨", f"{x['last']:.0f}", "up" if (x['chg_pct'] or 0) >= 0 else "down"))
+    for name in ("比特幣", "紐約黃金", "紐約原油"):
+        for a in data["commodities"]["assets"]:
+            if a["name"] == name and a.get("status") == "ok" and a.get("last"):
+                cls = "up" if (a["chg_pct"] or 0) >= 0 else "down"
+                out.append((name, f"{a['last']:.1f}", cls))
+                break
+    for q in data["yf_quotes"]["quotes"]:
+        if q.get("sym") == "^VIX" and q.get("status") == "ok":
+            out.append(("VIX", f"{q['last']:.1f}", "flat"))
+    y = data["rates"].get("yields")
+    if y and y.get("y10") is not None:
+        out.append(("10年美債", f"{y['y10']:.2f}%", "flat"))
+    if data["oil_gold"].get("ratio"):
+        out.append(("油金比", f"{data['oil_gold']['ratio']:.3f}", "flat"))
+    return out
 
-    # ---- 图1：牛熊街货双向条形图 ----
-    bull = street.get("bull", []) if street.get("status") == "ok" else []
-    bear = street.get("bear", []) if street.get("status") == "ok" else []
-    spot = None
-    if fut and fut.get("hsi_cash"):
-        spot = fut["hsi_cash"].get("last")
-    if bull or bear:
-        bands: dict[int, dict] = {}
-        for strike, oi in bull:
-            bands.setdefault(int(strike), {"bull": 0.0, "bear": 0.0})["bull"] = float(oi)
-        for strike, oi in bear:
-            bands.setdefault(int(strike), {"bull": 0.0, "bear": 0.0})["bear"] = float(oi)
-        strikes = sorted(bands.keys(), reverse=True)  # 高→低
-        cat = [f"{s}-{s+99}" for s in strikes]
-        bull_vals = [bands[s]["bull"] for s in strikes]
-        bear_vals = [-bands[s]["bear"] for s in strikes]
-        option: dict[str, Any] = {
-            "tooltip": {"trigger": "axis", "axisPointer": {"type": "shadow"},
-                        "formatter": "function(ps){var s='';ps.forEach(function(p){if(p.value!==0){s+=p.marker+p.seriesName+': '+Math.abs(p.value)+'<br>';}});return s;}"},
-            "legend": {"data": ["牛证街货", "熊证街货"], "top": 0},
-            "grid": {"left": 80, "right": 80, "top": 32, "bottom": 40},
-            "xAxis": {"type": "value", "name": "街货量",
-                      "axisLabel": {"formatter": "function(v){return Math.abs(v);}"}},
-            "yAxis": {"type": "category", "data": cat, "name": "收回价区间", "inverse": False},
-            "series": [
-                {"name": "牛证街货", "type": "bar", "data": bull_vals,
-                 "itemStyle": {"color": config.CHART_STYLE["bull_color"]}, "stack": "s"},
-                {"name": "熊证街货", "type": "bar", "data": bear_vals,
-                 "itemStyle": {"color": config.CHART_STYLE["bear_color"]}, "stack": "s"},
-            ],
+
+def _build_charts(data):
+    charts = {}
+
+    # 1. 重點股盤前漲跌
+    ok = [x for x in data["us_stocks"]["stocks"] if x.get("status") == "ok" and x.get("chg_pct") is not None]
+    if ok:
+        ok_sorted = sorted(ok, key=lambda x: x["chg_pct"])
+        charts["stocks"] = {
+            "names": [f"{x['name']} {x['code']}" for x in ok_sorted],
+            "vals": [x["chg_pct"] for x in ok_sorted],
         }
-        if spot is not None:
-            option["series"].append({
-                "type": "line", "data": [spot] * len(cat), "name": "现货",
-                "symbol": "none", "silent": True, "tooltip": {"show": False},
-                "lineStyle": {"color": config.CHART_STYLE["spot_color"], "width": 1, "type": "dashed"},
-                "markLine": {"silent": True, "symbol": "none",
-                             "lineStyle": {"color": config.CHART_STYLE["spot_color"], "type": "dashed"},
-                             "label": {"formatter": f"现货 {spot:,.0f}", "position": "insideEndTop"},
-                             "data": [{"yAxis": spot}]},
-            })
-        js.append(_echarts_init("chart_street", option))
-    else:
-        js.append(_echarts_init("chart_street", {
-            "title": {"text": "牛熊街货数据暂缺（" + (street.get("note") or "接口暂不可用") + "）",
-                      "left": "center", "top": "middle", "textStyle": {"fontSize": 13, "color": "#9CA3AF"}},
-            "xAxis": {"type": "value", "show": False},
-            "yAxis": {"type": "category", "show": False},
-            "series": [],
-        }))
 
-    # ---- 图2：恒指/恒生科技近 8 日 + 基差 ----
-    dates = [r["date"] for r in hist.get("HSI", [])]
-    hsi_line = [r["close"] for r in hist.get("HSI", [])]
-    htech_line = [r["close"] for r in hist.get("HSTECH", [])]
-    basis = fut.get("basis")
-    basis_note = f"（期现基差 {basis:+.2f} 点）" if basis is not None else "（基差暂缺）"
-    js.append(_echarts_init("chart_trend", {
-        "tooltip": {"trigger": "axis"},
-        "legend": {"data": ["恒指", "恒生科技"], "top": 0},
-        "grid": {"left": 60, "right": 60, "top": 32, "bottom": 30},
-        "xAxis": {"type": "category", "data": dates},
-        "yAxis": [{"type": "value", "name": "指数"}, {"type": "value", "name": "基差", "splitLine": {"show": False}}],
-        "series": [
-            {"name": "恒指", "type": "line", "data": hsi_line, "smooth": True, "itemStyle": {"color": "#2563EB"}},
-            {"name": "恒生科技", "type": "line", "data": htech_line, "smooth": True, "itemStyle": {"color": "#7C3AED"}},
-        ],
-        "title": {"text": basis_note, "left": "right", "textStyle": {"fontSize": 12, "color": "#6B7280"}},
-    }))
-    return "\n".join(js)
+    # 2. 資產全景（大宗 + 外匯 + VIX + DXY）
+    assets = []
+    for a in data["commodities"]["assets"]:
+        if a.get("status") == "ok" and a.get("chg_pct") is not None:
+            assets.append((a["name"], a["chg_pct"]))
+    for p in data["fx"]["pairs"]:
+        if p.get("status") == "ok" and p.get("chg_pct") is not None:
+            assets.append((p["name"], p["chg_pct"]))
+    for q in data["yf_quotes"]["quotes"]:
+        if q.get("cat") in ("vol", "fx") and q.get("status") == "ok" and q.get("chg_pct") is not None:
+            assets.append((q["name"], q["chg_pct"]))
+    if assets:
+        assets_sorted = sorted(assets, key=lambda x: x[1])
+        charts["assets"] = {"names": [x[0] for x in assets_sorted], "vals": [x[1] for x in assets_sorted]}
+
+    # 3. 美債收益率
+    y = data["rates"].get("yields")
+    if y and any(v is not None for v in (y.get("y2"), y.get("y10"), y.get("y30"))):
+        names, vals = [], []
+        for k, n in (("y2", "2年期"), ("y10", "10年期"), ("y30", "30年期")):
+            if y.get(k) is not None:
+                names.append(n)
+                vals.append(y[k])
+        charts["rates"] = {"names": names, "vals": vals, "spread": y.get("spread_10_2")}
+
+    # 4. 油金比近30日
+    og = data["oil_gold"]
+    if og.get("series") and len(og["series"]["dates"]) > 1:
+        charts["og"] = {"dates": og["series"]["dates"], "vals": og["series"]["vals"]}
+
+    # 5. 亞洲/歐洲
+    mk = [x for x in data["asia_europe"]["markets"] if x.get("status") == "ok" and x.get("chg_pct") is not None]
+    if mk:
+        mk_sorted = sorted(mk, key=lambda x: x["chg_pct"])
+        charts["markets"] = {"names": [x["name"] for x in mk_sorted], "vals": [x["chg_pct"] for x in mk_sorted]}
+
+    # 6. VIX 近30日
+    vh = data["vix_history"]
+    if vh.get("status") == "ok" and len(vh["dates"]) > 1:
+        charts["vix"] = {"dates": vh["dates"], "vals": vh["vals"]}
+
+    return charts
 
 
-def _echarts_init(dom_id: str, option: dict) -> str:
-    """生成 ECharts 初始化代码（option 整体序列化，保证 JS 语法正确）。"""
-    return f"""echarts.init(document.getElementById('{dom_id}')).setOption({json.dumps(option, ensure_ascii=False)});"""
+def write_outputs(data: dict, content: str, reasoning: str, out_dir) -> None:
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "briefing.md").write_text(render_markdown(data, content, reasoning), encoding="utf-8")
+    (out_dir / "briefing.html").write_text(render_html(data, content, reasoning), encoding="utf-8")
+    (out_dir / "reasoning.md").write_text(reasoning or "（無推理鏈）", encoding="utf-8")

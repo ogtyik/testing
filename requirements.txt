@@ -1,6 +1,4 @@
 requests>=2.31
-openai>=1.30
+openai>=1.0
 yfinance>=0.2.40
-beautifulsoup4>=4.12
-lxml>=5.0
 python-dotenv>=1.0

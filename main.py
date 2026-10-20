@@ -1,117 +1,64 @@
 # -*- coding: utf-8 -*-
-"""入口：采集 → 生成 → 渲染 → 输出。
-
-用法：
-    python main.py                 # 用当天（Asia/Shanghai）日期运行
-    BRIEFING_DATE=2026-10-20 python main.py   # 指定日期（回测/调试）
-环境变量：NVIDIA_API_KEY（必填，GitHub Secrets 或 .env）
-"""
-from __future__ import annotations
-
+"""美股盤前簡報 — 主流程（採集 → LLM → 渲染 → 推送）"""
 import datetime as dt
 import json
-import logging
 import os
 import sys
-import zoneinfo
+from pathlib import Path
 
-from dotenv import load_dotenv
+from briefing import config, llm, notify, prompt, render, sources
 
-from briefing import config, llm, prompt, render, sources
-
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-log = logging.getLogger("main")
-
-load_dotenv(config.BASE_DIR / ".env")
-
-TZ = zoneinfo.ZoneInfo("Asia/Shanghai")
+ROOT = Path(__file__).resolve().parent
 
 
-def last_trading_date(d: dt.date) -> dt.date:
-    """最近一个交易日（周一→周五，其余 -1 天；节假日未精确处理，数据以实际可取得为准）。"""
-    if d.weekday() == 0:      # 周一 → 上周五
+def last_trade_date(d: dt.date) -> dt.date:
+    """最近一個交易日（週一→週五，其餘 -1 天；美股節假日未精確處理，數據以實際可取得爲準）。"""
+    if d.weekday() == 0:      # 週一 → 上週五
         return d - dt.timedelta(days=3)
-    if d.weekday() == 6:      # 周日 → 上周五
+    if d.weekday() == 6:      # 週日 → 上週五
         return d - dt.timedelta(days=2)
     return d - dt.timedelta(days=1)
 
 
-def load_state() -> dict:
-    if config.STATE_FILE.exists():
-        try:
-            return json.loads(config.STATE_FILE.read_text(encoding="utf-8"))
-        except Exception:
-            return {}
-    return {}
+def main():
+    print("=== 美股盤前簡報 ===")
+    today = dt.date.fromisoformat(config.BRIEFING_DATE) if config.BRIEFING_DATE else dt.date.today()
+    ltd = last_trade_date(today)
+    print(f"簡報日期: {today} | 上一交易日: {ltd}")
 
+    print("\n[1/5] 採集數據 ...")
+    data = sources.collect_all(today, ltd)
+    for k in ("us_stocks", "us_indexes", "us_futures", "commodities", "fx", "yf_quotes", "rates", "oil_gold", "earnings", "asia_europe", "vix_history"):
+        v = data[k]
+        st = v.get("status", "n/a") if isinstance(v, dict) else "n/a"
+        print(f"  {k}: {st}")
+    # 存原始數據（除錯用，不入 git）
+    state_dir = ROOT / "state"
+    state_dir.mkdir(exist_ok=True)
+    (state_dir / f"raw_{today.isoformat()}.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
-def save_state(state: dict, data: dict) -> None:
-    """把本期南向资金追加进历史，形成跨天连续趋势。"""
-    hist = state.setdefault("southbound_history", [])
-    today = data["southbound"].get("today") or {}
-    if today.get("date") and today.get("total") is not None:
-        exists = [h for h in hist if h.get("date") == today["date"]]
-        if not exists:
-            hist.append({"date": today["date"], "total": round(today["total"], 2),
-                         "sh2hk": today.get("sh2hk"), "sz2hk": today.get("sz2hk")})
-            hist.sort(key=lambda h: h["date"])
-            state["southbound_history"] = hist[-30:]
-    state["last_run"] = data["briefing_date"]
-    config.STATE_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+    print("\n[2/5] 生成簡報（NVIDIA）...")
+    messages = prompt.build_messages(data)
+    mock = os.getenv("MOCK_LLM", "").lower() in ("1", "true", "yes")
+    content, reasoning = llm.generate_briefing(messages, mock=mock)
+    print(f"  LLM OK: content={len(content)} chars, reasoning={len(reasoning)} chars")
 
+    print("\n[3/5] 渲染 ...")
+    out_dir = ROOT / "output" / today.isoformat()
+    render.write_outputs(data, content, reasoning, out_dir)
+    print(f"  輸出目錄: {out_dir}")
+    print(f"  檔案: briefing.md / briefing.html / reasoning.md")
 
-def main() -> int:
-    # 1. 日期
-    env_date = os.environ.get("BRIEFING_DATE", "").strip()
-    today = dt.date.fromisoformat(env_date) if env_date else dt.datetime.now(TZ).date()
-    ltd = last_trading_date(today)
-    log.info("briefing_date=%s last_trade_date=%s", today, ltd)
+    print("\n[4/5] 推送 Discord ...")
+    files = [out_dir / "briefing.html"]
+    ok, detail = notify.send_discord([str(f) for f in files])
+    print(f"  Discord: {'成功' if ok else '失敗'} ({detail})")
 
-    # 2. 采集
-    state = load_state()
-    data = sources.collect_all(today, ltd.isoformat(), state)
-    log.info("data collected: us=%s adr=%s fut=%s south=%s ccass=%s cbbc=%s",
-             data["us_market"].get("status"), data["adr"].get("status"),
-             data["futures"].get("status"), data["southbound"].get("status"),
-             data["ccass"].get("status"), data["cbbc_street"].get("status"))
-
-    # 3. 生成
-    result = llm.generate_briefing(prompt.SYSTEM_PROMPT, prompt.build_user_prompt(data))
-
-    # 4. 渲染
-    out_dir = config.OUTPUT_DIR / today.isoformat()
-    out_dir.mkdir(parents=True, exist_ok=True)
-    render.render_markdown(result.content, result.reasoning, data, out_dir)
-    render.render_html(data, result.content, out_dir)
-    save_state(state, data)
-
-    # 4.5 Discord 推送（可选：配置了 DISCORD_WEBHOOK_URL 才发送）
-    if config.DISCORD_WEBHOOK_URL:
-        from briefing import notify
-        md_text = (out_dir / "briefing.md").read_text(encoding="utf-8")
-        summary = notify.build_summary(data, md_text)
-        files = [out_dir / "briefing.html"]  # 用户要求：Discord 只发 briefing.html
-        ok = notify.send_discord(config.DISCORD_WEBHOOK_URL, summary, files)
-        log.info("discord push: %s", "ok" if ok else "skipped/failed")
-    else:
-        log.info("DISCORD_WEBHOOK_URL 未配置，跳过 Discord 推送")
-
-    # 5. 摘要（GitHub Actions 日志可见）
-    print("\n===== 简报生成完成 =====")
-    print(f"日期: {today}")
-    print(f"输出目录: {out_dir}")
-    print(f"正文: {len(result.content)} 字 | 推理链: {len(result.reasoning)} 字")
-    print("文件: briefing.md / briefing.html" + (" / reasoning.md" if result.reasoning else ""))
-    print("=" * 26)
-    return 0
+    print("\n[5/5] 完成")
+    if not ok:
+        print(f"  ⚠️ Discord 推送未成功: {detail}")
+    return 0 if ok else 2
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except llm.LLMConfigError as e:
-        log.error("%s", e)
-        sys.exit(2)
-    except Exception as e:  # noqa: BLE001
-        log.exception("运行失败: %s", e)
-        sys.exit(1)
+    sys.exit(main())
