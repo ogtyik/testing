@@ -90,9 +90,7 @@ def main() -> int:
         from briefing import notify
         md_text = (out_dir / "briefing.md").read_text(encoding="utf-8")
         summary = notify.build_summary(data, md_text)
-        files = [out_dir / "briefing.md", out_dir / "briefing.html"]
-        if (out_dir / "reasoning.md").exists():
-            files.append(out_dir / "reasoning.md")
+        files = [out_dir / "briefing.html"]  # 用户要求：Discord 只发 briefing.html
         ok = notify.send_discord(config.DISCORD_WEBHOOK_URL, summary, files)
         log.info("discord push: %s", "ok" if ok else "skipped/failed")
     else:

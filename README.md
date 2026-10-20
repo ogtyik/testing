@@ -58,12 +58,12 @@ python main.py
 | 美股指数/板块/权重股 | 新浪财经 `hq.sinajs.cn` | — | 已验证 |
 | 港股/ADR/汇率 | 新浪财经 `rt_hk*` / `gb_*` / `fx_*` | — | ADR 折算比见 `briefing/config.py`，拆股后需复核 |
 | 恒指期货（夜期） | 新浪 `hf_HSI` | yfinance `HSI=F` | OI 无免费源，简报注明暂缺 |
-| 2Y/10Y 美债 | FRED `fredgraph.csv`（重试×3） | — | runner 偶发超时，已加重试 |
+| 2Y/10Y 美债 | FRED `fredgraph.csv`（重试×3） | yfinance `^TNX`/`^FVX`/`^IRX` | runner 上 FRED 偶发超时，失败自动切 yfinance（2Y 无对应符号时暂缺） |
 | VIX / DXY / 亚太指数 | yfinance | 新浪 | — |
 | 南向资金 | 东方财富 `kamt/get` | — | 万元口径换算为亿元；休市占位值（净流入=当日额度）自动识别为暂缺 |
 | 恒指/恒生科技历史序列 | 腾讯财经 `fqkline/get`（hkHSI / hkHSTECH） | yfinance `^HSI` | Yahoo 无 `^HSTECH` 符号，恒生科技改走腾讯接口 |
 | CCASS 持仓 | 港交所 CCASS 搜索表单 | — | 标准 ASP.NET 流程（`__EVENTTARGET=btnSearch`）；部分网络环境会被拦截，失败自动降级 |
-| 牛熊街货分布 | 港交所每日牛熊证报告 xls | — | 接口不稳，失败自动降级为「数据暂缺」并保留图表占位 |
+| 牛熊街货分布 | 恒生银行牛熊证超级市场 `cbbcBandChart` JSON 接口 | — | 与豆包原定时任务同源（相对期指张数口径）；港交所每日 xls 实测全 404，已弃用 |
 
 > 数据源均为免费公开接口，未配置任何第三方 Key；部分接口对**数据中心 IP（含 GitHub Runner）**存在限流/拦截可能，脚本已做多级降级，不会中断整份简报。
 
@@ -82,7 +82,7 @@ python main.py
 
 ## 五、Discord 自动推送
 
-配置了 `DISCORD_WEBHOOK_URL` 后，每次简报生成完毕会自动推送到 Discord 频道（含摘要文本 + `briefing.md` / `briefing.html` / `reasoning.md` 附件）。
+配置了 `DISCORD_WEBHOOK_URL` 后，每次简报生成完毕会自动推送到 Discord 频道（含摘要文本 + **`briefing.html` 附件**；按用户要求只发 HTML，不发 `briefing.md` / `reasoning.md`）。
 
 **创建 Webhook（1 分钟）：**
 1. Discord 桌面/网页端 → 进入目标频道 → 齿轮图标「编辑频道」
@@ -96,7 +96,7 @@ python main.py
 
 ## 六、已知限制
 
-- **牛熊证街货 / CCASS**：免费接口不稳定，脚本会降级并在简报头部注明「数据暂缺」，不阻断其他模块。
+- **CCASS**：免费接口不稳定（标准 ASP.NET 表单流程），脚本会降级并在简报头部注明「数据暂缺」，不阻断其他模块。
 - **新闻/财报事件**：未接入新闻 API，模块 7 的事件面基于权重股与板块强弱推断，并标注为「推测」。
 - **节假日**：不维护完整交易日历，数据以接口实际可取得的最新值为主。
 - **思考链**：nemotron 思考过程较长，单次运行（含采集）通常 1~4 分钟，Actions 超时上限 20 分钟。

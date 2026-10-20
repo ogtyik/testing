@@ -47,6 +47,19 @@ def build_summary(data: dict, md_text: str) -> str:
     return f"📊 港股盘前简报 {date}\n\n{body}"
 
 
+def _mime_for(fp: Path) -> str:
+    """按扩展名给出附件 MIME 类型（Discord 里 HTML 附件可正确打开渲染）。"""
+    ext = fp.suffix.lower()
+    return {
+        ".html": "text/html; charset=utf-8",
+        ".md": "text/markdown; charset=utf-8",
+        ".txt": "text/plain; charset=utf-8",
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".pdf": "application/pdf",
+    }.get(ext, "application/octet-stream")
+
+
 def send_discord(
     webhook_url: Optional[str],
     summary: str,
@@ -65,7 +78,8 @@ def send_discord(
             }
             for i, fp in enumerate(files):
                 if fp.exists():
-                    multipart[f"files[{i}]"] = (fp.name, fp.read_bytes(), "text/plain")
+                    mime = _mime_for(fp)
+                    multipart[f"files[{i}]"] = (fp.name, fp.read_bytes(), mime)
             r = requests.post(webhook_url, files=multipart, timeout=30)
             if r.status_code in (200, 204):
                 log.info("Discord 推送成功（content+附件，%d 个文件）", len([f for f in files if f.exists()]))

@@ -3,10 +3,12 @@
 
 数据源设计（全部免 API Key）：
 - 新浪财经 hq.sinajs.cn：美股指数/行业ETF/大市值美股/ADR/港股/恒指期货/汇率（主源，已验证）
-- FRED fredgraph.csv：2Y/10Y 美债收益率（主源，已验证）
+- FRED fredgraph.csv：2Y/10Y 美债收益率（主源；runner 偶发超时，yfinance 备用）
 - 东方财富 push2 kamt：南向资金（主源，已验证）
-- yfinance：VIX / 美元指数 / 亚太指数（备用源，处理 cookie+crumb）
-- 港交所 CCASS / 牛熊证日报：标准表单流程（best-effort，失败优雅降级）
+- yfinance：VIX / 美元指数 / 亚太指数 / 美债备用（备用源，处理 cookie+crumb）
+- 腾讯财经 fqkline：恒指/恒生科技历史序列（主源）
+- 港交所 CCASS：标准表单流程（best-effort，失败优雅降级）
+- 恒生银行牛熊证超级市场 cbbcBandChart：牛熊街货分布（与豆包原任务同源，已验证）
 
 每个采集函数都不抛异常：失败时返回空值/None，并在返回结构中标记 source_status。
 """
@@ -168,7 +170,7 @@ def collect_rates_and_assets() -> dict:
     """模块2：美债 2Y/10Y（FRED 主源 + yfinance 备用）、油、金、VIX、DXY。"""
     out = {"yields": {}, "commodities": {}, "vix": None, "dxy": None, "source": {}}
 
-    # 美债：FRED（GitHub runner 上偶发超时，加重试）
+    # 美债：FRED（GitHub runner 上偶发超时，加重试；仍失败则 yfinance 备用）
     def _fred():
         url = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS2,DGS10"
         r = requests.get(url, headers=UA, timeout=30)
@@ -182,6 +184,17 @@ def collect_rates_and_assets() -> dict:
     if fred.get("y2") and fred.get("y10"):
         out["yields"] = {"date": fred.get("date"), "y2": fred["y2"], "y10": fred["y10"]}
         out["source"]["yields"] = "fred"
+    else:
+        # FRED 备用：yfinance 美债收益率（runner 上已验证 yfinance 可用）
+        yf_yields = {}
+        for key, ticker in (("y10", "^TNX"), ("y5", "^FVX"), ("y3m", "^IRX")):
+            v = _safe(lambda t=ticker: yf_last(t), None)
+            if v and v.get("last") is not None:
+                yf_yields[key] = v["last"]
+        if yf_yields:
+            out["yields"] = {"date": dt.date.today().isoformat(), **yf_yields,
+                             "note": "FRED 主源超时，改由 yfinance 提供（2Y 无对应符号，暂缺）"}
+            out["source"]["yields"] = "yfinance"
 
     # 油/金（新浪期货）
     codes = ",".join(config.COMMODITY_SINA.values())
@@ -487,46 +500,59 @@ def collect_ccass(date_str: str) -> dict:
 def collect_cbbc_street(date_str: str) -> dict:
     """模块9：恒指牛熊证街货分布（双向条形图数据源）。
 
-    候选源：港交所每日牛熊证报告 xls（每日发布，URL 含日期）。
-    免费无 key 的街货接口极不稳定，失败时返回 missing，由渲染层给出占位说明。
+    数据源：恒生银行认股证及牛熊证超级市场 cbbcBandChart JSON 接口
+    （https://www.cbbc.hangseng.com/zh-cn/cbbc/cbbc-outstanding-chart 页面的数据接口，
+    与豆包原定时任务同源；港交所每日 xls 已实测各种 URL 模式全 404，属死路）。
+
+    接口字段（已实测）：
+    - mainData[]: {fr, to, ty(bull/bear), d1..d6(相对期指张数近6日), o1..o6(对冲股数千)}
+    - furtherData: {sdate(实际数据日期), sumBull[6], sumBear[6], udates[6]}
+
+    d1 = 最新交易日相对期指张数（豆包原任务口径：如 24,600-24,699 区 1,237 张）。
     """
     try:
-        y, m, d = date_str.split("-")
-        url = f"https://www.hkex.com.hk/eng/stat/smstat/cbbc/daily/{y}/cbbc{y}{m}{d}.xls"
+        # 恒生接口的 sdate 接受 YYYY-MM-DD / YYYY/MM/DD，实际数据日期以 furtherData.sdate 为准
+        url = ("https://www.cbbc.hangseng.com/zh-cn/data/cbbcBandChart"
+               f"?pricedetails=0&ucode=HSI&step=10&spread=100&sdate={date_str}")
         r = requests.get(url, headers=UA, timeout=30)
-        if r.status_code != 200 or len(r.content) < 5000:
-            return {"status": "missing", "note": "港交所牛熊证每日报告未取到，街货数据本期暂缺"}
-        # 解析 xls：工作表含牛证/熊证街货明细（列含收回价、街货量）
-        import xlrd
-        wb = xlrd.open_workbook(file_contents=r.content)
-        buckets = []
-        for sh in wb.sheets():
-            header = [str(sh.cell_value(0, c)).strip() for c in range(sh.ncols)]
-            if not any("收回" in h for h in header):
+        r.raise_for_status()
+        j = r.json()
+        md = j.get("mainData") or []
+        if not md:
+            return {"status": "missing", "note": "恒生街货接口未返回数据，本期暂缺"}
+        bulls, bears = [], []
+        for item in md:
+            ty = item.get("ty")
+            fr = _to_float(item.get("fr"))
+            d1 = _to_float(item.get("d1"))  # 最新交易日相对期指张数
+            if fr is None or d1 is None:
                 continue
-            col_idx = {h: i for i, h in enumerate(header)}
-            i_strike = col_idx.get("收回價") or col_idx.get("收回价") or 0
-            i_oi = next((col_idx.get(k) for k in ("街貨量", "街货量", "街貨(份)", "街货(份)") if k in col_idx), None)
-            if i_oi is None:
-                continue
-            for row in range(1, sh.nrows):
-                strike = _to_float(sh.cell_value(row, i_strike))
-                oi = _to_float(sh.cell_value(row, i_oi))
-                if strike is not None and oi is not None:
-                    buckets.append({"strike": strike, "oi": oi})
-        if not buckets:
-            return {"status": "missing", "note": "报告解析为空，街货数据本期暂缺"}
-        bulls = [b for b in buckets if b["strike"] < 100000]
-        bears = [b for b in buckets if b["strike"] >= 100000]
-        # 按收回价区间聚合（100 点一档），输出按 高→低 排列
-        def _agg(items):
-            d = {}
-            for b in items:
-                band = int(b["strike"] // 100 * 100)
-                d[band] = d.get(band, 0) + b["oi"]
-            return sorted(d.items(), key=lambda kv: -kv[0])
-        return {"status": "ok", "bull": _agg(bulls), "bear": _agg(bears), "date": date_str,
-                "note": "街货量单位：份（近似期指合约换算见简报正文）"}
+            if ty == "bull":
+                bulls.append((int(fr), round(d1, 1)))
+            elif ty == "bear":
+                bears.append((int(fr), round(d1, 1)))
+        # 高→低排列（渲染层 y 轴按此顺序）
+        bulls.sort(key=lambda kv: -kv[0])
+        bears.sort(key=lambda kv: -kv[0])
+        if not bulls and not bears:
+            return {"status": "missing", "note": "恒生街货接口返回空表，本期暂缺"}
+        fd = j.get("furtherData") or {}
+        sum_bull = fd.get("sumBull") or []
+        sum_bear = fd.get("sumBear") or []
+        ratio_note = ""
+        if sum_bull and sum_bear:
+            try:
+                tb, tr = float(sum_bull[0]), float(sum_bear[0])
+                if tb + tr > 0:
+                    ratio_note = (f"牛证 {tb/(tb+tr)*100:.1f}% : 熊证 {tr/(tb+tr)*100:.1f}%"
+                                  f"（数据日期 {fd.get('sdate') or date_str} 收市后）")
+            except (TypeError, ValueError):
+                pass
+        return {"status": "ok", "bull": bulls, "bear": bears,
+                "date": fd.get("sdate") or date_str,
+                "ratio": ratio_note,
+                "unit": "相对期指张数（恒生银行官网口径）",
+                "note": ratio_note}
     except Exception as e:  # noqa: BLE001
         log.warning("CBBC street unavailable: %s", e)
         return {"status": "missing", "note": "牛熊街货数据源暂不可用，本期暂缺"}
