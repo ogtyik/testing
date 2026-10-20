@@ -1,244 +1,202 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-Hant">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>港股盘前简报 2026-10-20</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>美股盤前簡報 2026-10-20</title>
 <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
 <style>
-  body { font-family: -apple-system, "Microsoft YaHei", sans-serif; margin: 0; background: #F9FAFB; color: #111827; }
-  .wrap { max-width: 1080px; margin: 0 auto; padding: 24px 16px 64px; }
-  h1 { font-size: 22px; }
-  .charts { display: flex; flex-wrap: wrap; gap: 16px; margin: 20px 0; }
-  .chart-box { background: #fff; border: 1px solid #E5E7EB; border-radius: 8px; padding: 8px; flex: 1 1 46%; min-width: 340px; }
-  .chart-box h3 { font-size: 14px; margin: 6px 10px; color: #374151; }
-  .chart { width: 100%; height: 420px; }
-  .briefing { background: #fff; border: 1px solid #E5E7EB; border-radius: 8px; padding: 16px 24px; line-height: 1.75; }
-  .briefing h2 { font-size: 18px; margin: 20px 0 8px; border-left: 4px solid #2563EB; padding-left: 10px; }
-  .briefing h3 { font-size: 15px; }
-  .briefing pre { background: #F3F4F6; padding: 10px 14px; border-radius: 6px; overflow-x: auto; }
-  .briefing code { background: #F3F4F6; padding: 1px 5px; border-radius: 4px; }
-  .briefing table { border-collapse: collapse; margin: 10px 0; }
-  .briefing th, .briefing td { border: 1px solid #E5E7EB; padding: 6px 10px; }
-  .briefing blockquote { margin: 0; padding: 4px 14px; border-left: 4px solid #D1D5DB; color: #6B7280; }
-  .note { color: #6B7280; font-size: 13px; }
+  :root { --up:#DC2626; --down:#2563EB; --flat:#9CA3AF; --ink:#111827; --sub:#6B7280; --bg:#F8FAFC; --card:#FFFFFF; --line:#E5E7EB; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'Microsoft JhengHei','PingFang TC','Noto Sans TC',sans-serif; background:var(--bg); color:var(--ink); line-height:1.7; }
+  .wrap { max-width:960px; margin:0 auto; padding:24px 16px 48px; }
+  header { padding:24px 0 16px; border-bottom:3px solid var(--ink); margin-bottom:24px; }
+  h1 { font-size:26px; letter-spacing:1px; }
+  .meta { color:var(--sub); font-size:13px; margin-top:6px; }
+  .disclaimer { background:#FEF3C7; border:1px solid #FDE68A; color:#92400E; font-size:13px; padding:8px 12px; border-radius:8px; margin:12px 0 24px; }
+  h2 { font-size:19px; margin:28px 0 12px; padding-left:10px; border-left:4px solid var(--ink); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 12px 8px; margin:10px 0; }
+  .chart { width:100%; height:340px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:12px 0; }
+  .kpi { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  .kpi .k { font-size:12px; color:var(--sub); }
+  .kpi .v { font-size:20px; font-weight:600; margin-top:2px; }
+  .kpi .d { font-size:12px; margin-top:2px; }
+  .up { color:var(--up); } .down { color:var(--down); } .flat { color:var(--flat); }
+  article { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:20px 22px; margin-top:12px; }
+  article h3 { font-size:16px; margin:18px 0 8px; color:var(--ink); }
+  article p, article li { font-size:14.5px; }
+  article ul { padding-left:20px; }
+  details { margin-top:16px; font-size:13px; color:var(--sub); }
+  details summary { cursor:pointer; }
+  details pre { background:#111827; color:#E5E7EB; padding:12px; border-radius:8px; overflow-x:auto; font-size:12px; margin-top:8px; white-space:pre-wrap; }
+  table { border-collapse:collapse; width:100%; font-size:13.5px; margin:8px 0; }
+  th,td { border:1px solid var(--line); padding:6px 10px; text-align:left; }
+  th { background:#F1F5F9; }
+  .missing { color:var(--sub); font-style:italic; }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>每日港股盘前简报（2026-10-20）</h1>
-  <p class="note">数据时点：2026-10-19 收盘 / 隔夜美股及夜期 ｜ 生成：NVIDIA nemotron-3-ultra-550b-a55b</p>
-  <div class="charts">
-    <div class="chart-box"><h3>恒指牛熊证街货分布（收回价指数区间 高→低，牛蓝/熊红）</h3><div id="chart_street" class="chart"></div></div>
-    <div class="chart-box"><h3>恒指/恒生科技近 8 日收盘与期现基差</h3><div id="chart_trend" class="chart"></div></div>
-  </div>
-  <div class="briefing">
-<h3>港股盘前简报 | 2026-10-20</h3>
+  <header>
+    <h1>🇺🇸 美股盤前簡報</h1>
+    <div class="meta">日期：2026-10-20 ｜ 上一交易日：2026-10-19 ｜ 生成方式：NVIDIA nvidia/nemotron-3-ultra-550b-a55b</div>
+  </header>
+  <div class="disclaimer">⚠️ 本簡報由 AI 自動生成，僅供參考，不構成任何投資建議。</div>
 
-<blockquote><strong>开盘总判断</strong>：<strong>大概率低开震荡（偏向下行，概率约 65%）。</strong> 隔夜美股科技强金融弱、纳指大涨 1.11%，但港股核心权重 ADR 普遍折价，恒指夜期贴水现货，亚太股市全线下挫（日经 -1.34%、韩国 -3.73%），南向资金数据暂缺，牛熊证街货偏熊（熊证 53.7%），技术面恒指跌破 24000 关口，短期重心下移。</blockquote>
+  <div class="kpis"><div class="kpi"><div class="k">標普500期貨</div><div class="v down">7725</div></div><div class="kpi"><div class="k">納斯達克期貨</div><div class="v down">29610</div></div><div class="kpi"><div class="k">比特幣</div><div class="v down">81397.6</div></div><div class="kpi"><div class="k">紐約黃金</div><div class="v down">4133.0</div></div><div class="kpi"><div class="k">紐約原油</div><div class="v up">100.0</div></div><div class="kpi"><div class="k">VIX</div><div class="v flat">18.7</div></div><div class="kpi"><div class="k">10年美債</div><div class="v flat">5.12%</div></div><div class="kpi"><div class="k">油金比</div><div class="v flat">0.024</div></div></div>
 
-<hr>
+  <h2>重點股盤前報價</h2>
+  <div class="card"><div id="ch_stocks" class="chart"></div></div>
 
-<h2>1. 隔夜美股盘后分析</h2>
-<p><strong>结论：三大指数分化，纳指领涨科技板块，道指微跌；科技/可选消费领涨，金融/工业/公用事业领跌，利好港股科网权重，但宏观利率高位制约估值修复。</strong></p>
+  <h2>資產全景漲跌（實時）</h2>
+  <div class="card"><div id="ch_assets" class="chart"></div></div>
 
-<ul>
-<li><strong>指数表现</strong>：</li>
-</ul>
-<p>  - 道琼斯：51966.03，<strong>-0.07%</strong>（微跌）</p>
-<p>  - 标普 500：7690.73，<strong>+0.41%</strong></p>
-<p>  - 纳斯达克：26430.89，<strong>+1.11%</strong>（显著领涨）</p>
-<ul>
-<li><strong>板块领涨/领跌</strong>（SPDR ETF）：</li>
-</ul>
-<p>  - 领涨：可选消费 <strong>+1.78%</strong>，科技 <strong>+1.36%</strong>，材料 <strong>+0.06%</strong></p>
-<p>  - 领跌：公用事业 <strong>-2.01%</strong>，金融 <strong>-0.83%</strong>，能源/工业 <strong>-0.64%</strong></p>
-<ul>
-<li><strong>权重股</strong>：</li>
-</ul>
-<p>  - 英伟达 +1.38%、亚马逊 +4.98%、特斯拉 +3.76%、谷歌 +1.05%、微软 +0.84%</p>
-<p>  - 苹果 -0.15%、Meta -0.55%</p>
-<ul>
-<li><strong>传导判断</strong>：美股科技巨头普涨，对港股科网（腾讯、美团、小米等）构成<strong>正向支撑</strong>；但金融、能源、工业走弱，拖累港股金融、能源、工业板块。整体看，外围流动性环境偏紧（10Y 美债 5.136%），港股高开动力不足。</li>
-</ul>
+  <h2>美債收益率</h2>
+  <div class="card"><div id="ch_rates" class="chart"></div></div>
 
-<hr>
+  <h2>油金比（近30日）</h2>
+  <div class="card"><div id="ch_og" class="chart"></div></div>
 
-<h2>2. 宏观与资产</h2>
-<p><strong>结论：美债收益率高位（10Y 5.136%），美元指数强势（101.86），原油反弹（WTI 100.79），黄金回调（4137.56），VIX 微升（18.59），风险偏好边际降温，对港股估值形成压制。</strong></p>
+  <h2>亞洲收盤 / 歐洲盤中</h2>
+  <div class="card"><div id="ch_markets" class="chart"></div></div>
 
-<ul>
-<li><strong>美债</strong>：10Y <strong>5.136%</strong>（+2.9bp）、5Y 4.929%、3M 4.075%，<strong>2Y 数据暂缺</strong>；长端利率高位，利差隐含紧缩预期未消。</li>
-<li><strong>美元指数 DXY</strong>：<strong>101.86</strong>（+0.05%），强势美元令港股外资流入承压。</li>
-<li><strong>大宗商品</strong>：</li>
-</ul>
-<p>  - WTI 原油：<strong>100.79</strong>（+2.29%，隔夜大涨），利好中海油等能源权重。</p>
-<p>  - COMEX 黄金：<strong>4137.56</strong>（-0.54%），高位回调，避险情绪略降。</p>
-<ul>
-<li><strong>恐慌指数 VIX</strong>：<strong>18.59</strong>（+0.87%），仍处低位但微升，短期风险偏好边际走弱。</li>
-<li><strong>VHSI（恒指波指）</strong>：<strong>本期数据暂缺</strong>；参考 VIX 微升，港股隐波或维持高位震荡。</li>
-</ul>
+  <h2>VIX 近30日</h2>
+  <div class="card"><div id="ch_vix" class="chart"></div></div>
 
-<hr>
+  <h2>📄 盤前簡報正文</h2>
+  <article>### 一、摘要
+- 標普500期貨盤前報 7725.20 點，跌 0.25%；納斯達克期貨跌 0.35%，道瓊斯期貨跌 0.27%，科技權重股領跌盤前氣氛。
+- 亞洲市場全面下挫，韓國 KOSPI 重挫 3.73% 領跌，日經與恒指均跌逾 1%，歐洲三大指數盤中同步下探逾 0.8%，風險厭惡情緒蔓延。
+- VIX 恐慌指數升至 18.73，漲 1.63%，顯示短期避險需求上升，但仍處中性偏低區間。
+- 美債收益率曲線維持緩陡，10 年期 5.12%、2 年期 4.93%，利差 19 基點，長端承壓對成長股估值構成壓制。
+- 今日關注 NFLX（10/20）、META 與 TSLA（10/21）財報，以及原油漲 1.44% 對通膨預期的邊際影響。
 
-<h2>3. ADR 盘前折价</h2>
-<p><strong>结论：核心权重 ADR 普遍折价（-0.56% 至 -2.1%），指向恒指、恒生科技</strong>低开 0.5%-1.0%<strong>；仅美团 ADR 暗示微溢价（因港股昨收涨 0.53%），但整体折价占优。</strong></p>
+### 二、隔夜全球市場
+亞洲市場已收盤全線下跌，韓國 KOSPI 暴跌 3.73% 至 5552.74，日經 225 跌 1.34% 至 64075.42，恒生指數跌 1.32% 至 23867.74，半導體與出口鏈遭拋售。歐洲盤中延續弱勢，德國 DAX 跌 0.83%、法國 CAC40 跌 0.80%、英國富時 100 跌 0.84%，市場消化宏觀不確定性，對美股盤前形成負面指向。
 
-<table><thead><tr><th>标的</th><th>ADR 收盘($)</th><th>隐含港股价(HKD)</th><th>港股昨收(HKD)</th><th>折溢价(%)</th><th>指向</th></tr></thead><tbody>
-<tr><td>腾讯控股</td><td>52.29</td><td>410.39</td><td>417.80</td><td>**-1.77%**</td><td>低开</td></tr>
-<tr><td>阿里巴巴-W</td><td>108.57</td><td>106.51</td><td>108.80</td><td>**-2.10%**</td><td>低开</td></tr>
-<tr><td>美团-W</td><td>19.00</td><td>74.56</td><td>75.70</td><td>**-1.51%**</td><td>低开</td></tr>
-<tr><td>京东集团-SW</td><td>26.78</td><td>105.09</td><td>106.10</td><td>**-0.95%**</td><td>低开</td></tr>
-<tr><td>百度集团-SW</td><td>79.78</td><td>78.27</td><td>79.45</td><td>**-1.49%**</td><td>低开</td></tr>
-<tr><td>网易-S</td><td>125.25</td><td>196.60</td><td>197.70</td><td>**-0.56%**</td><td>微低开</td></tr>
-<tr><td>拼多多</td><td>81.39</td><td>—</td><td>无港股上市</td><td>—</td><td>—</td></tr>
-</tbody></table>
+### 三、美股盤前
+三大指數期貨均呈現回調：標普 500 期貨 7725.20（-0.25%）、納指期貨 29609.60（-0.35%）、道指期貨 52166.76（-0.27%）。重點科技股盤前報價普遍持平於上一交易日收盤（AAPL 342.94、MSFT 533.52、NVDA 217.09、GOOGL 344.18、AMZN 262.45、META 705.44、TSLA 368.06、AVGO 334.59、AMD 538.05、NFLX 69.85），均無超過 ±1% 異動，顯示財報前觀望氣氛濃厚，AI 晶片與大型科技板塊缺乏新催化劑。
 
-<p><em>汇率参考：USDHKD 7.8483。</em>  </p>
-<p><strong>综合指向</strong>：ADR 折价加权平均约 <strong>-1.4%</strong>，预计恒指低开 <strong>150-250 点</strong>，恒生科技指数低开 <strong>0.8%-1.2%</strong>。</p>
+### 四、波動率 VIX
+VIX 現報 18.73，較前一日上漲 1.63%。近 30 日區間大致維持 15-20 低檔震盪，目前處於中性偏低水平，雖有回升但未觸及恐慌閾值（20 以上），反映市場對近期調整幅度預期有限，但對財報季不確定性保持警覺。
 
-<hr>
+### 五、美債與利率
+美債收益率曲線呈緩陡狀：2 年期 4.93%、10 年期 5.12%、30 年期 5.43%，10Y-2Y 利差為 +19 基點（正利差）。長端收益率相對堅挺，反映終端利率預期與財政供給擔憂，較高的無風險利率對高估值成長股（如 AI、雲端）形成持續估值壓制。
 
-<h2>4. 夜期与期指</h2>
-<p><strong>结论：恒指夜期收 23850.3，贴水现货 17.4 点（基差 -17.44），夜盘高低波动 52 点，指向今日</strong>低开 100-200 点<strong>后震荡；OI 数据暂缺，无法判断多空换仓方向。</strong></p>
+### 六、外匯與美元
+美元指數 DXY 微跌 0.06% 至 101.75。歐元兌美元漲 0.11% 至 1.1222，英鎊漲 0.55% 至 1.3375，美元兌日圓跌 0.29% 至 158.02。非美貨幣普遍走強顯示美元短線修正，利好美股海外營收換算與大宗商品定價，但幅度有限，尚未改變強美元趨勢。
 
-<ul>
-<li><strong>恒指期货（夜盘）</strong>：最新 <strong>23850.3</strong>，开 23871，高 23887，低 23835，前结 23880。</li>
-<li><strong>恒指现货（昨日收盘）</strong>：<strong>23867.74</strong>（-1.32%）。</li>
-<li><strong>基差</strong>：期货 - 现货 = <strong>-17.44 点</strong>（贴水），显示期指对今日开盘持<strong>谨慎偏空</strong>态度。</li>
-<li><strong>未平仓合约（OI）</strong>：<strong>本期数据暂缺</strong>（无免费数据源）。</li>
-<li><strong>开盘指向</strong>：夜期收于现货下方，且夜盘重心下移，预计现货开盘于 <strong>23750-23850</strong> 区间。</li>
-</ul>
+### 七、加密貨幣
+比特幣報 81,397.55 美元，跌 0.54%。近一日波動收斂，與納指期貨同向下行，風險資產聯動特徵明顯，資金避險傾向導致加密資產承壓，關注 8 萬關口支撐得失。
 
-<hr>
+### 八、貴金屬
+紐約黃金報 4,133.04 美元/盎司，跌 0.77%；白銀報 57.36 美元，跌 0.45%。實質利率維持高位（10 年期名義收益率 5.12%），降低無息黃金吸引力；美元雖軟但未大幅貶值，避險需求未能轉化為金價上漲動能。
 
-<h2>5. 南向资金</h2>
-<p><strong>结论：本期数据暂缺（东财接口休市未刷新），无法给出前一交易日净流入/流出及连续趋势；结合港股近期回调，警惕南向资金可能转为净流出或大幅缩量。</strong></p>
+### 九、能源與大宗商品
+WTI 原油漲 1.44% 至 100.01 美元/桶，重上百元關口，供給端擔憂（地緣/庫存）支撐油價。天然氣暴漲 21.77% 至 3.69 美元/百萬英熱，或受天氣預期與庫存數據驅動。銅價數據顯示異常漲幅（+9906.39% 至 657.87），疑為數據源錯誤或單位變更，參考價值有限，建議以 LME 銅為準。
 
-<ul>
-<li><strong>状态</strong>：<code>missing</code>，接口返回占位值。</li>
-<li><strong>风险提示</strong>：近 5 个交易日恒指累计跌超 3%，若南向资金连续流出将加剧抛压；若后续数据显示净买入，或为反弹支撑。<strong>请留盘后公布实时数据复核。</strong></li>
-</ul>
+### 十、油金比解讀
+油金比現值 0.0242（原油/黃金）。近期原油上漲、黃金下跌雙向推升比率，暗示市場對增長/通脹預期佔優於避險情緒。若比率持續攀升，傳導至股市利好能源與週期股，但需警惕高油價對消費與通膨的負面反饋。
 
-<hr>
+### 十一、今日關注與風險
+- **財報密集期**：NFLX 盤後發布（10/20），META、TSLA 將於 10/21 公佈，指引與用戶增長數據將決定科技股短線方向。
+- **收益率壓制**：10 年期債息守穩 5.12% 上方，若進一步衝高恐拖累高倍數成長股估值回調。
+- **VIX 爬升**：恐慌指數回升至 18.73，若突破 20 可能觸發程式化賣壓。
+- **地緣與能源**：油價站上 100 美元，若持續將加劇通膨黏性預期，限制聯準會轉向空間。
+- **數據異常**：銅價數據疑誤，操作時請交叉驗證 LME/COMEX 官方報價。
 
-<h2>6. 权重板块速览</h2>
-<p><strong>结论：科网受美股科技提振或企稳回升，金融/地产承压，能源受油价支撑抗跌，消费分化。</strong></p>
+### 十二、免責聲明
+本簡報由 AI 自動生成，僅供參考，不構成任何投資建議。</article>
 
-<table><thead><tr><th>板块</th><th>隔夜美股对应板块</th><th>港股核心权重昨收表现</th><th>今日预期</th><th>重点观察</th></tr></thead><tbody>
-<tr><td>**科网/互联网**</td><td>科技 +1.36%、可选消费 +1.78%</td><td>腾讯 -1.77%、阿里 -3.59%、美团 +0.53%、小米 +1.5%</td><td>**企稳/弱反弹**（ADR 折价限制涨幅）</td><td>腾讯 410 支撑、美团 75 关口、小米 27 阻力</td></tr>
-<tr><td>**金融/银行**</td><td>金融 -0.83%</td><td>汇丰 -3.34%、建行 -0.86%、工行 -1.32%、中行 -0.49%、平安 -1.70%</td><td>**延续回调**（高息环境压净息差，汇丰跌幅最大）</td><td>汇丰 144 防守、四大行估值安全边际</td></tr>
-<tr><td>**能源**</td><td>能源 -0.64%</td><td>中海油 +1.09%</td><td>**抗跌/偏强**（WTI 破百支撑）</td><td>中海油 24.2 关口</td></tr>
-<tr><td>**内房/地产**</td><td>无直接对标</td><td>数据未单独列出，参考金融弱</td><td>**弱势震荡**（政策预期落空风险）</td><td>关注龙头成交量</td></tr>
-<tr><td>**消费/医药**</td><td>必需消费 -0.47%、医疗 -0.60%</td><td>安踏 -2.44%、友邦 -0.82%、创科 -1.22%</td><td>**分化**（高端消费韧性>大众消费）</td><td>安踏 76 支撑、友邦 72 关口</td></tr>
-<tr><td>**电信/公用**</td><td>公用事业 -2.01%</td><td>中移动 -0.56%</td><td>**防御属性显现**，低位震荡</td><td>中移动 80 关口</td></tr>
-</tbody></table>
-
-<hr>
-
-<h2>7. 港股今日焦点</h2>
-<p><strong>结论：亚太股市全线大跌（韩国领跌 -3.73%），A 股数据异常（显示 0 与巨额涨幅，疑采集错误），港股焦点在</strong>科网能否脱离外围弱势独立企稳<strong>、</strong>金融股能否止跌<strong>、</strong>南向资金动向<strong>三大看点。</strong></p>
-
-<ul>
-<li><strong>亚太市场</strong>：</li>
-</ul>
-<p>  - 日经 225：64075.4，<strong> -1.34%</strong></p>
-<p>  - 韩国 KOSPI：5552.7，<strong> -3.73%</strong>（半导体/出口链重挫）</p>
-<p>  - 台湾加权：46292.9，<strong> -0.93%</strong></p>
-<ul>
-<li><strong>A 股</strong>：上证/深证/创业板指数<strong>数据异常（last=0，pct 异常大）</strong>，<strong>本期暂缺有效参考</strong>；建议盘中关注实时行情。</li>
-<li><strong>焦点推演（标注为推测）</strong>：</li>
-</ul>
-<p>  1. <strong>科网「以跌代跌」后的超跌反弹</strong>：美股科技大涨提供情绪缓冲，但 ADR 折价显示海外估值折让未修复，<strong>推测</strong>早盘低开后受美股期货/现货支撑尝试收窄跌幅。</p>
-<p>  2. <strong>汇丰控股跌幅扩大</strong>：隔夜欧股银行股普跌 + 美元强势，<strong>推测</strong>今日继续领跌蓝筹，拖累恒指权重。</p>
-<p>  3. <strong>中海油护盘</strong>：WTI 重回 100 美元，<strong>推测</strong>成为盘面为数不多的绿盘权重。</p>
-<p>  4. <strong>半导体产业链溢出</strong>：台积电 ADR/台股弱势，<strong>推测</strong>港股半导体相关（中芯国际、华虹等）承压。</p>
-
-<hr>
-
-<h2>8. CCASS 核心权重持仓变动（精简版）</h2>
-<p><strong>结论：最新数据为 2026-10-19，仅展示前十大持仓占比，无日度增减变动数据；核心托管商（中登、汇丰、花旗）占比极高，反映南向/外资通道集中度高，短期筹码锁定度强，缺乏增减仓信号。</strong></p>
-
-<table><thead><tr><th>代码</th><th>名称</th><th>前三大参与者（持仓占比）</th><th>备注</th></tr></thead><tbody>
-<tr><td>00700</td><td>腾讯控股</td><td>汇丰 32.36%、中登(A00003) 6.82%、花旗 6.47%</td><td>外资/南向通道高度集中</td></tr>
-<tr><td>09988</td><td>阿里巴巴-W</td><td>汇丰 32.56%、花旗 13.49%、中登(A00004) 5.05%</td><td>花旗占比显著高于腾讯</td></tr>
-<tr><td>03690</td><td>美团-W</td><td>汇丰 33.77%、中登(A00004) 11.26%、花旗 7.87%</td><td>南向通道(A00004)占比最高</td></tr>
-<tr><td>00005</td><td>汇丰控股</td><td>汇丰 9.55%、中登(A00003) 8.37%、恒生银行 2.94%</td><td>本行自持+托管双重身份</td></tr>
-<tr><td>00939</td><td>建设银行</td><td>汇丰 13.97%、中登(A00003) 12.97%、花旗 3.42%</td><td>两大通道合计超 26%</td></tr>
-<tr><td>01398</td><td>工商银行</td><td>中登(A00003) 33.91%、汇丰 28.13%、中登(A00004) 7.40%</td><td>南向通道绝对主导</td></tr>
-<tr><td>00941</td><td>中国移动</td><td>中登(A00003) 9.34%、中登(A00004) 3.95%、汇丰 3.49%</td><td>南向持仓占比相对较低</td></tr>
-<tr><td>02318</td><td>中国平安</td><td>汇丰 41.19%、中登(A00003) 9.50%、花旗 8.69%</td><td>汇丰托管占比极高（>40%）</td></tr>
-</tbody></table>
-
-<p><em>注：CCASS 仅提供快照持仓，无每日增减变动，<strong>本期增减仓数据暂缺</strong>。</em></p>
-
-<hr>
-
-<h2>9. 牛熊证街货分布分析</h2>
-<p><strong>结论：数据日期 2026-10-16（距今 2 个交易日），牛熊比 46.3:53.7，</strong>熊证占优<strong>；牛证重仓 23600-23700（下方支持），熊证重仓 24600-24800（上方压力），当前恒指 23868 处于「空档区」，</strong>杀熊风险位 24600，杀牛风险位 23500<strong>。</strong></p>
-
-<ul>
-<li><strong>街货比例</strong>：牛证 <strong>46.3%</strong> : 熊证 <strong>53.7%</strong>（偏熊）</li>
-<li><strong>牛证下方重货支持带</strong>（相对期指张数）：</li>
-</ul>
-<p>  - 23700：736.7 万张</p>
-<p>  - 23600：1168.4 万张（<strong>最大单一档位</strong>）</p>
-<p>  - 23500：808.3 万张</p>
-<ul>
-<li><strong>熊证上方重货阻力带</strong>：</li>
-</ul>
-<p>  - 24600：1236.7 万张（<strong>最大单一档位</strong>）</p>
-<p>  - 24700：525.7 万张</p>
-<p>  - 24800：504.8 万张</p>
-<p>  - 24500：471.2 万张</p>
-<ul>
-<li><strong>贴价动向</strong>：近期牛证贴价持续走扩（数据暂缺，推测），熊证贴价收窄，显示散户加仓看跌。</li>
-<li><strong>风险位</strong>：</li>
-</ul>
-<p>  - <strong>向上杀熊触发位</strong>：<strong>24600</strong>（熊证密集区，若突破需防短线多头爆发）</p>
-<p>  - <strong>向下杀牛触发位</strong>：<strong>23500</strong>（牛证密集区，跌破将引发止损盘加速下行）</p>
-
-<hr>
-
-<h2>10. 关键支持/阻力位</h2>
-<p><strong>结论：恒指关键支撑 23700/23500（牛证重仓+前低），阻力 24000/24200（心理关口+5日线）；恒生科技支撑 4000/3950，阻力 4100/4170。牛熊街货区间与技术位高度重合，有效性增强。</strong></p>
-
-<h3>恒生指数 (HSI)</h3>
-<table><thead><tr><th>位置</th><th>价位</th><th>依据</th><th>牛熊验证</th></tr></thead><tbody>
-<tr><td>**强阻力 2**</td><td>24200</td><td>10/13 高点 24345 回落趋势线、5 日线</td><td>熊证 24200 无重货，但 24400-24600 密集</td></tr>
-<tr><td>**强阻力 1**</td><td>24000</td><td>整数关口、夜期高点 23887 上方、牛证 24000 220 万张</td><td>牛证 24000 有回补压力</td></tr>
-<tr><td>**现价**</td><td>23868</td><td>昨日收盘</td><td>—</td></tr>
-<tr><td>**强支撑 1**</td><td>23700</td><td>牛证最大重仓 736 万张、10/8 低点 23785 附近</td><td>**牛证重仓区核心**</td></tr>
-<tr><td>**强支撑 2**</td><td>23500</td><td>牛证 1168 万张超级重仓、心理整数关</td><td>**杀牛风险线**，跌破看 23200</td></tr>
-</tbody></table>
-
-<h3>恒生科技指数 (HSTECH)</h3>
-<table><thead><tr><th>位置</th><th>价位</th><th>依据</th></tr></thead><tbody>
-<tr><td>**阻力 1**</td><td>4100</td><td>10/16 收盘 4108、整数关口</td></tr>
-<tr><td>**阻力 2**</td><td>4170</td><td>10/14 高点 4174、5 日线</td></tr>
-<tr><td>**现价**</td><td>4046</td><td>昨日收盘 4045.91</td></tr>
-<tr><td>**支撑 1**</td><td>4000</td><td>整数关口、10/15 低点 4061 下方</td></tr>
-<tr><td>**支撑 2**</td><td>3950</td><td>10/8 低点 4073 向下延伸、缺口支撑</td></tr>
-</tbody></table>
-
-<hr>
-
-<h2>11. 开盘预测总结</h2>
-<p><strong>大概率判断：低开震荡偏弱（高开概率 <15%，低开概率 ~65%，平开震荡 ~20%）。</strong>  </p>
-<p>预计开盘区间：<strong>恒指 23750-23850</strong>，恒生科技 <strong>4000-4020</strong>。</p>
-
-<h3>今日重点观察清单（3-5 条）</h3>
-<p>1. <strong>ADR 折价能否收窄</strong>：盘中关注腾讯、阿里、美团 ADR 隐含价与现货价差，若折价收窄至 -0.5% 以内，反弹可持续性增强。</p>
-<p>2. <strong>23700/23600 牛证支持带得失</strong>：早盘若快速下探 23700 附近获买盘承接，日内企稳概率大；跌破 23600 触发杀牛，目标看 23500。</p>
-<p>3. <strong>汇丰控股能否止跌企稳 144</strong>：作为最大权重金融股，汇丰走势直接决定恒指重心；若跌破 144 看 142。</p>
-<p>4. <strong>南向资金实时流向（9:30-10:00）</strong>：若开盘半小时净流入超 10 亿，可做多反抽；若净流出，守空为主。</p>
-<p>5. <strong>美股期货/现货盘前走势</strong>：纳指期货若维持绿盘，港股科网抗跌；若美股期货转跌，港股午后加速下行风险骤增。</p>
-  </div>
-  <p class="note">本简报由自动数据采集与模型生成，仅供研究参考，不构成投资建议。</p>
+  <details><summary>🧠 模型推理鏈（點擊展開）</summary><pre>The user wants a pre-market briefing for US stocks based on the provided data for 2026-10-20.
+I need to follow the 12-section structure strictly, using Traditional Chinese, only using provided data, distinguishing pre-market vs close, and keeping it professional and data-driven.</pre></details>
 </div>
 <script>
-echarts.init(document.getElementById('chart_street')).setOption({"tooltip": {"trigger": "axis", "axisPointer": {"type": "shadow"}, "formatter": "function(ps){var s='';ps.forEach(function(p){if(p.value!==0){s+=p.marker+p.seriesName+': '+Math.abs(p.value)+'<br>';}});return s;}"}, "legend": {"data": ["牛证街货", "熊证街货"], "top": 0}, "grid": {"left": 80, "right": 80, "top": 32, "bottom": 40}, "xAxis": {"type": "value", "name": "街货量", "axisLabel": {"formatter": "function(v){return Math.abs(v);}"}}, "yAxis": {"type": "category", "data": ["25300-25399", "25200-25299", "25100-25199", "25000-25099", "24900-24999", "24800-24899", "24700-24799", "24600-24699", "24500-24599", "24400-24499", "24000-24099", "23900-23999", "23800-23899", "23700-23799", "23600-23699", "23500-23599", "23400-23499", "23300-23399", "23200-23299", "23100-23199"], "name": "收回价区间", "inverse": false}, "series": [{"name": "牛证街货", "type": "bar", "data": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 220.3, 311.3, 373.1, 736.7, 1168.4, 808.3, 550.8, 354.8, 145.5, 296.6], "itemStyle": {"color": "#2563EB"}, "stack": "s"}, {"name": "熊证街货", "type": "bar", "data": [-130.4, -168.7, -205.0, -387.0, -592.3, -504.8, -525.7, -1236.7, -471.2, -292.5, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0], "itemStyle": {"color": "#DC2626"}, "stack": "s"}, {"type": "line", "data": [23867.74, 23867.74, 23867.74, 23867.74, 23867.74, 23867.74, 23867.74, 23867.74, 23867.74, 23867.74, 23867.74, 23867.74, 23867.74, 23867.74, 23867.74, 23867.74, 23867.74, 23867.74, 23867.74, 23867.74], "name": "现货", "symbol": "none", "silent": true, "tooltip": {"show": false}, "lineStyle": {"color": "#111827", "width": 1, "type": "dashed"}, "markLine": {"silent": true, "symbol": "none", "lineStyle": {"color": "#111827", "type": "dashed"}, "label": {"formatter": "现货 23,868", "position": "insideEndTop"}, "data": [{"yAxis": 23867.74}]}}]});
-echarts.init(document.getElementById('chart_trend')).setOption({"tooltip": {"trigger": "axis"}, "legend": {"data": ["恒指", "恒生科技"], "top": 0}, "grid": {"left": 60, "right": 60, "top": 32, "bottom": 30}, "xAxis": {"type": "category", "data": ["2026-10-08", "2026-10-09", "2026-10-12", "2026-10-13", "2026-10-14", "2026-10-15", "2026-10-16", "2026-10-20"]}, "yAxis": [{"type": "value", "name": "指数"}, {"type": "value", "name": "基差", "splitLine": {"show": false}}], "series": [{"name": "恒指", "type": "line", "data": [23785.79, 24211.35, 24271.2, 24345.22, 24314.17, 24062.72, 24186.83, 23867.74], "smooth": true, "itemStyle": {"color": "#2563EB"}}, {"name": "恒生科技", "type": "line", "data": [4073.38, 4197.84, 4169.57, 4136.63, 4174.47, 4060.99, 4108.24, 4045.91], "smooth": true, "itemStyle": {"color": "#7C3AED"}}], "title": {"text": "（期现基差 -17.44 点）", "left": "right", "textStyle": {"fontSize": 12, "color": "#6B7280"}}});
+(function(){
+  var charts = {"stocks": {"names": ["蘋果 AAPL", "微軟 MSFT", "輝達 NVDA", "Alphabet GOOGL", "亞馬遜 AMZN", "Meta META", "特斯拉 TSLA", "博通 AVGO", "超微半導體 AMD", "奈飛 NFLX"], "vals": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}, "assets": {"names": ["紐約黃金", "比特幣", "紐約白銀", "美元兌日圓", "美元指數DXY", "歐元兌美元", "英鎊兌美元", "紐約原油", "VIX恐慌指數", "美國天然氣", "美銅"], "vals": [-0.77, -0.54, -0.45, -0.29, -0.06, 0.11, 0.55, 1.44, 1.63, 21.77, 9906.39]}, "rates": {"names": ["2年期", "10年期", "30年期"], "vals": [4.93, 5.12, 5.43], "spread": 0.19}, "markets": {"names": ["韓國KOSPI", "恒生科技指數", "日經225", "恒生指數", "德國DAX", "英國富時100", "法國CAC40"], "vals": [-3.73, -1.52, -1.34, -1.32, -0.82, -0.81, -0.8]}};
+  function base(title) {
+    return {
+      title: { text: title, left: 'center', textStyle: { fontSize: 14, color: '#111827' } },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+      grid: { left: 60, right: 40, top: 44, bottom: 40 },
+      backgroundColor: '#FFFFFF'
+    };
+  }
+  var colors = { up: '#DC2626', down: '#2563EB', flat: '#9CA3AF' };
+
+  if (charts.stocks) {
+    var opt = base('重點股盤前漲跌幅 (%)');
+    opt.xAxis = { type: 'value' };
+    opt.yAxis = { type: 'category', data: charts.stocks.names, axisLabel: { fontSize: 12 } };
+    opt.series = [{
+      type: 'bar', data: charts.stocks.vals, barWidth: '60%',
+      itemStyle: { color: function(p) { return p.value >= 0 ? colors.up : colors.down; } },
+      label: { show: true, position: 'right', formatter: '{c}%' }
+    }];
+    echarts.init(document.getElementById('ch_stocks')).setOption(opt);
+  }
+  if (charts.assets) {
+    var opt = base('資產全景漲跌幅 (%)');
+    opt.xAxis = { type: 'category', data: charts.assets.names, axisLabel: { rotate: 30, fontSize: 11 } };
+    opt.yAxis = { type: 'value' };
+    opt.series = [{
+      type: 'bar', data: charts.assets.vals, barWidth: '55%',
+      itemStyle: { color: function(p) { return p.value >= 0 ? colors.up : colors.down; } },
+      label: { show: true, position: 'top', formatter: '{c}%' }
+    }];
+    echarts.init(document.getElementById('ch_assets')).setOption(opt);
+  }
+  if (charts.rates) {
+    var opt = base('美債收益率 (%)');
+    opt.xAxis = { type: 'category', data: charts.rates.names, axisLabel: { fontSize: 12 } };
+    opt.yAxis = { type: 'value' };
+    opt.series = [{
+      type: 'bar', data: charts.rates.vals, barWidth: '50%',
+      itemStyle: { color: '#F59E0B' },
+      label: { show: true, position: 'top', formatter: '{c}%' }
+    }];
+    if (charts.rates.spread !== null) {
+      opt.graphic = [{ type:'text', left:'center', top:4, style:{ text:'10年-2年利差：' + charts.rates.spread + ' pp', fill:'#111827', fontSize:12 } }];
+    }
+    echarts.init(document.getElementById('ch_rates')).setOption(opt);
+  }
+  if (charts.og) {
+    var opt = base('油金比趨勢（原油 ÷ 黃金）');
+    opt.tooltip = { trigger: 'axis' };
+    opt.xAxis = { type: 'category', data: charts.og.dates, axisLabel: { fontSize: 10 } };
+    opt.yAxis = { type: 'value', scale: true };
+    opt.series = [{
+      type: 'line', data: charts.og.vals, smooth: true, symbol: 'none',
+      lineStyle: { color: '#2563EB', width: 2 },
+      areaStyle: { color: 'rgba(37,99,235,0.08)' }
+    }];
+    echarts.init(document.getElementById('ch_og')).setOption(opt);
+  }
+  if (charts.markets) {
+    var opt = base('亞洲收盤 / 歐洲盤中漲跌幅 (%)');
+    opt.xAxis = { type: 'category', data: charts.markets.names, axisLabel: { rotate: 25, fontSize: 11 } };
+    opt.yAxis = { type: 'value' };
+    opt.series = [{
+      type: 'bar', data: charts.markets.vals, barWidth: '55%',
+      itemStyle: { color: function(p) { return p.value >= 0 ? colors.up : colors.down; } },
+      label: { show: true, position: 'top', formatter: '{c}%' }
+    }];
+    echarts.init(document.getElementById('ch_markets')).setOption(opt);
+  }
+  if (charts.vix) {
+    var opt = base('VIX 近30日');
+    opt.tooltip = { trigger: 'axis' };
+    opt.xAxis = { type: 'category', data: charts.vix.dates, axisLabel: { fontSize: 10 } };
+    opt.yAxis = { type: 'value', scale: true };
+    opt.series = [{
+      type: 'line', data: charts.vix.vals, smooth: true, symbol: 'none',
+      lineStyle: { color: '#DC2626', width: 2 },
+      areaStyle: { color: 'rgba(220,38,38,0.08)' }
+    }];
+    echarts.init(document.getElementById('ch_vix')).setOption(opt);
+  }
+})();
 </script>
 </body>
 </html>
