@@ -1,31 +1,202 @@
 # -*- coding: utf-8 -*-
-"""美股盤前簡報 — Discord 推送（只發 briefing.html）"""
-import mimetypes
+"""港股盤前簡報 — Discord 推送（Embed 文字摘要 + briefing.html）
+
+文字訊息包含四大欄位（自動從簡報正文提取）：
+  1. 開盤總判斷      → 開篇結論 / 「摘要」章節
+  2. 開盤預測總結    → 「11. 開盤預測總結」
+  3. 隔夜美股盤後分析 → 「1. 隔夜美股盤後分析」
+  4. 宏觀與資產      → 「2. 宏觀與資產」
+
+長度控制：Discord 單條消息 content ≤ 2000 字符、Embed 合計 ≤ 6000 字符；
+本模組只發送一條消息（一句 content + 單個 Embed 四欄位 + briefing.html 附件），
+每欄位截斷至 1000 字符，不發送構建日誌。
+"""
+from __future__ import annotations
+
+import json
+import logging
 from pathlib import Path
+from typing import Optional
 
 import requests
 
 from . import config
 
+log = logging.getLogger("briefing.notify")
+
+DISCORD_URL = config.DISCORD_WEBHOOK_URL
+MAX_CONTENT = 2000
+
+# 欄位長度上限（Discord field value 上限 1024，留餘量）
+_FIELD_MAX = 1000
+_EMBED_TOTAL_MAX = 5000
+
+# 四大欄位與章節關鍵詞
+_SECTIONS = [
+    ("開盤總判斷", ["開盤總判斷", "總判斷", "摘要", "開盤判斷"]),
+    ("開盤預測總結", ["開盤預測總結", "預測總結", "重點觀察", "今日觀察"]),
+    ("隔夜美股盤後分析", ["隔夜", "美股盤後"]),
+    ("宏觀與資產", ["宏觀"]),
+]
+
+
+def build_summary(data: dict, md_text: str) -> str:
+    """（保留兼容）從簡報正文提取摘要文本（前 2000 字符內的關鍵開頭）。"""
+    date = data.get("briefing_date", "-")
+    head = md_text.strip().splitlines()
+    lines = []
+    for line in head:
+        s = line.strip()
+        if not s:
+            continue
+        if s.startswith("## ") and lines:
+            break
+        lines.append(s)
+    body = "\n".join(lines)
+    if len(body) > MAX_CONTENT:
+        body = body[: MAX_CONTENT - 1] + "…"
+    return f"📊 港股盤前簡報 {date}\n\n{body}"
+
 
 def _mime_for(fp: Path) -> str:
-    if fp.suffix == ".html":
-        return "text/html; charset=utf-8"
-    return mimetypes.guess_type(str(fp))[0] or "application/octet-stream"
+    """按擴展名給出附件 MIME 類型（Discord 里 HTML 附件可正確打開渲染）。"""
+    ext = fp.suffix.lower()
+    return {
+        ".html": "text/html; charset=utf-8",
+        ".md": "text/markdown; charset=utf-8",
+        ".txt": "text/plain; charset=utf-8",
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".pdf": "application/pdf",
+    }.get(ext, "application/octet-stream")
 
 
-def send_discord(files, title="🇺🇸 美股盤前簡報"):
-    """推送簡報到 Discord。files = 要上傳的本地文件路徑列表。
-    返回 (ok, detail)。webhook 未配置時返回 (False, '未配置')。
+def _extract_sections(md_text: str):
+    """定位簡報正文並按 '## ' 標題切分。
+
+    簡報 md 結構：頭部（# 標題/引用/可用性提示）→ 開篇總判斷（可無標題）→
+    正文（LLM 的 11 個模組，## 標題）→ 推理鏈（<details>）。
+    返回 [(標題, 正文)]；開篇無標題段落視為「開盤總判斷（開篇）」。
     """
-    if not config.DISCORD_WEBHOOK_URL:
-        return False, "未配置 DISCORD_WEBHOOK_URL"
-    payload = {"username": "美股盤前簡報", "content": title}
-    fs = [("file", (Path(f).name, open(f, "rb"), _mime_for(Path(f)))) for f in files]
+    lines = md_text.splitlines()
+    # 推理鏈起點
+    detail_idx = len(lines)
+    for i, ln in enumerate(lines):
+        if "<details>" in ln or "推理鏈" in ln or "思考過程" in ln:
+            detail_idx = i
+            break
+
+    def _is_head_line(s: str) -> bool:
+        """頭部模式行（引用/加粗提示/列表/分隔線），非開篇正文。"""
+        return (s.startswith("> ") or s.startswith("**") or s.startswith("- ")
+                or s.startswith("* ") or s == "---" or s == "***")
+
+    sections = []
+    cur_title, cur_body = None, []
+    prelude = []
+    for ln in lines[:detail_idx]:
+        if ln.startswith("## "):
+            if cur_title:
+                sections.append((cur_title, "\n".join(cur_body).strip()))
+            elif prelude:
+                sections.append(("開盤總判斷（開篇）", "\n".join(prelude).strip()))
+                prelude = []
+            cur_title, cur_body = ln[4:].strip(), []
+        elif ln.startswith("# "):
+            continue  # 主標題跳過
+        elif cur_title:
+            cur_body.append(ln)
+        elif ln.strip() and not _is_head_line(ln):
+            prelude.append(ln)
+    if cur_title:
+        sections.append((cur_title, "\n".join(cur_body).strip()))
+    elif prelude:
+        sections.append(("開盤總判斷（開篇）", "\n".join(prelude).strip()))
+    return sections
+
+
+def _group_sections(md_text: str):
+    """把正文章節歸入四大欄位。返回 {欄位名: 文字}。"""
+    groups = {name: "" for name, _ in _SECTIONS}
+    for title, body in _extract_sections(md_text):
+        for name, keys in _SECTIONS:
+            if any(k in title for k in keys):
+                groups[name] = (groups[name] + "\n\n" + body).strip()
+                break
+    return groups
+
+
+def _clip(text: str, limit: int) -> str:
+    """截斷到 limit 字符（優先在換行處截，保證不切斷句子）。"""
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    idx = cut.rfind("\n")
+    if idx > limit * 0.6:
+        cut = cut[:idx]
+    return cut.rstrip() + "…（詳見 HTML）"
+
+
+def _build_embed(md_text: str, date: str):
+    """構建單個 Embed：四欄位（開盤總判斷/開盤預測總結/隔夜美股盤後分析/宏觀與資產）。"""
+    groups = _group_sections(md_text)
+    fields = []
+    used = 0
+    for name, _ in _SECTIONS:
+        body = groups.get(name, "").strip()
+        if not body:
+            body = "（本期無此部分內容，詳見 HTML）"
+        body = _clip(body, _FIELD_MAX)
+        fields.append({"name": f"📌 {name}", "value": body, "inline": False})
+        used += len(name) + len(body)
+        if used > _EMBED_TOTAL_MAX:
+            break
+    return {
+        "title": f"📊 港股盤前簡報 {date}",
+        "description": "文字版為重點摘要，完整圖表與正文請查看附件 briefing.html",
+        "color": 0xDC2626,
+        "fields": fields,
+    }
+
+
+def send_discord(
+    webhook_url: Optional[str],
+    md_text: str,
+    files: list[Path],
+    date: str = "",
+) -> bool:
+    """發送到 Discord：一句 content + 單個 Embed（四欄位）+ briefing.html 附件。
+    失敗返回 False（不拋異常，不阻斷主流程）。
+    """
+    if not webhook_url:
+        log.info("DISCORD_WEBHOOK_URL 未配置，跳過 Discord 推送")
+        return False
+    title = f"📊 港股盤前簡報 {date}" if date else "📊 港股盤前簡報"
+    embeds = [_build_embed(md_text, date)] if md_text.strip() else []
+    payload: dict = {
+        "username": "港股盤前簡報",
+        "content": (title + " ｜ 詳細內容見附件") if embeds else title,
+        "embeds": embeds,
+    }
     try:
-        r = requests.post(config.DISCORD_WEBHOOK_URL, data=payload, files=fs, timeout=60)
-        ok = r.status_code in (200, 204)
-        detail = f"HTTP {r.status_code}" + ("" if ok else f": {r.text[:200]}")
-        return ok, detail
-    except Exception as e:
-        return False, f"異常: {e}"
+        if files:
+            multipart = {
+                "payload_json": (None, json.dumps(payload, ensure_ascii=False), "application/json"),
+            }
+            for i, fp in enumerate(files):
+                if fp.exists():
+                    multipart[f"files[{i}]"] = (fp.name, fp.read_bytes(), _mime_for(fp))
+            r = requests.post(webhook_url, files=multipart, timeout=30)
+            if r.status_code in (200, 204):
+                log.info("Discord 推送成功（Embed+附件，%d 個文件）", len([f for f in files if f.exists()]))
+                return True
+            log.warning("Discord multipart 失敗 HTTP %s: %s", r.status_code, r.text[:200])
+        r = requests.post(webhook_url, json=payload, timeout=30)
+        if r.status_code in (200, 204):
+            log.info("Discord 推送成功（純文本）")
+            return True
+        log.warning("Discord 推送失敗 HTTP %s: %s", r.status_code, r.text[:200])
+        return False
+    except Exception as e:  # noqa: BLE001
+        log.warning("Discord 推送異常: %s", e)
+        return False

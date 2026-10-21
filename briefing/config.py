@@ -1,122 +1,80 @@
 # -*- coding: utf-8 -*-
-"""美股盤前簡報 — 配置（模型 / 標的 / 數據源 / 樣式）"""
+"""全局配置：行情代码、ADR 折算比、图表风格常量。"""
+from __future__ import annotations
+
 import os
-from dotenv import load_dotenv
+from pathlib import Path
 
-load_dotenv()
+# ---------- 路径 ----------
+BASE_DIR = Path(__file__).resolve().parent.parent
+OUTPUT_DIR = BASE_DIR / "output"
+STATE_DIR = BASE_DIR / "state"
+STATE_FILE = STATE_DIR / "state.json"
+STATE_DIR.mkdir(exist_ok=True)
+OUTPUT_DIR.mkdir(exist_ok=True)
 
-# ---------- NVIDIA 模型（OpenAI 兼容、流式 + 思考鏈） ----------
-NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1"
-NVIDIA_API_KEY = os.getenv("NVIDIA_API_KEY", "")
-NVIDIA_MODEL = os.getenv("NVIDIA_MODEL", "nvidia/nemotron-3-ultra-550b-a55b")
-LLM_TEMPERATURE = 1.0
-LLM_TOP_P = 0.95
-LLM_MAX_TOKENS = 16384
-LLM_ENABLE_THINKING = True   # extra_body: chat_template_kwargs.enable_thinking
-LLM_RETRIES = 3
-LLM_TIMEOUT = 120
+# ---------- NVIDIA API ----------
+NVIDIA_API_KEY = os.environ.get("NVIDIA_API_KEY", "")
+NVIDIA_BASE_URL = os.environ.get("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1")
+NVIDIA_MODEL = os.environ.get("NVIDIA_MODEL", "nvidia/nemotron-3-ultra-550b-a55b")
+NVIDIA_TEMPERATURE = 1.0
+NVIDIA_TOP_P = 0.95
+NVIDIA_MAX_TOKENS = 16384
+NVIDIA_ENABLE_THINKING = True
 
-# ---------- 簡報日期環境變量（測試用） ----------
-BRIEFING_DATE = os.getenv("BRIEFING_DATE", "")   # 空 = 使用系統日期
+# ---------- Discord 推送（可选）----------
+DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "")
 
-# ---------- 重點美股（新浪 gb_ 盤前實時） ----------
-# 新浪 gb_ 字段：0名稱 1現價(盤前/收盤) 2漲跌幅% 4漲跌額 5今開 6最高 7最低 8-9 52周高低 10成交量 26昨收 27成交量
-US_STOCKS = [
-    # code, 繁體名, 備註
-    ("AAPL", "蘋果", "iPhone/服務"),
-    ("MSFT", "微軟", "雲端/AI"),
-    ("NVDA", "輝達", "AI晶片"),
-    ("GOOGL", "Alphabet", "搜尋/雲端/AI"),
-    ("AMZN", "亞馬遜", "電商/雲端"),
-    ("META", "Meta", "社群/AI"),
-    ("TSLA", "特斯拉", "電動車"),
-    ("AVGO", "博通", "晶片/基建"),
-    ("AMD", "超微半導體", "CPU/GPU"),
-    ("NFLX", "奈飛", "串流"),
-]
-
-# ---------- 美股指數（新浪 gb_$ 昨收） ----------
-US_INDEXES = [
-    # sina_code, 繁體名
-    ("gb_$dji", "道瓊斯工業指數"),
-    ("gb_$inx", "標普500指數"),
-    ("gb_$ixic", "納斯達克綜合指數"),
-]
-
-# ---------- 美股期貨（新浪 hf_ 盤前實時） ----------
-US_FUTURES = [
-    # sina_code, 繁體名, 對應現貨
-    ("hf_ES", "標普500期貨", "標普500指數"),
-    ("hf_NQ", "納斯達克期貨", "納斯達克指數"),
-    ("hf_YM", "道瓊斯期貨", "道瓊斯指數"),
-]
-
-# ---------- 大宗商品與資產（新浪 hf_ 實時） ----------
-COMMODITIES = [
-    # sina_code, 繁體名, 類別
-    ("hf_BTC", "比特幣", "加密貨幣"),
-    ("hf_GC", "紐約黃金", "貴金屬"),
-    ("hf_SI", "紐約白銀", "貴金屬"),
-    ("hf_HG", "美銅", "工業金屬"),
-    ("hf_CL", "紐約原油", "能源"),
-    ("hf_NG", "美國天然氣", "能源"),
-]
-
-# ---------- 外匯（新浪 fx_s 實時） ----------
-FX_PAIRS = [
-    # sina_code, 繁體名, 顯示方向（price = 每1單位外幣兌美元）
-    ("fx_seurusd", "歐元兌美元", "EUR/USD"),
-    ("fx_susdjpy", "美元兌日圓", "USD/JPY"),
-    ("fx_sgbpusd", "英鎊兌美元", "GBP/USD"),
-]
-
-# ---------- yfinance 補充（VIX / DXY / 亞洲 / 歐洲；runner 可用，本機可能限流） ----------
-YF_QUOTES = [
-    # yf_sym, 繁體名, 類別
-    ("^VIX", "VIX恐慌指數", "vol"),
-    ("DX-Y.NYB", "美元指數DXY", "fx"),
-    ("^N225", "日經225", "asia"),
-    ("^KS11", "韓國KOSPI", "asia"),
-    ("^GDAXI", "德國DAX", "europe"),
-    ("^FCHI", "法國CAC40", "europe"),
-    ("^FTSE", "英國富時100", "europe"),
-]
-
-# 亞洲/歐洲 yfinance 指數的收盤/盤中判斷
-YF_INDEX_LAST = ["^N225", "^KS11"]     # 北京 20:30 時已收盤
-YF_INDEX_INTRADAY = ["^GDAXI", "^FCHI", "^FTSE"]  # 北京 20:30 時歐洲盤中
-
-# ---------- 美債收益率（FRED 主 + yfinance 備用） ----------
-FRED_RATES_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv"
-FRED_RATES_IDS = "DGS2,DGS10,DGS30"
-FRED_RATES_NAMES = {"DGS2": "2年期", "DGS10": "10年期", "DGS30": "30年期"}
-YF_RATES = [  # 備用（yfinance），與 FRED 一一對應
-    ("^IRX", "13週", "DGS3M"),
-    ("^FVX", "5年期", "DGS5"),
-    ("^TNX", "10年期", "DGS10"),
-    ("^TYX", "30年期", "DGS30"),
-]
-
-# ---------- 油金比 ----------
-OIL_SYMBOL = "CL=F"     # yfinance 30日序列
-GOLD_SYMBOL = "GC=F"
-
-# ---------- 財報日曆（yfinance，未來7天） ----------
-EARNINGS_STOCKS = ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "AVGO", "AMD", "NFLX"]
-EARNINGS_LOOKAHEAD_DAYS = 7
-
-# ---------- 美東夏令時（影響"盤前"窗口判斷，僅用於標註，不影響 cron） ----------
-US_DST_MONTHS = (3, 11)  # 3月第二個週日開始 / 11月第一個週日結束（含義上）
-
-# ---------- 樣式 ----------
-CHART_STYLE = {
-    "up": "#DC2626",      # 美股慣例：紅漲
-    "down": "#2563EB",    # 藍跌
-    "flat": "#9CA3AF",
-    "spot": "#111827",
-    "grid": "#E5E7EB",
+# ---------- 美股指数 / 行业板块 ETF（新浪 gb_ 代码）----------
+US_INDEX_SINA = {"dji": "gb_dji", "spx": "gb_inx", "ixic": "gb_ixic"}
+US_SECTOR_ETF = {
+    "科技": "gb_xlk", "金融": "gb_xlf", "能源": "gb_xle",
+    "可選消費": "gb_xly", "工業": "gb_xli", "必需消費": "gb_xlp",
+    "公用事業": "gb_xlu", "醫療保健": "gb_xlv", "材料": "gb_xlb",
 }
-ECHARTS_CDN = "https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"
+US_MEGACAP = {
+    "NVDA": "gb_nvda", "AAPL": "gb_aapl", "MSFT": "gb_msft",
+    "GOOGL": "gb_googl", "AMZN": "gb_amzn", "META": "gb_meta", "TSLA": "gb_tsla",
+}
 
-# ---------- Discord ----------
-DISCORD_WEBHOOK_URL = os.getenv("DISCORD_WEBHOOK_URL", "")
+# ---------- ADR 折算（新浪美股代码 + 与港股的兑换比例）----------
+# 折算港股參考價(HKD) = ADR價(USD) × USDHKD ÷ ratio；折溢價 = (折算價 - 港股昨收) / 港股昨收
+# 註：ratio 會因拆股/合股而變化，需定期核對（騰訊1:1、阿里1:8、美團1:2、京東1:2、百度1:8、網易1:5(2020-09-30起)）
+ADR_MAP = {
+    "0700.HK":  {"gb": "gb_tcehy", "name": "騰訊控股", "ratio": 1},
+    "9988.HK":  {"gb": "gb_baba",  "name": "阿里巴巴-W", "ratio": 8},
+    "3690.HK":  {"gb": "gb_mpngy", "name": "美團-W", "ratio": 2},
+    "9618.HK":  {"gb": "gb_jd",    "name": "京東集團-SW", "ratio": 2},
+    "9888.HK":  {"gb": "gb_bidu",  "name": "百度集團-SW", "ratio": 8},
+    "9999.HK":  {"gb": "gb_ntes",  "name": "網易-S", "ratio": 5},
+    "Pinduoduo": {"gb": "gb_pdd",  "name": "拼多多", "ratio": 4, "hk": None},
+}
+
+# ---------- 港股核心权重股（新浪 rt_hk 代码，5 位补零）----------
+HK_CORE = {
+    "00700": "騰訊控股", "09988": "阿里巴巴-W", "03690": "美團-W",
+    "09618": "京東集團-SW", "09888": "百度集團-SW", "01810": "小米集團-W",
+    "00005": "滙豐控股", "00939": "建設銀行", "01398": "工商銀行",
+    "03988": "中國銀行", "00941": "中國移動", "02318": "中國平安",
+    "00883": "中國海洋石油", "01299": "友邦保險", "00388": "香港交易所",
+    "00669": "創科實業", "01024": "快手-W", "02020": "安踏體育",
+}
+# CCASS 重点监控股票（5 位代码）
+CCASS_WATCH = ["00700", "09988", "03690", "00005", "00939", "01398", "00941", "02318"]
+
+# ---------- 亚太/全球指数（yfinance 代码，备用源）----------
+GLOBAL_INDEX_YF = {
+    "日經225": "^N225", "韓國KOSPI": "^KS11", "台灣加權": "^TWII",
+    "VIX": "^VIX", "美元指數DXY": "DX-Y.NYB",
+}
+
+# ---------- 商品（新浪期货代码）----------
+COMMODITY_SINA = {"WTI原油": "hf_CL", "COMEX黃金": "hf_GC"}
+
+# ---------- 图表风格（牛熊街货双向条形图，与原豆包任务保持一致）----------
+CHART_STYLE = {
+    "bull_color": "#2563EB",   # 牛证：蓝色
+    "bear_color": "#DC2626",   # 熊证：红色
+    "spot_color": "#111827",   # 现货价
+    "grid_color": "#E5E7EB",
+}

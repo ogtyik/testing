@@ -1,200 +1,65 @@
 # -*- coding: utf-8 -*-
-"""美股盤前簡報 — 繁體中文提示詞"""
-from . import config
+"""提示词构建：把采集到的市场数据嵌入结构化 prompt，驱动模型生成 11 模块盘前简报。"""
+from __future__ import annotations
+
+import json
+from typing import Any
+
+SYSTEM_PROMPT = (
+    "你是資深港美股盤前分析師。你的任務是根據給定的市場數據，撰寫一份繁體中文的港股盤前市場簡報。\n"
+    "輸出要求：\n"
+    "1. 結論前置：每個模組先給判斷/結論，再給關鍵數據支撐；開篇給出今日開盤總判斷。\n"
+    "2. 只使用輸入數據中的事實，不得編造數字；可結合金融常識做邏輯推演，但推演必須明確標注為「推測」。\n"
+    "3. 若某個模組的數據標記為「數據暫缺」或欄位為空，明確寫「本期數據暫缺」，並給出基於其他模組的風險提示，不要編造。\n"
+    "4. 用 Markdown 輸出，小標題組織，適合在終端/網頁閱讀。\n"
+    "5. 全文繁體中文（台灣/香港用語均可，保持一致），專業、克制、簡潔；不使用誇張措辭。\n"
+    "6. 最後給出「今日重點觀察清單」（3-5 條）。\n"
+)
+
+MODULES_GUIDE = """請嚴格按照以下 11 個模組組織簡報（每個模組一個二級標題）：
+
+## 1. 隔夜美股盤後分析
+三大指數（道瓊斯/標普500/納斯達克）收盤表現；領漲領跌板塊與權重股；對亞太市場的傳導判斷。
+
+## 2. 宏觀與資產
+2Y/10Y 美債收益率及其利差方向；美元指數 DXY；WTI 原油、COMEX 黃金走勢；VIX 風險情緒解讀（VHSI 如暫缺則說明）。
+
+## 3. ADR 盤前折價
+逐隻列出騰訊、阿里、美團等核心權重 ADR 相對港股昨收的折算價與折溢價（%）；折價/溢價對恒指與恒生科技開盤的指向。
+
+## 4. 夜期與期指
+恒指期貨最新價（含夜盤）與恒指現貨的基差方向；若 OI 數據暫缺請註明；給出對今日開盤的指向。
+
+## 5. 南向資金
+前一交易日或最新可得的南向淨流入/流出（港股通滬+深合計）及連續趨勢（結合 history 歷史序列判斷方向）。
+
+## 6. 權重板塊速覽
+科網、金融、能源、內房、消費等板塊今日預期與重點觀察方向（可結合隔夜美股對應板塊與港股權重股表現推演）。
+
+## 7. 港股今日焦點
+亞太市場（日經/KOSPI/台股）與 A 股最新表現；結合數據給出港股今日可能的焦點（數據源不含新聞時，基於權重股與板塊強弱推斷，並標注為推測）。
+
+## 8. CCASS 核心權重持倉變動（精簡版）
+如 CCASS 數據可用，僅列重點權重（騰訊/阿里/美團/滙豐/建行/工行/中移動/平安）的明顯增倉/減倉參與者；不可用則說明暫缺。
+
+## 9. 牛熊證街貨分布分析
+如街貨數據可用：恒指牛熊街貨比例、牛證下方重貨支持帶、熊證上方重貨阻力帶、貼價牛熊動向、殺牛/殺熊風險位。不可用則說明暫缺並給風險提示。
+
+## 10. 關鍵支持/阻力位
+恒指與恒生科技的關鍵技術位（可用近期收盤序列與期貨基差輔助判斷），並與牛熊重貨區（如可用）交叉驗證。
+
+## 11. 開盤預測總結
+給出大概率高開/低開/震盪的判斷（附概率傾向），列出 3-5 條今日重點觀察清單。
+"""
 
 
-def build_messages(data: dict) -> list:
-    """構建模型對話消息。data = sources.collect_all() 的輸出。"""
-    us_stocks = _fmt_stocks(data)
-    us_indexes = _fmt_indexes(data)
-    futures = _fmt_futures(data)
-    commodities = _fmt_commodities(data)
-    fx = _fmt_fx(data)
-    yfq = _fmt_yf(data)
-    rates = _fmt_rates(data)
-    oil_gold = _fmt_oil_gold(data)
-    earnings = _fmt_earnings(data)
-    asia_europe = _fmt_asia_europe(data)
-
-    system = SYSTEM_PROMPT
-    user = f"""今日（{data['briefing_date']}）美股盤前，上一交易日爲 {data['last_trade_date']}。以下爲已抓取的真實數據（部分可能標註「數據暫缺」）：
-
-【重點股盤前報價】
-{us_stocks or '（數據暫缺）'}
-
-【美股指數（上一交易日收盤）】
-{us_indexes or '（數據暫缺）'}
-
-【美股指數期貨（盤前實時）】
-{futures or '（數據暫缺）'}
-
-【大宗商品 / 加密貨幣（實時）】
-{commodities or '（數據暫缺）'}
-
-【外匯（實時）】
-{fx or '（數據暫缺）'}
-
-【VIX / 美元指數 / 亞洲 / 歐洲】
-{yfq or '（數據暫缺）'}
-
-【美債收益率（FRED / yfinance）】
-{rates or '（數據暫缺）'}
-
-【油金比】
-{oil_gold or '（數據暫缺）'}
-
-【重點股財報日曆（未來7天）】
-{earnings or '（數據暫缺）'}
-
-【亞洲收盤 / 歐洲盤中】
-{asia_europe or '（數據暫缺）'}
-
-請嚴格按照系統要求，撰寫繁體中文美股盤前簡報。"""
-
-    return [
-        {"role": "system", "content": system},
-        {"role": "user", "content": user},
-    ]
-
-
-SYSTEM_PROMPT = """你是一位專業的美股盤前市場分析師，擅長結合宏觀、跨資產與資金面撰寫繁體中文盤前簡報。請嚴格遵守以下規則：
-
-1. **輸出語言**：全文使用繁體中文（正體中文），包含標題、正文、數據敘述與專有名詞。
-2. **只使用輸入數據中的事實**：所有數字、漲跌、日期均來自「今日數據」區塊；嚴禁編造、臆測或憑記憶補數據。若某個模組標記「數據暫缺」或字段爲空，請在對應章節明確寫「本期數據暫缺」，不得杜撰數值。
-3. **區分盤前與收盤**：美股報價標明是「盤前」還是「上一交易日收盤」；亞洲市場標「已收盤」，歐洲市場標「盤中」；期貨與大宗商品標「實時」。
-4. **結構**：按以下 11 個章節組織（章節標題用 Markdown 三級標題 ###）：
-   ### 一、摘要
-   3-5 點核心結論，用項目符號列點，每點一句話，含具體數字與方向（例：「標普500期貨盤前 -0.2%，市場等待 CPI」）。
-   ### 二、隔夜全球市場
-   亞洲收盤（恒指、日經、韓國）與歐洲盤中（DAX、CAC、富時）表現，簡述驅動因素與對美股的指向。
-   ### 三、美股盤前
-   指數期貨（標普/納斯達克/道瓊斯）盤前點位與漲跌；重點股盤前報價與異動（漲跌超 ±1% 的標的），簡述板塊含義（如 AI 晶片、大型科技、消費、金融）。
-   ### 四、波動率 VIX
-   當前點位、與昨收對比、近期走勢（可用近30日序列描述區間）、市場情緒判斷（恐慌/中性/貪婪）。
-   ### 五、美債與利率
-   2年/10年/30年收益率點位、10年-2年利差（倒掛或走陡）、收益率曲線形態解讀、對成長股與風險資產的含義。
-   ### 六、外匯與美元
-   歐元/日圓/英鎊兌美元點位與漲跌、美元指數 DXY 走勢、美元強弱對美股與商品的含義。
-   ### 七、加密貨幣
-   比特幣點位與漲跌、近一日波動、與風險資產的聯動。
-   ### 八、貴金屬
-   黃金/白銀點位與漲跌，避險與實質利率邏輯。
-   ### 九、能源與大宗商品
-   原油（WTI）/天然氣/銅點位與漲跌，供需與宏觀邏輯。
-   ### 十、油金比解讀
-   油金比當前值、近30日趨勢（升/降/持平及幅度）、宏觀含義（增長預期 vs 避險情緒）。
-   ### 十一、今日關注與風險
-   基於數據可得的推演（如財報日曆、收益率變動、VIX 變化），列出今日重點觀察方向與潛在風險點。若財報日曆有數據，標明公司與日期。
-   ### 十二、免責聲明
-   固定一句：「本簡報由 AI 自動生成，僅供參考，不構成任何投資建議。」
-5. **風格**：專業、克制、數據導向；不堆砌形容詞，不用感嘆號；每章節 2-5 行。
-6. **行數控制**：全篇約 1000-1600 字（繁體）。"""
-
-
-def _fmt_stocks(d):
-    s = d.get("us_stocks", {})
-    rows = []
-    for x in s.get("stocks", []):
-        if x.get("status") != "ok":
-            rows.append(f"- {x['name']}（{x['code']}）：數據暫缺")
-            continue
-        rows.append(f"- {x['name']}（{x['code']}，{x['tag']}）：盤前 {x['last']:.2f}，{x['chg_pct']:+.2f}%（昨收 {x['prev_close']:.2f}）")
-    return "\n".join(rows)
-
-
-def _fmt_indexes(d):
-    s = d.get("us_indexes", {})
-    rows = []
-    for x in s.get("indexes", []):
-        if x.get("status") != "ok":
-            rows.append(f"- {x['name']}：數據暫缺")
-            continue
-        rows.append(f"- {x['name']}：收盤 {x['last']:.2f}，{x['chg_pct']:+.2f}%")
-    return "\n".join(rows)
-
-
-def _fmt_futures(d):
-    s = d.get("us_futures", {})
-    rows = []
-    for x in s.get("futures", []):
-        if x.get("status") != "ok" or x.get("last") is None:
-            rows.append(f"- {x['name']}：數據暫缺")
-            continue
-        rows.append(f"- {x['name']}：盤前 {x['last']:.2f}，{x['chg_pct']:+.2f}%")
-    return "\n".join(rows)
-
-
-def _fmt_commodities(d):
-    s = d.get("commodities", {})
-    rows = []
-    for x in s.get("assets", []):
-        if x.get("status") != "ok" or x.get("last") is None:
-            rows.append(f"- {x['name']}（{x['cat']}）：數據暫缺")
-            continue
-        rows.append(f"- {x['name']}（{x['cat']}）：{x['last']:.2f}，{x['chg_pct']:+.2f}%")
-    return "\n".join(rows)
-
-
-def _fmt_fx(d):
-    s = d.get("fx", {})
-    rows = []
-    for x in s.get("pairs", []):
-        if x.get("status") != "ok" or x.get("last") is None:
-            rows.append(f"- {x['name']}（{x['disp']}）：數據暫缺")
-            continue
-        rows.append(f"- {x['name']}（{x['disp']}）：{x['last']:.4f}，{x['chg_pct']:+.2f}%")
-    return "\n".join(rows)
-
-
-def _fmt_yf(d):
-    s = d.get("yf_quotes", {})
-    rows = []
-    for x in s.get("quotes", []):
-        if x.get("status") != "ok" or x.get("last") is None:
-            rows.append(f"- {x['name']}：數據暫缺")
-            continue
-        phase = f"（{x['phase']}）" if x.get("phase") else ""
-        rows.append(f"- {x['name']}{phase}：{x['last']:.2f}，{x['chg_pct']:+.2f}%")
-    return "\n".join(rows)
-
-
-def _fmt_rates(d):
-    s = d.get("rates", {})
-    y = s.get("yields")
-    if not y:
-        return "美債收益率：數據暫缺"
-    note = f"（{s.get('note', '')}）" if s.get("note") else ""
-    return (f"- 2年期：{y.get('y2')}% | 10年期：{y.get('y10')}% | 30年期：{y.get('y30')}%"
-            f"\n- 10年-2年利差：{y.get('spread_10_2')}pp"
-            f"\n- 數據日期：{y.get('date')}{note}")
-
-
-def _fmt_oil_gold(d):
-    s = d.get("oil_gold", {})
-    if not s.get("ratio"):
-        return f"油金比：數據暫缺（{s.get('note', '')}）"
-    parts = [f"- 現價比：{s['ratio']:.4f}（原油/黃金）"]
-    if s.get("chg_pct") is not None:
-        parts.append(f"- 近30日變化：{s['chg_pct']:+.2f}%")
-    if s.get("prev"):
-        parts.append(f"- 近30日最新值：{s['prev']:.4f}")
-    return "\n".join(parts)
-
-
-def _fmt_earnings(d):
-    s = d.get("earnings", {})
-    rows = s.get("earnings", [])
-    if not rows:
-        return s.get("note", "未來7天無重點股財報")
-    return "\n".join(f"- {x['code']}：{x['date']}" for x in rows)
-
-
-def _fmt_asia_europe(d):
-    s = d.get("asia_europe", {})
-    rows = []
-    for x in s.get("markets", []):
-        if x.get("status") != "ok" or x.get("last") is None:
-            rows.append(f"- {x['name']}：數據暫缺")
-            continue
-        rows.append(f"- {x['name']}（{x.get('phase', '')}）：{x['last']:.2f}，{x['chg_pct']:+.2f}%")
-    return "\n".join(rows) or "（數據暫缺）"
+def build_user_prompt(data: dict[str, Any]) -> str:
+    """把採集結果序列化為 JSON 並嵌入提示詞。"""
+    payload = {
+        "說明": "以下是自動採集的市場數據（單位：價格/漲跌幅已按原始口徑給出；None/null 表示該數據本次未取到）。"
+                "請僅使用這些數據撰寫簡報，缺失數據標注暫缺。",
+        "data": data,
+    }
+    return MODULES_GUIDE + "\n\n===== 市場數據開始 =====\n" + json.dumps(
+        payload, ensure_ascii=False, indent=1, default=str
+    ) + "\n===== 市場數據結束 =====\n\n請現在撰寫港股盤前簡報。"
