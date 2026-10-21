@@ -152,9 +152,33 @@ def http_post_json(url, payload, headers=None, timeout=180):
 # ---------------------------------------------------------------------------
 
 
+def _is_today_bar(meta, timestamps):
+    """最後一根日線 bar 是否為「當前交易日」：比較其 UTC 日期與當前 UTC 日期。
+    今日 bar 尚未生成（如美債盤前、週末後的首個交易日開盤前）時返回 False。
+    對 24 小時交易的加密貨幣與已收盤市場（如港股）均適用。"""
+    if not timestamps:
+        return True
+    try:
+        last_utc = datetime.fromtimestamp(timestamps[-1], tz=timezone.utc).date()
+        today_utc = datetime.now(timezone.utc).date()
+        return last_utc == today_utc
+    except Exception:
+        return True
+
+
+def _resolve_prev_close(meta, timestamps, closes):
+    """昨收：以歷史日線為準（meta.chartPreviousClose 對部分標的不可靠）。
+    今日 bar 存在 → 倒數第二根為昨收；今日 bar 未生成 → 最後一根即昨收。"""
+    if len(closes) >= 2:
+        if _is_today_bar(meta, timestamps):
+            return closes[-2]
+        return closes[-1]
+    return meta.get("chartPreviousClose")
+
+
 def fetch_yahoo(sym):
     """Yahoo chart API：返回 {price, prev_close, chg_pct, chg_5d_pct, hi_50d, lo_50d, currency, ts} 或 None。
-    處理：雙主機、403/429 冷卻退避。"""
+    處理：雙主機、403/429 冷卻退避。單日/5日漲跌一律由歷史日線 bars 計算，不信任 chartPreviousClose。"""
     enc = urllib.parse.quote(sym, safe="")
     hosts = ["query1", "query2"]
     for host in hosts:
@@ -172,20 +196,28 @@ def fetch_yahoo(sym):
                     continue
                 meta = res[0].get("meta", {})
                 price = meta.get("regularMarketPrice")
-                prev = meta.get("chartPreviousClose")
                 if price is None:
                     time.sleep(2.0)
                     continue
                 quotes = res[0].get("indicators", {}).get("quote", [{}])[0]
                 closes = [c for c in (quotes.get("close") or []) if c is not None]
+                timestamps = res[0].get("timestamp") or []
+                prev = _resolve_prev_close(meta, timestamps, closes)
+                chg = (price / prev - 1) * 100 if (prev and prev > 0) else None
                 hi50 = max(closes[-50:]) if len(closes) >= 2 else None
                 lo50 = min(closes[-50:]) if len(closes) >= 2 else None
-                c5 = closes[-6] if len(closes) >= 6 else (closes[-2] if len(closes) >= 2 else None)
+                # 5日變動：以「昨收」位置再往前 5 根完整日線
+                if len(closes) >= 7 and _is_today_bar(meta, timestamps):
+                    c5 = closes[-7]
+                elif len(closes) >= 6:
+                    c5 = closes[-6]
+                else:
+                    c5 = None
                 chg5 = (price / c5 - 1) * 100 if (c5 and c5 > 0) else None
                 return {
                     "price": price,
                     "prev_close": prev,
-                    "chg_pct": (price / prev - 1) * 100 if prev else None,
+                    "chg_pct": chg,
                     "chg_5d_pct": chg5,
                     "hi_50d": hi50,
                     "lo_50d": lo50,
@@ -686,55 +718,30 @@ def extract_section(md, header):
     return m.group(1).strip() if m else ""
 
 
-def parse_table_rows(md):
-    """解析「## 行情速覽表」的 Markdown 表格，回傳資料列（跳過表頭與分隔行）。"""
-    table = extract_section(md, "行情速覽表")
-    rows = []
-    for ln in table.splitlines():
-        s = ln.strip()
-        if not s.startswith("|"):
-            continue
-        cells = [c.strip() for c in s.strip("|").split("|")]
-        if all(re.fullmatch(r":?-{2,}:?", c or "") for c in cells):
-            continue  # 分隔行
-        rows.append(cells)
-    return rows[1:]  # 跳過表頭列
-
-
 def build_embed(md, brief_date):
     """將簡報轉成 Discord Embed（單一 embed）。
+    依用戶要求僅顯示「美股盤前簡報」＋「核心總結（TL;DR）」兩塊內容，
+    其餘章節（行情速覽、港股、比特幣、美債、大宗商品、風險提示、明日日曆）請用戶查看附件。
     Discord 限制：title≤256、description≤4096、field name≤256、value≤1024、
     fields≤25、footer≤2048、embed 合計≤6000 字元——全部強制保護。"""
     tldr = extract_section(md, "TL;DR")
-    risk = extract_section(md, "風險提示")
-    cal = extract_section(md, "明日財報 & 經濟日曆")
+    premarket = extract_section(md, "1. 美股盤前簡報")
 
     desc_lines = [ln.lstrip("- ").strip() for ln in tldr.splitlines() if ln.strip()]
     desc = "\n".join(desc_lines)[:4096] or "（本日無核心總結內容）"
 
     fields = []
-    for r in parse_table_rows(md)[:22]:  # 預留 3 個欄位給風險/日曆
-        name = r[0] if len(r) > 0 and r[0] else "—"
-        latest = r[1] if len(r) > 1 and r[1] else "—"
-        chg = r[2] if len(r) > 2 and r[2] else "—"
-        c5 = r[3] if len(r) > 3 and r[3] else "—"
-        sup = r[4] if len(r) > 4 and r[4] else "—"
-        value = f"最新 {latest}｜單日 {chg}｜5日 {c5}\n支撐/壓力 {sup}"
-        fields.append({"name": name[:256] or "—", "value": value[:1024], "inline": True})
-
-    risk_lines = [ln.lstrip("- ").strip() for ln in risk.splitlines() if ln.strip().startswith("-")]
-    if risk_lines:
-        fields.append({"name": "風險提示", "value": "\n".join(risk_lines[:6])[:1024], "inline": False})
-    if cal and cal not in ("（未取得）", MISSING):
-        cal_lines = [ln.strip() for ln in cal.splitlines() if ln.strip()]
-        fields.append({"name": "明日財報 & 經濟日曆", "value": "\n".join(cal_lines[:8])[:1024], "inline": False})
+    if premarket and premarket not in (MISSING, "【數據暫未獲取】"):
+        p_lines = [ln.strip() for ln in premarket.splitlines() if ln.strip()]
+        value = "\n".join(p_lines[:14])[:1024]
+        fields.append({"name": "美股盤前簡報", "value": value or "（無內容）", "inline": False})
 
     embed = {
-        "title": f"美股盤前綜合簡報｜{brief_date}",
+        "title": f"美股盤前簡報｜{brief_date}",
         "description": desc,
         "color": 0x3498DB,  # 專業藍
         "fields": fields[:25],
-        "footer": {"text": "完整報告見附件｜數據來源：Yahoo / 新浪 / 東方財富 / FRED"},
+        "footer": {"text": "完整報告見附件（.md）｜數據來源：Yahoo / 新浪 / 東方財富 / FRED"},
     }
 
     # 合計 ≤6000 字元保護：超限時依序截斷欄位值與描述
@@ -756,7 +763,7 @@ def build_embed(md, brief_date):
 def build_discord_payload(md, brief_date):
     """組裝 Discord Webhook payload：content（≤2000）＋ embeds（≤6000）。"""
     embed = build_embed(md, brief_date)
-    content = f"美股盤前綜合簡報 {brief_date}｜完整報告見附件"
+    content = f"美股盤前簡報 {brief_date}｜核心總結與盤前分析見下方，完整報告見附件"
     return {"content": content[:2000], "embeds": [embed]}
 
 
