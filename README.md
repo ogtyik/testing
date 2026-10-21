@@ -14,7 +14,7 @@
 | 語言 | 繁體中文 |
 | 內容 | TL;DR、行情速覽表、六大分析章節、風險提示、明日財報 & 經濟日曆 |
 | AI 分析 | NVIDIA **nemotron-3-ultra-550b-a55b**（OpenAI 相容 API，啟用 thinking） |
-| 推送 | Discord Webhook（簡短摘要訊息 ＋ 完整 Markdown 報告附件） |
+| 推送 | Discord Webhook（**Embed 美化摘要** ＋ 完整 Markdown 報告附件） |
 | 數據源 | Yahoo Finance（主）＋ 東方財富（港股指數/南向資金）＋ CoinGecko（BTC）＋ open.er-api（匯率）＋ FRED（美債）＋ FMP（日曆，選配） |
 | 依賴 | 零（純 Python 標準庫，Python 3.9+） |
 
@@ -96,6 +96,27 @@ python src\premarket_briefing.py
 ## 休市判斷
 
 依 2026 年官方交易日曆（美股與港股內建假日表＋週末）判斷；休市市場僅發簡短提示並引用最近交易日數據。
+
+## Discord 推送格式（Embed）
+
+推送訊息以 **Discord Embed** 裝飾排版，並附上完整報告 Markdown 檔案：
+
+- **content（文字）**：一行標題（≤ 2000 字元限制）
+- **Embed 卡片**：標題、TL;DR 核心總結（description）、逐資產行情欄位（每資產一個 inline 欄位）、風險提示欄位、明日財報 & 經濟日曆欄位、來源註腳
+- **附件**：完整簡報 `.md` 檔案，隨訊息一同上傳（8 MB 上限）
+
+長度控制（腳本自動截斷保護，永不超限）：
+
+| 項目 | Discord 限制 |
+|---|---|
+| 單條訊息 content | 2,000 字元 |
+| Embed 標題 title | 256 字元 |
+| Embed 描述 description | 4,096 字元 |
+| 單個欄位 name / value | 256 / 1,024 字元 |
+| 欄位數量 | 最多 25 個 |
+| Embed 合計 | 6,000 字元 |
+
+腳本僅推送簡報摘要與附件，**不會把建置日誌或任何冗長輸出發送到 Discord**；執行過程的日誌只出現在 GitHub Actions 的日誌頁面。
 
 ## 簡報範本（節錄）
 

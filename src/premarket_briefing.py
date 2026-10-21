@@ -686,53 +686,96 @@ def extract_section(md, header):
     return m.group(1).strip() if m else ""
 
 
-def build_discord_content(md, brief_date):
-    """組裝 Discord 消息內容（≤ 2000 字元）。"""
-    tldr = extract_section(md, "TL;DR")
-    tldr_lines = [ln.lstrip("- ").strip() for ln in tldr.splitlines() if ln.strip()]
-    tldr_short = "\n".join(f"• {ln[:90]}" for ln in tldr_lines[:5]) or "（無）"
-
+def parse_table_rows(md):
+    """解析「## 行情速覽表」的 Markdown 表格，回傳資料列（跳過表頭與分隔行）。"""
     table = extract_section(md, "行情速覽表")
-    table_lines = [ln for ln in table.splitlines() if ln.strip().startswith("|")]
-    # 表頭 + 分隔行 + 最多 10 行
-    table_short = "\n".join(table_lines[:12]) or "（無）"
+    rows = []
+    for ln in table.splitlines():
+        s = ln.strip()
+        if not s.startswith("|"):
+            continue
+        cells = [c.strip() for c in s.strip("|").split("|")]
+        if all(re.fullmatch(r":?-{2,}:?", c or "") for c in cells):
+            continue  # 分隔行
+        rows.append(cells)
+    return rows[1:]  # 跳過表頭列
 
+
+def build_embed(md, brief_date):
+    """將簡報轉成 Discord Embed（單一 embed）。
+    Discord 限制：title≤256、description≤4096、field name≤256、value≤1024、
+    fields≤25、footer≤2048、embed 合計≤6000 字元——全部強制保護。"""
+    tldr = extract_section(md, "TL;DR")
     risk = extract_section(md, "風險提示")
+    cal = extract_section(md, "明日財報 & 經濟日曆")
+
+    desc_lines = [ln.lstrip("- ").strip() for ln in tldr.splitlines() if ln.strip()]
+    desc = "\n".join(desc_lines)[:4096] or "（本日無核心總結內容）"
+
+    fields = []
+    for r in parse_table_rows(md)[:22]:  # 預留 3 個欄位給風險/日曆
+        name = r[0] if len(r) > 0 and r[0] else "—"
+        latest = r[1] if len(r) > 1 and r[1] else "—"
+        chg = r[2] if len(r) > 2 and r[2] else "—"
+        c5 = r[3] if len(r) > 3 and r[3] else "—"
+        sup = r[4] if len(r) > 4 and r[4] else "—"
+        value = f"最新 {latest}｜單日 {chg}｜5日 {c5}\n支撐/壓力 {sup}"
+        fields.append({"name": name[:256] or "—", "value": value[:1024], "inline": True})
+
     risk_lines = [ln.lstrip("- ").strip() for ln in risk.splitlines() if ln.strip().startswith("-")]
-    risk_short = "\n".join(f"⚠ {ln[:80]}" for ln in risk_lines[:4]) or "（無）"
+    if risk_lines:
+        fields.append({"name": "風險提示", "value": "\n".join(risk_lines[:6])[:1024], "inline": False})
+    if cal and cal not in ("（未取得）", MISSING):
+        cal_lines = [ln.strip() for ln in cal.splitlines() if ln.strip()]
+        fields.append({"name": "明日財報 & 經濟日曆", "value": "\n".join(cal_lines[:8])[:1024], "inline": False})
 
-    lines = [
-        f"**美股盤前綜合簡報 {brief_date}**",
-        "",
-        "**TL;DR**",
-        tldr_short,
-        "",
-        "**行情速覽**",
-        table_short,
-        "",
-        "**風險提示（重點）**",
-        risk_short,
-        "",
-        "完整報告見附件 📎（Markdown）",
-    ]
-    content = "\n".join(lines)
-    return content[:2000]
+    embed = {
+        "title": f"美股盤前綜合簡報｜{brief_date}",
+        "description": desc,
+        "color": 0x3498DB,  # 專業藍
+        "fields": fields[:25],
+        "footer": {"text": "完整報告見附件｜數據來源：Yahoo / 新浪 / 東方財富 / FRED"},
+    }
+
+    # 合計 ≤6000 字元保護：超限時依序截斷欄位值與描述
+    total = (len(embed["title"]) + len(embed["description"]) + len(embed["footer"]["text"])
+             + sum(len(f["name"]) + len(f["value"]) for f in embed["fields"]))
+    over = total - 6000
+    if over > 0:
+        for f in embed["fields"]:
+            if over <= 0:
+                break
+            cut = min(len(f["value"]), over)
+            f["value"] = f["value"][:len(f["value"]) - cut] + "…"
+            over -= cut
+        if over > 0:
+            embed["description"] = embed["description"][:max(0, len(embed["description"]) - over)] + "…"
+    return embed
 
 
-def send_discord(webhook_url, content, file_path):
-    """推送 Discord：content（≤2000）＋ 完整報告 Markdown 附件。"""
+def build_discord_payload(md, brief_date):
+    """組裝 Discord Webhook payload：content（≤2000）＋ embeds（≤6000）。"""
+    embed = build_embed(md, brief_date)
+    content = f"美股盤前綜合簡報 {brief_date}｜完整報告見附件"
+    return {"content": content[:2000], "embeds": [embed]}
+
+
+def send_discord(webhook_url, content, embeds, file_path):
+    """推送 Discord（multipart：payload_json＋完整報告附件）。
+    僅發送摘要 Embed 與附件；絕不把建置日誌等冗長內容發送至頻道。"""
+    payload_json = json.dumps({"content": content, "embeds": embeds}, ensure_ascii=False)
     boundary = "----DoubaoBriefing" + str(int(time.time() * 1000))
     with open(file_path, "rb") as f:
         file_bytes = f.read()
     fname = os.path.basename(file_path)
 
     parts = []
-    # content 欄位
+    # payload_json 欄位（含 content 與 embeds）
     parts.append(
         f"--{boundary}\r\n"
-        'Content-Disposition: form-data; name="content"\r\n'
-        "Content-Type: text/plain; charset=UTF-8\r\n\r\n"
-        f"{content}\r\n"
+        'Content-Disposition: form-data; name="payload_json"\r\n'
+        "Content-Type: application/json\r\n\r\n"
+        f"{payload_json}\r\n"
     )
     # 附件欄位
     parts.append(
@@ -818,9 +861,9 @@ def main():
               file=sys.stderr)
         return
 
-    print("==> 推送 Discord…", flush=True)
-    content = build_discord_content(md, brief_date)
-    status = send_discord(discord_url, content, out_md)
+    print("==> 推送 Discord（Embed 摘要＋完整報告附件）…", flush=True)
+    payload = build_discord_payload(md, brief_date)
+    status = send_discord(discord_url, payload["content"], payload["embeds"], out_md)
     print(f"==> Discord 推送成功（HTTP {status}）。", flush=True)
 
 
