@@ -1,0 +1,40 @@
+name: 美股盤前綜合簡報
+
+on:
+  schedule:
+    # 香港時間 20:30 = UTC 12:30（週一至五，美股開盤前推送）
+    # 夏令時 = 美東 08:30，冬令時 = 美東 07:30，均為盤前
+    - cron: "30 12 * * 1-5"
+  workflow_dispatch:          # 支援手動觸發測試
+
+permissions:
+  contents: read
+
+jobs:
+  briefing:
+    name: 生成並推送盤前簡報
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: 簽出程式碼
+        uses: actions/checkout@v4
+
+      - name: 設定 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 執行盤前簡報
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          FMP_API_KEY: ${{ secrets.FMP_API_KEY }}   # 選配：財報/經濟日曆
+        run: python src/premarket_briefing.py
+
+      - name: 上傳簡報產物
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: 簡報產物-${{ github.run_number }}
+          path: output/
+          retention-days: 7
