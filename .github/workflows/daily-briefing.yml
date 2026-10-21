@@ -1,13 +1,21 @@
-name: US Pre-Market Briefing (繁體)
+# 每日港股盘前简报（GitHub Actions 定时任务）
+#
+# 计划：工作日 08:30（Asia/Shanghai）= 00:30 UTC，即 cron: 30 0 * * 1-5
+# 说明：GitHub Actions 的 cron 一律按 UTC 解释，08:30 北京时间 = 00:30 UTC。
+#       工作日为周一至周五（1-5）。
+name: Daily HK-US Stock Briefing
 
 on:
   schedule:
-    # 北京 20:30 = UTC 12:30（北京無夏令時，全年固定；美東當地時間隨夏令時/冬令時自動為 08:30 / 07:30，均在盤前）
-    - cron: '30 12 * * 1-5'
-  workflow_dispatch:
+    - cron: '30 0 * * 1-5'
+  workflow_dispatch:        # 支持手动触发（测试用）
+
+concurrency:
+  group: daily-briefing
+  cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: write           # 允许把 output/ 与 state/ 提交回仓库
 
 jobs:
   briefing:
@@ -18,29 +26,35 @@ jobs:
       NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
       DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: 安裝依賴
+      - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: 生成美股盤前簡報
+      - name: Run briefing generator
         run: python main.py
 
-      - name: 上傳簡報產物
+      - name: Upload briefing artifacts
         uses: actions/upload-artifact@v4
         with:
           name: briefing-${{ github.run_id }}
           path: output/
           if-no-files-found: error
 
-      - name: 提交簡報（保留執行記錄）
+      - name: Commit output & state
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add output/
-          git commit -m "briefing: $(TZ=Asia/Shanghai date +%Y-%m-%d)" || echo "無變更"
-          git push origin "HEAD:${GITHUB_REF_NAME}" || echo "推送失敗（無變更或權限）"
+          git add output/ state/ || true
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "briefing: $(TZ=Asia/Shanghai date +%Y-%m-%d)"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
