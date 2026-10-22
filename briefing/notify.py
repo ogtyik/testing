@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""港股盤前簡報 — Discord 推送（Embed 文字摘要 + briefing.html）
+"""港股盤前簡報 — Discord 推送（Embed 文字摘要 + briefing.md）
 
 文字訊息包含四大欄位（自動從簡報正文提取）：
   1. 開盤總判斷      → 開篇結論 / 「摘要」章節
@@ -8,7 +8,7 @@
   4. 宏觀與資產      → 「2. 宏觀與資產」
 
 長度控制：Discord 單條消息 content ≤ 2000 字符、Embed 合計 ≤ 6000 字符；
-本模組只發送一條消息（一句 content + 單個 Embed 四欄位 + briefing.html 附件），
+本模組只發送一條消息（一句 content + 單個 Embed 四欄位 + briefing.md 附件），
 每欄位截斷至 1000 字符，不發送構建日誌。
 """
 from __future__ import annotations
@@ -153,7 +153,7 @@ def _build_embed(md_text: str, date: str):
             break
     return {
         "title": f"📊 港股盤前簡報 {date}",
-        "description": "文字版為重點摘要，完整圖表與正文請查看附件 briefing.html",
+        "description": "文字版為重點摘要，完整正文請查看附件 briefing.md",
         "color": 0xDC2626,
         "fields": fields,
     }
@@ -165,7 +165,7 @@ def send_discord(
     files: list[Path],
     date: str = "",
 ) -> bool:
-    """發送到 Discord：一句 content + 單個 Embed（四欄位）+ briefing.html 附件。
+    """發送到 Discord：一句 content + 單個 Embed（四欄位）+ briefing.md 附件。
     失敗返回 False（不拋異常，不阻斷主流程）。
     """
     if not webhook_url:
