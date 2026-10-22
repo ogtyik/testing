@@ -6,6 +6,8 @@
 name: Daily HK-US Stock Briefing
 
 on:
+  schedule:
+    - cron: '30 0 * * 1-5'
   workflow_dispatch:        # 支持手动触发（测试用）
 
 concurrency:
@@ -18,7 +20,7 @@ permissions:
 jobs:
   briefing:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30     # 思考链长时 LLM 单次可能 3-5 分钟，加采集最坏情况放宽到 30
     env:
       TZ: Asia/Shanghai
       NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
@@ -31,6 +33,7 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+          cache: 'pip'      # 依赖缓存，每次省 20-30 秒
 
       - name: Install dependencies
         run: pip install -r requirements.txt
@@ -53,6 +56,25 @@ jobs:
           if git diff --cached --quiet; then
             echo "No changes to commit"
           else
-            git commit -m "briefing: $(TZ=Asia/Shanghai date +%Y-%m-%d)"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
+            git commit -m "briefing: $(TZ=Asia/Shanghai date +%Y-%m-%d)" || true
+            # 远端可能已有新 commit（并发/手动推送）：先 rebase 再推。
+            # rebase 中途冲突会停在中间态，必须 abort 并跳过 push，避免推半成品。
+            if ! git pull --rebase origin "${GITHUB_REF_NAME}"; then
+              git rebase --abort 2>/dev/null || true
+              echo "rebase failed, skip push"
+              exit 0
+            fi
+            git push origin "HEAD:${GITHUB_REF_NAME}" || echo "push failed (non-fatal)"
           fi
+
+      - name: Notify Discord on CI failure (generation succeeded but upload/commit failed)
+        # 生成失败已由 main.py 直接告警（带异常详情）；这里只在产物已生成、
+        # 但 upload/commit 阶段失败时兜底，避免重复告警
+        if: failure() && hashFiles('output/**') != ''
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          curl -s -o /dev/null -w "discord alert http %{http_code}\n" -X POST \
+            -H "Content-Type: application/json" \
+            -d "{\"username\":\"港股盤前簡報\",\"content\":\"⚠️ 今日港股盤前簡報已生成但提交/上傳階段失敗（${{ github.run_id }}），詳情見 Actions 日誌\"}" \
+            "${DISCORD_WEBHOOK_URL}"
