@@ -108,6 +108,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Download live_input.json artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: live-input-${{ needs.build-data.outputs.report_date }}
+          path: data
+
       - name: Download brief artifact
         uses: actions/download-artifact@v4
         with:
@@ -123,10 +129,11 @@ jobs:
       - name: Install dependencies
         run: pip install -q openai
 
-      - name: AI-enhance brief (fallback keeps original report)
+      - name: AI independent analysis (fallback keeps original report)
         run: |
           python3 scripts/ai_analysis.py \
-            --input output/brief.txt \
+            --data data/live_input.json \
+            --brief output/brief.txt \
             --output output/brief.txt
 
       - name: Upload AI-enhanced brief artifact
