@@ -1,0 +1,105 @@
+# 閾值與參數配置（集中管理所有魔數）
+# 所有數值均可被 build_market_data.py、generate_narrative.py 讀取
+
+# 短期狀態判定閾值（相對 SPY 的當日收益、5日收益）
+short_term:
+  # 轉強：當日相對 >= 1% 且 5日相對 >= 2%
+  turn_strong:
+    day_rel_min: 0.01
+    rel5_min: 0.02
+  # 輪入：當日相對 >= 0.3% 且 5日相對 >= 0
+  rotate_in:
+    day_rel_min: 0.003
+    rel5_min: 0.0
+  # 鈍化：當日相對 < 0 且 5日相對 >= 2%
+  fade:
+    day_rel_max: -0.0001
+    rel5_min: 0.02
+  # 轉弱：5日相對 <= -2% 且 當日相對 < -0.3%
+  turn_weak:
+    rel5_max: -0.02
+    day_rel_max: -0.003
+  # 整理：以上皆不滿足
+
+# 中期狀態判定閾值（相對 SPY 的 20日收益）
+mid_term:
+  strong_min: 0.05      # 強勢：>= 5%
+  improve_min: 0.015    # 改善：>= 1.5%
+  neutral_max: 0.015    # 中性：-1.5% ~ 1.5%
+  weak_max: -0.015      # 偏弱：-5% ~ -1.5%
+  # 弱勢：< -5%
+
+# 動作建議規則表（short x mid -> action）
+# 格式：{"short_status": {"mid_status": "action"}}
+action_rules:
+  "轉強":
+    "強勢": "可留意"
+    "改善": "可留意"
+    "中性": "可留意"
+    "偏弱": "觀察"
+    "弱勢": "觀察"
+  "輪入":
+    "強勢": "可留意"
+    "改善": "可留意"
+    "中性": "觀察"
+    "偏弱": "觀察"
+    "弱勢": "觀察"
+  "鈍化":
+    "強勢": "等回調"
+    "改善": "觀察"
+    "中性": "觀察"
+    "偏弱": "遠觀"
+    "弱勢": "遠觀"
+  "整理":
+    "強勢": "不追高"
+    "改善": "觀察"
+    "中性": "觀察"
+    "偏弱": "遠觀"
+    "弱勢": "遠觀"
+  "轉弱":
+    "強勢": "暫回避"
+    "改善": "暫觀察"
+    "中性": "暫觀察"
+    "偏弱": "暫回避"
+    "弱勢": "遠觀"
+
+# 連續性過濾
+streak:
+  min_days_for_output: 2      # 輸出時只保留 > 此值（2 表示只顯示連續 3 天以上）
+  min_days_for_signal: 2      # 視為有效信號的最小天數
+
+# 相關性過濾（主題板塊去重）
+correlation_filter:
+  enabled: true
+  window_days: 60             # 滾動相關性窗口
+  threshold: 0.95             # 相關性 > 0.95 視為高度共線（註：原註解 0.85 已修正）
+  keep_stronger: true         # 保留動能較強者（以 20日相對 SPY 收益判斷）
+# 核心板塊廣度判定
+breadth:
+  expansion_threshold: 8      # >= 8 升視為擴散
+  contraction_threshold: 6    # >= 6 跌視為收斂
+  # 否則為分化
+
+# API 抓取參數
+api:
+  history_days: 40            # 抓取天數（需 >= 25 才能算 20日）
+  min_history_points: 25      # 最少資料點數
+  from_date_offset_days: 120  # fromdate 往前推幾天（保險）
+  timeout_seconds: 30
+  max_retries: 3
+  retry_backoff_base: 1.5     # 退避倍數
+  rate_limit_sleep: 0.25      # 每檔請求間隔（秒）
+
+# 報表元數據
+report:
+  title: "📊 🇺🇸 美股板塊輪動簡報"
+  risk_disclaimer: "本簡報只反映板塊相對表現與資金輪動跡象，不構成投資建議。"
+  data_source_template: "Nasdaq Historical API；漲幅=單日報酬減SPY單日報酬"
+
+# 量價分析參數
+volume_analysis:
+  obv_window: 20                # OBV 趨勢窗口（交易日）
+  volume_ma_window: 20          # 成交量均線窗口
+  spike_threshold: 1.5          # 當日成交量 > 均量 * 1.5 視為異動
+  divergence_price_threshold: 0.02   # 價格變動 > 2% 才考慮背離
+  divergence_obv_threshold: 0.02     # OBV 變動 > 2% 才考慮背離
