@@ -17,8 +17,10 @@ OUTPUT_DIR.mkdir(exist_ok=True)
 NVIDIA_API_KEY = os.environ.get("NVIDIA_API_KEY", "")
 NVIDIA_BASE_URL = os.environ.get("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1")
 NVIDIA_MODEL = os.environ.get("NVIDIA_MODEL", "nvidia/nemotron-3-ultra-550b-a55b")
-NVIDIA_TEMPERATURE = 1.0
-NVIDIA_TOP_P = 0.95
+# 金融简报需要稳定、可复现的判断 → 低温 0.3（原用户参考示例为 1.0，审查两轮建议降；
+# 若想恢复高多样性可改回 1.0 / 0.95）
+NVIDIA_TEMPERATURE = 0.3
+NVIDIA_TOP_P = 0.85
 NVIDIA_MAX_TOKENS = 16384
 NVIDIA_ENABLE_THINKING = True
 

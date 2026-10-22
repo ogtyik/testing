@@ -30,6 +30,16 @@ def render_markdown(content: str, reasoning: str, data: dict, output_dir) -> Non
     )
     if gap_lines:
         md += "**數據可用性提示：**\n\n" + "\n".join(f"- {g}" for g in gap_lines) + "\n\n---\n\n"
+    # 输出校验/数据质量有异常时，正文顶部加醒目 banner（避免只看头部提示而漏看）
+    vnotes = data.get("validation", {}).get("notes", [])
+    vmissing = data.get("validation", {}).get("missing_modules", [])
+    if vnotes or vmissing:
+        items = []
+        if vnotes:
+            items += [f"數據異常：{n}" for n in vnotes]
+        if vmissing:
+            items += [f"缺少模組：{'、'.join(vmissing)}"]
+        md += "\n> ⚠️ 本期輸出校驗未完全通過：" + "；".join(items) + "\n"
     md += content.strip() + "\n"
     if reasoning.strip():
         md += "\n---\n\n<details><summary>模型思考過程（推理鏈，可展開）</summary>\n\n```\n" + reasoning.strip() + "\n```\n\n</details>\n"
@@ -54,6 +64,10 @@ def _collect_gaps(data: dict) -> list[str]:
         gaps.append(f"南向資金當日數據：數據暫缺（{sb_note}）")
     if not data.get("futures", {}).get("futures"):
         gaps.append("恒指期貨/夜期：數據暫缺")
+    for note in data.get("validation", {}).get("notes", []):
+        gaps.append(f"數據校驗：{note}（標記為 suspect，請謹慎引用）")
+    for m in data.get("validation", {}).get("missing_modules", []):
+        gaps.append(f"輸出校驗：缺少模組「{m}」（模型未生成該章節）")
     return gaps
 
 
@@ -245,15 +259,21 @@ def _build_charts_js(data: dict) -> str:
             ],
         }
         if spot is not None:
-            option["series"].append({
-                "type": "line", "data": [spot] * len(cat), "name": "現貨",
-                "symbol": "none", "silent": True, "tooltip": {"show": False},
-                "lineStyle": {"color": config.CHART_STYLE["spot_color"], "width": 1, "type": "dashed"},
-                "markLine": {"silent": True, "symbol": "none",
-                             "lineStyle": {"color": config.CHART_STYLE["spot_color"], "type": "dashed"},
-                             "label": {"formatter": f"現貨 {spot:,.0f}", "position": "insideEndTop"},
-                             "data": [{"yAxis": spot}]},
-            })
+            # 现货价水平参考线：y 轴是 category（收回价区间），
+            # 用分类名定位（落在哪个区间就画在哪一行）。
+            # 注意：ECharts 的 markLine 必须挂在 series 上（series-level），顶层 option 会被忽略。
+            target_band = next((f"{s}-{s+99}" for s in strikes if s <= spot < s + 100), None)
+            mark = {
+                "silent": True, "symbol": "none",
+                "lineStyle": {"color": config.CHART_STYLE["spot_color"], "type": "dashed", "width": 1},
+                "label": {"formatter": f"現貨 {spot:,.0f}", "position": "insideEndTop"},
+            }
+            if target_band:
+                mark["data"] = [{"yAxis": target_band}]
+            else:
+                # 现货超出可见区间：不画线，仅以标注提示
+                mark["label"]["formatter"] = f"現貨 {spot:,.0f}（超出圖表區間）"
+            option["series"][0]["markLine"] = mark
         js.append(_echarts_init("chart_street", option))
     else:
         js.append(_echarts_init("chart_street", {
@@ -269,18 +289,19 @@ def _build_charts_js(data: dict) -> str:
     hsi_line = [r["close"] for r in hist.get("HSI", [])]
     htech_line = [r["close"] for r in hist.get("HSTECH", [])]
     basis = fut.get("basis")
-    basis_note = f"（期現基差 {basis:+.2f} 點）" if basis is not None else "（基差暫缺）"
+    basis_text = f"基差: {basis:+.2f} 點" if basis is not None else "基差: 暫缺"
     js.append(_echarts_init("chart_trend", {
-        "tooltip": {"trigger": "axis"},
+        "tooltip": {"trigger": "axis",
+                    "formatter": f"function(ps){{var s=ps[0].axisValue+'<br>';ps.forEach(function(p){{s+=p.marker+p.seriesName+': '+p.value+'<br>';}});s+='{basis_text}';return s;}}"},
         "legend": {"data": ["恒指", "恒生科技"], "top": 0},
-        "grid": {"left": 60, "right": 60, "top": 32, "bottom": 30},
+        "grid": {"left": 60, "right": 30, "top": 32, "bottom": 30},
         "xAxis": {"type": "category", "data": dates},
-        "yAxis": [{"type": "value", "name": "指數"}, {"type": "value", "name": "基差", "splitLine": {"show": False}}],
+        # 基差为单一数值，不适合独立 y 轴（无 series 使用会画出孤立轴）；放进 tooltip 避免与 legend 重叠
+        "yAxis": {"type": "value", "name": "指數"},
         "series": [
             {"name": "恒指", "type": "line", "data": hsi_line, "smooth": True, "itemStyle": {"color": "#2563EB"}},
             {"name": "恒生科技", "type": "line", "data": htech_line, "smooth": True, "itemStyle": {"color": "#7C3AED"}},
         ],
-        "title": {"text": basis_note, "left": "right", "textStyle": {"fontSize": 12, "color": "#6B7280"}},
     }))
     return "\n".join(js)
 

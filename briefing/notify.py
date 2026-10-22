@@ -134,7 +134,16 @@ def _clip(text: str, limit: int) -> str:
     idx = cut.rfind("\n")
     if idx > limit * 0.6:
         cut = cut[:idx]
-    return cut.rstrip() + "…（詳見 HTML）"
+    return cut.rstrip() + "…（完整內容見附件 briefing.md）"
+
+
+def _strip_reasoning(md_text: str) -> str:
+    """截掉 briefing.md 末尾的推理鏈（<details>…），Discord Markdown 不渲染該標籤，
+    原樣發送會讓附件首屏被 HTML 標籤+推理鏈淹沒。返回純正文。"""
+    idx = md_text.find("<details>")
+    if idx >= 0:
+        return md_text[:idx].rstrip() + "\n"
+    return md_text
 
 
 def _build_embed(md_text: str, date: str):
@@ -145,7 +154,7 @@ def _build_embed(md_text: str, date: str):
     for name, _ in _SECTIONS:
         body = groups.get(name, "").strip()
         if not body:
-            body = "（本期無此部分內容，詳見 HTML）"
+            body = "（本期無此部分內容，詳見附件 briefing.md）"
         body = _clip(body, _FIELD_MAX)
         fields.append({"name": f"📌 {name}", "value": body, "inline": False})
         used += len(name) + len(body)
@@ -157,6 +166,20 @@ def _build_embed(md_text: str, date: str):
         "color": 0xDC2626,
         "fields": fields,
     }
+
+
+def send_alert(webhook_url: Optional[str], message: str) -> bool:
+    """发送纯文本告警（任务失败通知）。消息长度控制在 2000 字符内，不发长日志。"""
+    if not webhook_url:
+        return False
+    try:
+        r = requests.post(webhook_url,
+                          json={"username": "港股盤前簡報", "content": message[:1900]},
+                          timeout=30)
+        return r.status_code in (200, 204)
+    except Exception as e:  # noqa: BLE001
+        log.warning("Discord alert 推送異常: %s", e)
+        return False
 
 
 def send_discord(
@@ -185,7 +208,11 @@ def send_discord(
             }
             for i, fp in enumerate(files):
                 if fp.exists():
-                    multipart[f"files[{i}]"] = (fp.name, fp.read_bytes(), _mime_for(fp))
+                    raw = fp.read_bytes()
+                    # 附件正文去掉推理鏈，避免 Discord 顯示 <details> 標籤原文
+                    if fp.suffix.lower() == ".md":
+                        raw = _strip_reasoning(raw.decode("utf-8", errors="replace")).encode("utf-8")
+                    multipart[f"files[{i}]"] = (fp.name, raw, _mime_for(fp))
             r = requests.post(webhook_url, files=multipart, timeout=30)
             if r.status_code in (200, 204):
                 log.info("Discord 推送成功（Embed+附件，%d 個文件）", len([f for f in files if f.exists()]))

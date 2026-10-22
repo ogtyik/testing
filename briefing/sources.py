@@ -68,17 +68,26 @@ def _retry(fn, tries: int = 3, delay: float = 2.0):
 # 新浪财经
 # --------------------------------------------------------------------------
 def sina_fetch(codes: str) -> dict[str, str]:
-    """批量拉取新浪行情，返回 {代码: 原始逗号字符串}。"""
+    """批量拉取新浪行情，返回 {代码: 原始逗号字符串}。网络抖动时重试一次。"""
     url = f"https://hq.sinajs.cn/list={codes}"
-    r = requests.get(url, headers=SINA_HEADERS, timeout=15)
-    r.raise_for_status()
-    txt = r.content.decode("gbk", errors="replace")
-    out: dict[str, str] = {}
-    for line in txt.strip().splitlines():
-        m = re.match(r'var hq_str_(\w+)="([^"]*)"', line)
-        if m:
-            out[m.group(1)] = m.group(2)
-    return out
+    last_err = None
+    for i in range(2):
+        try:
+            r = requests.get(url, headers=SINA_HEADERS, timeout=15)
+            r.raise_for_status()
+            txt = r.content.decode("gbk", errors="replace")
+            out: dict[str, str] = {}
+            for line in txt.strip().splitlines():
+                m = re.match(r'var hq_str_(\w+)="([^"]*)"', line)
+                if m:
+                    out[m.group(1)] = m.group(2)
+            return out
+        except Exception as e:  # noqa: BLE001
+            last_err = e
+            if i == 0:
+                time.sleep(1.0)
+    log.warning("sina_fetch failed after retry: %s", last_err)
+    return {}
 
 
 def parse_rt_hk(raw: str) -> Optional[dict]:
@@ -132,20 +141,61 @@ def parse_hf(raw: str) -> Optional[dict]:
     return {
         "last": _to_float(f[0]),
         "high": _to_float(f[4]), "low": _to_float(f[5]),
-        "time": f[6],
+        "time": f[6], "date": f[12] if len(f) > 12 else None,
         "prev": _to_float(f[7]), "open": _to_float(f[8]),
         "name": f[-1] if f[-1] else None,
     }
 
 
+def parse_a_share(raw: str) -> Optional[dict]:
+    """解析新浪 A 股指数/个股字段（與 rt_hk 不同！）。
+
+    实测 A 股格式：名称,今开,昨收,现价,最高,最低,买一,卖一,成交量,成交额,...,日期,时间
+    → f[1] 今開、f[2] 昨收、f[3] 現價、f[4] 最高、f[5] 最低。
+    """
+    if not raw:
+        return None
+    f = raw.split(",")
+    if len(f) < 6:
+        return None
+    last = _to_float(f[3])
+    prev = _to_float(f[2])
+    change = (last - prev) if (last is not None and prev is not None) else None
+    pct = (last / prev - 1) * 100 if (last is not None and prev) else None
+    return {
+        "name": f[0],
+        "open": _to_float(f[1]), "prev_close": prev, "last": last,
+        "high": _to_float(f[4]), "low": _to_float(f[5]),
+        "change": round(change, 2) if change is not None else None,
+        "pct": round(pct, 2) if pct is not None else None,
+        "volume": _to_float(f[8]) if len(f) > 8 else None,
+        "amount": _to_float(f[9]) if len(f) > 9 else None,
+    }
+
+
 def parse_fx(raw: str) -> Optional[dict]:
-    """解析新浪 fx_ 汇率字段。"""
+    """解析新浪 fx_ 汇率字段。
+
+    实测格式：时间,买价,卖价,昨收,昨结,最高,最低,开盘,中间价(现价),名称,涨跌额,涨跌幅,...
+    f[8] 為中間價（現價）；f[1]/f[2] 為買/賣價；f[9] 為名稱（末尾是日期，勿取 f[-1]）。
+    """
     if not raw:
         return None
     f = raw.split(",")
     if len(f) < 3:
         return None
-    return {"time": f[0], "last": _to_float(f[1]), "name": f[-1] if f[-1] else None}
+    bid = _to_float(f[1])
+    ask = _to_float(f[2])
+    mid = _to_float(f[8]) if len(f) > 8 else None
+    last = mid if mid is not None else ((bid + ask) / 2 if (bid is not None and ask is not None) else bid)
+    name = f[9] if len(f) > 9 and f[9] else None
+    if name and re.match(r"^\d{4}-\d{2}-\d{2}", name):
+        name = None
+    return {
+        "time": f[0], "last": last, "bid": bid, "ask": ask,
+        "prev_close": _to_float(f[3]) if len(f) > 3 else None,
+        "name": name,
+    }
 
 
 # --------------------------------------------------------------------------
@@ -264,8 +314,22 @@ def collect_futures_and_basis() -> dict:
     basis = None
     if fut and hsi and fut.get("last") and hsi.get("last"):
         basis = round(fut["last"] - hsi["last"], 2)
+    note = ""
+    basis_suspect = False
+    if fut and fut.get("time") and fut.get("date"):
+        # 期貨行情時點：早晨採集時可能為前一日日盤收盤價（夜盤已收但接口未刷新），基差含義不同
+        # 日盤時段 09:30–16:00；夜盤 17:15–次日03:00。落在日盤時段 → 不是夜盤收盤價
+        try:
+            t = dt.datetime.strptime(f"{fut['date']} {fut['time']}", "%Y-%m-%d %H:%M:%S")
+            if 9 <= t.hour < 17:
+                basis_suspect = True
+                note = f"期貨時點 {fut['time']} 疑為日盤收盤價，基差僅供參考"
+        except (ValueError, TypeError):
+            pass
     return {"futures": fut, "hsi_cash": hsi, "basis": basis,
+            "basis_suspect": basis_suspect,
             "oi_note": "恒指期貨未平倉合約(OI)無免費數據源，本期暫缺",
+            "note": note,
             "status": "ok" if fut else "missing"}
 
 
@@ -312,19 +376,22 @@ def collect_southbound(state: dict) -> dict:
                      "total": round((sh or 0) + (sz or 0), 2),
                      "unit": "億元人民幣（東財日淨流入口徑，萬元÷10000）",
                      "date": em.get("sh2hk", {}).get("date"),
-                     "status": em.get("sh2hk", {}).get("status")}
+                     "status": em.get("sh2hk", {}).get("status"),
+                     "placeholder": placeholder_hit}
     if placeholder_hit and not today:
         today = {}
     # 歷史趨勢（上次運行起累計；兼容舊條目：原始萬元口徑 total≥100000 視為未換算）
+    # 過濾規則：佔位值（休市未刷新，淨流入=當日額度）不計入趨勢；不採用數值閾值，
+    # 因為真實大額淨流入可能超過 400 億，靠總額反推會誤殺。
     history = []
     for h in (state.get("southbound_history", []) if state else []):
         total = h.get("total")
         if total is None:
             continue
+        if h.get("placeholder"):  # 佔位值（休市未刷新）不計入趨勢
+            continue
         if total >= 100000:  # 舊條目為萬元口徑 → 換算為億元
             total = round(total / 10000, 2)
-        if total >= 400:  # ≥400 億 = 佔滿每日額度的佔位簽名，丟棄
-            continue
         history.append(dict(h, total=total, unit="億元人民幣"))
     return {"today": today, "history": history[-10:], "source": "eastmoney_kamt",
             "status": "ok" if today else "missing",
@@ -341,13 +408,14 @@ def collect_global_indices() -> dict:
         v = _safe(lambda t=ticker: yf_last(t), None)
         if v:
             out[key] = v
-    # A股（新浪）
+    # A股（新浪；字段与 rt_hk 不同，必须用 parse_a_share）
     a = _safe(lambda: sina_fetch("sh000001,sz399001,sz399006"), {})
     a_out = {}
     for c, n in (("sh000001", "上證指數"), ("sz399001", "深證成指"), ("sz399006", "創業板指")):
-        p = parse_rt_hk(a.get(c))  # 字段结构与 rt_hk 相同
+        p = parse_a_share(a.get(c))
         if p:
-            a_out[n] = {"last": p["last"], "pct": p["pct"], "prev_close": p["prev_close"]}
+            a_out[n] = {"last": p["last"], "pct": p["pct"], "prev_close": p["prev_close"],
+                        "open": p["open"], "high": p["high"], "low": p["low"], "name": p["name"]}
     return {"asia": out, "a_share": a_out, "source": "yfinance+sina"}
 
 
@@ -444,7 +512,11 @@ def collect_ccass(date_str: str) -> dict:
         ok_count = 0
         viewstate = vs.group(1)
         viewgen = vg.group(1)
+        deadline = time.time() + 120  # 8 隻股 × 40s 最壞 5 分+；被攔截時總超時 120s 提前結束
         for code in config.CCASS_WATCH:
+            if time.time() > deadline:
+                log.warning("CCASS deadline hit after %d stocks, return partial", ok_count)
+                break
             data = {
                 "__VIEWSTATE": viewstate, "__VIEWSTATEGENERATOR": viewgen,
                 "__EVENTTARGET": "btnSearch", "__EVENTARGUMENT": "",
@@ -488,6 +560,9 @@ def collect_ccass(date_str: str) -> dict:
         if ok_count == 0:
             return {"status": "missing", "date": date_str,
                     "note": "CCASS 搜索未返回結果（可能被網絡攔截），本期暫缺", "data": {}}
+        if ok_count < len(config.CCASS_WATCH):
+            return {"status": "partial", "date": date_str, "data": results,
+                    "note": f"CCASS 部分完成（{ok_count}/{len(config.CCASS_WATCH)} 隻，總超時提前結束）"}
         return {"status": "ok", "date": date_str, "data": results}
     except Exception as e:  # noqa: BLE001
         log.warning("CCASS unavailable: %s", e)
@@ -561,6 +636,25 @@ def collect_cbbc_street(date_str: str) -> dict:
 # --------------------------------------------------------------------------
 # 汇总
 # --------------------------------------------------------------------------
+def _validate_data(data: dict) -> list[str]:
+    """輕量數據質量校驗：明顯越界值打 suspect 標記，供 LLM 謹慎引用。"""
+    notes = []
+    for row in data.get("adr", {}).get("rows", []):
+        d = row.get("discount_pct")
+        if d is not None and abs(d) > 15:  # 折溢價異常 → 疑 ADR 代碼/比例配錯
+            row["suspect"] = True
+            notes.append(f"ADR 折溢價異常（{row.get('name')} {d:+.1f}%）")
+    cash = data.get("futures", {}).get("hsi_cash") or {}
+    last = cash.get("last")
+    if last is not None and not (10000 <= last <= 40000):
+        cash["suspect"] = True
+        notes.append(f"恒指現貨異常（{last:,.0f}）")
+    # basis = 期货 - 现货：现货 suspect 时基差同样不可信，传导标记
+    if cash.get("suspect"):
+        data["futures"]["basis_suspect"] = True
+    return notes
+
+
 def collect_all(briefing_date: dt.date, last_trade_date: str, state: dict) -> dict:
     """采集全部模块数据，返回结构化 dict（供 LLM prompt 使用）。"""
     data = {
@@ -577,4 +671,5 @@ def collect_all(briefing_date: dt.date, last_trade_date: str, state: dict) -> di
         "ccass": collect_ccass(last_trade_date),
         "cbbc_street": collect_cbbc_street(last_trade_date),
     }
+    data["validation"] = {"notes": _validate_data(data)}
     return data
