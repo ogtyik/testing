@@ -1,6 +1,2 @@
-requests>=2.31
-openai>=1.30
-yfinance>=0.2.40
-beautifulsoup4>=4.12
-lxml>=5.0
-python-dotenv>=1.0
+# 零第三方依賴：本專案僅使用 Python 標準庫（urllib / json / re / datetime / argparse / zoneinfo-free）
+# 於 Python 3.9+ 環境可直接執行，無需 pip install
