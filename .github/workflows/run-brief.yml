@@ -66,7 +66,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Download live_input.json
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: live-input-${{ needs.build-data.outputs.report_date }}
           path: data
@@ -109,13 +109,13 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Download live_input.json artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: live-input-${{ needs.build-data.outputs.report_date }}
           path: data
 
       - name: Download brief artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: brief-${{ needs.build-data.outputs.report_date }}
           path: output
@@ -157,7 +157,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Download final brief artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: brief-final-${{ needs.build-data.outputs.report_date }}
           path: output
