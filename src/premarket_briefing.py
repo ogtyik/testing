@@ -878,7 +878,11 @@ def validate_numbers(md, snap):
     與數據快照容差 ±0.5% 比對，找不到來源的數值打 WARN 日誌（只記錄、不篡改）。
     百分比校驗集合除漲跌幅外，擴展至收益率（US10Y/US2Y/US5Y/US30Y）與期限利差，
     避免「美聯儲利率 4.5%」「10Y-2Y 利差 0.38%」等外部百分比誤報。
-    只校驗帶 % 的數、或絕對值 ≥100 的價格；純小整數（第1條/10年期/3~5行）不校驗。"""
+    誤報源防護（v11）：百分比集合收錄正負雙向（token 不含符號，符號由敘述語境承載）；
+    百分比容差 10bp（AI 四捨五入至小數一位：4.99→4.9 差 0.09 不誤報）；
+    後綴 bp（×0.01 轉 %）與「萬」（×10000 轉絕對值）先做單位歸一；
+    南向資金（sh/sz/total 億元）納入價格集合。
+    純小整數（第1條/10年期/3~5行——原始無逗號無小數）不校驗。"""
     # 收集快照全部數值（百分比值與絕對值分開處理：chg_pct 是 % 值）
     vals = set()
     pcts = set()
@@ -893,13 +897,14 @@ def validate_numbers(md, snap):
         p = d.get("chg_pct")
         if p is not None:
             try:
-                pcts.add(float(p))
+                # abs：token 抽不出負號，AI 用「下跌 0.33%」語境承載符號；倒掛/負增長 AI 也可能寫正值
+                pcts.add(abs(float(p)))
             except (TypeError, ValueError):
                 pass
         p5 = d.get("chg_5d_pct")
         if p5 is not None:
             try:
-                pcts.add(float(p5))
+                pcts.add(abs(float(p5)))
             except (TypeError, ValueError):
                 pass
     # 美債收益率是百分比（快照存絕對值，如 4.240 = 4.24%）→ 加入百分比集合
@@ -907,7 +912,7 @@ def validate_numbers(md, snap):
         v = snap["quotes"].get(k, {}).get("price")
         if v is not None:
             try:
-                pcts.add(float(v))
+                pcts.add(abs(float(v)))
             except (TypeError, ValueError):
                 pass
     # 期限利差（本地系統計算，prompt 已提供）→ 加入百分比集合（abs：倒挂時 AI 可能引用正值）
@@ -918,13 +923,24 @@ def validate_numbers(md, snap):
                 pcts.add(abs(float(v)))
             except (TypeError, ValueError):
                 pass
+    # 南向資金（億元）→ 價格集合（AI 常引用「淨買 840 億元」，非行情欄位）
+    sb = snap.get("southbound")
+    if isinstance(sb, dict):
+        for k in ("sh", "sz", "total"):
+            v = sb.get(k)
+            if isinstance(v, (int, float)):
+                try:
+                    vals.add(float(v))
+                except (TypeError, ValueError):
+                    pass
 
     def _ok_with_tol(v, allowed, abs_tol=0.0):
         return any(abs(v - a) <= max(0.005 * abs(a), abs_tol, 1e-6) for a in allowed)
 
     suspicious = []
     # 千分位整數（1,234）完整匹配；lookbehind 排除 CJK 緊鄰數字（「標普500」的 500 不抓）
-    pat = r"(?<![\w\u4e00-\u9fff])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+)(?:\s*%|％)?"
+    # 後綴支援 %/％、bp/bps、萬：先做單位歸一再比對（18.5bp→0.185%、8.2 萬→82000）
+    pat = r"(?<![\w\u4e00-\u9fff])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+)(?:\s*%|％|\s*bps?|\s*萬)?"
     for m in re.finditer(pat, md):
         token = m.group(0)
         num_txt = m.group(1).replace(",", "")
@@ -932,19 +948,30 @@ def validate_numbers(md, snap):
             num = float(num_txt)
         except ValueError:
             continue
-        is_pct = token.rstrip().endswith(("%", "％"))
-        if is_pct:
-            # 百分比用絕對容差 5bp（0.05）：AI 四捨五入（0.380→0.4%）不誤報
-            if not _ok_with_tol(num, pcts, abs_tol=0.05):
+        if re.search(r"(?:%|％)\s*$", token):
+            # 百分比用絕對容差 10bp（0.1）：AI 四捨五入一位小數（0.380→0.4、4.99→4.9）不誤報
+            if not _ok_with_tol(num, pcts, abs_tol=0.1):
                 suspicious.append(token)
-        else:
-            # 只有「純小整數」（原始無逗號無小數，如 1/10/500——章節編號、點數）才跳過；
-            # 千分位整數（7,724）、帶小數（7,724.25）都視為價格參與校驗（AI 漏小數/寫錯位也能抓到）
-            raw = m.group(1)
-            if "," not in raw and "." not in raw:
-                continue
-            if not _ok_with_tol(num, vals):
+            continue
+        if re.search(r"bp\s*$", token):
+            # bp 單位：0.185% = 18.5bp → ×0.01 回百分比後比對。
+            # 不用 abs_tol：否則盤前 ≈0% 的 chg_pct（集合內的 0.0）會把 3.85bp→0.0385 當「接近 0」
+            # 通配放行；純相對 0.5% 容差下 18.5bp→0.185 vs 0.185 通過、3.85bp→0.0385 vs 0.185 告警
+            if not _ok_with_tol(num * 0.01, pcts):
                 suspicious.append(token)
+            continue
+        if token.rstrip().endswith("萬"):
+            # 「萬」單位簡寫：8.2 萬 = 82,000 → ×10000 回絕對值後比對（相對 0.5% 容差）
+            if not _ok_with_tol(num * 10000, vals):
+                suspicious.append(token)
+            continue
+        # 只有「純小整數」（原始無逗號無小數，如 1/10/500——章節編號、點數）才跳過；
+        # 千分位整數（7,724）、帶小數（7,724.25）都視為價格參與校驗（AI 漏小數/寫錯位也能抓到）
+        raw = m.group(1)
+        if "," not in raw and "." not in raw:
+            continue
+        if not _ok_with_tol(num, vals):
+            suspicious.append(token)
     if suspicious:
         log(f"AI 輸出中找不到數據來源的數值（僅記錄不篡改）：{suspicious[:20]}", "WARN")
     return md
