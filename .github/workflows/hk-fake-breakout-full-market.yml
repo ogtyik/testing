@@ -73,11 +73,11 @@ jobs:
           echo "Resolved run_mode=${{ github.event.inputs.run_mode || 'full' }} max_symbols=${effective_max} universe_shards=${HERMES_SCAN_UNIVERSE_SHARDS} worker_concurrency=${HERMES_SCAN_WORKER_CONCURRENCY} stage2_shards_per_worker=${HERMES_SCAN_STAGE2_SHARDS_PER_WORKER}"
 
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # ===== 新增：從共享倉庫拉取港股月更篩選池 =====
       - name: Pull shared HK universe data
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ogtyik/hk-data-share
           path: .tmp/shared-hk-universe

@@ -54,11 +54,11 @@ jobs:
       NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # === 新增：從共享倉庫拉取股票池 ===
       - name: Pull shared universe data
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: cybergpxsee/data-share
           path: .tmp/shared-universe
