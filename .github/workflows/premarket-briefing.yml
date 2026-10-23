@@ -1,7 +1,16 @@
 name: 美股盤前綜合簡報
 
 on:
-    workflow_dispatch:          # 支援手動觸發測試
+  schedule:
+    # 香港時間 20:30 = UTC 12:30（週一至五，美股開盤前推送）
+    # 夏令時 = 美東 08:30，冬令時 = 美東 07:30，均為盤前
+    - cron: "30 12 * * 1-5"
+  workflow_dispatch:          # 支援手動觸發測試
+
+# 防止定時與手動觸發同時執行造成重複推送（不取消進行中的任務，後到者等待）
+concurrency:
+  group: premarket-briefing
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -10,13 +19,13 @@ jobs:
   briefing:
     name: 生成並推送盤前簡報
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: 簽出程式碼
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4（SHA 固定，Dependabot 維護）
 
       - name: 設定 Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5（SHA 固定）
         with:
           python-version: "3.12"
 
@@ -29,8 +38,24 @@ jobs:
 
       - name: 上傳簡報產物
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4（SHA 固定）
         with:
           name: 簡報產物-${{ github.run_number }}
           path: output/
           retention-days: 7
+
+      # 失敗告警：任一前述步驟失敗時，向同一個 Discord Webhook 發送簡短通知
+      - name: 失敗告警（Discord）
+        if: failure()
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          if [ -z "$DISCORD_WEBHOOK_URL" ]; then
+            echo "未設定 DISCORD_WEBHOOK_URL，跳過失敗告警"
+            exit 0
+          fi
+          MSG="美股盤前簡報任務失敗，請查看 Actions 日誌： https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          curl -sS -X POST "$DISCORD_WEBHOOK_URL" \
+            -H "Content-Type: application/json" \
+            -d "$(python3 -c "import json,sys; print(json.dumps({'content': sys.argv[1][:2000]}))" "$MSG")" \
+            || echo "失敗告警發送失敗（不影響主流程結果）"
