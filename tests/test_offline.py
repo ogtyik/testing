@@ -273,6 +273,13 @@ _old["cbbc_street"]["history"] = {"bull": [7468.77, 8679.37], "bear": [9377.5, 6
 check("旧快照无序列方向 → 街货趋势标为未知（不给方向错误线索）",
       "未知" in str(_derived.compute(_old)["structure"].get("bull_6d_trend")))
 check("派生表可渲染", "反轉共振計分" in _derived.markdown_table(dv))
+check("箱体/震荡度量存在（v3.2 补盘整震荡）", dv.get("box") and "avg_range_5d_pts" in dv["box"])
+check("近5日平均振幅按 high-low 计算", dv["box"]["avg_range_5d_pts"] == 228.6 and dv["box"]["last_range_pts"] == 255.8)
+check("量能比与缩量判定", dv["box"]["turnover_ratio_vs_5d"] is not None)
+check("震荡共振计分随线索变化", isinstance(dv["box"].get("oscillation_score"), int))
+_grid = _derived.markdown_table(dv)
+check("骨架表含「區間震盪」一行", "區間震盪（箱體拉鋸" in _grid and "震盪共振計分" in _grid)
+check("派生表含量能/振幅行", "近5日平均振幅" in _grid and "量能比" in _grid)
 d3 = sample_data()
 d3["derived"] = dv
 check("派生表进入模块 11 注入清单", "預測" in render.build_tables(d3))
@@ -306,6 +313,24 @@ check("反转概率 Brier=0.64（预测 0.2 但实际反转）", n2[0]["reversal
 s2 = predict.stats(st2)
 check("路径/反转统计进入 stats", s2["path_n"] == 1 and s2["reversal_actual_rate"] == 100.0)
 check("回填表含路径列", "實際路徑" in predict.review_markdown(st2))
+
+# v3.2：盘整震荡路径（osc_prob）+ 回填
+_p6 = predict.extract_prediction(
+    "【預測】direction=區間震盪; gap_range=-30~30; intraday=區間震盪; reversal_prob=0.2; osc_prob=0.55; "
+    "base_low=22900; base_high=23150; prob=0.5; key_signal=box", "2026-10-30", 23000.0)
+check("解析 osc_prob", _p6["osc_prob"] == 0.55 and _p6["direction"] == "區間震盪")
+st6 = {"predictions": [dict(_p6, run_phase="pre_open")]}
+h6 = [{"date": "2026-10-29", "open": 23000, "high": 23100, "low": 22900, "close": 23000},
+      {"date": "2026-10-30", "open": 23010, "high": 23120, "low": 22930, "close": 23020}]
+n6 = predict.backfill(st6, h6)
+check("窄幅日判為區間震盪", n6[0]["actual_path"] == "區間震盪" and n6[0]["actual_oscillation"] is True)
+check("區間震盪路径命中", n6[0]["path_hit"] is True and n6[0]["osc_brier"] == 0.2025)
+check("震荡统计进入 stats", predict.stats(st6)["osc_call_n"] == 1)
+check("回填表含震荡列", "實際震盪" in predict.review_markdown(st6))
+_p7 = predict.extract_prediction(
+    "【預測】direction=高開; gap_range=60~120; intraday=高開高走; reversal_prob=0.1; osc_prob=0.1; "
+    "base_low=23300; base_high=23320; prob=0.5; key_signal=x", "2026-10-30", 23000.0)
+check("区间宽度过窄可被标记（main 里比对近5日均振幅）", _p7["base_high"] - _p7["base_low"] == 20)
 pr = predict.extract_prediction(
     "【預測】direction=高開; gap_range=20~120; intraday=高開低走; reversal_prob=0.55; "
     "base_low=23200; base_high=23600; prob=0.5; key_signal=night_futures", "2026-10-30", 23000.0)
@@ -360,6 +385,36 @@ check("Discord 路径摘要含反轉概率", pat and "高開低走" in pat and "
 emb = _notify._build_embed("# 标题\n\n## 1. 隔夜美股盤後分析\n内容 A\n\n" + _md, "2026-10-30")
 check("Embed 带路径字段", any("開盤路徑" in f["name"] for f in emb["fields"]))
 check("Embed 描述含时窗", "採集時窗" in emb["description"])
+
+# 9) Discord 多附件（v3.2：按用户要求把 briefing.html 一起发）
+from pathlib import Path as _P  # noqa: E402
+
+_tmp = _P(".tmp_out")
+_sent = {}
+
+
+class _Resp2:
+    status_code = 200
+    text = ""
+
+
+def _fake_post(url, files=None, json=None, timeout=None):
+    _sent["files"] = files
+    _sent["json"] = json
+    return _Resp2()
+
+
+_orig_post = _notify.requests.post
+_notify.requests.post = _fake_post
+try:
+    _ok = _notify.send_discord("https://discord.example/webhook", "## 1. 隔夜美股盤後分析\nA\n",
+                               [_tmp / "briefing.md", _tmp / "briefing.html"], date="2026-10-30")
+finally:
+    _notify.requests.post = _orig_post
+_files = _sent.get("files") or {}
+check("Discord 发送两个附件", _ok and "files[0]" in _files and "files[1]" in _files)
+check("HTML 附件 MIME 正确", "files[1]" in _files and str(_files["files[1]"][2]).startswith("text/html"))
+check("md 附件已剥离推理链", "files[0]" in _files and b"<details>" not in _files["files[0]"][1])
 
 print()
 for p in (".tmp_out",):

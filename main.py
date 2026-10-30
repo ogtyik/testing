@@ -39,9 +39,11 @@ for _s in ("stdout", "stderr"):
 
 # yfinance/pandas 的内部 deprecation 噪声（实测 Runner 日志里 Pandas4Warning 刷了 9 遍，
 # 把真正的 WARNING 淹没）。我们不改第三方代码，只压掉这一类。
-warnings.filterwarnings("ignore", message=r"The inplace keyword .*")
-warnings.filterwarnings("ignore", category=FutureWarning, module=r"yfinance\..*")
-warnings.filterwarnings("ignore", category=DeprecationWarning, module=r"yfinance\..*")
+# 注意：filterwarnings 的 message 是从头匹配的，所以上面加 .* 兜住任何前缀。
+warnings.filterwarnings("ignore", message=r".*inplace keyword.*")
+warnings.filterwarnings("ignore", message=r".*Pandas4Warning.*")
+warnings.filterwarnings("ignore", category=FutureWarning, module=r"yfinance.*")
+warnings.filterwarnings("ignore", category=DeprecationWarning, module=r"yfinance.*")
 logging.getLogger("py.warnings").setLevel(logging.ERROR)
 
 if load_dotenv:
@@ -50,20 +52,35 @@ if load_dotenv:
 TZ = zoneinfo.ZoneInfo("Asia/Shanghai")
 
 
-def last_trading_date(d: dt.date) -> dt.date:
-    """最近一个交易日。
+def last_trading_date(d: dt.date, now_local: dt.datetime | None = None) -> dt.date:
+    """最近一个「已完成」的港股交易日（ADR 折算基准、跳空基准、历史序列都以此为参考）。
 
-    优先用腾讯恒指日 K 的最后日期反推真实交易日（自动覆盖香港公众假期，
-    如佛诞/重阳等非周末休市）；K 线拉取失败时退回周末跳过逻辑。
+    优先用腾讯恒指日 K 反推（自动覆盖香港公众假期，如佛诞/重阳等非周末休市）；
+    K 线拉取失败时退回周末跳过逻辑。
+
+    v3.2 修正（实测 10-30 19:36 收市后触发那次）：日 K 里已经有当日 bar，但旧写法只在
+    `ld < d` 时采用 K 线日期，于是回落到 d-1 → 结果
+      ① 当日已收市的完整 K 线被 collect_hsi_history 当 partial bar 丢掉（均线/振幅/量能少一天）；
+      ② ADR 折算基准与「上一交易日」整体错后一天（阿里用 96.1 而非当日 97.05），
+         模型据此写出的跳空与「收在区间下沿」这类线索也跟着错。
+    规则：日 K 最大日期 == 今天时，只有本地时间 ≥16:10（收市竞价结束）才算「今天已完成」。
     """
     try:
-        k = sources.tencent_kline("hkHSI", days=4)
+        k = sources.tencent_kline("hkHSI", days=6)
         if k:
-            last_date = max(x["date"] for x in k)
-            ld = dt.date.fromisoformat(last_date)
-            if ld < d:
-                log.info("last_trading_date via tencent kline: %s", ld)
-                return ld
+            dates = sorted({dt.date.fromisoformat(x["date"]) for x in k if x.get("date")})
+            if dates:
+                ld = dates[-1]
+                if ld < d:                      # 当天还没有 bar：假期或尚未开盘
+                    log.info("last_trading_date via tencent kline: %s", ld)
+                    return ld
+                now = now_local or dt.datetime.now(TZ)
+                if now.time() >= dt.time(16, 10):
+                    log.info("last_trading_date = 今日 %s（已收市，当日 K 线纳入历史与基准）", ld)
+                    return ld
+                if len(dates) >= 2:
+                    log.info("last_trading_date = %s（今日 %s 未收市，取上一交易日）", dates[-2], ld)
+                    return dates[-2]
     except Exception as e:  # noqa: BLE001
         log.warning("tencent kline fallback unavailable: %s", e)
     if d.weekday() == 0:      # 周一 → 上周五
@@ -233,8 +250,10 @@ def main() -> int:
              data["cbbc_street"].get("status"))
 
     # 2.5 预测回填（v2 新增）：先用恒指日 K 回填历史预测，再解析本期预测
-    # v3：--from-data 复跑旧快照时，快照里可能没有 timing/derived → 就地补齐（口径按当前时刻）
-    if not data.get("derived"):
+    # v3：--from-data 复跑旧快照时，快照里可能没有 timing/derived（或 derived 是旧版结构，缺 box/ext_label）
+    #     → 就地补齐/重算，保证表格与骨架用的是当前口径（实测复跑 10-30 快照时旧 derived 没有箱体字段）
+    if not data.get("derived") or "box" not in (data.get("derived") or {}) \
+            or "ext_label" not in (data.get("derived") or {}):
         try:
             if not data.get("timing"):
                 now_snap = timing.parse_collected(data.get("collected_at_utc")) \
@@ -314,6 +333,16 @@ def main() -> int:
             if pr:
                 pr["run_phase"] = tm.get("hk_phase")
                 pr["run_target_date"] = pr_date
+                # v3.2：全日区间宽度与近5日平均振幅不相容时标可疑（模型常给出过窄的箱体）
+                bx = (data.get("derived") or {}).get("box") or {}
+                avg_rng = bx.get("avg_range_5d_pts")
+                if avg_rng and pr.get("base_low") and pr.get("base_high"):
+                    width = pr["base_high"] - pr["base_low"]
+                    if width < 0.4 * avg_rng or width > 2.5 * avg_rng:
+                        pr["range_width_suspect"] = True
+                        data.setdefault("validation", {}).setdefault("notes", []).append(
+                            f"預測全日區間寬度 {width:.0f} 點 與近5日平均振幅 {avg_rng:.0f} 點不相容"
+                            f"（{width / avg_rng:.2f} 倍）→ 區間估計可能過窄/過寬")
                 data["prediction_today"] = pr      # Discord 摘要用
                 state.setdefault("predictions", []).append(pr)
                 log.info("prediction stored: %s", pr)
@@ -334,9 +363,14 @@ def main() -> int:
     if config.DISCORD_WEBHOOK_URL and not args.no_discord:
         from briefing import notify
         md_text = (out_dir / "briefing.md").read_text(encoding="utf-8")
-        files = [out_dir / "briefing.md"]  # 用户要求：Discord 只发 briefing.md 附件
+        # v3.2：按用户要求，Discord 同时附 briefing.md 与 briefing.html
+        # （notify 已支持多附件 + text/html MIME；单附件时 HTML 只能下载后打开，图表看不到排版）
+        files = [out_dir / "briefing.md"]
+        html_fp = out_dir / "briefing.html"
+        if html_fp.exists():
+            files.append(html_fp)
         ok = notify.send_discord(config.DISCORD_WEBHOOK_URL, md_text, files, date=today.isoformat())
-        log.info("discord push: %s", "ok" if ok else "skipped/failed")
+        log.info("discord push: %s（附件 %d 個）", "ok" if ok else "skipped/failed", len(files))
     else:
         log.info("DISCORD_WEBHOOK_URL 未配置或 --no-discord，跳過 Discord 推送")
 

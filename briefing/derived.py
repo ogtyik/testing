@@ -90,6 +90,13 @@ def compute(data: dict) -> dict:
     mix = (data.get("us_afterhours") or {}).get("window_mix") or {}
     out["open_bias"]["ext_window_mix"] = mix
     ext_is_pre = bool(mix.get("pre_market")) and not mix.get("after_hours")
+    # 全局口径标签：gb_ 的 f[21..24] 在美股盘前时段会被盘前价占用，ADR/KWEB/FXI 同源，必须一起改名
+    ext_lbl = "盤前" if ext_is_pre else "盤後"
+    _el = ext_lbl
+    out["ext_label"] = ext_lbl
+    if ext_is_pre:
+        out["open_bias"]["ext_is_pre_market"] = True
+        out["open_bias"]["adr_ext_mean_is_pre"] = True
     a, b = _sign(_mean(reg_pct)), _sign(_mean(ah_pct))
     if ext_is_pre:
         out["open_bias"]["ext_is_pre_market"] = True
@@ -107,7 +114,7 @@ def compute(data: dict) -> dict:
     c = _sign(nq)
     d = _sign(adr_ah)
     if c and d and c != d:
-        clues.append(f"納指期貨 {nq:+.2f}% 與 ADR 盤後均值折溢價 {adr_ah:+.2f}% 方向相反 → "
+        clues.append(f"納指期貨 {nq:+.2f}% 與 ADR {_el}均值折溢價 {adr_ah:+.2f}% 方向相反 → "
                      "大市与中概/科网权重背离，指数容易被权重股带偏")
         risk += 1
 
@@ -172,6 +179,63 @@ def compute(data: dict) -> dict:
             elif path in ("高開高走", "低開低走"):
                 clues.append(f"上一交易日為「{path}」单边（跳空 {g:+.0f} 點、收盤較開盤 {mv:+.0f} 點）→ "
                              "趋势延续中，反轉需要新的催化")
+
+    # 2.6 箱体/震荡度量（v3.2：模块 11 缺「盘整震荡」这条路径，需要程序给出可判定的量化依据）
+    vol = data.get("hk_stocks") or {}
+    ranges, amounts = [], []
+    for b in hist:
+        hi_b, lo_b = _num(b.get("high")), _num(b.get("low"))
+        if hi_b and lo_b and hi_b > lo_b:
+            ranges.append(hi_b - lo_b)
+        am = _num(b.get("amount_yi_hkd"))
+        if am is None:
+            raw_amt = _num(b.get("amount_hkd"))
+            am = round(raw_amt / 1e8, 2) if raw_amt else None   # 港元 → 億港元
+        if am:
+            amounts.append(am)
+    box: dict[str, Any] = {}
+    if ranges:
+        avg5 = sum(ranges[-5:]) / len(ranges[-5:])
+        box["avg_range_5d_pts"] = round(avg5, 1)
+        box["last_range_pts"] = round(ranges[-1], 1)
+        box["range_vs_avg5_pct"] = round((ranges[-1] / avg5 - 1) * 100, 1)
+        box["range_shrinking"] = ranges[-1] < avg5
+    if amounts:   # amounts 已统一为「億港元」
+        a_avg5 = sum(amounts[-5:]) / len(amounts[-5:])
+        box["avg_turnover_5d_yi_hkd"] = round(a_avg5, 1)
+        box["last_turnover_yi_hkd"] = round(amounts[-1], 1)
+        box["turnover_ratio_vs_5d"] = round(amounts[-1] / a_avg5, 2) if a_avg5 else None
+        box["turnover_shrinking"] = bool(box["turnover_ratio_vs_5d"] and box["turnover_ratio_vs_5d"] < 0.9)
+    # 开盘方向「均衡度」：用票差衡量，票差小 → 平开/箱体概率上升
+    votes_up = sum(1 for v in (a50, nq, es, adr_ah, kweb, fxi) if v is not None and v > 0)
+    votes_dn = sum(1 for v in (a50, nq, es, adr_ah, kweb, fxi) if v is not None and v < 0)
+    box["open_votes"] = {"up": votes_up, "down": votes_dn, "balance": abs(votes_up - votes_dn)}
+    ig = out["open_bias"].get("implied_gap_pts")
+    if ig is not None and ranges:
+        box["implied_gap_vs_avg_range"] = round(abs(ig) / (sum(ranges[-5:]) / len(ranges[-5:])), 2)
+    osc = 0
+    osc_clues = []
+    if box.get("open_votes", {}).get("balance", 9) <= 1:
+        osc += 1
+        osc_clues.append(f"開盤方向票多{votes_up}/空{votes_dn}，接近平衡 → 平開或箱體整理的概率上升")
+    if box.get("implied_gap_vs_avg_range") is not None and box["implied_gap_vs_avg_range"] < 0.5:
+        osc += 1
+        osc_clues.append(f"隱含跳空只相當於近5日平均振幅的 {box['implied_gap_vs_avg_range']:.2f} 倍（<0.5）"
+                         "→ 跳空幅度本身不足以形成单边")
+    if box.get("range_shrinking"):
+        osc += 1
+        osc_clues.append(f"昨日振幅 {box['last_range_pts']:.0f} 點 < 近5日均值 {box['avg_range_5d_pts']:.0f} 點"
+                         "（波動收縮）→ 容易走出區間震盪，突破後才谈趋势")
+    if box.get("turnover_shrinking"):
+        osc += 1
+        osc_clues.append(f"恒指成交 {box['last_turnover_yi_hkd']} 億港元，為近5日均量的 "
+                         f"{box['turnover_ratio_vs_5d']} 倍（縮量）→ 承接与抛压都有限，倾向拉锯")
+    if box:
+        box["oscillation_score"] = osc          # 0-4，与 reversal_risk_score 并列看
+        box["oscillation_clues"] = osc_clues
+        out["box"] = box
+        out["oscillation_score"] = osc
+        clues.extend(osc_clues)
 
     # ---------- 3) 结构位置：牛熊街货带（杀牛/杀熊） ----------
     cs = data.get("cbbc_street") or {}
@@ -244,12 +308,15 @@ def compute(data: dict) -> dict:
             else:
                 break
         flow["south_streak_days"], flow["south_streak_dir"] = n, ("流入" if s0 > 0 else "流出")
+        # 连续天数受历史窗口限制（sources 只回传近 10 条），触及窗口上限时要标「≥」
+        flow["south_streak_capped"] = (n >= len(sbh))
+        streak_txt = f"{'≥' if flow['south_streak_capped'] else ''}{n} 日{flow['south_streak_dir']}"
         if s0 < 0 and n >= 3:
-            clues.append(f"南向連續 {n} 日淨流出（5 日合計 {flow['south_5d_sum']:+.2f} 億）→ "
+            clues.append(f"南向連續 {streak_txt}淨流出（5 日合計 {flow['south_5d_sum']:+.2f} 億）→ "
                          "承接力弱，反彈高度受限（高開低走概率上升）")
             risk += 1
         elif s0 > 0 and n >= 3:
-            clues.append(f"南向連續 {n} 日淨流入（5 日合計 {flow['south_5d_sum']:+.2f} 億）→ "
+            clues.append(f"南向連續 {streak_txt}淨流入（5 日合計 {flow['south_5d_sum']:+.2f} 億）→ "
                          "回落有承接（低開高走概率上升）")
             risk += 1
     if vix_f is not None and vix_f >= 5:
@@ -295,10 +362,11 @@ def path_grid(dv: dict) -> str:
     def vote(v, want_up):
         return v is not None and ((v > 0) if want_up else (v < 0))
 
+    _EL = dv.get("ext_label") or "盤後"
     open_items = [("夜期隱含跳空", ob.get("implied_gap_pts")), ("A50期貨", ob.get("a50_pct")),
                   ("納指期貨", ob.get("nq_pct")), ("標普期貨", ob.get("es_pct")),
-                  ("ADR 盤後均值折溢價", ob.get("adr_discount_ah_mean")),
-                  ("KWEB 盤後", ob.get("kweb_ah_pct")), ("FXI 盤後", ob.get("fxi_ah_pct"))]
+                  (f"ADR {_EL}均值折溢價", ob.get("adr_discount_ah_mean")),
+                  (f"KWEB {_EL}", ob.get("kweb_ah_pct")), (f"FXI {_EL}", ob.get("fxi_ah_pct"))]
     up_open = [f"{n} {v:+.2f}" for n, v in open_items if v is not None and vote(v, True)]
     dn_open = [f"{n} {v:+.2f}" for n, v in open_items if v is not None and vote(v, False)]
 
@@ -317,10 +385,11 @@ def path_grid(dv: dict) -> str:
         dn_day.append(f"牛證重貨帶在現貨下方 {du:+.0f} 點（回落可觸發殺牛）")
     elif du is not None:
         dn_day.append(f"牛證重貨帶已在現貨上方 {abs(du):.0f} 點（本期不構成殺牛位）")
+    _cap = "≥" if fl.get("south_streak_capped") else ""
     if (fl.get("south_streak_dir") == "流入" and (fl.get("south_streak_days") or 0) >= 3):
-        up_day.append(f"南向連續 {fl['south_streak_days']} 日流入")
+        up_day.append(f"南向連續 {_cap}{fl['south_streak_days']} 日流入")
     if (fl.get("south_streak_dir") == "流出" and (fl.get("south_streak_days") or 0) >= 3):
-        dn_day.append(f"南向連續 {fl['south_streak_days']} 日流出")
+        dn_day.append(f"南向連續 {_cap}{fl['south_streak_days']} 日流出")
     ext_lbl = "盤前" if ob.get("ext_is_pre_market") else "盤後"
     if (ob.get("us_megacap_ah_pct_mean") or 0) > 0:
         up_day.append(f"七巨頭{ext_lbl}均值轉漲")
@@ -332,16 +401,35 @@ def path_grid(dv: dict) -> str:
     def cell(lst):
         return "、".join(lst) if lst else "無支持證據"
 
+    bx = dv.get("box") or {}
+    osc = []
+    if bx.get("open_votes", {}).get("balance", 9) <= 1:
+        osc.append(f"開盤方向票多{bx['open_votes']['up']}/空{bx['open_votes']['down']}，接近平衡")
+    if bx.get("implied_gap_vs_avg_range") is not None and bx["implied_gap_vs_avg_range"] < 0.5:
+        osc.append(f"隱含跳空≈近5日平均振幅的 {bx['implied_gap_vs_avg_range']:.2f} 倍（<0.5）")
+    if bx.get("range_shrinking"):
+        osc.append(f"昨日振幅 {bx['last_range_pts']:.0f} 點 < 近5日均值 {bx['avg_range_5d_pts']:.0f} 點")
+    if bx.get("turnover_shrinking"):
+        osc.append(f"恒指成交 {bx['last_turnover_yi_hkd']} 億＝近5日均量 {bx['turnover_ratio_vs_5d']} 倍（縮量）")
+    if bx.get("avg_range_5d_pts"):
+        osc.append(f"近5日平均振幅 {bx['avg_range_5d_pts']:.0f} 點（約為箱體可用寬度）")
+
     rows = ["| 路徑 | 開盤方向證據（程序側） | 日內走向證據（程序側） | 概率傾向（模型填） |",
             "|---|---|---|---|"]
     rows.append(f"| 高開高走 | 多頭開盤票 {len(up_open)}：{cell(up_open)} | 上行日內票 {len(up_day)}：{cell(up_day)} | __ |")
     rows.append(f"| **高開低走（反轉）** | 多頭開盤票 {len(up_open)}：{cell(up_open)} | 下行日內票 {len(dn_day)}：{cell(dn_day)} | __ |")
     rows.append(f"| **低開高走（反轉）** | 空頭開盤票 {len(dn_open)}：{cell(dn_open)} | 上行日內票 {len(up_day)}：{cell(up_day)} | __ |")
     rows.append(f"| 低開低走 | 空頭開盤票 {len(dn_open)}：{cell(dn_open)} | 下行日內票 {len(dn_day)}：{cell(dn_day)} | __ |")
+    rows.append(f"| **區間震盪（箱體拉鋸／平開）** | 無明確開盤指向：{cell(osc)} | "
+                f"雙向皆無持續動力（上行票 {len(up_day)} vs 下行票 {len(dn_day)}） | __ |")
     return ("\n".join(rows)
             + f"\n\n> 反轉共振計分 {dv.get('reversal_risk_score', 0)}/4；"
-              "反轉＝高開低走 或 低開高走；模型必須對四條路徑都給出觸發條件與失效條件，"
-              "且「概率傾向」四條之和應≈100%（含區間震盪）。")
+              f"震盪共振計分 {bx.get('oscillation_score', 0)}/4（"
+              f"開盤票差 {bx.get('open_votes', {}).get('balance', '—')}、"
+              f"昨日振幅/近5日均值 {bx.get('range_vs_avg5_pct', '—')}%、"
+              f"量能/近5日 {bx.get('turnover_ratio_vs_5d', '—')} 倍）。"
+              "五條路徑的概率之和應≈100%；反轉＝高開低走 或 低開高走；"
+              "區間震盪要寫出箱體上下沿（可用「参考收盤 ± 近5日平均振幅的一半」交叉校验模块 10 的支持阻力位）。")
 
 
 def markdown_table(derived: dict) -> str:
@@ -360,10 +448,11 @@ def markdown_table(derived: dict) -> str:
     add("七巨頭常規盤漲跌幅均值 %", ob.get("us_megacap_close_pct_mean"))
     add(("七巨頭盤前漲跌幅均值 %（注意：非盤後）" if ob.get("ext_is_pre_market")
          else "七巨頭盤後漲跌幅均值 %"), ob.get("us_megacap_ah_pct_mean"))
+    _EL = derived.get("ext_label") or "盤後"
     add("ADR 正式盤折溢價均值 %", ob.get("adr_discount_mean"))
-    add(f"ADR 盤後折溢價均值 %（覆蓋 {ob.get('adr_ah_coverage')}/有盤後之 ADR）", ob.get("adr_discount_ah_mean"))
-    add("KWEB 盤後 %", ob.get("kweb_ah_pct"))
-    add("FXI 盤後 %", ob.get("fxi_ah_pct"))
+    add(f"ADR {_EL}折溢價均值 %（覆蓋 {ob.get('adr_ah_coverage')}/有{_EL}之 ADR）", ob.get("adr_discount_ah_mean"))
+    add(f"KWEB {_EL} %", ob.get("kweb_ah_pct"))
+    add(f"FXI {_EL} %", ob.get("fxi_ah_pct"))
     add("標普期貨 %", ob.get("es_pct"))
     add("納指期貨 %", ob.get("nq_pct"))
     add("A50 期貨 %", ob.get("a50_pct"))
@@ -384,11 +473,25 @@ def markdown_table(derived: dict) -> str:
     add("牛證六日街貨趨勢", st.get("bull_6d_trend"), "{}")
     add("熊證六日街貨趨勢", st.get("bear_6d_trend"), "{}")
     add("南向 5 日合計（億）", fl.get("south_5d_sum"))
-    add("南向連續天數/方向", (f"{fl.get('south_streak_days')} 日{fl.get('south_streak_dir')}"
-                              if fl.get("south_streak_days") else None), "{}")
+    add("南向連續天數/方向", (f"{'≥' if fl.get('south_streak_capped') else ''}{fl.get('south_streak_days')} "
+                              f"日{fl.get('south_streak_dir')}" if fl.get("south_streak_days") else None), "{}")
     add("恒指 5 日漲跌幅 %", tc.get("hsi_5d_change_pct"))
     add("現價 vs MA5 %", tc.get("spot_vs_ma5_pct"))
+    bx = derived.get("box") or {}
+    ov = bx.get("open_votes") or {}
+    add("近5日平均振幅（點）", bx.get("avg_range_5d_pts"), "{:,.0f}")
+    add("昨日振幅（點）/ 較均值 %",
+        (f"{bx['last_range_pts']:,.0f} / {bx['range_vs_avg5_pct']:+.1f}"
+         if bx.get("last_range_pts") is not None and bx.get("range_vs_avg5_pct") is not None else None), "{}")
+    add("恒指成交額（億港元）：昨日 / 近5日均",
+        (f"{bx['last_turnover_yi_hkd']:,.0f} / {bx['avg_turnover_5d_yi_hkd']:,.0f}"
+         if bx.get("last_turnover_yi_hkd") is not None else None), "{}")
+    add("量能比（昨日/近5日均）", bx.get("turnover_ratio_vs_5d"), "{:.2f}")
+    add("隱含跳空 ÷ 近5日平均振幅", bx.get("implied_gap_vs_avg_range"), "{:.2f}")
+    add("開盤方向票（多/空，差值）",
+        (f"{ov.get('up')}/{ov.get('down')}，差 {ov.get('balance')}" if ov else None), "{}")
     add("反轉共振計分（0-4）", derived.get("reversal_risk_score"), "{}")
+    add("震盪共振計分（0-4）", bx.get("oscillation_score"), "{}")
     md = "\n".join(rows)
     clues = derived.get("reversal_clues") or []
     if clues:

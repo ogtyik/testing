@@ -104,6 +104,21 @@ fx = sources.parse_fx(raw_fx)
 check("fx last=中间价 f[8]（非买价 f[1]）", fx and fx["last"] == 7.845800)
 check("fx name=f[9]（非 f[-1] 日期）", fx and fx["name"] == "美元兑港元即期汇率")
 
+print("== v3.2：rt_hk 成交额/成交量（个股 f[11]=港元、f[12]=股）==")
+_raw0700 = ("TENCENT,腾讯控股,376.400,377.600,387.600,375.200,383.600,6.000,1.589,383.600,"
+            "383.800,8540915574.008,22269954,13.940,0.000,654.376,375.200,2026/10/30,16:08:14,"
+            "100|0,N|Y,Y,383.800|364.800|402.800,0|||0.000|0.000|0.000, |0,Y")
+_hk = sources.parse_rt_hk(_raw0700)
+check("turnover=85.4 亿港元量级", _hk and round((_hk.get("turnover") or 0) / 1e8, 1) == 85.4)
+check("volume=22,269,954 股", _hk and _hk.get("volume") == 22269954.0)
+check("as_of_date=2026-10-30", _hk and _hk.get("as_of_date") == "2026-10-30")
+_raw_hsi = ("HSI,恒生指数,23011.290,22958.650,23400.020,22947.960,23294.420,335.770,1.460,"
+            "0.000,0.000,214317819.786,15489586636,0.000,0.000,0.000,0.000,2026/10/30,16:08:14,"
+            "0|0,N|N|N,0|0|0,0|||0.000|0.000|0.000, |0,N")
+_idx = sources.parse_rt_hk(_raw_hsi)
+check("指数 turnover 为千元口径（不当亿港元用）", _idx and abs(_idx["turnover"] - 214317819.786) < 1e-6)
+check("指数 last/pct 正常", _idx and _idx["last"] == 23294.42 and _idx["pct"] == 1.46)
+
 print("== _parse_et_stamp（美东时间戳 → 日期）==")
 check("'Oct 29 04:00PM EDT' → 2026-10-29",
       sources._parse_et_stamp("Oct 29 04:00PM EDT") is not None

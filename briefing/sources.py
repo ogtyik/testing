@@ -862,6 +862,9 @@ def collect_adr_premarket(last_trade_date: str, afterhours: Optional[dict] = Non
                 ahimp = _implied(ah_info.get("last"))
                 if ahimp:
                     ahimp["as_of_et"] = ah_info.get("as_of_et")
+                    ahimp["as_of_et_date"] = ah_info.get("as_of_et_date")
+                    # v3.2：把时段标记带过去（ET 04:00–09:30 是盘前，不是盘后）
+                    ahimp["window"] = ah_info.get("window")
                     ahimp["ah_pct"] = ah_info.get("pct")
                     row["after_hours"] = ahimp
                     row["discount_pct_ah"] = ahimp["discount_pct"]
@@ -1062,7 +1065,11 @@ def collect_global_indices(yf_cache: Optional[dict] = None, em_cache: Optional[d
 # 港股核心权重股 / 历史序列
 # --------------------------------------------------------------------------
 def collect_hk_stocks() -> dict:
-    """港股核心权重股快照（收盘/涨跌）。"""
+    """港股核心权重股快照（收盘/涨跌/成交额/成交量）。
+
+    v3.2：带上 turnover(f[11], 港元) 与 volume(f[12], 股)。上一版这里只保留了价格字段，
+    模型写「成交 2143 億港元」时无数据可溯源，被数字溯源判成幻觉（实测 10-30 19:43 那次）。
+    """
     codes = ",".join("rt_hk" + c for c in config.HK_CORE)
     data = _safe(lambda: sina_fetch(codes), {})
     out = {}
@@ -1071,8 +1078,17 @@ def collect_hk_stocks() -> dict:
         if p:
             out[c] = {"name": name, "last": p["last"], "pct": p["pct"],
                       "prev_close": p["prev_close"], "high": p["high"], "low": p["low"],
+                      "turnover_hkd": p.get("turnover"),
+                      "turnover_yi_hkd": (round(p["turnover"] / 1e8, 2)
+                                          if p.get("turnover") else None),
+                      "volume_share": p.get("volume"),
                       "as_of_date": p.get("as_of_date")}
-    return {"stocks": out, "source": "sina_rt_hk", "status": "ok" if out else "missing"}
+    # 单位实测：个股 rt_hk 的 f[11]=成交额(港元)、f[12]=成交量(股)；
+    # 但指数 rt_hkHSI 的 f[11] 单位是**千港元**（实测 214,317,819.786 = 2143 亿港元，
+    # 与腾讯日 K 的 amount=214,317,819,786 完全对上）。为避免单位坑，整市成交额改用日 K 的 amount。
+    return {"stocks": out, "source": "sina_rt_hk",
+            "status": "ok" if out else "missing",
+            "unit_note": "turnover_yi_hkd 單位=億港元（個股口徑 f[11]/1e8）；volume_share 單位=股"}
 
 
 def tencent_kline(symbol: str, days: int = 8) -> list[dict]:
@@ -1091,13 +1107,18 @@ def tencent_kline(symbol: str, days: int = 8) -> list[dict]:
     for row in rows_raw:
         if len(row) < 3:
             continue
-        close = _to_float(row[2])  # [date, open, close, high, low, vol]
+        close = _to_float(row[2])  # [date, open, close, high, low, amount(港元), ...]
         if close is not None:
             rec = {"date": row[0], "close": round(close, 2)}
             if len(row) > 4:
                 rec["open"] = _to_float(row[1])
                 rec["high"] = _to_float(row[3])
                 rec["low"] = _to_float(row[4])
+            if len(row) > 5:
+                amt = _to_float(row[5])
+                if amt:   # v3.2：整市成交额（港元）。实测 hkHSI 10-30 = 214,317,819,786 ≈ 2143 亿
+                    rec["amount_hkd"] = amt
+                    rec["amount_yi_hkd"] = round(amt / 1e8, 2)
             rows.append(rec)
     return rows[-days:]
 
@@ -1220,6 +1241,13 @@ def ccass_diff(cur: dict, prev: Optional[dict]) -> dict:
         return out
     if not cur or cur.get("status") not in ("ok", "partial"):
         out["note"] = "本期 CCASS 未取到，無法差分"
+        return out
+    # v3.2：CCASS 披露滞后（T+1）。同一天内多次运行时，两期快照的「數據日」相同 →
+    # 没有新披露可比，这不是故障，别再用「無可對齊的持股變動」这种误导文案（实测 10-30 两次运行）。
+    if prev.get("date") and prev.get("date") == cur.get("date"):
+        out["status"] = "same_date"
+        out["note"] = (f"兩期快照的 CCASS 數據日均為 {cur.get('date')}（披露滞后 T+1，尚未出新數据）"
+                       "→ 本期只列靜態持倉結構，差分需等到下一個數據日")
         return out
     moved: dict[str, list] = {}
     for code, c in (cur.get("data") or {}).items():
@@ -1482,7 +1510,7 @@ def collect_all(briefing_date: dt.date, last_trade_date: str, state: dict) -> di
             "southbound": collect_southbound(state),
             "global": collect_global_indices(yf_cache, em_cache),
             "hk_stocks": collect_hk_stocks(),
-            "hsi_history": collect_hsi_history(8, last_trade_date),
+            "hsi_history": collect_hsi_history(12, last_trade_date),
             "cbbc_street": collect_cbbc_street(last_trade_date),
         }
         th.join(timeout=140)   # 正常路径等 CCASS；超时则按暂缺处理，不阻断简报

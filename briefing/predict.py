@@ -67,6 +67,7 @@ def extract_prediction(content: str, briefing_date: str, ref_close: Optional[flo
         "direction": direction,
         "intraday_path": intraday,
         "reversal_prob": _to_num(kv.get("reversal_prob")),
+        "osc_prob": _to_num(kv.get("osc_prob")),
         "gap_low": gap_low, "gap_high": gap_high,
         "base_low": _to_num(kv.get("base_low")), "base_high": _to_num(kv.get("base_high")),
         "prob": _to_num(kv.get("prob")),
@@ -152,6 +153,12 @@ def backfill(state: dict, hsi_hist: list[dict]) -> list[dict]:
             pred_r = max(0.0, min(1.0, float(p["reversal_prob"])))
             p["reversal_brier"] = round((pred_r - (1.0 if p["actual_reversal"] else 0.0)) ** 2, 4)
             p["reversal_call_hit"] = (pred_r >= 0.5) == p["actual_reversal"]
+        # v3.2：震荡（區間震盪）概率的校准，口径同 reversal
+        p["actual_oscillation"] = (act_path == "區間震盪")
+        if p.get("osc_prob") is not None:
+            po = max(0.0, min(1.0, float(p["osc_prob"])))
+            p["osc_brier"] = round((po - (1.0 if p["actual_oscillation"] else 0.0)) ** 2, 4)
+            p["osc_call_hit"] = (po >= 0.5) == p["actual_oscillation"]
         newly.append(p)
     return newly
 
@@ -189,6 +196,8 @@ def stats(state: dict) -> dict:
     ph = sum(1 for p in pn if p.get("path_hit"))
     rv = [p for p in ev if p.get("reversal_brier") is not None]
     rev_actual = sum(1 for p in ev if p.get("actual_reversal"))
+    ov = [p for p in ev if p.get("osc_brier") is not None]
+    osc_actual = sum(1 for p in ev if p.get("actual_oscillation"))
     return {"n": n, "direction_hit": dh, "direction_rate": round(dh / n * 100, 1),
             "gap_range_hit": rh, "gap_range_n": rn,
             "gap_range_rate": round(rh / rn * 100, 1) if rn else None,
@@ -200,7 +209,11 @@ def stats(state: dict) -> dict:
             "reversal_actual_rate": round(rev_actual / n * 100, 1),
             "reversal_brier": round(sum(p["reversal_brier"] for p in rv) / len(rv), 4) if rv else None,
             "reversal_call_hit": sum(1 for p in rv if p.get("reversal_call_hit")),
-            "reversal_call_n": len(rv)}
+            "reversal_call_n": len(rv),
+            "osc_actual_rate": round(osc_actual / n * 100, 1),
+            "osc_brier": round(sum(p["osc_brier"] for p in ov) / len(ov), 4) if ov else None,
+            "osc_call_hit": sum(1 for p in ov if p.get("osc_call_hit")),
+            "osc_call_n": len(ov)}
 
 
 def review_markdown(state: dict, limit: int = 10) -> str:
@@ -215,19 +228,24 @@ def review_markdown(state: dict, limit: int = 10) -> str:
             extra = f"\n\n> 本期有 {len(excl)} 條歷史預測**不参与**統計：{why}。"
         return ("## 附錄：開盤預測回填\n\n目前尚無可回填的歷史預測（首次運行，或日 K 還未覆蓋預測日）。"
                 + extra + "\n")
-    rows = ["| 預測日 | 預測方向 | 預測跳空(點) | 實際跳空(點) | 預測路徑 | 實際路徑 | 路徑 | 反轉概率 | 實際反轉 | Brier |",
-            "|---|---|---|---|---|---|---|---|---|---|"]
+    rows = ["| 預測日 | 預測方向 | 預測跳空(點) | 實際跳空(點) | 預測路徑 | 實際路徑 | 路徑 | 反轉概率 | 實際反轉 | 反轉Brier | 震盪概率 | 實際震盪 | 震盪Brier |",
+            "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for p in ev[-limit:]:
         gap = p.get("actual_gap")
         gr = ("—" if p.get("gap_low") is None else f"{p['gap_low']:+.0f}~{p['gap_high']:+.0f}")
         mark = lambda b: "—" if b is None else ("✓" if b else "✗")  # noqa: E731
         rp = p.get("reversal_prob")
         br = p.get("reversal_brier")
+        op = p.get("osc_prob")
+        ob = p.get("osc_brier")
         rows.append(f"| {p['date']} | {p.get('direction')} | {gr} | {gap:+.0f} "
                     f"| {p.get('intraday_path') or '—'} | {p.get('actual_path') or '—'} "
                     f"| {mark(p.get('path_hit'))} | {('%0.2f' % rp) if rp is not None else '—'} "
                     f"| {'是' if p.get('actual_reversal') else '否'} "
-                    f"| {('%0.3f' % br) if br is not None else '—'} |")
+                    f"| {('%0.3f' % br) if br is not None else '—'} "
+                    f"| {('%0.2f' % op) if op is not None else '—'} "
+                    f"| {'是' if p.get('actual_oscillation') else '否'} "
+                    f"| {('%0.3f' % ob) if ob is not None else '—'} |")
     s = stats(state)
     head = (f"**累計統計（n={s['n']}）**：方向命中率 {s.get('direction_rate')}%（{s.get('direction_hit')}/{s['n']}）"
             + (f"；路徑命中率 {s.get('path_rate')}%（{s.get('path_hit')}/{s.get('path_n')}）" if s.get("path_n") else "")
@@ -237,6 +255,9 @@ def review_markdown(state: dict, limit: int = 10) -> str:
             + f"；實際出現反轉（高開低走/低開高走）的比例 {s.get('reversal_actual_rate')}%"
             + (f"；反轉概率 Brier {s.get('reversal_brier')}（判定正確 {s.get('reversal_call_hit')}/{s.get('reversal_call_n')}）"
                if s.get("reversal_call_n") else "")
+            + f"；實際出現區間震盪的比例 {s.get('osc_actual_rate')}%"
+            + (f"；震盪概率 Brier {s.get('osc_brier')}（判定正確 {s.get('osc_call_hit')}/{s.get('osc_call_n')}）"
+               if s.get("osc_call_n") else "")
             )
     note_excl = ""
     if excl:

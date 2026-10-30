@@ -50,14 +50,17 @@ def build_tables(data: dict) -> dict[str, str]:
     # ---- 模块 1：隔夜美股（常规盘收盘 + 盘后） ----
     us = data.get("us_market") or {}
     ah_map = {r.get("ticker"): r for r in (data.get("us_afterhours") or {}).get("rows") or []}
-    rows = ["| 品種 | 常規盤收盤 | 漲跌 | 漲跌幅 | 盤後最新 | 盤後漲跌幅 | 盤後時點(ET) |",
+    # 延展时段口径：gb_ f[21..24] 在美股盘前时段(ET 04:00–09:30)会被盘前价占用（实测 10-30 19:36 那次全是 pre_market）
+    _mix = (data.get("us_afterhours") or {}).get("window_mix") or {}
+    _EL = "盤前" if (_mix.get("pre_market") and not _mix.get("after_hours")) else "盤後"
+    rows = [f"| 品種 | 常規盤收盤 | 漲跌 | 漲跌幅 | {_EL}最新 | {_EL}漲跌幅 | {_EL}時點(ET) |",
             "|---|---|---|---|---|---|---|"]
     idx_names = {"dji": "道瓊斯", "spx": "標普500", "ixic": "納斯達克"}
     for k, nm in idx_names.items():
         q = (us.get("indices") or {}).get(k)
         if q and q.get("last") is not None:
             rows.append(f"| {nm} | {_f(q.get('regular_close') or q.get('last'), 2)} | {_f(q.get('change'), 2)} "
-                        f"| {_pf(q.get('pct'))} | 無盤後報價 | — | {q.get('session_end_et') or '—'} |")
+                        f"| {_pf(q.get('pct'))} | 指數無{_EL}報價 | — | {q.get('session_end_et') or '—'} |")
     for sym, q in (us.get("megacap") or {}).items():
         if not q or q.get("last") is None:
             continue
@@ -81,15 +84,17 @@ def build_tables(data: dict) -> dict[str, str]:
         tables["美股"] = "\n".join(rows)
         mix = (data.get("us_afterhours") or {}).get("window_mix") or {}
         if mix.get("pre_market"):
-            tables["美股"] += (f"\n\n> ⚠️ 盤後列中有 {mix['pre_market']} 條時間戳落在 ET 04:00–09:30，"
+            tables["美股"] += (f"\n\n> ⚠️ 「{_EL}」列中有 {mix['pre_market']} 條時間戳落在 ET 04:00–09:30，"
                                "屬**美股盤前**報價（新浪 gb_ 的 f[21..24] 在盘前时段会被盘前价占用），"
-                               "解读为「隔夜盘后」会错；请按 as_of_et 列逐行判讀。")
+                               "解读为「隔夜盘后」会错；表头已按多数口径改名，仍请逐行看 as_of_et。")
         if mix.get("after_hours") is None and mix:
             tables["美股"] += "\n\n> 注意：本期 AH 列没有任何一条落在 ET 16:00–20:00（盤後）窗口内。"
 
-    # ---- 模块 3：ADR 折算（正式盘 vs 盘后） ----
+    # ---- 模块 3：ADR 折算（正式盘 vs 延展时段；延展时段口径由 window_mix 决定） ----
+    _mix = (data.get("us_afterhours") or {}).get("window_mix") or {}
+    _EL = "盤前" if (_mix.get("pre_market") and not _mix.get("after_hours")) else "盤後"
     adr = (data.get("adr") or {}).get("rows") or []
-    arows = ["| 股票 | ADR常規收盤 | 折算港幣 | 折溢價 | ADR盤後 | 盤後折算 | 盤後折溢價 | 港股參考收(來源) |",
+    arows = [f"| 股票 | ADR常規收盤 | 折算港幣 | 折溢價 | ADR{_EL} | {_EL}折算 | {_EL}折溢價 | 港股參考收(來源) |",
              "|---|---|---|---|---|---|---|---|"]
     for r in adr:
         reg = r.get("regular") or {}
@@ -102,6 +107,9 @@ def build_tables(data: dict) -> dict[str, str]:
         u = (data.get("adr") or {}).get("usdhkd") or {}
         tables["ADR"] = ("\n".join(arows)
                          + f"\n\n> USDHKD = {_f(u.get('last'), 4)}（{u.get('time') or '-'}，中間價口徑）")
+        if _EL == "盤前":
+            tables["ADR"] += ("\n> ⚠️ 口徑：本表「盤前」列取自新浪 gb_ f[21..24]（ET 04:00–09:30 的盘前报价），"
+                              "**不是上一交易日的盘后**；与「折溢價(正式盤)」对比时请注意两者代表的时点不同。")
 
     # ---- 模块 4：夜期与基差 ----
     f4 = data.get("futures") or {}
@@ -132,11 +140,17 @@ def build_tables(data: dict) -> dict[str, str]:
     # ---- 模块 6：板块（港股权重） ----
     hk = (data.get("hk_stocks") or {}).get("stocks") or {}
     if hk:
-        hrows = ["| 股票 | 收盤 | 漲跌幅 |", "|---|---|---|"]
+        hrows = ["| 股票 | 收盤 | 漲跌幅 | 成交額(億港元) | 成交量(股) |", "|---|---|---|---|---|"]
         for c, v in sorted(hk.items(), key=lambda kv: (kv[1].get("pct") if kv[1].get("pct") is not None else 0),
                            reverse=True):
-            hrows.append(f"| {v.get('name')}({c}) | {_f(v.get('last'), 3)} | {_pf(v.get('pct'))} |")
+            hrows.append(f"| {v.get('name')}({c}) | {_f(v.get('last'), 3)} | {_pf(v.get('pct'))} "
+                         f"| {_f(v.get('turnover_yi_hkd'), 1)} | "
+                         f"{format(int(v['volume_share']), ',') if v.get('volume_share') else '—'} |")
         tables["板塊"] = "\n".join(hrows)
+        mkt = [b for b in ((data.get("hsi_history") or {}).get("HSI") or []) if b.get("amount_yi_hkd")]
+        if mkt:
+            tables["板塊"] += (f"\n\n> 恒指整市成交額：{mkt[-1].get('date')} 為 {_f(mkt[-1].get('amount_yi_hkd'), 0)} 億港元；"
+                              "量能縮放請对比 hsi_history 逐日 amount_yi_hkd（個股成交額與整市口徑不同，勿混用）。")
 
     # ---- 模块 8：CCASS 差分（真信号） ----
     cd = data.get("ccass_diff") or {}
