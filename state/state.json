@@ -49,6 +49,23 @@
       "evaluated": false,
       "run_phase": "post_close",
       "run_target_date": "2026-11-02"
+    },
+    {
+      "date": "2026-11-02",
+      "direction": "低開",
+      "intraday_path": "低開低走",
+      "reversal_prob": 0.4,
+      "osc_prob": 0.1,
+      "gap_low": -200.0,
+      "gap_high": -50.0,
+      "base_low": 23100.0,
+      "base_high": 23400.0,
+      "prob": 0.45,
+      "key_signal": "us_futures",
+      "ref_close": 23294.42,
+      "evaluated": false,
+      "run_phase": "post_close",
+      "run_target_date": "2026-11-02"
     }
   ],
   "ccass_prev": {
@@ -587,7 +604,7 @@
     "southbound": 0,
     "global": 0,
     "hsi_history": 0,
-    "ccass": 0,
+    "ccass": 1,
     "cbbc": 0
   }
 }

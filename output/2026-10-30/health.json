@@ -9,16 +9,15 @@
   "southbound": "ok",
   "global": "ok",
   "hsi_history": "ok",
-  "ccass": "ok",
+  "ccass": "missing",
   "cbbc": "ok",
   "validation": [
-    "採集時刻不在盤前窗（採集時今日已收市：預測與回填對應下一交易日開盤）"
+    "採集時刻不在盤前窗（採集時今日已收市：預測與回填對應下一交易日開盤）",
+    "美股時窗：美股**正在盤中**（10:43 ET）：本表「常規盤收盤」實為盤中最新價，ADR/七巨頭 likewise 為盤中口徑；模組 1 標題與解讀請按「隔夜收盤＋今日盤中進行」寫，勿稱作已收市"
   ],
   "missing_modules": [],
-  "number_check": [
-    "2143（上下文：…last`），+1.46%（`pct`），成交 2143 億港元（`…）"
-  ],
-  "afterhours_count": 23,
+  "number_check": [],
+  "afterhours_count": 7,
   "prediction_stats": {
     "n": 0
   },
@@ -32,7 +31,7 @@
     "southbound": 0,
     "global": 0,
     "hsi_history": 0,
-    "ccass": 0,
+    "ccass": 1,
     "cbbc": 0
   },
   "streak_alerts": []
