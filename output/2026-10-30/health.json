@@ -1,0 +1,40 @@
+{
+  "date": "2026-10-30",
+  "us": "ok",
+  "us_futures": "ok",
+  "us_afterhours": "ok",
+  "rates": "ok",
+  "adr": "ok",
+  "futures": "ok",
+  "southbound": "ok",
+  "global": "ok",
+  "hsi_history": "ok",
+  "ccass": "ok",
+  "cbbc": "ok",
+  "validation": [],
+  "missing_modules": [],
+  "number_check": [
+    "8679（上下文：…- 六日趨勢（ ）：牛證街貨由 8679 遞減至 7…）",
+    "7469（上下文：…六日趨勢（ ）：牛證街貨由 8679 遞減至 7469；熊證街貨由…）",
+    "6188（上下文：…街貨由 8679 遞減至 7469；熊證街貨由 6188 增至 93…）",
+    "9378（上下文：…遞減至 7469；熊證街貨由 6188 增至 9378，熊佔比持續…）"
+  ],
+  "afterhours_count": 14,
+  "prediction_stats": {
+    "n": 0
+  },
+  "source_streak": {
+    "us": 0,
+    "us_futures": 0,
+    "us_afterhours": 0,
+    "rates": 0,
+    "adr": 0,
+    "futures": 0,
+    "southbound": 0,
+    "global": 0,
+    "hsi_history": 0,
+    "ccass": 0,
+    "cbbc": 0
+  },
+  "streak_alerts": []
+}
