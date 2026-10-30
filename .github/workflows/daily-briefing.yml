@@ -1,18 +1,27 @@
-# 每日港股盘前简报（GitHub Actions 定时任务）
+# 每日港股盘前简报（GitHub Actions）
 #
-# 计划：工作日 08:30（Asia/Shanghai）= 00:30 UTC，即 cron: 30 0 * * 1-5
-# 说明：GitHub Actions 的 cron 一律按 UTC 解释，08:30 北京时间 = 00:30 UTC。
-#       工作日为周一至周五（1-5）。
+# 当前用「手动触发」：Actions → Run workflow（可填 briefing_date / 选 collect_only 只采集）。
+# 若要每天自动跑，在下面的 on: 里加 schedule（cron 按 UTC 解释，08:30 北京 = 30 0 * * 1-5），
+# 并见 README「六、可选：定时触发」里的 DST 说明（美股盘后收市时点随夏/冬令时变化）。
 name: Daily HK-US Stock Briefing
 
 on:
-  schedule:
-    - cron: '30 0 * * 1-5'
-  workflow_dispatch:        # 支持手动触发（测试用）
+  workflow_dispatch:        # 手动触发（当前使用方式）；可选填 briefing_date 做补跑
+    inputs:
+      briefing_date:
+        description: '补跑日期 YYYY-MM-DD（留空=今天；注意行情源只有当前数据，补跑只重渲染快照）'
+        required: false
+        default: ''
+      collect_only:
+        description: '只采集并落 data.json，不调用模型（排查数据源时用）'
+        required: false
+        type: choice
+        options: ['no', 'yes']
+        default: 'no'
 
 concurrency:
   group: daily-briefing
-  cancel-in-progress: true
+  cancel-in-progress: false   # 排队而不是取消：手动重跑时不要把正在生成的那次砍掉
 
 permissions:
   contents: write           # 允许把 output/ 与 state/ 提交回仓库
@@ -38,8 +47,19 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      - name: Offline tests（不联网；失败只提示，不阻塞手动简报）
+        continue-on-error: true
+        run: python tests/run_all.py
+
       - name: Run briefing generator
-        run: python main.py
+        env:
+          BRIEFING_DATE: ${{ inputs.briefing_date }}
+        run: |
+          if [ "${{ inputs.collect_only }}" = "yes" ]; then
+            python main.py --collect-only
+          else
+            python main.py
+          fi
 
       - name: Upload briefing artifacts
         uses: actions/upload-artifact@v4
