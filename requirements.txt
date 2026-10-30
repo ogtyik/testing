@@ -1,2 +1,10 @@
-# 零第三方依賴：本專案僅使用 Python 標準庫（urllib / json / re / datetime / argparse / zoneinfo-free）
-# 於 Python 3.9+ 環境可直接執行，無需 pip install
+# 依赖（v2）
+# 说明：yfinance 曾因大版本升级改掉 API（1.7.0 里 history() 不再接受 include_prepost，
+# 本项目统一用 prepost= 参数，0.2.x 与 1.7.x 实测都能接），故给「下限 + 上限」而不是钉死旧版，
+# 避免旧版本因 Yahoo 接口变动失效；升级 yfinance 前请先跑 tests/run_all.py 再用 probe 验盘后字段。
+requests>=2.31,<3
+openai>=1.30,<2
+yfinance>=0.2.44,<2
+beautifulsoup4>=4.12,<5
+lxml>=5.0,<6
+python-dotenv>=1.0,<2

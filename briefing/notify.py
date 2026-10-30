@@ -35,9 +35,34 @@ _EMBED_TOTAL_MAX = 5000
 _SECTIONS = [
     ("開盤總判斷", ["開盤總判斷", "總判斷", "摘要", "開盤判斷"]),
     ("開盤預測總結", ["開盤預測總結", "預測總結", "重點觀察", "今日觀察"]),
-    ("隔夜美股盤後分析", ["隔夜", "美股盤後"]),
+    ("隔夜美股與盤後", ["隔夜", "美股盤後"]),
     ("宏觀與資產", ["宏觀"]),
 ]
+
+
+def _strip_tables(text: str) -> str:
+    """剥离 Markdown 表格与注入标记。
+
+    v2 起数据表由程序注入到各模块正文里，而 Discord 不渲染表格语法（会糊成一堆竖线），
+    因此推送摘要只保留文字解读；完整表格在附件 briefing.md / briefing.html 里。
+    """
+    if not text:
+        return text
+    out: list[str] = []
+    dropped = False
+    for ln in text.splitlines():
+        s = ln.strip()
+        if s.startswith("<!--") or s.startswith("|"):
+            dropped = True
+            continue
+        if dropped and not s:
+            continue
+        dropped = False
+        out.append(ln)
+    body = "\n".join(out).strip()
+    if body and "|" in text:
+        body += "\n\n（完整數據表見附件 briefing.md）"
+    return body
 
 
 def build_summary(data: dict, md_text: str) -> str:
@@ -147,7 +172,7 @@ def _strip_reasoning(md_text: str) -> str:
 
 
 def _build_embed(md_text: str, date: str):
-    """構建單個 Embed：四欄位（開盤總判斷/開盤預測總結/隔夜美股盤後分析/宏觀與資產）。"""
+    """構建單個 Embed：四欄位（開盤總判斷/開盤預測總結/隔夜美股與盤後/宏觀與資產）。"""
     groups = _group_sections(md_text)
     fields = []
     used = 0
@@ -155,14 +180,14 @@ def _build_embed(md_text: str, date: str):
         body = groups.get(name, "").strip()
         if not body:
             body = "（本期無此部分內容，詳見附件 briefing.md）"
-        body = _clip(body, _FIELD_MAX)
+        body = _clip(_strip_tables(body), _FIELD_MAX)
         fields.append({"name": f"📌 {name}", "value": body, "inline": False})
         used += len(name) + len(body)
         if used > _EMBED_TOTAL_MAX:
             break
     return {
         "title": f"📊 港股盤前簡報 {date}",
-        "description": "文字版為重點摘要，完整正文請查看附件 briefing.md",
+        "description": "文字版為重點摘要（數據表以附件呈現），完整正文請查看附件 briefing.md",
         "color": 0xDC2626,
         "fields": fields,
     }

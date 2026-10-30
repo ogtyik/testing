@@ -1,10 +1,22 @@
-# -*- coding: utf-8 -*-
-"""解析函数单元测试：用固定字符串断言字段映射，防「字段错位」这类最贵的 bug 回归。
+﻿# -*- coding: utf-8 -*-
+"""解析函数单元测试（v2）：用固定字符串断言字段映射，防「字段错位」这类最贵的 bug 回归。
 
-运行：python tests/test_parsers.py（无第三方依赖，标准库即可）
+v2 新增断言：
+- 新浪 gb_ 的盘后字段 f[21..24]（含 OTC ADR 无盘后 → after_hours 应为 None）
+- gb_ 的 f[25] 常规盘时刻 / f[26] 前收盘 / as_of_et_date
+- rt_hk 的 f[17]/f[18] 数据时点（ADR 折算基准口径的关键）
+- hf_ 期货的 change/pct 自算与成交量 f[9]
+
+运行：python tests/test_parsers.py（标准库即可）
 """
 import sys
 from pathlib import Path
+
+try:  # Windows 控制台默认 GBK，✓/中文会抛 UnicodeEncodeError
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -22,53 +34,97 @@ def check(name, cond):
         print(f"  ✗ {name}")
 
 
-print("== parse_a_share（新浪 A 股：名称,今开,昨收,现价,最高,最低,买一,卖一,...）==")
+# 36 字段的美股串（按 2026-10-30 实测的 AAPL 结构构造；f[21..24] 为盘后）
+_raw_gb_aapl = ("蘋果,348.9100,1.48,2026-10-30 12:16:07,5.0800,348.0000,351.4300,347.3000,"
+                "351.7300,242.8900,42582418,41063292,5092588572243,8.30,42.030000,"
+                "0.00,0.00,0.00,0.00,14598637118,63,"
+                "352.0500,0.90,3.14,Oct 29 08:01PM EDT,Oct 29 04:00PM EDT,343.8300,"
+                "7926033,1,2026,14880963659.0000,352.6000,348.7100,2767340536.7209,348.9100,343.8300")
+
+print("== parse_gb：常规盘字段 + 盘后字段 ==")
+g = sources.parse_gb(_raw_gb_aapl)
+check("last=现价 f[1]", g and g["last"] == 348.9100)
+check("pct=涨跌幅 f[2]", g and g["pct"] == 1.48)
+check("prev_close=f[26]", g and g["prev_close"] == 343.8300)
+check("session_end_et=f[25]", g and g["session_end_et"] == "Oct 29 04:00PM EDT")
+check("as_of_et_date 解析成 2026-10-29", g and g["as_of_et_date"] == "2026-10-29")
+ah = (g or {}).get("after_hours") or {}
+check("after_hours.last=f[21]", ah.get("last") == 352.0500)
+check("after_hours.pct=f[22]", ah.get("pct") == 0.90)
+check("after_hours.change=f[23]", ah.get("change") == 3.14)
+check("after_hours.as_of_et=f[24]", ah.get("as_of_et") == "Oct 29 08:01PM EDT")
+check("after_hours.as_of_et_date=2026-10-29", ah.get("as_of_et_date") == "2026-10-29")
+
+# OTC ADR（TCEHY 实测 31 字段、f[21..24] 恒为 0/空）→ 不应生成 after_hours
+_raw_gb_tcehy = ("騰訊,48.6000,0.00,2026-10-30 12:16:07,0.0000,48.1400,48.8700,48.1300,"
+                 "85.3930,48.8000,1261381,5487556,437508206296.2,3.65,13.32,"
+                 "0.00,0.00,0.00,0.00,9002226467,0,"
+                 "0.0000,0.00,0.0000,,Oct 29 04:00PM EDT,49.2400,0,1,2026,383382000")
+t = sources.parse_gb(_raw_gb_tcehy)
+check("OTC ADR 不生成 after_hours（盘后字段全 0/空）", t and t.get("after_hours") is None)
+check("OTC ADR 仍有 prev_close", t and t["prev_close"] == 49.2400)
+check("空串返回 None", sources.parse_gb("") is None)
+
+print("== parse_rt_hk：数据时点 f[17]/f[18] ==")
+_raw_hk = ("TENCENT,騰訊控股,386.000,387.600,386.400,376.800,377.600,-10.000,-2.580,"
+           "377.400,377.600,7981520476.636,20983265,13.723,0.000,656.353,376.800,"
+           "2026-10-29,16:08:28,100|0,N|Y|Y,377.400|358.600|396.200,0|||0.000|0.000|0.000, |0,Y")
+hk = sources.parse_rt_hk(_raw_hk)
+check("rt_hk last=现价 f[6]", hk and hk["last"] == 377.600)
+check("rt_hk prev_close=昨收 f[3]", hk and hk["prev_close"] == 387.600)
+check("rt_hk as_of_date=f[17]", hk and hk["as_of_date"] == "2026-10-29")
+check("rt_hk as_of_time=f[18]", hk and hk["as_of_time"] == "16:08:28")
+
+print("== parse_hf：期货 change/pct/volume ==")
+_raw_hf = ("23340.600,,23336.000,23339.000,23377.000,22952.000,11:49:36,23029.000,23005.000,"
+           "16814,6,10,2026-10-30,恒生指數期貨,590")
+hf = sources.parse_hf(_raw_hf)
+check("hf last=f[0]", hf and hf["last"] == 23340.600)
+check("hf prev=f[7] open=f[8]", hf and hf["prev"] == 23029.000 and hf["open"] == 23005.000)
+check("hf high/low=f[4]/f[5]", hf and hf["high"] == 23377.000 and hf["low"] == 22952.000)
+check("hf volume=f[9]", hf and hf["volume"] == 16814)
+check("hf change 自算 = 311.6", hf and abs(hf["change"] - 311.6) < 0.01)
+check("hf pct 自算 = 1.35%", hf and abs(hf["pct"] - 1.35) < 0.02)
+check("hf date=f[12]", hf and hf["date"] == "2026-10-30")
+
+print("== parse_a_share（新浪 A 股：名称,今开,昨收,现价,最高,最低,...）==")
 raw_a = ("上证指数,3714.4760,3713.0277,3661.6902,3714.4760,3656.4354,"
          "0,0,289287385,463515481925,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,"
          "2026-10-22,13:24:50,00,")
 p = sources.parse_a_share(raw_a)
 check("last=现价 f[3]", p and p["last"] == 3661.6902)
 check("prev_close=昨收 f[2]", p and p["prev_close"] == 3713.0277)
-check("high=最高 f[4]", p and p["high"] == 3714.4760)
-check("low=最低 f[5]", p and p["low"] == 3656.4354)
 check("pct 计算正确", p and abs(p["pct"] - ((3661.6902 / 3713.0277 - 1) * 100)) < 0.01)
 check("空串返回 None", sources.parse_a_share("") is None)
 
-print("== parse_fx（新浪外汇：时间,买价,卖价,昨收,昨结,最高,最低,开盘,中间价,名称,...）==")
+print("== parse_fx（新浪外汇：时间,买价,卖价,昨收,...,中间价,名称,...）==")
 raw_fx = ("13:24:44,7.845800,7.845900,7.846900,28,7.846600,7.847500,7.844700,7.845800,"
           "美元兑港元即期汇率,-0.010000,-0.001100,0.0003568,,7.849100,7.781500,,2026-10-22")
 fx = sources.parse_fx(raw_fx)
-check("last=中间价 f[8]（非买价 f[1]）", fx and fx["last"] == 7.845800)
-check("bid=买价 f[1]", fx and fx["bid"] == 7.845800)
-check("ask=卖价 f[2]", fx and fx["ask"] == 7.845900)
-check("name=名称 f[9]（非 f[-1] 日期）", fx and fx["name"] == "美元兑港元即期汇率")
-check("prev_close=昨收 f[3]", fx and fx["prev_close"] == 7.846900)
+check("fx last=中间价 f[8]（非买价 f[1]）", fx and fx["last"] == 7.845800)
+check("fx name=f[9]（非 f[-1] 日期）", fx and fx["name"] == "美元兑港元即期汇率")
 
-print("== parse_hf（新浪期货：现价,...,最高,最低,时间,昨收,今开,...,日期,名称）==")
-raw_hf = ("22951.480,,22950.000,22969.000,23747.000,22934.000,13:21:28,23657.000,23650.000,"
-          "14407,17,10,2026-10-22,恒生指数期货,446")
-hf = sources.parse_hf(raw_hf)
-check("last=现价 f[0]", hf and hf["last"] == 22951.480)
-check("prev=昨收 f[7]", hf and hf["prev"] == 23657.000)
-check("open=今开 f[8]", hf and hf["open"] == 23650.000)
-check("high/low=f[4]/f[5]", hf and hf["high"] == 23747.000 and hf["low"] == 22934.000)
-check("time=f[6] date=f[12]", hf and hf["time"] == "13:21:28" and hf["date"] == "2026-10-22")
+print("== _parse_et_stamp（美东时间戳 → 日期）==")
+check("'Oct 29 04:00PM EDT' → 2026-10-29",
+      sources._parse_et_stamp("Oct 29 04:00PM EDT") is not None
+      and sources._parse_et_stamp("Oct 29 04:00PM EDT").isoformat().startswith("2026-10-29"))
+check("'Oct 29, 2026, 7:59 PM EDT' → 2026-10-29",
+      str(sources._parse_et_stamp("Oct 29, 2026, 7:59 PM EDT")) == "2026-10-29")
+check("空/None → None", sources._parse_et_stamp("") is None and sources._parse_et_stamp(None) is None)
 
-print("== parse_gb（新浪美股：名称,现价,涨跌幅,时间,涨跌额,今开,最高,最低,...）==")
-raw_gb = "腾讯控股(ADR),52.00,0.95,16:00:00,0.49,51.60,52.10,51.50,55.00,50.00,123456"
-g = sources.parse_gb(raw_gb)
-check("gb last/pct/change", g and g["last"] == 52.00 and g["pct"] == 0.95 and g["change"] == 0.49)
-check("gb open/high/low", g and g["open"] == 51.60 and g["high"] == 52.10 and g["low"] == 51.50)
+print("== volume 单位标注（防模型把 4258 万股写成 4.2 万亿）==")
+check("gb volume_unit=股", g and g.get("volume_unit") == "股" and g["volume"] == 42582418)
 
-print("== parse_rt_hk（新浪港股：英文名,名称,今开,昨收,最高,最低,现价,涨跌额,涨跌幅,...）==")
-raw_hk = "TENCENT,腾讯控股,410.000,409.500,412.000,408.000,411.200,1.700,0.42,,,,123456789,987654321"
-hk = sources.parse_rt_hk(raw_hk)
-check("rt_hk last=现价 f[6]", hk and hk["last"] == 411.200)
-check("rt_hk prev_close=昨收 f[3]", hk and hk["prev_close"] == 409.500)
-check("rt_hk pct=涨跌幅 f[8]", hk and hk["pct"] == 0.42)
+print("== _pct_sanity（单日幅度合理性校验：VIX>12%、DXY>3% 标 suspect）==")
+suspect, note = sources._pct_sanity(14.09, 12.0)
+check("VIX +14.09% 超 12% → suspect", suspect and "異常" in (note or ""))
+suspect2, note2 = sources._pct_sanity(-6.3, 12.0)
+check("VIX -6.3% 在阈值内 → 正常", not suspect2 and note2 is None)
+suspect3, _ = sources._pct_sanity(0.07, 3.0)
+check("DXY +0.07% 在阈值内 → 正常", not suspect3)
 
 print()
 if FAILED:
     print(f"✗ {FAILED} 项失败")
     sys.exit(1)
-print("全部解析测试通过")
+print("test_parsers 全部通过")

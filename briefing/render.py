@@ -1,5 +1,10 @@
 # -*- coding: utf-8 -*-
-"""渲染层：Markdown 简报 + ECharts HTML（牛熊街货双向条形图 / 恒指趋势图）。
+"""渲染层 v2：Markdown 简报 + ECharts HTML + **由程序生成的关键数据表**。
+
+设计原则（v2 新增）：
+- 所有「数字表」由 Python 直接生成并注入到对应模块标题下方，模型只写解读，
+  不再自己抄数字/做算术 → 数字错误率归零，且省 token。
+- 注入失败（模型没生成该模块标题）时，全部表格退到文末附录，绝不丢数据。
 
 图表约定（与原豆包定时任务保持一致）：
 - 牛证：蓝色 #2563EB；熊证：红色 #DC2626
@@ -16,33 +21,216 @@ from . import config
 ECHARTS_CDN = "https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"
 
 
+def _f(v, nd=2, dash="暫缺"):
+    if v is None:
+        return dash
+    try:
+        return f"{float(v):,.{nd}f}"
+    except (TypeError, ValueError):
+        return str(v)
+
+
+def _pf(v, dash="暫缺"):
+    """百分比带符号。"""
+    if v is None:
+        return dash
+    try:
+        return f"{float(v):+.2f}%"
+    except (TypeError, ValueError):
+        return str(v)
+
+
 # --------------------------------------------------------------------------
-# Markdown 输出
+# 程序生成的数据表（模块标题下注入）
 # --------------------------------------------------------------------------
+def build_tables(data: dict) -> dict[str, str]:
+    """返回 {模块关键词: markdown 表格}，供 inject_tables / 附录使用。"""
+    tables: dict[str, str] = {}
+
+    # ---- 模块 1：隔夜美股（常规盘收盘 + 盘后） ----
+    us = data.get("us_market") or {}
+    ah_map = {r.get("ticker"): r for r in (data.get("us_afterhours") or {}).get("rows") or []}
+    rows = ["| 品種 | 常規盤收盤 | 漲跌 | 漲跌幅 | 盤後最新 | 盤後漲跌幅 | 盤後時點(ET) |",
+            "|---|---|---|---|---|---|---|"]
+    idx_names = {"dji": "道瓊斯", "spx": "標普500", "ixic": "納斯達克"}
+    for k, nm in idx_names.items():
+        q = (us.get("indices") or {}).get(k)
+        if q and q.get("last") is not None:
+            rows.append(f"| {nm} | {_f(q.get('regular_close') or q.get('last'), 2)} | {_f(q.get('change'), 2)} "
+                        f"| {_pf(q.get('pct'))} | 無盤後報價 | — | {q.get('session_end_et') or '—'} |")
+    for sym, q in (us.get("megacap") or {}).items():
+        if not q or q.get("last") is None:
+            continue
+        ahr = ah_map.get(sym) or {}
+        ah = ahr.get("after_hours") or {}
+        rows.append(f"| {sym} | {_f(q.get('regular_close') or q.get('last'), 2)} | {_f(q.get('change'), 2)} "
+                    f"| {_pf(q.get('pct'))} | {_f(ah.get('last'), 2) if ah else '無/' + (ahr.get('no_ah_reason') or '暫缺')} "
+                    f"| {_pf(ah.get('pct')) if ah else '—'} | {(ah.get('as_of_et') or '—')} |")
+    for nm, q in (us.get("sectors") or {}).items():
+        if q and q.get("last") is not None:
+            # 板块 ETF 的盘后行情按个股/ADR 那张表列示，这里只保留常规盘数据
+            rows.append(f"| 板塊:{nm} | {_f(q.get('last'), 2)} | {_f(q.get('change'), 2)} | {_pf(q.get('pct'))} "
+                        f"| — | — | {q.get('session_end_et') or '—'} |")
+    fut = (data.get("us_futures") or {}).get("futures") or {}
+    for nm, q in fut.items():
+        if q and q.get("last") is not None:
+            rows.append(f"| **{nm}**（連續報價） | {_f(q.get('last'), 2)} | {_f(q.get('change'), 2)} "
+                        f"| {_pf(q.get('pct'))} | 含盤後/亞洲時段 | — | {q.get('date')} {q.get('time')} |")
+    if len(rows) > 2:
+        tables["美股"] = "\n".join(rows)
+
+    # ---- 模块 3：ADR 折算（正式盘 vs 盘后） ----
+    adr = (data.get("adr") or {}).get("rows") or []
+    arows = ["| 股票 | ADR常規收盤 | 折算港幣 | 折溢價 | ADR盤後 | 盤後折算 | 盤後折溢價 | 港股參考收(來源) |",
+             "|---|---|---|---|---|---|---|---|"]
+    for r in adr:
+        reg = r.get("regular") or {}
+        ah = r.get("after_hours") or {}
+        arows.append(
+            f"| {r.get('name')} | {_f(reg.get('adr_usd'))} | {_f(reg.get('implied_hkd'))} | {_pf(reg.get('discount_pct'))} "
+            f"| {_f(ah.get('adr_usd')) if ah else (r.get('ah_note') or '—')} | {_f(ah.get('implied_hkd')) if ah else '—'} "
+            f"| {_pf(ah.get('discount_pct')) if ah else '—'} | {_f(r.get('hk_ref_close'))}（{r.get('hk_ref_source') or '—'}） |")
+    if len(arows) > 2:
+        u = (data.get("adr") or {}).get("usdhkd") or {}
+        tables["ADR"] = ("\n".join(arows)
+                         + f"\n\n> USDHKD = {_f(u.get('last'), 4)}（{u.get('time') or '-'}，中間價口徑）")
+
+    # ---- 模块 4：夜期与基差 ----
+    f4 = data.get("futures") or {}
+    if f4.get("futures"):
+        q = f4["futures"]
+        cash = f4.get("hsi_cash") or {}
+        basis = f4.get("basis")
+        basis_txt = "暫缺" if basis is None else ("%+.2f 點" % basis)
+        if basis is not None and f4.get("basis_suspect"):
+            basis_txt += "（標記 suspect，僅供參考）"
+        tables["夜期"] = (
+            "| 項目 | 數值 |\n|---|---|\n"
+            f"| 恒指期貨最新 | {_f(q.get('last'), 2)}（{_f(q.get('change'),2)} / {_pf(q.get('pct'))}） |\n"
+            f"| 期貨數據時點 | {q.get('date')} {q.get('time')} |\n"
+            f"| 恒指現貨收盤 | {_f(cash.get('last'), 2)}（{_pf(cash.get('pct'))}，as_of {f4.get('cash_as_of') or '—'}） |\n"
+            f"| 期現基差 | {basis_txt} |\n"
+            f"| 持倉量(OI) | {f4.get('oi_note') or '暫缺'} |")
+
+    # ---- 模块 5：南向资金 ----
+    sb = data.get("southbound") or {}
+    srows = ["| 交易日 | 滬港股通 | 深港股通 | 合計 | 恒指漲跌 |", "|---|---|---|---|---|"]
+    for h in (sb.get("history") or [])[-8:]:
+        srows.append(f"| {h.get('date')} | {_f(h.get('sh2hk'))} | {_f(h.get('sz2hk'))} "
+                     f"| {_f(h.get('total'))} | {_pf(h.get('index_change'))} |")
+    if len(srows) > 2:
+        tables["南向"] = ("\n".join(srows)
+                          + f"\n\n> 口徑：{sb.get('unit') or '億元'}；源：{sb.get('source')}")
+    # ---- 模块 6：板块（港股权重） ----
+    hk = (data.get("hk_stocks") or {}).get("stocks") or {}
+    if hk:
+        hrows = ["| 股票 | 收盤 | 漲跌幅 |", "|---|---|---|"]
+        for c, v in sorted(hk.items(), key=lambda kv: (kv[1].get("pct") if kv[1].get("pct") is not None else 0),
+                           reverse=True):
+            hrows.append(f"| {v.get('name')}({c}) | {_f(v.get('last'), 3)} | {_pf(v.get('pct'))} |")
+        tables["板塊"] = "\n".join(hrows)
+
+    # ---- 模块 8：CCASS 差分（真信号） ----
+    cd = data.get("ccass_diff") or {}
+    if cd.get("status") == "ok" and cd.get("moved"):
+        crows = ["| 股票 | 參與者 | 持股(股) | 增減 | 增減% | 佔比 |", "|---|---|---|---|---|---|"]
+        for code, lst in cd["moved"].items():
+            for r in lst[:4]:
+                crows.append(f"| {code} | {r['participant']} | {_f(r['shares'], 0)} | {r['delta']:+,} "
+                             f"| {_pf(r['delta_pct'])} | {r.get('pct_of_total') or '—'} |")
+        tables["CCASS"] = ("\n".join(crows) + f"\n\n> 差分區間：{cd.get('prev_date')} → {cd.get('cur_date')}；"
+                                              "此表由程式按兩日快照差分產生，是模塊 8 的信號來源。")
+    else:
+        snap = (data.get("ccass") or {}).get("data") or {}
+        if snap:
+            crows = ["| 股票 | 參與者 | 持股(股) | 佔比 |", "|---|---|---|---|"]
+            for code, v in snap.items():
+                for r in (v.get("top") or [])[:4]:
+                    crows.append(f"| {code} | {r['participant']} | {_f(_num(r['shares']), 0)} | {r.get('pct') or '—'} |")
+            tables["CCASS"] = ("\n".join(crows)
+                               + "\n\n> " + (cd.get("note") or "本期無差分，僅靜態快照"))
+    return tables
+
+
+def _num(s):
+    try:
+        return int(str(s).replace(",", ""))
+    except (TypeError, ValueError):
+        return None
+
+
+# 模块关键词 → 注入位置（按 ## 标题匹配）
+_INJECT_KEYS = [("美股", ["隔夜", "美股"]), ("夜期", ["夜期", "期指"]), ("南向", ["南向"]),
+                ("ADR", ["ADR"]), ("板塊", ["權重", "板塊"]), ("CCASS", ["CCASS"])]
+
+
+def inject_tables(content: str, tables: dict[str, str]) -> tuple[str, list[str]]:
+    """把程序生成的表格插到对应模块标题下方。返回 (新正文, 未能注入的表名)。"""
+    if not tables:
+        return content, []
+    lines = content.split("\n")
+    used: set[str] = set()
+    out: list[str] = []
+    i = 0
+    while i < len(lines):
+        ln = lines[i]
+        out.append(ln)
+        m = re.match(r"^##\s+\d+\.\s*(.+)$", ln.strip())
+        if m:
+            title = m.group(1)
+            for key, keys in _INJECT_KEYS:
+                tbl = tables.get(key)
+                if not tbl or key in used:
+                    continue
+                if all(k.lower() in title.lower() for k in keys):
+                    out.append("")
+                    out.append("<!-- 以下數據表由程式自動產生，數字以此為準 -->")
+                    out.append(tbl)
+                    out.append("")
+                    used.add(key)
+        i += 1
+    missed = [k for k in tables if k not in used]
+    return "\n".join(out), missed
+
+
 def render_markdown(content: str, reasoning: str, data: dict, output_dir) -> None:
-    """輸出 briefing.md 與 reasoning.md（思考過程）。"""
+    """輸出 briefing.md 與 reasoning.md（思考過程）。表格注入 + 缺数提示 + 溯源校验结果。"""
     date = data["briefing_date"]
     gap_lines = _collect_gaps(data)
+    tables = build_tables(data)
+    content, missed = inject_tables(content.strip(), tables)
+
     md = (
         f"# 每日港股盤前簡報（{date}）\n\n"
-        f"> 數據時點：{data.get('last_trade_date', '-')} 收盤 / 隔夜美股及夜期\n"
-        f"> 生成方式：GitHub Actions 定時任務 + NVIDIA nemotron-3-ultra-550b-a55b\n\n"
+        f"> 數據時點：港股 {data.get('last_trade_date', '-')} 收盤 ｜ 美股收市 {((data.get('us_market') or {}).get('session_end_et') or '-')} ｜ 採集 {data.get('collected_at_utc', '-')}\n"
+        f"> 生成方式：GitHub Actions 定時任務 + NVIDIA nemotron-3-ultra-550b-a55b\n"
+        f"> 說明：文中數據表一律由程式產生並注入，模型僅作解讀；標記 suspect 的數據僅供參考\n\n"
     )
     if gap_lines:
         md += "**數據可用性提示：**\n\n" + "\n".join(f"- {g}" for g in gap_lines) + "\n\n---\n\n"
-    # 输出校验/数据质量有异常时，正文顶部加醒目 banner（避免只看头部提示而漏看）
     vnotes = data.get("validation", {}).get("notes", [])
     vmissing = data.get("validation", {}).get("missing_modules", [])
-    if vnotes or vmissing:
+    numcheck = data.get("validation", {}).get("number_check", [])
+    if vnotes or vmissing or numcheck:
         items = []
         if vnotes:
             items += [f"數據異常：{n}" for n in vnotes]
+        if numcheck:
+            items += [f"數字溯源可疑：{n}" for n in numcheck[:8]]
         if vmissing:
             items += [f"缺少模組：{'、'.join(vmissing)}"]
-        md += "\n> ⚠️ 本期輸出校驗未完全通過：" + "；".join(items) + "\n"
-    md += content.strip() + "\n"
+        md += "\n> ⚠️ 本期校驗未完全通過：" + "；".join(items) + "\n"
+    md += content + "\n"
+    if missed:
+        md += "\n---\n\n## 附錄：程式產生的關鍵數據表（未能插入對應模組）\n\n"
+        for k in missed:
+            md += f"### {k}\n\n{tables[k]}\n\n"
+    review = (data.get("prediction_review") or {}).get("markdown")
+    if review:
+        md += "\n---\n\n" + review + "\n"
     if reasoning.strip():
-        md += "\n---\n\n<details><summary>模型思考過程（推理鏈，可展開）</summary>\n\n```\n" + reasoning.strip() + "\n```\n\n</details>\n"
+        md += ("\n---\n\n<details><summary>模型思考過程（推理鏈，可展開）</summary>\n\n```\n"
+               + reasoning.strip() + "\n```\n\n</details>\n")
     (output_dir / "briefing.md").write_text(md, encoding="utf-8")
     if reasoning.strip():
         (output_dir / "reasoning.md").write_text(reasoning.strip(), encoding="utf-8")
@@ -56,14 +244,26 @@ def _collect_gaps(data: dict) -> list[str]:
         gaps.append("牛熊證街貨分布：數據暫缺（" + (data.get("cbbc_street", {}).get("note", "無免費穩定接口") or "") + "）")
     cc = data.get("ccass", {}).get("status")
     if cc != "ok":
-        gaps.append("CCASS 持倉變動：數據暫缺（" + (data.get("ccass", {}).get("note", "接口不可用") or "") + "）")
+        gaps.append("CCASS 持倉：數據暫缺（" + (data.get("ccass", {}).get("note", "接口不可用") or "") + "）")
+    elif (data.get("ccass_diff") or {}).get("status") != "ok":
+        gaps.append("CCASS 增減倉差分：" + ((data.get("ccass_diff") or {}).get("note") or "尚無可差分快照"))
     if not data.get("rates_assets", {}).get("yields"):
         gaps.append("美債收益率：數據暫缺")
-    if not data.get("southbound", {}).get("today"):
+    if not (data.get("southbound") or {}).get("latest") and not (data.get("southbound") or {}).get("today"):
         sb_note = data.get("southbound", {}).get("note") or "接口暫不可用"
-        gaps.append(f"南向資金當日數據：數據暫缺（{sb_note}）")
+        gaps.append(f"南向資金：數據暫缺（{sb_note}）")
     if not data.get("futures", {}).get("futures"):
         gaps.append("恒指期貨/夜期：數據暫缺")
+    if not (data.get("global") or {}).get("asia"):
+        gaps.append("亚太指數（日經/KOSPI/台股）：數據暫缺（"
+                    + ((data.get("global") or {}).get("note") or "東財與 yfinance 均無回傳") + "）")
+    if not (data.get("us_futures") or {}).get("futures"):
+        gaps.append("美股期指（ES/NQ/YM）：數據暫缺")
+    ah = data.get("us_afterhours") or {}
+    if ah.get("status") == "missing":
+        gaps.append("美股盤後（after-hours）：本期暫缺（源無回傳/限流；指數層請看期指）")
+    elif ah.get("status") == "partial":
+        gaps.append("美股盤後：部分標的無盤後報價（OTC ADR 無正式盤後時段屬正常）")
     for note in data.get("validation", {}).get("notes", []):
         gaps.append(f"數據校驗：{note}（標記為 suspect，請謹慎引用）")
     for m in data.get("validation", {}).get("missing_modules", []):
@@ -76,8 +276,14 @@ def _collect_gaps(data: dict) -> list[str]:
 # --------------------------------------------------------------------------
 def render_html(data: dict, content: str, output_dir) -> None:
     date = data["briefing_date"]
-    charts_js = _build_charts_js(data)
+    tables = build_tables(data)
+    content, missed = inject_tables(content.strip(), tables)
+    charts_js = _build_charts_js(data, tables)
     body_html = _md_to_html(content)
+    if missed:
+        extra = "\n\n".join(f"### {k}\n\n{tables[k]}" for k in missed)
+        body_html += "\n<hr><h2>附錄：程式產生的關鍵數據表</h2>\n" + _md_to_html(extra)
+    sess = ((data.get("us_market") or {}).get("session_end_et") or "-")
     html = f"""<!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
@@ -98,8 +304,9 @@ def render_html(data: dict, content: str, output_dir) -> None:
   .briefing h3 {{ font-size: 15px; }}
   .briefing pre {{ background: #F3F4F6; padding: 10px 14px; border-radius: 6px; overflow-x: auto; }}
   .briefing code {{ background: #F3F4F6; padding: 1px 5px; border-radius: 4px; }}
-  .briefing table {{ border-collapse: collapse; margin: 10px 0; }}
-  .briefing th, .briefing td {{ border: 1px solid #E5E7EB; padding: 6px 10px; }}
+  .briefing table {{ border-collapse: collapse; margin: 10px 0; font-size: 13px; width: 100%; }}
+  .briefing th, .briefing td {{ border: 1px solid #E5E7EB; padding: 6px 8px; text-align: right; }}
+  .briefing th:first-child, .briefing td:first-child {{ text-align: left; }}
   .briefing blockquote {{ margin: 0; padding: 4px 14px; border-left: 4px solid #D1D5DB; color: #6B7280; }}
   .note {{ color: #6B7280; font-size: 13px; }}
 </style>
@@ -107,10 +314,13 @@ def render_html(data: dict, content: str, output_dir) -> None:
 <body>
 <div class="wrap">
   <h1>每日港股盤前簡報（{date}）</h1>
-  <p class="note">數據時點：{data.get('last_trade_date', '-')} 收盤 / 隔夜美股及夜期 ｜ 生成：NVIDIA nemotron-3-ultra-550b-a55b</p>
+  <p class="note">數據時點：港股 {data.get('last_trade_date', '-')} 收盤 ｜ 美股收市 {sess} ｜ 採集 {data.get('collected_at_utc', '-')} ｜ 生成：NVIDIA nemotron-3-ultra-550b-a55b</p>
   <div class="charts">
     <div class="chart-box"><h3>恒指牛熊證街貨分布（收回價指數區間 高→低，牛藍/熊紅）</h3><div id="chart_street" class="chart"></div></div>
     <div class="chart-box"><h3>恒指/恒生科技近 8 日收盤與期現基差</h3><div id="chart_trend" class="chart"></div></div>
+    <div class="chart-box"><h3>ADR 折溢價：正式盤 vs 盤後</h3><div id="chart_adr" class="chart"></div></div>
+    <div class="chart-box"><h3>美股個股：常規盤漲幅 vs 盤後漲幅</h3><div id="chart_ah" class="chart"></div></div>
+    <div class="chart-box"><h3>南向資金逐日淨買入（合計）</h3><div id="chart_south" class="chart"></div></div>
   </div>
   <div class="briefing">
 {body_html}
@@ -126,6 +336,18 @@ def render_html(data: dict, content: str, output_dir) -> None:
     (output_dir / "briefing.html").write_text(html, encoding="utf-8")
 
 
+def _inline(s: str) -> str:
+    """行内 Markdown 转换：加粗/斜体/行内代码。
+
+    顺序敏感：`**` 必须先于 `*`，否则 `**加粗**` 会被单星号规则吃掉；
+    行内代码 `xxx` 最后处理，且不进入 code block（调用方保证）。
+    """
+    s = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", s)
+    s = re.sub(r"\*(.+?)\*", r"<em>\1</em>", s)
+    s = re.sub(r"`([^`]+?)`", r"<code>\1</code>", s)
+    return s
+
+
 def _md_to_html(md: str) -> str:
     """轻量 Markdown → HTML（标题/加粗/斜体/列表/表格/代码块/引用/分隔线），无第三方依赖。"""
     lines = md.split("\n")
@@ -135,7 +357,10 @@ def _md_to_html(md: str) -> str:
     in_list = False
     while i < n:
         line = lines[i]
-        # 代码块
+        if line.strip().startswith("<!--"):
+            out.append("<!-- auto table marker -->")
+            i += 1
+            continue
         if line.strip().startswith("```"):
             if in_list:
                 out.append("</ul>")
@@ -152,17 +377,16 @@ def _md_to_html(md: str) -> str:
             out.append(line.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
             i += 1
             continue
-        # 表格
         if line.strip().startswith("|") and i + 1 < n and re.match(r"^\s*\|[\s:|-]+\|\s*$", lines[i + 1]):
             if in_list:
                 out.append("</ul>")
                 in_list = False
             header = [c.strip() for c in line.strip().strip("|").split("|")]
-            out.append("<table><thead><tr>" + "".join(f"<th>{h}</th>" for h in header) + "</tr></thead><tbody>")
+            out.append("<table><thead><tr>" + "".join(f"<th>{_inline(h)}</th>" for h in header) + "</tr></thead><tbody>")
             i += 2
             while i < n and lines[i].strip().startswith("|"):
                 cells = [c.strip() for c in lines[i].strip().strip("|").split("|")]
-                out.append("<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>")
+                out.append("<tr>" + "".join(f"<td>{_inline(c)}</td>" for c in cells) + "</tr>")
                 i += 1
             out.append("</tbody></table>")
             continue
@@ -173,10 +397,7 @@ def _md_to_html(md: str) -> str:
         s = re.sub(r"^###\s+", "<h3>", s)
         s = re.sub(r"^##\s+", "<h2>", s)
         s = re.sub(r"^#\s+", "<h3>", s)  # 简报正文不用一级标题
-        s = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", s)
-        s = re.sub(r"\*(.+?)\*", r"<em>\1</em>", s)
-        s = re.sub(r"`([^`]+?)`", r"<code>\1</code>", s)
-        # 标题补闭合标签
+        s = _inline(s)
         m = re.match(r"^(<h[2-6]>)(.*)$", s)
         if m:
             s = m.group(1) + m.group(2) + m.group(1).replace("<", "</")
@@ -221,7 +442,7 @@ def _md_to_html(md: str) -> str:
 # --------------------------------------------------------------------------
 # ECharts
 # --------------------------------------------------------------------------
-def _build_charts_js(data: dict) -> str:
+def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
     street = data.get("cbbc_street", {})
     hist = data.get("hsi_history", {})
     fut = data.get("futures", {})
@@ -259,9 +480,6 @@ def _build_charts_js(data: dict) -> str:
             ],
         }
         if spot is not None:
-            # 现货价水平参考线：y 轴是 category（收回价区间），
-            # 用分类名定位（落在哪个区间就画在哪一行）。
-            # 注意：ECharts 的 markLine 必须挂在 series 上（series-level），顶层 option 会被忽略。
             target_band = next((f"{s}-{s+99}" for s in strikes if s <= spot < s + 100), None)
             mark = {
                 "silent": True, "symbol": "none",
@@ -271,7 +489,6 @@ def _build_charts_js(data: dict) -> str:
             if target_band:
                 mark["data"] = [{"yAxis": target_band}]
             else:
-                # 现货超出可见区间：不画线，仅以标注提示
                 mark["label"]["formatter"] = f"現貨 {spot:,.0f}（超出圖表區間）"
             option["series"][0]["markLine"] = mark
         js.append(_echarts_init("chart_street", option))
@@ -296,14 +513,81 @@ def _build_charts_js(data: dict) -> str:
         "legend": {"data": ["恒指", "恒生科技"], "top": 0},
         "grid": {"left": 60, "right": 30, "top": 32, "bottom": 30},
         "xAxis": {"type": "category", "data": dates},
-        # 基差为单一数值，不适合独立 y 轴（无 series 使用会画出孤立轴）；放进 tooltip 避免与 legend 重叠
         "yAxis": {"type": "value", "name": "指數"},
         "series": [
             {"name": "恒指", "type": "line", "data": hsi_line, "smooth": True, "itemStyle": {"color": "#2563EB"}},
             {"name": "恒生科技", "type": "line", "data": htech_line, "smooth": True, "itemStyle": {"color": "#7C3AED"}},
         ],
     }))
+
+    # ---- 图3：ADR 折溢价（正式盘 vs 盘后） ----
+    rows = (data.get("adr") or {}).get("rows") or []
+    names = [r.get("name") for r in rows if (r.get("regular") or {}).get("discount_pct") is not None]
+    reg_vals = [(r.get("regular") or {}).get("discount_pct") for r in rows
+                if (r.get("regular") or {}).get("discount_pct") is not None]
+    ah_vals = [(r.get("after_hours") or {}).get("discount_pct") for r in rows
+               if (r.get("regular") or {}).get("discount_pct") is not None]
+    if names:
+        js.append(_echarts_init("chart_adr", {
+            "tooltip": {"trigger": "axis"},
+            "legend": {"data": ["正式盤折溢價", "盤後折溢價"], "top": 0},
+            "grid": {"left": 60, "right": 30, "top": 32, "bottom": 40},
+            "xAxis": {"type": "category", "data": names, "axisLabel": {"rotate": 20}},
+            "yAxis": {"type": "value", "name": "折溢價%"},
+            "series": [
+                {"name": "正式盤折溢價", "type": "bar", "data": reg_vals, "itemStyle": {"color": "#64748B"}},
+                {"name": "盤後折溢價", "type": "bar", "data": ah_vals, "itemStyle": {"color": "#2563EB"}},
+            ],
+        }))
+    else:
+        js.append(_empty_chart("chart_adr", "ADR 折溢價數據暫缺"))
+
+    # ---- 图4：七巨头 常规盘 vs 盘后 涨跌幅 ----
+    us = data.get("us_market") or {}
+    ah_map = {r.get("ticker"): r for r in (data.get("us_afterhours") or {}).get("rows") or []}
+    syms = [s for s, q in (us.get("megacap") or {}).items() if q and q.get("pct") is not None]
+    reg_p = [(us["megacap"][s].get("pct")) for s in syms]
+    ah_p = [((ah_map.get(s) or {}).get("after_hours") or {}).get("pct") for s in syms]
+    if syms:
+        js.append(_echarts_init("chart_ah", {
+            "tooltip": {"trigger": "axis"},
+            "legend": {"data": ["常規盤漲跌幅", "盤後漲跌幅"], "top": 0},
+            "grid": {"left": 50, "right": 30, "top": 32, "bottom": 30},
+            "xAxis": {"type": "category", "data": syms},
+            "yAxis": {"type": "value", "name": "%"},
+            "series": [
+                {"name": "常規盤漲跌幅", "type": "bar", "data": reg_p, "itemStyle": {"color": "#0EA5E9"}},
+                {"name": "盤後漲跌幅", "type": "bar", "data": ah_p, "itemStyle": {"color": "#F59E0B"}},
+            ],
+        }))
+    else:
+        js.append(_empty_chart("chart_ah", "美股個股數據暫缺"))
+
+    # ---- 图5：南向资金逐日净买入 ----
+    sb = (data.get("southbound") or {}).get("history") or []
+    if sb:
+        js.append(_echarts_init("chart_south", {
+            "tooltip": {"trigger": "axis"},
+            "grid": {"left": 60, "right": 30, "top": 24, "bottom": 40},
+            "xAxis": {"type": "category", "data": [h.get("date") for h in sb]},
+            "yAxis": {"type": "value", "name": "億元"},
+            "series": [{"name": "南向合計淨買入", "type": "bar",
+                        "data": [h.get("total") for h in sb],
+                        "itemStyle": {"color": "#16A34A"}}],
+        }))
+    else:
+        js.append(_empty_chart("chart_south", "南向資金數據暫缺"))
     return "\n".join(js)
+
+
+def _empty_chart(dom_id: str, text: str) -> str:
+    return _echarts_init(dom_id, {
+        "title": {"text": text, "left": "center", "top": "middle",
+                  "textStyle": {"fontSize": 13, "color": "#9CA3AF"}},
+        "xAxis": {"type": "value", "show": False},
+        "yAxis": {"type": "category", "show": False},
+        "series": [],
+    })
 
 
 def _echarts_init(dom_id: str, option: dict) -> str:

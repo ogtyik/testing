@@ -1,191 +1,150 @@
-# 美股盤前綜合簡報（GitHub Actions 版）
+# 每日港股盘前简报（GitHub Actions 版 · v2）
 
-本專案零第三方依賴（僅 Python 標準庫），於美股開盤前（香港時間 **週一至五 20:30**，即 UTC 12:30）自動生成繁體中文綜合市場簡報，並推送到 **Discord**。
+把「每日港股盘前简报」放在 **GitHub 上部署、由 GitHub Actions 运行**（当前为手动触发 `Run workflow`）。
 
-由豆包「美股盤前綜合簡報」定時任務移植而來：六大部分（美股盤前、港股盤後、黃金/美元/歐元、比特幣、美債收益率、大宗商品）＋ TL;DR 核心總結 ＋ 行情速覽表 ＋ 風險提示 ＋ 明日財報 & 經濟日曆，完整保留原任務的格式與要求。
+- **触发**：`Actions` → `Daily HK-US Stock Briefing` → `Run workflow`（可填 `briefing_date`、可只采集不调模型）
+- **生成模型**：NVIDIA NIM `nvidia/nemotron-3-ultra-550b-a55b`（OpenAI 兼容接口，开启思考链）
+- **语言**：简报全文（正文 / 图表 / 界面文案）為**繁體中文**
+- **产物**：`output/<日期>/briefing.md`（正文 + 程序生成的数据表）、`briefing.html`（ECharts）、`data.json`（**本期采集快照**）、`health.json`（数据源健康）、`reasoning.md`（模型思考过程）
+
+> 网络口径说明：本项目按 **GitHub Runner（境外）** 的运行条件设计。内地网络下 Yahoo（yfinance）、
+> stockanalysis.com 常被限流或不可达，**本地跑不通不代表线上失败**；本地调试请用
+> `USE_YF=0 USE_STOCKANALYSIS_AH=0 python main.py --collect-only`，或用 `scripts/probe_sources.py` 探字段。
 
 ---
 
-## 功能一覽
+## 一、v2 相对原版的改动（本轮只做 2–8，未加 cron）
 
-| 項目 | 說明 |
-|---|---|
-| 觸發時間 | 香港時間週一至五 20:30（= UTC 12:30；美東夏令時 08:30 / 冬令時 07:30，均為盤前） |
-| 語言 | 繁體中文 |
-| 內容 | TL;DR、行情速覽表、六大分析章節、風險提示、明日財報 & 經濟日曆 |
-| AI 分析 | NVIDIA **nemotron-3-ultra-550b-a55b**（OpenAI 相容 API，啟用 thinking；模型不支援時自動退回非 thinking） |
-| 推送 | Discord Webhook（**Embed 美化摘要** ＋ 完整 Markdown 報告附件） |
-| 數據源 | Yahoo Finance（主）＋ 東方財富（港股指數/南向資金）＋ CoinGecko（BTC）＋ open.er-api（匯率）＋ FRED（美債）＋ FMP（日曆，選配） |
-| 依賴 | 零（純 Python 標準庫，Python 3.9+） |
+| # | 改动 | 原来 | 现在 |
+|---|---|---|---|
+| 2 | **南向资金换主源** | `push2.kamt/get` 是「当日实时额度」口径，08:30 港股未开盘时只回吐占位值，且**从不返回上一交易日结算净额** → 连续多次运行 100% 缺失、`state` 历史为空 | 主源改东财 datacenter `RPT_MUTUAL_DEAL_HISTORY`（逐日、含已结算上一交易日；实测 002=港股通(滬)/004=港股通(深)/006=合計，**006 = 002 + 004 逐日精确成立**，金额单位＝百万元）；`kamt` 降级为当日盘中补充 |
+| 3 | **时间戳纪律 + ADR 基准** | 实时源全部丢弃数据时刻（`raw_time: None`），ADR 折溢价基准取新浪 `prev_close`，其含义取决于新浪「新交易日切换」时点，可能锚到 T-2 收盘 | 所有源带 `as_of`（rt_hk `f[17]/f[18]`、gb_ `f[25]/f[26]`、hf_ 日期时间、东财 `f86`）；ADR 折算基准改用**腾讯日 K 的 `last_trade_date` 当日收盘**（口径确定），新浪值仅互证；新增「ADR 基准日 ≠ 恒指现货数据日」告警 |
+| 4 | **补上 prompt 引用却没采的数据** | 模块 11 把「美股期貨轉跌」当触发条件但没数据；亚太指数取 yfinance 日线最后一根 → 08:30 时是**当日未收盘的 partial bar**（曾致 KOSPI +6.62% 这类异常值） | 新增 `us_futures`：新浪 `hf_ES/hf_NQ/hf_YM/hf_VX` + A50（近 24h 连续，**美股盘后方向代理**）；亚太/美元主源改东财 `push2`（带时间戳 + `session_state=已收盘/盘中未收盤`），yfinance 加 `_retry` 并**自动剔除未收盘 bar**，新浪 `int_nikkei` 为第三备份 |
+| 5 | **美股盘后（after-hours）** | 无 | 三层：① **新浪 `gb_*` f[21]=盘后价 / f[22]=盘后涨跌% / f[23]=涨跌额 / f[24]=盘后时刻**（与模块 1 同一次请求，零额外成本；实测 AAPL 352.05/+0.90%、NVDA 210.09/−1.67%、AMZN 226.00/−7.30%，自算涨跌幅与字段完全吻合）② `stockanalysis.com`（`ep/ec/ecp/es/eu` 互证，价差 >0.5% 标 suspect）③ `yfinance` `prepost` 盘后分钟线兜底。**OTC ADR（TCEHY/MPNGY）实测无盘后字段** → 明确标注「無正式盤後時段」，改用 KWEB/FXI + 纳指期货 |
+| 6 | **CCASS 真信号** | 只取前八大托管结构（静态快照），模型自己也只能说「無法判斷增減倉方向」 | 每日快照落 `state.ccass_prev`，次日按参与者 ID 差分 → `ccass_diff.moved`（增/减股数与百分比），**不增加任何 HTTP 请求** |
+| 7 | **快照 + 防幻觉** | 只有模块存在性校验；正文数字全靠模型 | 每期落 `output/<date>/data.json`；新增 `--from-data` 用快照重跑（真正的回测/fixture 能力）；新增 `verify.verify_numbers()`：正文数字必须能在本期数据里找到依据（容差 ±0.8%，允许两数加减派生），可疑数字进顶部 banner 与 `health.json` |
+| 8 | **预测回填** | 每天给开盘预测，从不验证 | 模型必须输出一行 `【預測】direction=…; gap_range=…; base_low=…; base_high=…; prob=…; key_signal=…`；次日自动用恒指日 K 回填（实际跳空 = 预测日开盘 − 上一交易日收盘），简报末尾输出**方向命中率 / 跳空区间命中率 / 全日区间命中率 / 平均绝对误差**（程序统计，非模型推演） |
+| — | 数字表由程序渲染 | 表格由模型抄写（易错数字） | `render.build_tables()` 生成美股（含盘后）、ADR（正式盘 vs 盘后折溢价）、夜期基差、南向、板块、CCASS 差分六张表，**注入到对应模块标题下**；模型只写解读，注入失败则退到文末附录 |
+| — | 杂项 | `requirements` 未 pin；CCASS 线程非 daemon（失败时仍被 join）；缺 key 时静默 `exit(2)`；`.env` 在 import 之后才加载（读不到）；连续缺数无人知晓 | pin 版本（yfinance 已实测 API 漂移）；CCASS 改 daemon 线程；`LLMConfigError` 也发 Discord 告警；`config.py` 内先加载 `.env`；`state.source_streak` 记录连续缺数，≥3 期自动 Discord 告警；新增 `--collect-only / --no-llm / --from-data / --date` 与 `scripts/probe_sources.py` |
 
-## 目錄結構
+**未做（按你的要求）**：没有给 workflow 加 `schedule:`（你手动跑）。只在 `workflow_dispatch` 上加了 `briefing_date` / `collect_only` 两个输入、把 `cancel-in-progress` 改成 `false`（手动重跑不会砍掉正在生成那次）、加了一个**不阻塞**的离线测试步骤。若要定时，见「六、可选：定时触发」。
 
-```
-us-premarket-briefing/
-├── .github/workflows/premarket-briefing.yml   # GitHub Actions 定時任務
-├── src/premarket_briefing.py                  # 主程式（抓數據 → AI 生成 → 推 Discord）
-├── output/                                    # 產出：market_data.json / prompt.txt / 簡報 .md
-├── .env.example                               # 環境變數範本
-└── README.md
-```
+---
 
-## 部署步驟（約 5 分鐘）
+## 二、效果（11 个模块）
 
-### 1. 建立 Discord Webhook
-1. 開啟你的 Discord 伺服器 → 進入目標頻道（文字頻道）
-2. 頻道「設定」→「整合」→「Webhook」→「新增 Webhook」
-3. 取名（如 `盤前簡報`）→ 複製 **Webhook URL**（形如 `https://discord.com/api/webhooks/...`）
+1. 隔夜美股盘后分析（三大指数 + 板块 + **七巨头常规收盘价 + 盘后最新/涨跌幅** + ES/NQ/YM/VIX 期货）
+2. 宏观与资产（2Y/10Y 美债、DXY、原油、黄金、VIX；VIX 现货缺时用 VIX 期货并标注口径）
+3. ADR 盘前折价（**正式盘折溢价 vs 盘后折溢价**两列并排；OTC ADR 明确标注无盘后）
+4. 夜期与期指（恒指期货、期现基差、数据时点）
+5. 南向资金（**上一交易日已结算净额 + 逐日趋势**，不再是「暂缺」）
+6. 权重板块速览（程序生成港股涨跌表）
+7. 港股今日焦点（亚太/ A 股，含 `session_state` 已收盘/盘中标注）
+8. CCASS 核心权重持仓变动（**两日快照差分的真实增/减仓**）
+9. 牛熊证街货分布（比例、重货带、6 日趋势）
+10. 关键支持/阻力位
+11. 开盘预测总结 + **结构化预测行**（供次日回填）→ 文末**预测回填命中率**附录
 
-### 2. 取得 NVIDIA API Key
-1. 前往 https://build.nvidia.com ，登入後搜尋模型 `nemotron-3-ultra-550b-a55b`
-2. 點「Get API Key」建立金鑰，複製 **API Key**
+HTML 图表：牛熊街货双向条形（牛蓝 `#2563EB`／熊红 `#DC2626`）、恒指/恒生科技近 8 日、**ADR 折溢价正式盘 vs 盘后**、**七巨头常规 vs 盘后涨跌幅**、**南向逐日净买入**。
 
-### 3. Fork 並設定 Secrets
-1. 將本專案 Push 到你的 GitHub 帳號（或直接 Fork）
-2. 進入 Repo → **Settings → Secrets and variables → Actions → New repository secret**，新增：
-   - `NVIDIA_API_KEY` ← 第 2 步的金鑰
-   - `DISCORD_WEBHOOK_URL` ← 第 1 步的 Webhook URL
-   - `FMP_API_KEY`（選填）← 若要「明日財報 & 經濟日曆」，註冊免費 FMP Key（https://site.financialmodelingprep.com/developer）
-3. 進入 **Actions** 頁籤，若顯示「workflows 已停用」請手動啟用
-4. 點 `美股盤前綜合簡報` → **Run workflow**（手動測試一次，確認 Discord 收到訊息）
+## 三、部署到 GitHub（手动运行）
 
-之後即自動於香港時間週一至五 20:30 執行。
+1. 把本目录推送到 GitHub 仓库。
+2. Secret：`NVIDIA_API_KEY`（必填）、`DISCORD_WEBHOOK_URL`（可选）。
+3. `Actions` → `Daily HK-US Stock Briefing` → `Run workflow`：
+   - `briefing_date` 留空 = 今天；填日期 = 补跑（注意实时源只有当前行情，补跑请配合 `--from-data`）
+   - `collect_only=yes` = 只采集落 `data.json`，不调模型（排障/零成本验证）
+4. 成功后 `output/<日期>/`（md/html/data.json/health.json）与 `state/state.json` 提交回仓库。
 
-> 時區提醒：GitHub Actions 的 `schedule` 一律以 **UTC** 計。本專案固定 `30 12 * * 1-5`（UTC 12:30 = 香港 20:30）。如需調整，改 `.github/workflows/premarket-briefing.yml` 中的 cron 即可。
-
-## 本機執行
+## 四、本地运行
 
 ```bash
-# 僅測試數據抓取（不呼叫 AI、不推 Discord；產出 output/market_data.json 與 prompt.txt）
-python src/premarket_briefing.py --dry-run
-
-# 診斷單一標的（逐來源打印 HTTP 狀態/失敗原因，可多個空格分隔）
-python src/premarket_briefing.py --dry-run --debug US10Y BTC
-
-# 正常執行（需先設定環境變數）
-export NVIDIA_API_KEY=xxx
-export DISCORD_WEBHOOK_URL=xxx
-python src/premarket_briefing.py
-
-# 生成簡報但不推 Discord
-python src/premarket_briefing.py --no-discord
+pip install -r requirements.txt
+cp .env.example .env          # 填 NVIDIA_API_KEY
+python main.py                        # 完整流程（采集→模型→渲染→推送）
+python main.py --collect-only         # 只采集，落 output/<date>/data.json，不调模型
+python main.py --no-llm               # 无 Key / 内地网络：验证采集 + 程序表格渲染
+python main.py --from-data output/2026-10-30/data.json --no-llm   # 用快照重跑（回测/回归）
+USE_YF=0 USE_STOCKANALYSIS_AH=0 python main.py --collect-only     # 内地网络建议这样跑
+python scripts/probe_sources.py --now # 探字段：盘后/指数/南向在当前网络下是否可用
+python tests/run_all.py               # 离线测试（解析/渲染/表格/南向/差分/预测/溯源）
 ```
 
-Windows PowerShell：
-```powershell
-$env:NVIDIA_API_KEY = "xxx"
-$env:DISCORD_WEBHOOK_URL = "xxx"
-python src\premarket_briefing.py
+## 五、数据源（全部免 API Key）
+
+| 模块 | 主源 | 互证 / 备份 | 说明 |
+|---|---|---|---|
+| 美股指数/板块/权重股 | 新浪 `gb_*` | 腾讯 `usINX/usDJI/usIXIC` | 收市后 `f[1]`＝常规盘收盘价；`f[26]` 前收盘；`f[25]` 美东时刻 |
+| **美股盘后 AH** | 新浪 `gb_*` **`f[21..24]`** | `stockanalysis.com`（`ep/ec/ecp/es`）、`yfinance` `prepost` 分钟线 | OTC ADR（TCEHY/MPNGY）无盘后字段，实测确认；指数无盘后 → 用期指 |
+| **美股期指/VIX 期货/A50** | 新浪 `hf_ES/hf_NQ/hf_YM/hf_VX/hf_CHA50CFD` | — | 近 24h 连续，盘后与亚洲时段的方向代理 |
+| 港股/ADR/汇率 | 新浪 `rt_hk*` / `gb_*` / `fx_*` | 腾讯日 K | rt_hk 的 `f[17]/f[18]` 为数据时点（v2 起解析） |
+| ADR 折算基准 | 腾讯 `fqkline` 日 K（`last_trade_date` 当日收盘） | 新浪 `prev_close` 互证（偏离 >0.5% 记日志） | 避免「新浪会话切换」导致的 T-2 锚定错误 |
+| 恒指期货（夜期） | 新浪 `hf_HSI` | yfinance `HSI=F` | OI 无确认的免费字段（`hf_` 尾部字段含义未证实），简报标注暂缺 |
+| 2Y/10Y 美债 | FRED `fredgraph.csv`（重试×3） | yfinance `^TNX/^FVX/^IRX` | 2Y 无对应 yfinance 符号时暂缺 |
+| VIX / DXY / 亚太指数 | 东财 `push2 stock/get`（`100.N225/100.KS11/100.SPX/100.NDX/100.DJIA/100.HSI/124.HSTECH/100.UDI`，带 `f86` 时间戳） | yfinance（**自动剔除未收盘 partial bar**）、新浪 `int_nikkei` | 每个指数附 `session_state`：`已收盘` / `盤中未收盤` |
+| A 股指数 | 新浪 `sh000001` 等 | — | 字段与 rt_hk 不同，走独立 `parse_a_share` |
+| **南向资金** | 东财 datacenter `RPT_MUTUAL_DEAL_HISTORY` | `push2 kamt/get`（当日盘中）、`state.southbound_history` | 单位：百万元 → 亿元；001/003/005（北向）净买额已停止披露，为 null |
+| 恒指/恒生科技/港股个股日 K | 腾讯 `fqkline` | yfinance | v2 起过滤 `date > last_trade_date` 的 partial bar |
+| CCASS | 港交所 `searchsdw.aspx`（ASP.NET 表单） | — | v2：快照落 `state`，次日差分（`sortBy=shareholding`，非变动排序） |
+| 牛熊街货 | 恒生 `cbbcBandChart` JSON | — | v2 额外取 `d1..d6` 做 6 日趋势与重货带 |
+
+## 六、可选：定时触发（当前未启用）
+
+需要每天自动跑时，把这段加到 `.github/workflows/daily-briefing.yml` 的 `on:` 下：
+
+```yaml
+  schedule:
+    - cron: '30 0 * * 1-5'   # 00:30 UTC = 08:30 北京；夏令时下=美股 20:30 ET（盘后收市后 30 分钟）
+    - cron: '10 1 * * 1-5'   # 冬令时窗口：01:10 UTC = 09:10 北京（美股盘后 20:00 ET 已收，仍早于港股 09:30 开盘）
 ```
 
-## 數據源與回退機制
+- GitHub cron 不认 DST，两条都会触发 → 需要在 `main.py` 里加「按当前美东时点跳过不属于本窗口那次」的守卫。
+- GitHub 的两个坑：非默认分支不触发；私有/fork 仓库 60 天无活动会静默停用 cron（`Actions` 页确认未被 Disabled）。
 
-所有行情數據皆為「主源 → 備源」多源回退，全部免費、無需 API Key：
+## 七、自定义
 
-| 資產 | 主源 | 備源 |
-|---|---|---|
-| 美股期貨 | Yahoo Finance | — |
-| 美股指數 / VIX / 費半（SOX） | Yahoo Finance | — |
-| 港股三大指數 | Yahoo Finance | 新浪財經 |
-| 日經 225（N225） | Yahoo Finance | — |
-| 黃金 / 美元指數 / EUR·USD·JPY | Yahoo Finance | open.er-api（EUR/USD） |
-| BTC/USD | Yahoo Finance | Coinbase → CoinGecko |
-| 美債 10Y / 2Y / 5Y / 30Y 收益率 | Yahoo Finance | FRED（聖路易聯儲） |
-| 大宗商品（WTI / 布倫特 / 銅 / 天然氣） | Yahoo Finance | — |
-| 南向資金（滬/深港股通） | 東方財富 | — |
-| 財報 / 經濟日曆 | FMP（選配） | 內建 FOMC 2026 會議日期 |
+- 覆盖股票 / ADR 折算比 / AH 名单 / OTC 例外：`briefing/config.py`（`HK_CORE`、`ADR_MAP`、`US_MEGACAP`、`AH_SYMBOLS_SINA`、`AH_NO_AH_MAP`、`CCASS_WATCH`）
+- 数据源开关：`USE_YF / USE_YF_AFTERHOURS / USE_STOCKANALYSIS_AH / USE_EM_INDEX / USE_YF_PRIMARY_ASIA`
+- 提示词与模块结构：`briefing/prompt.py`；程序表格：`briefing/render.build_tables()`
+- 图表配色：`briefing/config.py` 的 `CHART_STYLE`（保持牛蓝/熊红约定）
 
-- 任一數據取不到時，簡報對應欄位會明確標註 **【數據暫未獲取】**，不會留白或編造。
-- 抓取採**並行 3 執行緒＋按 host 分片節流**（同一資料源間隔 ≥0.5 秒、不同資料源可同時發送，QPS ≤ 2/host），25 標的通常在 1 分鐘內完成。
+## 八、已知限制
 
-## 休市判斷
+- **CCASS**：免费表单不稳定，总超时 120s；差分需要**连续两期**快照（首次运行只有静态结构）。
+- **CCASS 排序字段**：目前按持股比例排序取前 10，若参与者掉出前十则差分看不到（要覆盖全部变动需分页或换排序，待实测）。
+- **OTC ADR 无盘后**：腾讯(48.60)、美团 ADR 属粉单 OTC，无正式盘后时段；模块 3 对应行明确标注，不用「数据缺失」误导。
+- **南向单位**：东财 datacenter 金额单位经自证为**百万元**（006=002+004 逐日成立），币种（人民币/港元）仍需按东财页面再核一次；`config.EM_MUTUAL_UNIT_TO_YI` 一处可调。
+- **恒指 OI**：新浪 `hf_` 尾部字段（f[10]/f[11]/f[14]）含义未确认，不敢当持仓量用，标注暂缺。
+- **新闻/财报事件**：仍未接入。已实测 `api.nasdaq.com/api/calendar/earnings?date=YYYY-MM-DD` 免 key 可用（含 EPS 预期、市值、时段），可作为下一步的事件面数据源。
+- **补跑**：新浪/东财/腾讯均为实时接口，`BRIEFING_DATE` 补跑取到的是「当前」行情；真正的历史重跑请用 `--from-data output/<date>/data.json`。
+- **思考链**：单次运行（含采集）通常 1~4 分钟；Actions 超时上限 30 分钟。
 
-- **美股**：依 NYSE 標準假日規則**逐年自動推算**（新年、馬丁路德金紀念日、總統日、耶穌受難日〔復活節算法〕、陣亡將士紀念日、六月節、獨立日、勞動節、感恩節、聖誕節，含週六/週日順延規則），2027 及之後年份自動有效，無需維護。
-- **港股**：固定假日（元旦/勞動節/特區成立日/國慶及翌日/聖誕節）規則化；農曆假日（春節、清明、端午、佛誕、中秋等）無法以規則推算，需每年依官方公佈補入 `src/premarket_briefing.py` 的 `HK_LUNAR_HOLIDAYS` 表（含週末補假）。
-- 休市市場僅發簡短提示並引用最近交易日數據。
+## 九、目录结构
 
-## 運行摘要（run_summary.json）
-
-每次運行會在 `output/` 產生 `run_summary.json`：各標的抓取來源/耗時/成功與否、AI 生成耗時與字元數、Discord HTTP 狀態。排查「今天為何某標的 MISSING」時直接看這個檔案。
-
-## Discord 推送格式（Embed）
-
-推送訊息以 **Discord Embed** 裝飾排版，並附上完整報告 Markdown 檔案。依設計，**Discord 文字僅顯示「美股盤前簡報」與「核心總結（TL;DR）」兩塊內容**，其餘章節（行情速覽、港股、比特幣、美債、大宗商品、風險提示、明日日曆）請查看附件 `.md`：
-
-- **content（文字）**：一行標題（≤ 2,000 字元限制）
-- **Embed 卡片**：標題＋**TL;DR 核心總結**（description）＋**美股盤前簡報**章節欄位＋來源註腳
-- **附件**：完整簡報 `.md` 檔案，隨訊息一同上傳（8 MB 上限）
-
-長度控制（腳本自動截斷保護，永不超限）：
-
-| 項目 | Discord 限制 |
-|---|---|
-| 單條訊息 content | 2,000 字元 |
-| Embed 標題 title | 256 字元 |
-| Embed 描述 description | 4,096 字元 |
-| 單個欄位 name / value | 256 / 1,024 字元 |
-| 欄位數量 | 最多 25 個 |
-| Embed 合計 | 6,000 字元 |
-
-腳本僅推送簡報摘要與附件，**不會把建置日誌或任何冗長輸出發送到 Discord**；執行過程的日誌只出現在 GitHub Actions 的日誌頁面。
-
-## 數據計算口徑
-
-- **單日漲跌**：一律以「最新報價 ÷ 上一交易日收盤 − 1」計算，上一交易日收盤取自歷史日線（Yahoo chart API 的 `chartPreviousClose` 字段對部分標的不可靠，不使用）。
-- **5日漲跌**：以「上一交易日收盤」位置再往前第 5 根完整日線收盤為基準。
-- **50日區間**：取最近 50 根日線的**最高/最低價**（high/low），而非僅收盤價；**新浪備源只有 52 週高低、無 50 日數據**，表格會如實標註「52週 X~Y」，不會誤標為 50 日。
-- **盤前無新報價**：現貨指數與美債收益率在美東盤前時段報價=上一交易日收盤、單日≈0%，prompt 會自動標註「（上一交易日收盤，盤前尚無新報價）」，防止 AI 誤讀；**僅在當日變動為真實 0 或接近 0 時標註**，數據缺失（None）不標註。
-- **行情速覽表由本地生成**（`render_table`，數字 100% 取自數據快照），AI 只撰寫六段分析敘述，杜絕 AI 表格幻覺；若 AI 誤輸出表格，腳本會自動移除後以本地版取代。
-- **AI 輸出數字校驗**：`validate_numbers` 會把 AI 敘述中出現的數值（帶 `%` 的數、帶 `bp` 後綴的利差、帶「萬」後綴的簡寫，或**帶小數／千分位整數的價格**如 7,724.25 / 7,724；「標普500」的 500 因純整數且緊鄰中文而不抓）與快照做 ±0.5% 容差比對，找不到來源的數值打 WARN 日誌（只記錄、不自動篡改）。誤報防護：百分比集合收錄正負雙向（AI 以「下跌 0.33%」語境承載符號）、百分比容差 10bp 容許一位小數四捨五入（4.99→4.9）、`bp`/「萬」先做單位歸一（18.5bp→0.185%、8.2 萬→82,000）、南向資金（滬/深/合計，億元）納入價格集合。百分比比對集合已擴展至收益率（US10Y/US2Y/US5Y/US30Y）與期限利差，避免外部利率誤報；AI 自行推導的關口/目標位（如「80,000 整數關口」）無對照源，仍會記錄但不影響簡報。
-- **數據 sanity check**：價格非正、單日漲跌幅超出 ±20%（比特幣、天然氣 ±40%）、50日高<低，一律視為異常丟棄並嘗試備源。
-- **美債2年收益率（US2Y）**：主源即 FRED（DGS2）；Yahoo 無可靠 2Y 代號。
-- **南向資金**：原始 sh2hk/sz2hk 欄位會列印到日誌；合計超 2,000 億元視為欄位/單位異常而丟棄。
-- **期限利差（10Y-2Y / 10Y-5Y / 5Y-2Y）**：由腳本本地計算並寫入 prompt（標註「系統計算，請直接引用」），AI 不得自行相減，杜絕算錯。
-
-## 數據抓取與 AI 調用
-
-- Yahoo 每標的僅查雙主機各 1 次；403 視為硬性拒絕不重試，僅 429/5xx 退避。
-- NVIDIA 調用 3 次退避重試、timeout 300 秒、temperature 0.3（減少自由發揮）；**thinking 模式若不被模型支援（400）或回傳空內容，自動退回非 thinking 模式重試**，避免單點故障。
-- 執行日誌帶香港時間戳（`log()`，含日期），Actions 日誌可讀性更好；`--debug KEY` 時對該標的逐來源打印失敗原因與期間 HTTP 狀態/響應長度（按線程隔離，避免並行干擾）。
-- Discord 附件上傳時使用 ASCII 檔名 `premarket-briefing-<日期>.md`（本機輸出檔名仍為中文），避免中文檔名亂碼。
-- **異常路徑也有證據**：AI 生成/推送失敗時，`run_summary.json` 仍會寫入 fetch 階段的數據（缺 `ai`/`discord` key 即代表該階段未完成）。
-
-## 簡報範本（節錄）
-
-```markdown
-# 【市場簡報】2026-10-21｜美股盤前綜合簡報
-
-## TL;DR（核心總結）
-- …
-
-## 行情速覽表（本地生成，AI 不參與）
-| 資產 | 最新水平 | 單日變動 | 5日變動 | 50日區間（低/高） |
-|---|---|---|---|---|
-| 標普500期貨 | 7,724.25 | -0.86% | … | … |
-
-## 1. 美股盤前簡報
-…（結論前置）
-
-## 風險提示
-- …
+```
+├── .github/workflows/daily-briefing.yml   # 手动触发（含 briefing_date / collect_only 输入）
+├── main.py                                # 入口（--collect-only / --no-llm / --from-data / --date）
+├── briefing/
+│   ├── config.py                          # 代码/折算/盘后名单/OTC 例外/数据源开关/收盘时刻表
+│   ├── sources.py                         # 采集：含 AH 三层、期指、南向历史、CCASS 差分、partial bar 防护
+│   ├── prompt.py                          # 11 模块 + 结构化【預測】行
+│   ├── render.py                          # 程序生成 6 张表 + 注入 + 5 张 ECharts
+│   ├── predict.py                         # 预测落库 / 回填 / 命中率统计
+│   ├── verify.py                          # 数字溯源（防幻觉）+ 数据时点串
+│   ├── llm.py / notify.py                 # 模型客户端 / Discord（推送时剥离表格，附件保留）
+├── scripts/probe_sources.py               # 数据源字段探针（--now / --at / --ah-window）
+├── tests/                                 # test_parsers / test_render / test_sources / test_offline / run_all
+├── output/<日期>/briefing.md|html|data.json|health.json|reasoning.md
+├── state/state.json                       # 南向兜底、ccass_prev、predictions、source_streak
+└── requirements.txt                       # 已 pin 版本
 ```
 
-## 常見問題
+## 十、测试
 
-**Q：Actions 跑失敗，日誌說「缺少 NVIDIA_API_KEY」？**
-A：確認已在 Repo Secrets 正確設定 `NVIDIA_API_KEY`，且為「Repository secrets」而非 Environments 專用。
+```bash
+python tests/run_all.py     # 4 个离线套件（解析/渲染/数据源 mock/表格+南向+差分+预测+溯源）
+```
 
-**Q：Discord 沒收到訊息？**
-A：確認 Webhook URL 正確、Bot 有權限發送到該頻道；可先在 Discord 直接測試 Webhook。
+## 十一、免责声明
 
-**Q：為什麼簡報沒有「明日財報」？**
-A：未設定 `FMP_API_KEY` 時，財報日曆無法取得，會標註【數據暫未獲取】；設定免費 FMP Key 後即啟用（經濟日曆＋財報日曆）。
-
-**Q：能改成其他時間或加更多資產嗎？**
-A：修改 workflow 的 cron 與 `src/premarket_briefing.py` 頂部的 `QUOTES` 清單即可。
-
----
-
-## 免責聲明
-
-本簡報僅供資訊參考，不構成任何投資建議。市場有風險，決策需自負。
+市场数据来自第三方公开接口，简报内容由大模型自动生成，仅供研究参考，**不构成任何投资建议**。

@@ -1,5 +1,13 @@
 # -*- coding: utf-8 -*-
-"""全局配置：行情代码、ADR 折算比、图表风格常量。"""
+"""全局配置：行情代码、ADR 折算比、数据源开关、图表风格常量。
+
+v2 变更（2026-10-30，实测于 AH 收市后 12:16 北京 = 美东 10-29 20:16）：
+- 新增美股盘后（after-hours）字段配置：新浪 gb_ 的 f[21..24]/f[27]/f[33]
+- 新增美股期指 + VIX 期货（新浪 hf_ES/hf_NQ/hf_YM/hf_VX，近 24h 连续 → 盘后方向代理）
+- 新增 东财 push2 指数快照 secid 表（yfinance 的免 key 备份源，带 f86 时间戳）
+- 新增 南向资金历史源（东财 datacenter RPT_MUTUAL_DEAL_HISTORY）与单位换算
+- 明确列出「无盘后成交」的 OTC ADR（腾讯 TCEHY / 美团 MPNGY），避免当成采集故障
+"""
 from __future__ import annotations
 
 import os
@@ -13,12 +21,20 @@ STATE_FILE = STATE_DIR / "state.json"
 STATE_DIR.mkdir(exist_ok=True)
 OUTPUT_DIR.mkdir(exist_ok=True)
 
+# ---------- .env 预加载（v2 修复）----------
+# 原实现在 main.py 里「先 import config 再 load_dotenv」→ .env 的值永远读不到，
+# 只有系统环境变量生效。这里在读取任何 env 之前先加载 .env（未装 python-dotenv 则跳过）。
+try:
+    from dotenv import load_dotenv as _load_dotenv
+    _load_dotenv(BASE_DIR / ".env", override=False)
+except ImportError:
+    pass
+
 # ---------- NVIDIA API ----------
 NVIDIA_API_KEY = os.environ.get("NVIDIA_API_KEY", "")
 NVIDIA_BASE_URL = os.environ.get("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1")
 NVIDIA_MODEL = os.environ.get("NVIDIA_MODEL", "nvidia/nemotron-3-ultra-550b-a55b")
-# 金融简报需要稳定、可复现的判断 → 低温 0.3（原用户参考示例为 1.0，审查两轮建议降；
-# 若想恢复高多样性可改回 1.0 / 0.95）
+# 金融简报需要稳定、可复现的判断 → 低温 0.3（若想恢复高多样性可改回 1.0 / 0.95）
 NVIDIA_TEMPERATURE = 0.3
 NVIDIA_TOP_P = 0.85
 NVIDIA_MAX_TOKENS = 16384
@@ -26,6 +42,14 @@ NVIDIA_ENABLE_THINKING = True
 
 # ---------- Discord 推送（可选）----------
 DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "")
+
+# ---------- 数据源开关（内地网络下 Yahoo / stockanalysis 常被限流；GitHub runner 建议全开）----------
+USE_STOCKANALYSIS_AH = os.environ.get("USE_STOCKANALYSIS_AH", "1") == "1"  # 盘后互证
+USE_YF_AFTERHOURS = os.environ.get("USE_YF_AFTERHOURS", "1") == "1"        # yfinance prepost 兜底
+USE_EM_INDEX = os.environ.get("USE_EM_INDEX", "1") == "1"                  # 东财 push2 指数快照
+USE_YF_PRIMARY_ASIA = os.environ.get("USE_YF_PRIMARY_ASIA", "0") == "1"    # 亚太指数是否优先 yfinance
+# 总开关：关掉所有 yfinance 调用（内地调试时 Yahoo 常被墙/限流，关掉可显著缩短采集时间）
+USE_YF = os.environ.get("USE_YF", "1") == "1"
 
 # ---------- 美股指数 / 行业板块 ETF（新浪 gb_ 代码）----------
 US_INDEX_SINA = {"dji": "gb_dji", "spx": "gb_inx", "ixic": "gb_ixic"}
@@ -39,17 +63,37 @@ US_MEGACAP = {
     "GOOGL": "gb_googl", "AMZN": "gb_amzn", "META": "gb_meta", "TSLA": "gb_tsla",
 }
 
+# ---------- 美股期指 / VIX 期货（新浪 hf_ 代码，近 24h 连续 → 盘后方向代理）----------
+US_FUTURES_SINA = {"標普500期貨": "hf_ES", "納斯達克期貨": "hf_NQ",
+                   "道瓊斯期貨": "hf_YM", "VIX期貨": "hf_VX"}
+# 中概/中国资产可盘后交易的 ETF（OTC ADR 无盘后，用它们替代）
+US_CHINA_ETF_SINA = {"KWEB中概互聯網": "gb_kweb", "FXI中國大型股": "gb_fxi"}
+# A50 期货（新浪，夜盘连续，对港股/内房情绪有指向）
+A50_SINA = "hf_CHA50CFD"
+
+# ---------- 盘后（after-hours）采集标的 ----------
+# 新浪 gb_ 的 f[21..24] = 盘后价 / 盘后涨跌% / 盘后涨跌额 / 盘后时刻；OTC ADR 该组字段恒为 0
+AH_SYMBOLS_SINA = (list(US_MEGACAP.values()) + list(US_CHINA_ETF_SINA.values())
+                   + ["gb_baba", "gb_jd", "gb_bidu", "gb_ntes", "gb_pdd"])
+# stockanalysis.com 互证 ticker（OTC ADR 实测 404，不列入）
+AH_TICKERS_SA = ["AAPL", "NVDA", "MSFT", "GOOGL", "AMZN", "META", "TSLA",
+                 "BABA", "JD", "BIDU", "NTES", "PDD", "KWEB", "FXI"]
+# yfinance prepost 兜底 ticker（含 OTC ADR：Yahoo 有常规行情，通常无盘后 bar）
+AH_TICKERS_YF = ["AAPL", "NVDA", "MSFT", "TSLA", "BABA", "PDD", "KWEB", "TCEHY", "MPNGY"]
+# 实测确认「无盘后成交」的 OTC ADR：输出时按此标注，不计入采集失败
+AH_NO_AH_MAP = {"TCEHY": "OTC ADR，無正式盤後時段", "MPNGY": "OTC ADR，無正式盤後時段"}
+
 # ---------- ADR 折算（新浪美股代码 + 与港股的兑换比例）----------
-# 折算港股參考價(HKD) = ADR價(USD) × USDHKD ÷ ratio；折溢價 = (折算價 - 港股昨收) / 港股昨收
+# 折算港股參考價(HKD) = ADR價(USD) × USDHKD ÷ ratio；折溢價 = (折算價 - 港股參考收) / 港股參考收
 # 註：ratio 會因拆股/合股而變化，需定期核對（騰訊1:1、阿里1:8、美團1:2、京東1:2、百度1:8、網易1:5(2020-09-30起)）
 ADR_MAP = {
-    "0700.HK":  {"gb": "gb_tcehy", "name": "騰訊控股", "ratio": 1},
-    "9988.HK":  {"gb": "gb_baba",  "name": "阿里巴巴-W", "ratio": 8},
-    "3690.HK":  {"gb": "gb_mpngy", "name": "美團-W", "ratio": 2},
-    "9618.HK":  {"gb": "gb_jd",    "name": "京東集團-SW", "ratio": 2},
-    "9888.HK":  {"gb": "gb_bidu",  "name": "百度集團-SW", "ratio": 8},
-    "9999.HK":  {"gb": "gb_ntes",  "name": "網易-S", "ratio": 5},
-    "Pinduoduo": {"gb": "gb_pdd",  "name": "拼多多", "ratio": 4, "hk": None},
+    "0700.HK":  {"gb": "gb_tcehy", "name": "騰訊控股", "ratio": 1, "ticker": "TCEHY"},
+    "9988.HK":  {"gb": "gb_baba",  "name": "阿里巴巴-W", "ratio": 8, "ticker": "BABA"},
+    "3690.HK":  {"gb": "gb_mpngy", "name": "美團-W", "ratio": 2, "ticker": "MPNGY"},
+    "9618.HK":  {"gb": "gb_jd",    "name": "京東集團-SW", "ratio": 2, "ticker": "JD"},
+    "9888.HK":  {"gb": "gb_bidu",  "name": "百度集團-SW", "ratio": 8, "ticker": "BIDU"},
+    "9999.HK":  {"gb": "gb_ntes",  "name": "網易-S", "ratio": 5, "ticker": "NTES"},
+    "Pinduoduo": {"gb": "gb_pdd",  "name": "拼多多", "ratio": 4, "hk": None, "ticker": "PDD"},
 }
 
 # ---------- 港股核心权重股（新浪 rt_hk 代码，5 位补零）----------
@@ -69,9 +113,35 @@ GLOBAL_INDEX_YF = {
     "日經225": "^N225", "韓國KOSPI": "^KS11", "台灣加權": "^TWII",
     "VIX": "^VIX", "美元指數DXY": "DX-Y.NYB",
 }
+# 东财 push2 指数快照（实测可用、免 key、带 f86 时间戳）。
+# 注：100.VIX 与 105..IXIC 实测返回 data=null，故不列入。
+EM_INDEX_SECID = {
+    "日經225": "100.N225", "韓國KOSPI": "100.KS11", "恆生指數": "100.HSI",
+    "恆生科技": "124.HSTECH", "道瓊斯": "100.DJIA", "標普500": "100.SPX",
+    "納指100": "100.NDX", "美元指數DXY": "100.UDI",
+}
+# yfinance 各标的「交易所收盘时刻」(UTC) → 用于剔除未收盘的当日 partial bar
+# （08:30 北京采集时，东京/首尔已开盘 30~60 分钟，日线最后一根是当日盘中值，不能当收盘用）
+YF_MARKET_CLOSE_UTC = {"^N225": (6, 30), "^KS11": (6, 30), "^TWII": (7, 0),
+                       "^VIX": (21, 0), "DX-Y.NYB": (21, 0),
+                       "^TNX": (22, 0), "^FVX": (22, 0), "^IRX": (22, 0),
+                       "^HSI": (8, 0)}
+# 收盘时刻(UTC) 按「显示名」再给一份：东财/新浪快照没有 ticker 口径，用它判断已收盘/盘中
+INDEX_CLOSE_UTC = {"日經225": (6, 30), "韓國KOSPI": (6, 30), "台灣加權": (7, 0),
+                   "恆生指數": (8, 0), "恆生科技": (8, 0), "道瓊斯": (21, 0),
+                   "標普500": (21, 0), "納指100": (21, 0), "美元指數DXY": (21, 0),
+                   "VIX": (21, 0)}
+# 收盘后多少分钟内到达的 bar 视为「可能未结算」，丢弃
+YF_CLOSE_BUFFER_MIN = 45
 
 # ---------- 商品（新浪期货代码）----------
 COMMODITY_SINA = {"WTI原油": "hf_CL", "COMEX黃金": "hf_GC"}
+
+# ---------- 南向资金（东财 datacenter 历史；免 key，含已结算的上一交易日）----------
+EM_MUTUAL_TYPES = {"002": "港股通(滬)", "004": "港股通(深)", "006": "南向合計"}
+# 实测：DEAL_AMT / NET_DEAL_AMT 单位＝百万元 → ÷100 = 亿元
+# 自证成立：006 = 002 + 004 在 10-27 / 10-28 / 10-29 三天精确相加
+EM_MUTUAL_UNIT_TO_YI = 100.0
 
 # ---------- 图表风格（牛熊街货双向条形图，与原豆包任务保持一致）----------
 CHART_STYLE = {

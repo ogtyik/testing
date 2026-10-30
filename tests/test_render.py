@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """渲染层单元测试：_md_to_html（手写 Markdown→HTML）与 _strip_reasoning（推理链截断）。
 
 这两个纯函数改动最频繁、最易回归（尤其 code block 内 ** 不应被转成 <strong>）。
@@ -6,6 +6,12 @@
 """
 import sys
 from pathlib import Path
+
+try:  # Windows 控制台默认 GBK，✓/中文会抛 UnicodeEncodeError
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except Exception:  # noqa: BLE001
+    pass
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -56,6 +62,19 @@ html = render._md_to_html(md2)
 check("h2 正确闭合", "<h2>1. 隔夜美股盤後分析</h2>" in html)
 check("表格生成", "<table>" in html and "<th>指數</th>" in html and "</tbody></table>" in html)
 check("表格行数（1 表头 + 2 数据）", html.count("<tr>") == 3)
+
+print("== _md_to_html（表格单元格内行内语法转换）==")
+md3 = """| 股票 | 折溢價 | 數據來源 |
+| --- | --- | --- |
+| **騰訊 (0700)** | **+0.28% (溢價)** | `adr.rows[0].discount_pct` |
+| 阿里 (9988) | -1.29% | 普通文本 |"""
+html3 = render._md_to_html(md3)
+check("td 内加粗转换", "<td><strong>騰訊 (0700)</strong></td>" in html3)
+check("td 内加粗+括号转换", "<td><strong>+0.28% (溢價)</strong></td>" in html3)
+check("td 内行内代码转换", "<td><code>adr.rows[0].discount_pct</code></td>" in html3)
+check("td 内无裸 ** 残留", "**" not in html3)
+check("td 内无裸反引号残留", "`" not in html3)
+
 check("列表生成", "<ul>" in html and "<li>科技板塊領漲</li>" in html and "</ul>" in html)
 check("加粗转换", "<strong>蘋果</strong>" in html and "<strong>輝達</strong>" in html)
 check("code block 生成", "<pre><code>" in html and "</code></pre>" in html)

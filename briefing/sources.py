@@ -1,14 +1,19 @@
 # -*- coding: utf-8 -*-
-"""数据采集层。
+"""数据采集层 v2。
 
-数据源设计（全部免 API Key）：
-- 新浪财经 hq.sinajs.cn：美股指数/行业ETF/大市值美股/ADR/港股/恒指期货/汇率（主源，已验证）
-- FRED fredgraph.csv：2Y/10Y 美债收益率（主源；runner 偶发超时，yfinance 备用）
-- 东方财富 push2 kamt：南向资金（主源，已验证）
-- yfinance：VIX / 美元指数 / 亚太指数 / 美债备用（备用源，处理 cookie+crumb）
-- 腾讯财经 fqkline：恒指/恒生科技历史序列（主源）
-- 港交所 CCASS：标准表单流程（best-effort，失败优雅降级）
-- 恒生银行牛熊证超级市场 cbbcBandChart：牛熊街货分布（与豆包原任务同源，已验证）
+数据源设计（全部免 API Key，面向 GitHub Runner 场景；内地网络下 Yahoo/stockanalysis
+常被限流，属正常现象，代码已做多级降级，本地跑不通不代表线上不可用）：
+
+- 新浪财经 hq.sinajs.cn：美股指数/板块/个股/ADR（含【盘后 f[21..24]】）、港股、期货、汇率
+- 新浪财经 hf_ES/hf_NQ/hf_YM/hf_VX：美股期指与 VIX 期货（近 24h 连续，盘后方向代理）
+- stockanalysis.com /api/quotes/s/{T}：盘后互证（ms/fms 市场状态 + ep/ec/ecp/es/eu）
+- yfinance（prepost bars）：盘后兜底 + VIX/DXY/亚太指数备用
+- 东方财富 push2 stock/get（secid 快照，带 f86 时间戳）：指数类免 key 备份源
+- 东方财富 datacenter RPT_MUTUAL_DEAL_HISTORY：南向资金逐日净买额（含已结算上一交易日）
+- FRED fredgraph.csv：2Y/10Y 美债
+- 腾讯财经 fqkline：恒指/恒生科技/港股个股日 K（ADR 折算基准）
+- 港交所 CCASS：表单流程 + 逐日差分（模块 8 的真实信号来源）
+- 恒生银行 cbbcBandChart：牛熊街货分布
 
 每个采集函数都不抛异常：失败时返回空值/None，并在返回结构中标记 source_status。
 """
@@ -17,7 +22,9 @@ from __future__ import annotations
 import datetime as dt
 import logging
 import re
+import threading
 import time
+import zoneinfo
 from typing import Any, Optional
 
 import requests
@@ -28,6 +35,10 @@ log = logging.getLogger("briefing.sources")
 
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
 SINA_HEADERS = {"User-Agent": "Mozilla/5.0", "Referer": "https://finance.sina.com.cn"}
+SA_HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+              "Accept": "application/json"}
+
+UTC = dt.timezone.utc
 
 
 # --------------------------------------------------------------------------
@@ -51,7 +62,7 @@ def _safe(fn, default=None):
 
 
 def _retry(fn, tries: int = 3, delay: float = 2.0):
-    """带退避重试的 _safe：网络抖动（如 FRED 偶发超时）时更稳。"""
+    """带退避重试的 _safe：网络抖动（如 FRED/yfinance 偶发超时/限流）时更稳。"""
     last = None
     for i in range(tries):
         try:
@@ -64,14 +75,38 @@ def _retry(fn, tries: int = 3, delay: float = 2.0):
     return None
 
 
+def _parse_et_stamp(s: Optional[str]) -> Optional[dt.date]:
+    """把新浪 gb_ 的 'Oct 29 04:00PM EDT' / stockanalysis 的 'Oct 29, 2026, 4:00 PM EDT'
+    解析成日期（date，美东口径）。解析失败返回 None。"""
+    if not s:
+        return None
+    m = re.search(r"([A-Z][a-z]{2})\s+(\d{1,2}),?\s+(?:(\d{4}),?\s+)?(\d{1,2}):(\d{2})", s)
+    if not m:
+        m = re.search(r"([A-Z][a-z]{2})\s+(\d{1,2})", s)
+        if not m:
+            return None
+        mon, day, year = m.group(1), int(m.group(2)), None
+    else:
+        mon, day, year = m.group(1), int(m.group(2)), m.group(3)
+    months = {"Jan": 1, "Feb": 2, "Mar": 3, "Apr": 4, "May": 5, "Jun": 6,
+              "Jul": 7, "Aug": 8, "Sep": 9, "Oct": 10, "Nov": 11, "Dec": 12}
+    if mon not in months:
+        return None
+    year = int(year) if year else dt.datetime.now(UTC).year
+    try:
+        return dt.date(year, months[mon], day)
+    except ValueError:
+        return None
+
+
 # --------------------------------------------------------------------------
 # 新浪财经
 # --------------------------------------------------------------------------
 def sina_fetch(codes: str) -> dict[str, str]:
-    """批量拉取新浪行情，返回 {代码: 原始逗号字符串}。网络抖动时重试一次。"""
+    """批量拉取新浪行情，返回 {代码: 原始逗号字符串}。网络抖动时重试（退避 1s → 2s）。"""
     url = f"https://hq.sinajs.cn/list={codes}"
     last_err = None
-    for i in range(2):
+    for i in range(3):
         try:
             r = requests.get(url, headers=SINA_HEADERS, timeout=15)
             r.raise_for_status()
@@ -84,14 +119,44 @@ def sina_fetch(codes: str) -> dict[str, str]:
             return out
         except Exception as e:  # noqa: BLE001
             last_err = e
-            if i == 0:
-                time.sleep(1.0)
+            if i < 2:
+                time.sleep(1.0 * (i + 1))
     log.warning("sina_fetch failed after retry: %s", last_err)
     return {}
 
 
+def parse_sina_int(raw: str) -> Optional[dict]:
+    """解析新浪 int_ 全球指数（实测：名称,现价,涨跌额,涨跌幅）。
+
+    v2 备用源：东财 push2 与 yfinance 都失败时的第三级备份（日经/KOSPI/恒指可用，
+    实测 int_taiex 返回空串）。
+    """
+    if not raw:
+        return None
+    f = raw.split(",")
+    if len(f) < 4:
+        return None
+    last, chg, pct = _to_float(f[1]), _to_float(f[2]), _to_float(f[3])
+    if last is None:
+        return None
+    return {"last": last, "change": chg, "pct": pct,
+            "prev_close": (round(last - chg, 4) if chg is not None else None),
+            "name": f[0], "source": "sina_int"}
+
+
+def _as_of_date(*cands: Optional[str]) -> Optional[str]:
+    """从若干候选字段里挑出日期（新浪在不同时段会用 '-' 或 '/' 两种分隔符）。"""
+    for c in cands:
+        if not c:
+            continue
+        m = re.match(r"^(\d{4})[-/](\d{1,2})[-/](\d{1,2})", c.strip())
+        if m:
+            return f"{int(m.group(1)):04d}-{int(m.group(2)):02d}-{int(m.group(3)):02d}"
+    return None
+
+
 def parse_rt_hk(raw: str) -> Optional[dict]:
-    """解析新浪 rt_hk 港股/指数字段。"""
+    """解析新浪 rt_hk 港股/指数字段（含数据时点 f[17]/f[18]）。"""
     if not raw:
         return None
     f = raw.split(",")
@@ -106,21 +171,33 @@ def parse_rt_hk(raw: str) -> Optional[dict]:
         "volume": _to_float(f[12]) if len(f) > 12 else None,
         "high52w": _to_float(f[15]) if len(f) > 15 else None,
         "low52w": _to_float(f[16]) if len(f) > 16 else None,
-        "raw_time": None,
+        # v2：数据时点。rt_hk f[17]=日期、f[18]=时间；盘中/盘后分隔符可能是 2026-10-30 或 2026/10/30
+        "as_of_date": _as_of_date(*(f[i] for i in range(16, min(len(f), 21)))),
+        "as_of_time": next((x for i, x in enumerate(f) if i >= 16 and re.match(r"^\d{1,2}:\d{2}(:\d{2})?$", x or "")), None),
     }
 
 
 def parse_gb(raw: str) -> Optional[dict]:
-    """解析新浪 gb_ 美股/ETF/ADR 字段。"""
+    """解析新浪 gb_ 美股/ETF/ADR 字段。
+
+    实测字段（2026-10-30 复核，AH 收市后）：
+      f[1] 现价（美股收市后＝常规盘收盘价）、f[2] 涨跌幅%、f[3] 北京时间、f[4] 涨跌额、
+      f[5] 今开、f[6] 最高、f[7] 最低、f[8]/f[9] 52周高/低、f[10] 成交量(股)、
+      f[21] 盘后最新价、f[22] 盘后涨跌幅%、f[23] 盘后涨跌额、f[24] 盘后时刻(ET)、
+      f[25] 常规盘时刻(ET)、f[26] 前收盘。
+    OTC ADR（TCEHY/MPNGY）的 f[21..24] 恒为 0/空 → 无盘后成交。
+    """
     if not raw:
         return None
     f = raw.split(",")
     if len(f) < 8:
         return None
-    return {
+    sess_et = f[25] if len(f) > 25 else None
+    sess_date = _parse_et_stamp(sess_et)
+    out = {
         "name": f[0],
         "last": _to_float(f[1]), "pct": _to_float(f[2]),
-        "time": f[3] if len(f) > 3 else None,
+        "time_bj": f[3] if len(f) > 3 else None,
         "change": _to_float(f[4]) if len(f) > 4 else None,
         "open": _to_float(f[5]) if len(f) > 5 else None,
         "high": _to_float(f[6]) if len(f) > 6 else None,
@@ -128,23 +205,92 @@ def parse_gb(raw: str) -> Optional[dict]:
         "high52w": _to_float(f[8]) if len(f) > 8 else None,
         "low52w": _to_float(f[9]) if len(f) > 9 else None,
         "volume": _to_float(f[10]) if len(f) > 10 else None,
+        "volume_unit": "股",
+        # v2：常规盘收盘价与数据时点（美股收市后 last 即收盘，另取 f[26] 前收盘便于复核）
+        "prev_close": _to_float(f[26]) if len(f) > 26 else None,
+        "regular_close": _to_float(f[1]) if len(f) > 1 else None,
+        "session_end_et": sess_et,
+        "as_of_et_date": sess_date.isoformat() if sess_date else None,
     }
+    # v2：盘后（after-hours）字段
+    ah_last = _to_float(f[21]) if len(f) > 21 else None
+    ah_time = (f[24] or "").strip() if len(f) > 24 else ""
+    if ah_last and ah_time:  # OTC ADR 该组恒为 0/空 → 自动判为「无盘后」
+        out["after_hours"] = {
+            "last": ah_last,
+            "pct": _to_float(f[22]) if len(f) > 22 else None,
+            "change": _to_float(f[23]) if len(f) > 23 else None,
+            "as_of_et": ah_time,
+            "as_of_et_date": _parse_et_stamp(ah_time).isoformat() if _parse_et_stamp(ah_time) else None,
+            "source": "sina_gb_f21_24",
+        }
+    return out
+
+
+def parse_sina_int(raw: str) -> Optional[dict]:
+    """解析新浪 int_ 全球指数（实测格式：名称,现价,涨跌额,涨跌幅）。
+
+    v2 第三级备份源（东财 push2 与 yfinance 都失败时）。实测 int_nikkei 有值，
+    int_kospi / int_taiex 常返回空串 → 取不到就跳过，不做猜测。
+    """
+    if not raw:
+        return None
+    f = raw.split(",")
+    if len(f) < 4:
+        return None
+    last, chg, pct = _to_float(f[1]), _to_float(f[2]), _to_float(f[3])
+    if last is None:
+        return None
+    return {"last": last, "change": chg, "pct": pct,
+            "prev_close": (round(last - chg, 4) if chg is not None else None),
+            "name": f[0], "as_of": None, "ticker": "sina_int", "source": "sina_int"}
+
+
+def _session_state(name: str, rec: dict, now_utc: dt.datetime) -> str:
+    """判断该指数数值是「已收盘」还是「盘中」，供模型正确表述（防把盘中瞬时值当收盘）。"""
+    close_hm = config.INDEX_CLOSE_UTC.get(name)
+    if not close_hm:
+        return "unknown"
+    d = None
+    a = rec.get("as_of")
+    if a:
+        m = re.match(r"^(\d{4}-\d{2}-\d{2})", str(a))
+        if m:
+            d = dt.date.fromisoformat(m.group(1))
+    if d is None:
+        d = now_utc.date()
+    close_dt = dt.datetime.combine(d, dt.time(*close_hm), tzinfo=UTC)
+    if now_utc < close_dt + dt.timedelta(minutes=config.YF_CLOSE_BUFFER_MIN):
+        return "盘中未收盘"
+    return "已收盘"
 
 
 def parse_hf(raw: str) -> Optional[dict]:
-    """解析新浪 hf_ 期货字段：最新/最高/最低/昨收/时间。"""
+    """解析新浪 hf_ 期货字段：最新/最高/最低/昨收/今开/时间/日期/成交量。
+
+    v2：补充涨跌幅（用 f[7] 昨收自算）与成交量 f[9]；OI 字段仍未确认（见 oi_note）。
+    """
     if not raw:
         return None
     f = raw.split(",")
     if len(f) < 9:
         return None
-    return {
-        "last": _to_float(f[0]),
+    last = _to_float(f[0])
+    prev = _to_float(f[7])
+    open_ = _to_float(f[8])
+    out = {
+        "last": last,
         "high": _to_float(f[4]), "low": _to_float(f[5]),
         "time": f[6], "date": f[12] if len(f) > 12 else None,
-        "prev": _to_float(f[7]), "open": _to_float(f[8]),
-        "name": f[-1] if f[-1] else None,
+        "prev": prev, "open": open_,
+        "volume": _to_float(f[9]) if len(f) > 9 else None,
+        # f[13] 是名称（f[-1] 在部分代码里是持仓/数字，取 f[-1] 会把名称解析成数字）
+        "name": (f[13] if len(f) > 13 and not str(f[13]).isdigit() else (f[-1] if f and not str(f[-1]).isdigit() else None)),
     }
+    if last and prev:
+        out["change"] = round(last - prev, 3)
+        out["pct"] = round((last / prev - 1) * 100, 2)
+    return out
 
 
 def parse_a_share(raw: str) -> Optional[dict]:
@@ -199,11 +345,12 @@ def parse_fx(raw: str) -> Optional[dict]:
 
 
 # --------------------------------------------------------------------------
-# 模块采集
+# 模块 1：隔夜美股（常规盘 + 盘后）
 # --------------------------------------------------------------------------
 def collect_us_market() -> dict:
-    """模块1：隔夜美股（指数 / 板块 / 大市值个股）。"""
-    codes = ",".join(list(config.US_INDEX_SINA.values()) + list(config.US_SECTOR_ETF.values()) + list(config.US_MEGACAP.values()))
+    """模块1：隔夜美股（指数 / 板块 / 大市值个股），个股与 ETF 同时带出盘后字段。"""
+    codes = ",".join(list(config.US_INDEX_SINA.values()) + list(config.US_SECTOR_ETF.values())
+                     + list(config.US_MEGACAP.values()))
     data = _safe(lambda: sina_fetch(codes), {})
     indices, sectors, megacap = {}, {}, {}
     for k, c in config.US_INDEX_SINA.items():
@@ -212,11 +359,193 @@ def collect_us_market() -> dict:
         sectors[k] = parse_gb(data.get(c))
     for k, c in config.US_MEGACAP.items():
         megacap[k] = parse_gb(data.get(c))
+    # v2：常规盘收盘时点（美东），供简报标注「隔夜」到底是哪一天
+    sess = [ (indices.get("spx") or {}).get("session_end_et") ]
     return {"indices": indices, "sectors": sectors, "megacap": megacap,
+            "session_end_et": sess[0],
             "source": "sina_gb", "status": "ok" if indices.get("spx") else "missing"}
 
 
-def collect_rates_and_assets() -> dict:
+# --------------------------------------------------------------------------
+# 模块 1b：美股期指 / VIX 期货（盘后与亚洲时段连续 → 盘后方向代理）
+# --------------------------------------------------------------------------
+def collect_us_futures() -> dict:
+    """美股期指 + VIX 期货 + A50。实测 08:30 采集时为最新连续报价（含盘后与亚洲时段）。"""
+    codes = ",".join(list(config.US_FUTURES_SINA.values()) + [config.A50_SINA]
+                     + list(config.COMMODITY_SINA.values()))
+    data = _safe(lambda: sina_fetch(codes), {})
+    out = {}
+    for k, c in config.US_FUTURES_SINA.items():
+        p = parse_hf(data.get(c))
+        if p:
+            out[k] = p
+    a50 = parse_hf(data.get(config.A50_SINA))
+    if a50:
+        out["富時A50期貨"] = a50
+    return {"futures": out,
+            "note": "期指為近 24 小時連續報價（含美股盤後與亞洲時段），常規盤收盤後的方向延續以它為準",
+            "oi_note": "新浪 hf_ 字段未確認持倉量(OI)，本期暫缺",
+            "source": "sina_hf", "status": "ok" if out else "missing"}
+
+
+# --------------------------------------------------------------------------
+# 模块 1c：美股盘后（after-hours）—— 三层：新浪(主) / stockanalysis(互证) / yfinance(兜底)
+# --------------------------------------------------------------------------
+def _ah_sina() -> dict:
+    """主源：新浪 gb_ 的 f[21..24]（与模块 1 同一接口，不额外增加请求种类）。"""
+    data = _safe(lambda: sina_fetch(",".join(config.AH_SYMBOLS_SINA)), {})
+    out: dict[str, dict] = {}
+    for code in config.AH_SYMBOLS_SINA:
+        p = parse_gb(data.get(code))
+        if not p:
+            continue
+        ticker = code.replace("gb_", "").upper()
+        rec = {"ticker": ticker, "name": p.get("name"),
+               "close": p.get("regular_close"), "close_pct": p.get("pct"),
+               "session_end_et": p.get("session_end_et"),
+               "after_hours": p.get("after_hours")}
+        if ticker in config.AH_NO_AH_MAP and not rec["after_hours"]:
+            rec["no_ah_reason"] = config.AH_NO_AH_MAP[ticker]
+        out[ticker] = rec
+    return out
+
+
+def _ah_stockanalysis() -> dict:
+    """互证源：stockanalysis.com（实测 ms/fms + ep/ec/ecp/es/eu；OTC ADR 404）。"""
+    if not config.USE_STOCKANALYSIS_AH:
+        return {}
+    out: dict[str, dict] = {}
+
+    def _one(t: str) -> None:
+        try:
+            r = requests.get(f"https://stockanalysis.com/api/quotes/s/{t}", headers=SA_HEADERS, timeout=15)
+            if r.status_code != 200:
+                return
+            j = (r.json() or {}).get("data") or {}
+            if not j:
+                return
+            rec = {"ticker": t, "market_status": j.get("ms") or j.get("fms"),
+                   "close": _to_float(j.get("p")), "prev_close": _to_float(j.get("cl")),
+                   "volume": _to_float(j.get("v"))}
+            if j.get("ep"):
+                rec["after_hours"] = {"last": _to_float(j.get("ep")),
+                                      "change": _to_float(j.get("ec")),
+                                      "pct": _to_float(j.get("ecp")),
+                                      "status": j.get("es"),
+                                      "as_of_et": j.get("eu"),
+                                      "source": "stockanalysis"}
+            elif t in config.AH_NO_AH_MAP:
+                rec["no_ah_reason"] = config.AH_NO_AH_MAP[t]
+            out[t] = rec
+        except Exception as e:  # noqa: BLE001
+            log.warning("stockanalysis AH failed for %s: %s", t, e)
+
+    for t in config.AH_TICKERS_SA:
+        _one(t)
+    return out
+
+
+def _ah_yfinance(tickers: list[str]) -> dict:
+    """兜底源：yfinance prepost 分钟线，取每交易日 16:00 ET 之后最后一根（盘后最新/收盘）。
+
+    注意：Yahoo 对数据中心 IP 与内地网络都可能限流（429）→ 失败不影响主流程。
+    """
+    if not config.USE_YF_AFTERHOURS or not config.USE_YF or not tickers:
+        return {}
+    import yfinance as yf
+
+    out: dict[str, dict] = {}
+    for t in tickers:
+        rec = _retry(lambda tt=t: _yf_ah_one(yf, tt), tries=2, delay=3.0)
+        if rec:
+            out[t] = rec
+        time.sleep(0.6)  # 轻微节流，避免连打触发 429
+    return out
+
+
+def _yf_ah_one(yf, ticker: str) -> Optional[dict]:
+    h = yf.Ticker(ticker).history(period="5d", interval="5m", prepost=True, auto_adjust=False)
+    if h is None or h.empty:
+        return None
+    idx = list(h.index)
+    # yfinance 返回带时区（多为 America/New_York）；无 tz 时按 ET 处理
+    post = [i for i in idx if (i.hour >= 16) or (i.hour < 4)]
+    if not post:
+        return None
+    day = post[-1].date()
+    same = [i for i in post if i.date() == day]
+    row_last = h.loc[[same[-1]]].iloc[0]
+    row_first = h.loc[[same[0]]].iloc[0]
+    reg = [i for i in idx if 9 <= i.hour < 16 and i.date() == day]
+    close = float(h.loc[[reg[-1]]].iloc[0]["Close"]) if reg else None
+    ah = float(row_last["Close"])
+    return {"ticker": ticker, "close": close,
+            "after_hours": {"last": ah,
+                            "change": round(ah - close, 3) if close else None,
+                            "pct": round((ah / close - 1) * 100, 2) if close else None,
+                            "as_of_et": str(same[-1]),
+                            "n_bars": len(same),
+                            "first_bar": str(same[0]),
+                            "ah_vol": int(row_last["Volume"]) if row_last["Volume"] == row_last["Volume"] else None,
+                            "source": "yfinance_prepost"}}
+
+
+def collect_us_afterhours(sina_rows: Optional[dict] = None, yf_rows: Optional[dict] = None) -> dict:
+    """美股盘后聚合：新浪为主，stockanalysis 互证，yfinance 兜底；OTC ADR 明确标注无盘后。
+
+    sina_rows：可直接传入已解析的 {ticker: rec}（collect_all 会复用，避免重复请求）。
+    返回 rows: [{ticker, name, close, after_hours:{last,pct,change,as_of_et,source},
+                 cross_check_pct?, no_ah_reason?, note?}]
+    """
+    sina = sina_rows if sina_rows is not None else _ah_sina()
+    sa = _ah_stockanalysis()
+    # yfinance 只补前两层都没拿到盘后的 ticker（省请求、降限流风险）
+    missing = [t for t in config.AH_TICKERS_YF
+               if t not in config.AH_NO_AH_MAP
+               and not (sina.get(t) or {}).get("after_hours")
+               and not (sa.get(t) or {}).get("after_hours")]
+    yf_ah = yf_rows if yf_rows is not None else (_ah_yfinance(missing) if missing else {})
+
+    rows: list[dict] = []
+    tickers = list(dict.fromkeys(list(sina.keys()) + list(sa.keys()) + list(yf_ah.keys())))
+    for t in tickers:
+        s, a, y = sina.get(t) or {}, sa.get(t) or {}, yf_ah.get(t) or {}
+        ah = s.get("after_hours") or y.get("after_hours") or a.get("after_hours")
+        row = {"ticker": t, "name": s.get("name") or a.get("name"),
+               "close": s.get("close") or a.get("close") or y.get("close"),
+               "close_pct": s.get("close_pct"),
+               "session_end_et": s.get("session_end_et"),
+               "after_hours": ah,
+               "sources": [k for k, v in (("sina", s), ("stockanalysis", a), ("yfinance", y)) if v]}
+        # 互证：新浪与 stockanalysis 盘后价差 > 0.5% 时标 suspect
+        if s.get("after_hours") and a.get("after_hours"):
+            try:
+                d = abs(s["after_hours"]["last"] - a["after_hours"]["last"]) / a["after_hours"]["last"] * 100
+                row["cross_check_pct"] = round(d, 3)
+                if d > 0.5:
+                    row["suspect"] = True
+                    row["note"] = f"新浪與 stockanalysis 盤後價差 {d:.2f}%，盤後數據僅供參考"
+            except (TypeError, ZeroDivisionError, KeyError):
+                pass
+        if not ah:
+            reason = s.get("no_ah_reason") or a.get("no_ah_reason") or config.AH_NO_AH_MAP.get(t)
+            if reason:
+                row["no_ah_reason"] = reason
+            else:
+                row["note"] = "盤後數據暫缺（源無回傳或限流）"
+        rows.append(row)
+
+    with_ah = [r for r in rows if r.get("after_hours")]
+    return {"rows": rows, "n_with_ah": len(with_ah),
+            "note": ("盤後價取自新浪 gb_ f[21..24]（實測可用），stockanalysis/yfinance 為互證與兜底；"
+                     "指數無盤後報價 → 指數層面用 hf_ES/hf_NQ/hf_YM 期指；OTC ADR（TCEHY/MPNGY）無正式盤後時段"),
+            "status": "ok" if with_ah else ("partial" if rows else "missing")}
+
+
+# --------------------------------------------------------------------------
+# 模块 2：美债 / 商品 / VIX / DXY
+# --------------------------------------------------------------------------
+def collect_rates_and_assets(yf_cache: Optional[dict] = None, em_cache: Optional[dict] = None) -> dict:
     """模块2：美债 2Y/10Y（FRED 主源 + yfinance 备用）、油、金、VIX、DXY。"""
     out = {"yields": {}, "commodities": {}, "vix": None, "dxy": None, "source": {}}
 
@@ -235,12 +564,15 @@ def collect_rates_and_assets() -> dict:
         out["yields"] = {"date": fred.get("date"), "y2": fred["y2"], "y10": fred["y10"]}
         out["source"]["yields"] = "fred"
     else:
-        # FRED 备用：yfinance 美债收益率（runner 上已验证 yfinance 可用）
         yf_yields = {}
+        _yf = yf_cache if yf_cache else yf_batch_last(
+            ["^TNX", "^FVX", "^IRX"], max_pcts={"^TNX": 6.0, "^FVX": 6.0, "^IRX": 6.0})
         for key, ticker in (("y10", "^TNX"), ("y5", "^FVX"), ("y3m", "^IRX")):
-            v = _safe(lambda t=ticker: yf_last(t), None)
+            v = _yf.get(ticker)
             if v and v.get("last") is not None:
                 yf_yields[key] = v["last"]
+                if v.get("suspect"):
+                    yf_yields["suspect"] = True
         if yf_yields:
             out["yields"] = {"date": dt.date.today().isoformat(), **yf_yields,
                              "note": "FRED 主源逾時，改由 yfinance 提供（2Y 無對應符號，暫缺）"}
@@ -250,62 +582,235 @@ def collect_rates_and_assets() -> dict:
     codes = ",".join(config.COMMODITY_SINA.values())
     data = _safe(lambda: sina_fetch(codes), {})
     for k, c in config.COMMODITY_SINA.items():
-        out["commodities"][k] = parse_hf(data.get(c))
+        p = parse_hf(data.get(c))
+        if p:
+            out["commodities"][k] = p
     if out["commodities"]:
         out["source"]["commodities"] = "sina_hf"
 
-    # VIX / DXY（yfinance 备用源；新浪无对应代码则跳过）
-    for key, ticker in config.GLOBAL_INDEX_YF.items():
-        v = _safe(lambda t=ticker: yf_last(t), None)
+    # VIX / DXY：主源 yfinance（批量 K 线收盘 + 幅度校验），失败则东财 push2 快照备份
+    _yf = yf_cache if yf_cache else yf_batch_last(
+        ["^VIX", "DX-Y.NYB"], max_pcts={"^VIX": 12.0, "DX-Y.NYB": 3.0})
+    for key, ticker in (("VIX", "^VIX"), ("DXY", "DX-Y.NYB")):
+        v = _yf.get(ticker)
         if v:
-            if key == "VIX":
-                out["vix"] = v
-            elif key in ("美元指数DXY", "美元指數DXY"):
-                out["dxy"] = v
-            out["source"][key] = "yfinance"
+            out["vix" if key == "VIX" else "dxy"] = v
+            out["source"][key] = "yfinance_batch"
+    _em = em_cache if em_cache else em_index_snapshot(list(config.EM_INDEX_SECID.items()))
+    if not out["dxy"] and _em.get("美元指數DXY"):
+        out["dxy"] = _em["美元指數DXY"]
+        out["source"]["DXY"] = "eastmoney_push2"
+    if not out["vix"]:
+        vxf = (collect_us_futures().get("futures") or {}).get("VIX期貨")
+        if vxf:
+            out["vix"] = dict(vxf, ticker="hf_VX", is_future=True,
+                              note="VIX 現貨指數暫缺，改以 VIX 期貨(f hf_VX)替代，口徑為期貨報價")
+            out["source"]["VIX"] = "sina_hf_vx"
     return out
 
 
-def yf_last(ticker: str) -> Optional[dict]:
-    """yfinance 单标的快照：现价 / 涨跌幅 / 前收。"""
+# --------------------------------------------------------------------------
+# 备用源：东财 push2 指数快照（免 key、带时间戳）
+# --------------------------------------------------------------------------
+def em_index_snapshot(pairs: list[tuple[str, str]]) -> dict:
+    """东财 push2 指数快照 → {name: {last, change, pct, as_of_utc, ticker, source}}。
+
+    实测（2026-10-30）：100.N225 / 100.KS11 / 100.HSI / 124.HSTECH / 100.DJIA / 100.SPX /
+    100.NDX / 100.UDI 可用；100.VIX、105..IXIC 返回 null。
+    """
+    out: dict[str, dict] = {}
+    for name, secid in pairs:
+        url = ("https://push2.eastmoney.com/api/qt/stock/get"
+               "?ut=b2884a393a59ad64002292a3e90d46a5&invt=2&fltt=2"
+               "&fields=f43,f57,f58,f86,f169,f170,f171&secid=" + secid)
+        j = _retry(lambda u=url: requests.get(u, headers=UA, timeout=15).json(), tries=3, delay=2.0)
+        d = (j or {}).get("data")
+        if not d:
+            continue
+        last, chg, pct = _to_float(d.get("f43")), _to_float(d.get("f169")), _to_float(d.get("f170"))
+        ts = _to_float(d.get("f86"))
+        as_of = (dt.datetime.fromtimestamp(int(ts), UTC).strftime("%Y-%m-%d %H:%M UTC") if ts else None)
+        if last is None:
+            continue
+        name_key = name
+        out[name_key] = {"last": last, "change": chg, "pct": pct,
+                         "prev_close": (round(last - chg, 4) if (chg is not None) else None),
+                         "as_of": as_of, "ticker": secid, "source": "eastmoney_push2",
+                         "session_state": _session_state(name_key, {"as_of": as_of},
+                                                         dt.datetime.now(UTC))}
+    return out
+
+
+# --------------------------------------------------------------------------
+# yfinance 批量
+# --------------------------------------------------------------------------
+def _pct_sanity(pct: Optional[float], max_pct: Optional[float]):
+    """单日幅度合理性校验：超阈值 → (suspect=True, note)，否则 (False, None)。"""
+    if max_pct is None or pct is None or abs(pct) <= max_pct:
+        return False, None
+    return True, f"單日漲跌幅 {pct:.2f}% 超出合理範圍（>{max_pct}%），數據異常僅供參考"
+
+
+def _bar_settled(ticker: str, bar_date: dt.date, now_utc: dt.datetime) -> bool:
+    """判断该 ticker 这根日线是否已收盘结算（防 08:30 采集时把亚太当日盘中值当收盘）。
+
+    规则：bar 日期 == 今天(UTC) 且现在 < 该市场收盘时刻 + buffer → 未结算，丢弃该根。
+    """
+    close_hm = config.YF_MARKET_CLOSE_UTC.get(ticker)
+    if not close_hm:
+        return True
+    if bar_date != now_utc.date():
+        return True
+    close_dt = dt.datetime.combine(bar_date, dt.time(*close_hm), tzinfo=UTC)
+    return now_utc >= close_dt + dt.timedelta(minutes=config.YF_CLOSE_BUFFER_MIN)
+
+
+def yf_batch_last(tickers: list[str], period: str = "10d",
+                  max_pcts: Optional[dict] = None) -> dict:
+    """一次下载多个 yfinance 标的（替代 N 次独立 history()，规避 cookie/crumb 竞争）。
+
+    返回 {ticker: {last, pct, prev_close, as_of, ticker, source, suspect?, note?}}。
+    v2 变更：
+    - download 加重试（Yahoo 限流/数据中心抖动）；
+    - 未收盘的当日 partial bar 自动剔除（见 _bar_settled），并记 `dropped_partial`。
+    """
+    if not tickers or not config.USE_YF:
+        return {}
     import yfinance as yf
-    t = yf.Ticker(ticker)
-    info = t.fast_info
-    last = _to_float(getattr(info, "last_price", None))
-    if last is None:
-        return None
-    prev = _to_float(getattr(info, "previous_close", None))
-    pct = None
-    if prev:
-        pct = (last / prev - 1) * 100
-    return {"last": last, "pct": pct, "prev_close": prev, "ticker": ticker}
+    df = _retry(lambda: yf.download(
+        tickers, period=period, interval="1d", auto_adjust=False,
+        progress=False, group_by="ticker", threads=False), tries=3, delay=3.0)
+    if df is None or df.empty:
+        return {}
+    out = {}
+    max_pcts = max_pcts or {}
+    now_utc = dt.datetime.now(UTC)
+    for t in tickers:
+        try:
+            try:
+                sub = df[t]  # MultiIndex：按 ticker 取子表
+            except (KeyError, IndexError):
+                sub = df    # 普通列：整表即该 ticker
+            closes = sub["Close"].dropna()
+            if len(closes) < 2:
+                continue
+            rec = {}
+            if not _bar_settled(t, closes.index[-1].date(), now_utc):
+                rec["dropped_partial"] = closes.index[-1].strftime("%Y-%m-%d")
+                closes = closes.iloc[:-1]
+            if len(closes) < 2:
+                continue
+            last = float(closes.iloc[-1])
+            prev = float(closes.iloc[-2])
+            pct = (last / prev - 1) * 100 if prev else None
+            suspect, note = _pct_sanity(pct, max_pcts.get(t))
+            out[t] = {"last": last,
+                      "pct": round(pct, 2) if pct is not None else None,
+                      "prev_close": prev,
+                      "as_of": closes.index[-1].strftime("%Y-%m-%d"),
+                      "ticker": t, "source": "yfinance_batch"}
+            if rec.get("dropped_partial"):
+                out[t]["dropped_partial"] = rec["dropped_partial"]
+                out[t]["note"] = f"已剔除未收盤的當日 partial bar（{rec['dropped_partial']}），取上一收盤"
+            if suspect:
+                out[t]["suspect"] = True
+                out[t]["note"] = note
+        except (KeyError, IndexError, TypeError, ValueError):
+            continue
+    return out
 
 
-def collect_adr_premarket() -> dict:
-    """模块3：ADR 盘前折价（对比港股昨收）。"""
+def yf_history(ticker: str, days: int = 8):
+    """yfinance 最近 days 个交易日 {date, close} 列表。"""
+    if not config.USE_YF:
+        return []
+    import yfinance as yf
+    df = yf.download(ticker, period=f"{max(days + 3, 5)}d", interval="1d", progress=False, auto_adjust=True)
+    if df is None or df.empty:
+        return []
+    rows = []
+    for idx, row in df.iterrows():
+        close = _to_float(row.get("Close"))
+        if close is not None:
+            rows.append({"date": idx.strftime("%Y-%m-%d"), "close": round(close, 2)})
+    return rows[-days:]
+
+
+# --------------------------------------------------------------------------
+# 模块 3：ADR 盘前折溢价（v2：港股基准改日 K，避免实时接口会话切换口径漂移）
+# --------------------------------------------------------------------------
+def collect_adr_premarket(last_trade_date: str, afterhours: Optional[dict] = None) -> dict:
+    """模块3：ADR 盘前折价（对比港股最近一个交易日收盘）。
+
+    afterhours：可传入 collect_us_afterhours() 的结果，用于生成「盘后折算折溢价」列
+                （不传则本函数自己抓一次，方便单独调用/测试）。
+
+    v2：
+    - 基准价优先用腾讯日 K 的 `last_trade_date` 当日收盘（口径确定，不受新浪会话切换影响）；
+      新浪 rt_hk 的 prev_close 只作互证，两者偏离 > 0.5% 会记入 validation。
+    - 同时输出「正式盘折算」与「盘后折算」两套折溢价（ADR 有盘后时）。
+    """
     gb_codes = ",".join(v["gb"] for v in config.ADR_MAP.values())
     # 新浪 rt_hk 港股代码须 5 位补零（如 0700 → 00700）
     hk_codes = ",".join("rt_hk" + k.split(".")[0].zfill(5)
                         for k in config.ADR_MAP if k.endswith(".HK"))
     data = _safe(lambda: sina_fetch(gb_codes + "," + hk_codes + ",fx_susdhkd"), {})
+    ah_src = afterhours if afterhours is not None else collect_us_afterhours()
+    ah_rows = {r["ticker"]: r for r in (ah_src.get("rows") or [])}
 
     usdhkd = parse_fx(data.get("fx_susdhkd"))
     rows = []
     for hk_code, cfg in config.ADR_MAP.items():
         adr = parse_gb(data.get(cfg["gb"]))
-        hk = (parse_rt_hk(data.get("rt_hk" + hk_code.split(".")[0].zfill(5)))
-              if hk_code.endswith(".HK") else None)
-        row = {"name": cfg["name"], "hk_code": hk_code, "adr": adr, "hk": hk}
-        # 折算价与折溢价：港股折算价(HKD) = ADR价(USD) × USDHKD ÷ 每股ADR对应港股股数(ratio)
-        if adr and adr.get("last") and hk and hk.get("prev_close") and usdhkd and usdhkd.get("last"):
-            implied = adr["last"] * usdhkd["last"] / cfg["ratio"]
-            discount = (implied / hk["prev_close"] - 1) * 100
-            row["implied_hkd"] = round(implied, 2)
-            row["discount_pct"] = round(discount, 2)
+        is_hk = hk_code.endswith(".HK")
+        hk = parse_rt_hk(data.get("rt_hk" + hk_code.split(".")[0].zfill(5))) if is_hk else None
+        ref_close, ref_src, ref_date = None, None, None
+        if hk:
+            ref_close, ref_src = hk["prev_close"], f"sina_rt_hk(prev_close, as_of={hk.get('as_of_date')})"
+        # v2：日 K 基准
+        if is_hk:
+            k = _safe(lambda s="hk" + hk_code.split(".")[0].zfill(5): tencent_kline(s, days=10), [])
+            hit = next((x for x in (k or []) if x["date"] == last_trade_date), None)
+            if hit:
+                if ref_close and abs(hit["close"] - ref_close) / ref_close > 0.005:
+                    log.warning("ADR 基准不一致 %s: 日K=%s vs 新浪prev_close=%s", hk_code, hit["close"], ref_close)
+                ref_close, ref_src, ref_date = hit["close"], f"tencent_daily_k[{hit['date']}]", hit["date"]
+        row = {"name": cfg["name"], "hk_code": hk_code, "ticker": cfg.get("ticker"),
+               "adr": adr, "hk": hk, "hk_ref_close": ref_close,
+               "hk_ref_source": ref_src, "hk_ref_date": ref_date or (hk.get("as_of_date") if hk else None)}
+        fx_last = usdhkd.get("last") if usdhkd else None
+
+        def _implied(price: Optional[float]) -> Optional[dict]:
+            if price and ref_close and fx_last:
+                implied = price * fx_last / cfg["ratio"]
+                return {"adr_usd": round(price, 4), "implied_hkd": round(implied, 2),
+                        "discount_pct": round((implied / ref_close - 1) * 100, 2)}
+            return None
+
+        if adr:
+            reg = _implied(adr.get("regular_close") or adr.get("last"))
+            if reg:
+                row.update({"regular": reg, "implied_hkd": reg["implied_hkd"],
+                            "discount_pct": reg["discount_pct"], "adr_close": reg["adr_usd"]})
+            ah_info = ((ah_rows.get(cfg.get("ticker") or "") or {}).get("after_hours"))
+            if ah_info:
+                ahimp = _implied(ah_info.get("last"))
+                if ahimp:
+                    ahimp["as_of_et"] = ah_info.get("as_of_et")
+                    ahimp["ah_pct"] = ah_info.get("pct")
+                    row["after_hours"] = ahimp
+                    row["discount_pct_ah"] = ahimp["discount_pct"]
+            elif cfg.get("ticker") in config.AH_NO_AH_MAP:
+                row["ah_note"] = config.AH_NO_AH_MAP[cfg["ticker"]] + "，故僅有正式盤折溢價"
         rows.append(row)
-    return {"rows": rows, "usdhkd": usdhkd, "source": "sina_gb+rt_hk", "status": "ok" if rows else "missing"}
+
+    return {"rows": rows, "usdhkd": usdhkd, "ref_mode": "tencent_daily_k_then_sina",
+            "source": "sina_gb+rt_hk+tencent_k", "status": "ok" if rows else "missing"}
 
 
+# --------------------------------------------------------------------------
+# 模块 4：恒指期货（夜期）+ 期现基差
+# --------------------------------------------------------------------------
 def collect_futures_and_basis() -> dict:
     """模块4：恒指期货（夜期）+ 期现基差。OI 无免费源，标记暂缺。"""
     data = _safe(lambda: sina_fetch("hf_HSI,rt_hkHSI"), {})
@@ -328,86 +833,153 @@ def collect_futures_and_basis() -> dict:
             pass
     return {"futures": fut, "hsi_cash": hsi, "basis": basis,
             "basis_suspect": basis_suspect,
-            "oi_note": "恒指期貨未平倉合約(OI)無免費數據源，本期暫缺",
+            "cash_as_of": (hsi or {}).get("as_of_date"),
+            "futures_as_of": f"{(fut or {}).get('date')} {(fut or {}).get('time')}",
+            "oi_note": "恒指期貨未平倉合約(OI)無確認的免費字段，本期暫缺",
             "note": note,
             "status": "ok" if fut else "missing"}
 
 
+# --------------------------------------------------------------------------
+# 模块 5：南向资金（v2：改东财 datacenter 历史源，含已结算的上一交易日）
+# --------------------------------------------------------------------------
 def collect_southbound(state: dict) -> dict:
-    """模块5：南向资金。当日实时（东财）+ 历史（state 累积，形成连续趋势）。"""
-    today = {}
+    """南向资金。
 
-    def _em():
-        url = ("https://push2.eastmoney.com/api/qt/kamt/get"
-               "?fields1=f1,f2,f3,f4&fields2=f51,f52,f53,f54,f55,f56"
-               "&ut=b2884a393a59ad64002292a3e90d46a5")
-        r = requests.get(url, headers=UA, timeout=20)
-        d = r.json().get("data") or {}
-        out = {}
-        for k in ("sh2hk", "sz2hk", "hk2sh", "hk2sz"):
-            v = d.get(k)
-            if not v:
-                out[k] = {"net": None, "date": None, "placeholder": True}
-                continue
-            net = _to_float(v.get("dayNetAmtIn"))
-            th = _to_float(v.get("dayAmtThreshold"))
-            # 休市/未刷新时东财返回占位值：净流入==当日额度 且 剩余额度==0（status=3）
-            placeholder = (
-                net is not None and th is not None
-                and net >= th
-                and _to_float(v.get("dayAmtRemain")) == 0
-            )
-            out[k] = {"net": None if placeholder else net,
-                      "date": v.get("date2"),
-                      "placeholder": placeholder}
-        return out
-    em = _safe(_em, {})
-    placeholder_hit = False
-    if em:
-        sh_raw = em.get("sh2hk", {}).get("net")
-        sz_raw = em.get("sz2hk", {}).get("net")
-        placeholder_hit = bool(em.get("sh2hk", {}).get("placeholder")
-                              or em.get("sz2hk", {}).get("placeholder"))
-        # 东财口径为万元：日额度 4200000 = 420 亿元 → ÷10000 换算为亿元
+    v2 关键修复：原实现只用 push2 kamt/get（当日实时额度口径），08:30 采集时港股未开盘，
+    只会回吐占位值（dayNetAmtIn == dayAmtThreshold、remain == 0），而该接口**从不返回
+    上一交易日的结算净额** → 结果连续多次运行 100% missing、state 历史为空。
+
+    新主源：东财 datacenter RPT_MUTUAL_DEAL_HISTORY（免 key，逐日）。实测：
+      MUTUAL_TYPE 002=港股通(滬) / 004=港股通(深) / 006=南向合計，且 006 = 002 + 004 逐日精确成立；
+      金额单位 = 百万元（÷100 → 亿元）；001/003/005 为北向（净买额已停止披露，为 null）。
+    旧接口 kamt/get 保留为「当日盘中补充」（只在有有效实时值时使用）。
+    """
+    def _hist():
+        url = ("https://datacenter-web.eastmoney.com/api/data/v1/get"
+               "?reportName=RPT_MUTUAL_DEAL_HISTORY&columns=ALL&pageSize=200&pageNumber=1"
+               "&sortColumns=TRADE_DATE,MUTUAL_TYPE&sortTypes=-1,1")
+        r = requests.get(url, headers=UA, timeout=25)
+        r.raise_for_status()
+        rows = ((r.json() or {}).get("result") or {}).get("data") or []
+        if not rows:
+            raise ValueError("empty RPT_MUTUAL_DEAL_HISTORY")
+        return rows
+
+    raw_rows = _retry(_hist, tries=3, delay=3.0) or []
+    by_date: dict[str, dict] = {}
+    for row in raw_rows:
+        t = row.get("MUTUAL_TYPE")
+        if t not in config.EM_MUTUAL_TYPES:
+            continue
+        d = (row.get("TRADE_DATE") or "")[:10]
+        if not d:
+            continue
+        rec = by_date.setdefault(d, {"date": d})
+        val = _to_float(row.get("NET_DEAL_AMT"))
+        deal = _to_float(row.get("DEAL_AMT"))
+        u = config.EM_MUTUAL_UNIT_TO_YI
+        if t == "002":
+            rec["sh2hk"] = None if val is None else round(val / u, 2)
+            rec["sh2hk_deal"] = None if deal is None else round(deal / u, 2)
+        elif t == "004":
+            rec["sz2hk"] = None if val is None else round(val / u, 2)
+            rec["sz2hk_deal"] = None if deal is None else round(deal / u, 2)
+        else:  # 006 合计
+            rec["total"] = None if val is None else round(val / u, 2)
+            rec["deal"] = None if deal is None else round(deal / u, 2)
+        rec["index_change"] = _to_float(row.get("INDEX_CHANGE_RATE"))
+
+    history = [by_date[d] for d in sorted(by_date)][-12:]
+    settled = [h for h in history if h.get("total") is not None]
+
+    # 旧接口：仅在有有效（非占位）实时值时补充当日
+    realtime = _safe(_kamt_realtime, {}) or {}
+    today = realtime.get("today") or {}
+
+    latest = settled[-1] if settled else {}
+    if not latest and not today:
+        note = ("南向資金數據暫缺：東財 datacenter（RPT_MUTUAL_DEAL_HISTORY）與 kamt 均無有效值"
+                if raw_rows else "南向資金數據暫缺：東財 datacenter 接口無返回（可能被限流）")
+    else:
+        note = ""
+    return {"latest": latest, "today": today, "history": settled[-10:],
+            "realtime_source": realtime.get("source"),
+            "unit": "億元人民幣（東財 datacenter 淨買入口徑，百萬元÷100）",
+            "source": "eastmoney_datacenter_RPT_MUTUAL_DEAL_HISTORY",
+            "status": "ok" if (latest or today) else "missing", "note": note}
+
+
+def _kamt_realtime() -> dict:
+    """旧源 push2 kamt/get：当日实时（盘中可用，盘后为占位值）。"""
+    url = ("https://push2.eastmoney.com/api/qt/kamt/get"
+           "?fields1=f1,f2,f3,f4&fields2=f51,f52,f53,f54,f55,f56"
+           "&ut=b2884a393a59ad64002292a3e90d46a5")
+    r = requests.get(url, headers=UA, timeout=20)
+    d = r.json().get("data") or {}
+    out = {}
+    for k in ("sh2hk", "sz2hk", "hk2sh", "hk2sz"):
+        v = d.get(k)
+        if not v:
+            out[k] = {"net": None, "date": None, "placeholder": True}
+            continue
+        net = _to_float(v.get("dayNetAmtIn"))
+        th = _to_float(v.get("dayAmtThreshold"))
+        # 休市/未刷新时东财返回占位值：净流入==当日额度 且 剩余额度==0（status=3）
+        placeholder = (net is not None and th is not None and net >= th
+                       and _to_float(v.get("dayAmtRemain")) == 0)
+        out[k] = {"net": None if placeholder else net, "date": v.get("date2"),
+                  "placeholder": placeholder}
+    sh_raw = out["sh2hk"]["net"]
+    sz_raw = out["sz2hk"]["net"]
+    placeholder_hit = bool(out["sh2hk"]["placeholder"] or out["sz2hk"]["placeholder"])
+    today = {}
+    if sh_raw is not None or sz_raw is not None:
         sh = round(sh_raw / 10000, 2) if sh_raw is not None else None
         sz = round(sz_raw / 10000, 2) if sz_raw is not None else None
-        if sh is not None or sz is not None:
-            today = {"sh2hk": sh, "sz2hk": sz,
-                     "total": round((sh or 0) + (sz or 0), 2),
-                     "unit": "億元人民幣（東財日淨流入口徑，萬元÷10000）",
-                     "date": em.get("sh2hk", {}).get("date"),
-                     "status": em.get("sh2hk", {}).get("status"),
-                     "placeholder": placeholder_hit}
-    if placeholder_hit and not today:
-        today = {}
-    # 歷史趨勢（上次運行起累計；兼容舊條目：原始萬元口徑 total≥100000 視為未換算）
-    # 過濾規則：佔位值（休市未刷新，淨流入=當日額度）不計入趨勢；不採用數值閾值，
-    # 因為真實大額淨流入可能超過 400 億，靠總額反推會誤殺。
-    history = []
-    for h in (state.get("southbound_history", []) if state else []):
-        total = h.get("total")
-        if total is None:
-            continue
-        if h.get("placeholder"):  # 佔位值（休市未刷新）不計入趨勢
-            continue
-        if total >= 100000:  # 舊條目為萬元口徑 → 換算為億元
-            total = round(total / 10000, 2)
-        history.append(dict(h, total=total, unit="億元人民幣"))
-    return {"today": today, "history": history[-10:], "source": "eastmoney_kamt",
-            "status": "ok" if today else "missing",
-            "note": "" if today else "東財南向接口返回佔位值（休市未刷新，淨流入=當日額度），本期數據暫缺"}
+        today = {"sh2hk": sh, "sz2hk": sz, "total": round((sh or 0) + (sz or 0), 2),
+                 "date": out["sh2hk"]["date"], "placeholder": placeholder_hit,
+                 "source": "eastmoney_kamt_realtime"}
+    return {"today": today, "source": "eastmoney_kamt_realtime"}
 
 
-def collect_global_indices() -> dict:
-    """模块7：亚太市场（日经/KOSPI/台湾）+ A股指数。"""
-    out = {}
-    # 先试 yfinance
-    for key, ticker in config.GLOBAL_INDEX_YF.items():
-        if key in ("VIX", "美元指数DXY", "美元指數DXY"):
-            continue
-        v = _safe(lambda t=ticker: yf_last(t), None)
-        if v:
+# --------------------------------------------------------------------------
+# 模块 7：亚太 + A 股（v2：东财 push2 优先，yfinance 补，并防 partial bar）
+# --------------------------------------------------------------------------
+def collect_global_indices(yf_cache: Optional[dict] = None, em_cache: Optional[dict] = None) -> dict:
+    """亚太市场（日经/KOSPI/台湾）+ A 股指数。
+
+    v2：指数类主源改为东财 push2 快照（免 key、带 f86 时间戳，可判断数据新鲜度）；
+        yfinance 作为补充/备份，且已剔除「未收盘的当日 partial bar」。
+    """
+    out: dict[str, dict] = {}
+    _em = em_cache if em_cache else (em_index_snapshot(
+        [(k, v) for k, v in config.EM_INDEX_SECID.items()
+         if k in ("日經225", "韓國KOSPI")]) if config.USE_EM_INDEX else {})
+    if config.USE_EM_INDEX and not config.USE_YF_PRIMARY_ASIA:
+        for k in ("日經225", "韓國KOSPI"):
+            if _em.get(k):
+                out[k] = _em[k]
+    _yf = yf_cache if yf_cache else yf_batch_last(
+        ["^N225", "^KS11", "^TWII"], max_pcts={"^N225": 8.0, "^KS11": 8.0, "^TWII": 8.0})
+    for key, ticker in (("日經225", "^N225"), ("韓國KOSPI", "^KS11"), ("台灣加權", "^TWII")):
+        v = _yf.get(ticker)
+        if v and (config.USE_YF_PRIMARY_ASIA or key not in out):
             out[key] = v
+    # 第三级备份：新浪 int_ 系列（实测 int_nikkei 有值；int_kospi/int_taiex 常返回空串）
+    missing_keys = [k for k in ("日經225", "韓國KOSPI", "台灣加權") if k not in out]
+    if missing_keys:
+        code_map = {"日經225": "int_nikkei", "韓國KOSPI": "int_kospi", "台灣加權": "int_taiex"}
+        si = _safe(lambda: sina_fetch(",".join(code_map[k] for k in missing_keys)), {})
+        for k in missing_keys:
+            p = parse_sina_int(si.get(code_map[k]))
+            if p:
+                out[k] = p
+    # 标注每根数据是「已收盘」还是「盘中」：08:30 采集时东京/首尔已开盘 30~60 分钟，
+    # 若不标注，模型会把盘中瞬时值当昨日收盘引用（10-28 那次 KOSPI +6.62% 就是这么来的）
+    now_utc = dt.datetime.now(UTC)
+    for name, rec in out.items():
+        rec["session_state"] = _session_state(name, rec, now_utc)
     # A股（新浪；字段与 rt_hk 不同，必须用 parse_a_share）
     a = _safe(lambda: sina_fetch("sh000001,sz399001,sz399006"), {})
     a_out = {}
@@ -416,9 +988,14 @@ def collect_global_indices() -> dict:
         if p:
             a_out[n] = {"last": p["last"], "pct": p["pct"], "prev_close": p["prev_close"],
                         "open": p["open"], "high": p["high"], "low": p["low"], "name": p["name"]}
-    return {"asia": out, "a_share": a_out, "source": "yfinance+sina"}
+    return {"asia": out, "a_share": a_out,
+            "note": "" if out else "亚太指数暂缺：东财 push2 与 yfinance 均无回传（限流/网络），请核查",
+            "source": ("eastmoney_push2+yfinance+sina" if config.USE_EM_INDEX else "yfinance+sina")}
 
 
+# --------------------------------------------------------------------------
+# 港股核心权重股 / 历史序列
+# --------------------------------------------------------------------------
 def collect_hk_stocks() -> dict:
     """港股核心权重股快照（收盘/涨跌）。"""
     codes = ",".join("rt_hk" + c for c in config.HK_CORE)
@@ -428,14 +1005,15 @@ def collect_hk_stocks() -> dict:
         p = parse_rt_hk(data.get("rt_hk" + c))
         if p:
             out[c] = {"name": name, "last": p["last"], "pct": p["pct"],
-                      "prev_close": p["prev_close"], "high": p["high"], "low": p["low"]}
+                      "prev_close": p["prev_close"], "high": p["high"], "low": p["low"],
+                      "as_of_date": p.get("as_of_date")}
     return {"stocks": out, "source": "sina_rt_hk", "status": "ok" if out else "missing"}
 
 
 def tencent_kline(symbol: str, days: int = 8) -> list[dict]:
-    """腾讯财经日 K 线：symbol 形如 hkHSI / hkHSTECH（已实测可用）。
+    """腾讯财经日 K 线：symbol 形如 hkHSI / hkHSTECH / hk00700（已实测可用）。
 
-    返回 [{date, close}]，按日期升序。Yahoo 无 ^HSTECH 符号，恒生科技改用此源。
+    返回 [{date, open, close, high, low}]，按日期升序。Yahoo 无 ^HSTECH 符号，恒生科技改用此源。
     """
     url = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={symbol},day,,,{days + 2},qfq"
     r = requests.get(url, headers=UA, timeout=20)
@@ -450,41 +1028,38 @@ def tencent_kline(symbol: str, days: int = 8) -> list[dict]:
             continue
         close = _to_float(row[2])  # [date, open, close, high, low, vol]
         if close is not None:
-            rows.append({"date": row[0], "close": round(close, 2)})
+            rec = {"date": row[0], "close": round(close, 2)}
+            if len(row) > 4:
+                rec["open"] = _to_float(row[1])
+                rec["high"] = _to_float(row[3])
+                rec["low"] = _to_float(row[4])
+            rows.append(rec)
     return rows[-days:]
 
 
-def collect_hsi_history(days: int = 8) -> dict:
-    """恒指/恒生科技近 N 个交易日收盘序列（腾讯 K 线主源，yfinance 备用）。"""
+def collect_hsi_history(days: int = 8, last_trade_date: Optional[str] = None) -> dict:
+    """恒指/恒生科技近 N 个交易日收盘序列（腾讯 K 线主源，yfinance 备用）。
+
+    v2：过滤 date > last_trade_date 的 bar —— 盘中/午后手工跑时，腾讯日 K 会带上当日
+        未收盘的 partial bar，混进「近 8 日收盘」会污染支持/阻力与预测回填。
+    """
     out = {}
     for key, symbol in (("HSI", "hkHSI"), ("HSTECH", "hkHSTECH")):
         h = _safe(lambda s=symbol, d=days: tencent_kline(s, d), [])
         if not h:
             h = _safe(lambda s=key, d=days: yf_history({"HSI": "^HSI", "HSTECH": "^HSTECH"}[s], d), [])
+        if last_trade_date:
+            h = [x for x in (h or []) if x["date"] <= last_trade_date]
         if h:
-            out[key] = h
+            out[key] = h[-days:]
     return out
-
-
-def yf_history(ticker: str, days: int = 8):
-    """yfinance 最近 days 个交易日 {date, close} 列表。"""
-    import yfinance as yf
-    df = yf.download(ticker, period=f"{max(days + 3, 5)}d", interval="1d", progress=False, auto_adjust=True)
-    if df is None or df.empty:
-        return []
-    rows = []
-    for idx, row in df.iterrows():
-        close = _to_float(row.get("Close"))
-        if close is not None:
-            rows.append({"date": idx.strftime("%Y-%m-%d"), "close": round(close, 2)})
-    return rows[-days:]
 
 
 # --------------------------------------------------------------------------
 # CCASS（best-effort）
 # --------------------------------------------------------------------------
 def collect_ccass(date_str: str) -> dict:
-    """模块8：CCASS 核心权重持仓变动（精简版）。
+    """模块8：CCASS 核心权重持仓（精简版）。
 
     标准 ASP.NET 表单流程（已实测修复）：
     - 搜索按钮是 LinkButton（__doPostBack），提交必须带 __EVENTTARGET=btnSearch；
@@ -526,7 +1101,6 @@ def collect_ccass(date_str: str) -> dict:
                 "txtParticipantID": "", "txtParticipantName": "", "txtSelPartID": "",
             }
             r = s.post("https://www3.hkexnews.hk/sdw/search/searchsdw.aspx", data=data, timeout=40)
-            # 下一次查询复用本次返回的新 VIEWSTATE
             m_vs = re.search(r'name="__VIEWSTATE" id="__VIEWSTATE" value="([^"]*)"', r.text)
             if m_vs:
                 viewstate = m_vs.group(1)
@@ -555,7 +1129,7 @@ def collect_ccass(date_str: str) -> dict:
             if not rows:
                 results[code] = {"error": "empty table"}
                 continue
-            results[code] = {"top": rows[:8], "total_rows": len(rows)}
+            results[code] = {"top": rows[:10], "total_rows": len(rows)}
             ok_count += 1
         if ok_count == 0:
             return {"status": "missing", "date": date_str,
@@ -569,6 +1143,50 @@ def collect_ccass(date_str: str) -> dict:
         return {"status": "missing", "note": f"CCASS 抓取失敗（{type(e).__name__}），本期暫缺"}
 
 
+def ccass_diff(cur: dict, prev: Optional[dict]) -> dict:
+    """v2 新增：把两日 CCASS 快照按参与者 ID 对齐，产出真实的增/减仓（模块 8 的信号来源）。
+
+    原实现只给「前八大托管结构」静态快照，模型自己也只能说「無法判斷增減倉方向」。
+    差分不落 HTTP，只吃 state 里存的上一期快照。
+    """
+    out: dict[str, Any] = {"status": "missing", "moved": {}, "note": ""}
+    if not prev or prev.get("status") not in ("ok", "partial"):
+        out["note"] = "無上一交易日 CCASS 快照，本期僅為靜態快照（下次運行起可做增減倉差分）"
+        return out
+    if not cur or cur.get("status") not in ("ok", "partial"):
+        out["note"] = "本期 CCASS 未取到，無法差分"
+        return out
+    moved: dict[str, list] = {}
+    for code, c in (cur.get("data") or {}).items():
+        p = prev.get("data", {}).get(code)
+        if not p or "top" not in p or "top" not in c:
+            continue
+        prev_map = {r["id"]: r for r in p["top"]}
+        rows = []
+        for r in c["top"]:
+            old = prev_map.get(r["id"])
+            if not old:
+                continue
+            a, b = _to_float(r["shares"]), _to_float(old["shares"])
+            if a is None or b is None or a == b:
+                continue
+            rows.append({"participant": r["participant"], "id": r["id"],
+                         "shares": int(a), "delta": int(a - b),
+                         "delta_pct": round((a / b - 1) * 100, 3) if b else None,
+                         "pct_of_total": r["pct"],
+                         "prev_shares": int(b)})
+        rows.sort(key=lambda x: abs(x["delta"]), reverse=True)
+        if rows:
+            moved[code] = rows[:6]
+    if not moved:
+        out["note"] = f"兩日快照（{prev.get('date')} → {cur.get('date')}）無可對齊的持股變動"
+        return out
+    return {"status": "ok", "moved": moved,
+            "prev_date": prev.get("date"), "cur_date": cur.get("date"),
+            "unit": "股（CCASS 持股量差分）",
+            "note": f"差分區間 {prev.get('date')} → {cur.get('date')}"}
+
+
 # --------------------------------------------------------------------------
 # 牛熊证街货（best-effort）
 # --------------------------------------------------------------------------
@@ -576,17 +1194,15 @@ def collect_cbbc_street(date_str: str) -> dict:
     """模块9：恒指牛熊证街货分布（双向条形图数据源）。
 
     数据源：恒生银行认股证及牛熊证超级市场 cbbcBandChart JSON 接口
-    （https://www.cbbc.hangseng.com/zh-cn/cbbc/cbbc-outstanding-chart 页面的数据接口，
-    与豆包原定时任务同源；港交所每日 xls 已实测各种 URL 模式全 404，属死路）。
+    （与豆包原定时任务同源；港交所每日 xls 已实测各种 URL 模式全 404，属死路）。
 
     接口字段（已实测）：
     - mainData[]: {fr, to, ty(bull/bear), d1..d6(相對期指張數近6日), o1..o6(對沖股數千)}
     - furtherData: {sdate(实际数据日期), sumBull[6], sumBear[6], udates[6]}
 
-    d1 = 最新交易日相對期指張數（豆包原任務口徑：如 24,600-24,699 區 1,237 張）。
+    v2：除 d1（最新一日）外，额外取 d1..d6 做 6 日街货趋势与重心移动。
     """
     try:
-        # 恒生接口的 sdate 接受 YYYY-MM-DD / YYYY/MM/DD，实际数据日期以 furtherData.sdate 为准
         url = ("https://www.cbbc.hangseng.com/zh-cn/data/cbbcBandChart"
                f"?pricedetails=0&ucode=HSI&step=10&spread=100&sdate={date_str}")
         r = requests.get(url, headers=UA, timeout=30)
@@ -596,17 +1212,20 @@ def collect_cbbc_street(date_str: str) -> dict:
         if not md:
             return {"status": "missing", "note": "恒生街貨接口未返回數據，本期暫缺"}
         bulls, bears = [], []
+        bull_hist, bear_hist = [], []   # 6 日合计（sumBull/sumBear 优先，缺失则自算）
         for item in md:
             ty = item.get("ty")
             fr = _to_float(item.get("fr"))
-            d1 = _to_float(item.get("d1"))  # 最新交易日相對期指張數
+            d1 = _to_float(item.get("d1"))
+            series = [ _to_float(item.get(f"d{n}")) for n in range(1, 7) ]
             if fr is None or d1 is None:
                 continue
             if ty == "bull":
                 bulls.append((int(fr), round(d1, 1)))
+                bull_hist.append(series)
             elif ty == "bear":
                 bears.append((int(fr), round(d1, 1)))
-        # 高→低排列（渲染层 y 轴按此顺序）
+                bear_hist.append(series)
         bulls.sort(key=lambda kv: -kv[0])
         bears.sort(key=lambda kv: -kv[0])
         if not bulls and not bears:
@@ -623,9 +1242,31 @@ def collect_cbbc_street(date_str: str) -> dict:
                                   f"（數據日期 {fd.get('sdate') or date_str} 收市後）")
             except (TypeError, ValueError):
                 pass
+
+        def _sum_series(mat):
+            if not mat:
+                return []
+            return [round(sum((row[i] or 0) for row in mat), 1) for i in range(6)]
+
+        hist_bull = sum_bull or _sum_series(bull_hist)
+        hist_bear = sum_bear or _sum_series(bear_hist)
+
+        def _heavy_zone(pairs):
+            """重货带：街货张数合计最大的 100 点区间段。"""
+            m = {fr: 0.0 for fr, _ in pairs}
+            for fr, oi in pairs:
+                m[fr] = m.get(fr, 0.0) + oi
+            if not m:
+                return None
+            best = max(m.items(), key=lambda kv: kv[1])
+            return {"band": f"{best[0]}-{best[0]+99}", "count": best[1]}
+
         return {"status": "ok", "bull": bulls, "bear": bears,
                 "date": fd.get("sdate") or date_str,
+                "udates": fd.get("udates") or [],
                 "ratio": ratio_note,
+                "history": {"bull": hist_bull, "bear": hist_bear},
+                "bull_heavy": _heavy_zone(bulls), "bear_heavy": _heavy_zone(bears),
                 "unit": "相對期指張數（恒生銀行官網口徑）",
                 "note": ratio_note}
     except Exception as e:  # noqa: BLE001
@@ -640,36 +1281,107 @@ def _validate_data(data: dict) -> list[str]:
     """輕量數據質量校驗：明顯越界值打 suspect 標記，供 LLM 謹慎引用。"""
     notes = []
     for row in data.get("adr", {}).get("rows", []):
-        d = row.get("discount_pct")
-        if d is not None and abs(d) > 15:  # 折溢價異常 → 疑 ADR 代碼/比例配錯
-            row["suspect"] = True
-            notes.append(f"ADR 折溢價異常（{row.get('name')} {d:+.1f}%）")
+        for key, label in (("discount_pct", "正式盤"), ("discount_pct_ah", "盤後")):
+            d = row.get(key)
+            if d is not None and abs(d) > 15:
+                row["suspect"] = True
+                notes.append(f"ADR {label}折溢價異常（{row.get('name')} {d:+.1f}%）→ 疑折算比/拆股錯配")
     cash = data.get("futures", {}).get("hsi_cash") or {}
     last = cash.get("last")
     if last is not None and not (10000 <= last <= 40000):
         cash["suspect"] = True
         notes.append(f"恒指現貨異常（{last:,.0f}）")
-    # basis = 期货 - 现货：现货 suspect 时基差同样不可信，传导标记
     if cash.get("suspect"):
         data["futures"]["basis_suspect"] = True
+    # v2：ADR 所属美股交易日应与本期基准日一致（不一致通常是美股休市/接口陈旧，需要人工核对口径）
+    ltd = data.get("last_trade_date")
+    adr_sess = {(r.get("adr") or {}).get("as_of_et_date")
+                for r in data.get("adr", {}).get("rows", [])
+                if (r.get("adr") or {}).get("as_of_et_date")}
+    if adr_sess and ltd and ltd not in adr_sess:
+        notes.append(f"ADR 所屬美股交易日 {sorted(adr_sess)} 與本期基準日 {ltd} 不一致"
+                     "（可能美股休市或行情陈旧，請複核隔夜口徑）")
+    # v2：美股收盘日与港股基准日相差过大 → 行情陈旧/日历错位
+    us_d = ((data.get("us_market") or {}).get("indices") or {}).get("spx", {}).get("as_of_et_date")
+    if us_d and ltd:
+        try:
+            gap = (dt.date.fromisoformat(ltd) - dt.date.fromisoformat(us_d)).days
+            if gap > 4 or gap < -2:
+                notes.append(f"美股收盤日 {us_d} 與港股基準日 {ltd} 相差 {gap} 天，隔夜口徑可疑")
+        except ValueError:
+            pass
+    # v2：盘后数据应来自「同一次」美股交易日，否则说明拿到的是隔日陈旧值
+    for r in (data.get("us_afterhours") or {}).get("rows") or []:
+        ah = r.get("after_hours") or {}
+        if ah.get("as_of_et_date") and us_d and ah["as_of_et_date"] != us_d:
+            r["stale_ah"] = True
+            notes.append(f"{r.get('ticker')} 盤後時點 {ah['as_of_et_date']} 與美股收盤日 {us_d} 不同，屬陳舊值")
+            break
+    # v2：南向合计与两通道合计不自洽
+    sb = data.get("southbound", {}).get("latest") or {}
+    if sb.get("total") is not None and sb.get("sh2hk") is not None and sb.get("sz2hk") is not None:
+        if abs(sb["total"] - (sb["sh2hk"] + sb["sz2hk"])) > 0.6:
+            notes.append(f"南向合計 {sb['total']} ≠ 滬({sb['sh2hk']})+深({sb['sz2hk']})，口徑需複核")
     return notes
 
 
+# 一次性拉全的 yfinance 标的（合并 download，省固定开销）。
+_YF_ALL_TICKERS = ["^VIX", "DX-Y.NYB", "^N225", "^KS11", "^TWII",
+                   "^TNX", "^FVX", "^IRX"]
+_YF_ALL_MAX_PCTS = {"^VIX": 12.0, "DX-Y.NYB": 3.0,
+                    "^N225": 8.0, "^KS11": 8.0, "^TWII": 8.0,
+                    "^TNX": 6.0, "^FVX": 6.0, "^IRX": 6.0}
+
+
 def collect_all(briefing_date: dt.date, last_trade_date: str, state: dict) -> dict:
-    """采集全部模块数据，返回结构化 dict（供 LLM prompt 使用）。"""
-    data = {
-        "briefing_date": briefing_date.isoformat(),
-        "last_trade_date": last_trade_date,
-        "us_market": collect_us_market(),
-        "rates_assets": collect_rates_and_assets(),
-        "adr": collect_adr_premarket(),
-        "futures": collect_futures_and_basis(),
-        "southbound": collect_southbound(state),
-        "global": collect_global_indices(),
-        "hk_stocks": collect_hk_stocks(),
-        "hsi_history": collect_hsi_history(),
-        "ccass": collect_ccass(last_trade_date),
-        "cbbc_street": collect_cbbc_street(last_trade_date),
-    }
+    """采集全部模块数据，返回结构化 dict（供 LLM prompt 使用）。
+
+    并行策略：CCASS 是最慢的一步（8 只 × GET+POST，deadline 120s）且不依赖其他模块
+    → 单独线程后台跑；美股盘后的 stockanalysis/yfinance 两层也不依赖新浪 → 同样后台线程，
+    与主流程重叠，主流程结束后合并。其余新浪同源调用保持串行，规避限流。
+    """
+    t0 = time.perf_counter()
+    yf_cache = yf_batch_last(_YF_ALL_TICKERS, max_pcts=_YF_ALL_MAX_PCTS)
+    em_cache = em_index_snapshot(list(config.EM_INDEX_SECID.items())) if config.USE_EM_INDEX else {}
+    # CCASS 最慢（8 只 × GET+POST，deadline 120s）且不依赖其他模块 → 后台跑。
+    # v2：改用 daemon 线程。原 ThreadPoolExecutor 是非 daemon 线程，主流程异常时
+    #     解释器退出仍会 join 它（README 声称的「立即返回」在 Python 里不成立）。
+    box: dict[str, Any] = {}
+
+    def _ccass_bg() -> None:
+        try:
+            box["ccass"] = collect_ccass(last_trade_date)
+        except Exception as e:  # noqa: BLE001
+            box["ccass"] = {"status": "missing", "note": f"{type(e).__name__}: {e}"}
+
+    th = threading.Thread(target=_ccass_bg, daemon=True)
+    th.start()
+    ah = collect_us_afterhours()               # 新浪（主）+ stockanalysis（互证）+ yfinance（兜底）
+    try:
+        data = {
+            "briefing_date": briefing_date.isoformat(),
+            "last_trade_date": last_trade_date,
+            "collected_at_utc": dt.datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"),
+            "us_market": collect_us_market(),
+            "us_futures": collect_us_futures(),
+            "us_afterhours": ah,
+            "rates_assets": collect_rates_and_assets(yf_cache, em_cache),
+            "adr": collect_adr_premarket(last_trade_date, afterhours=ah),
+            "futures": collect_futures_and_basis(),
+            "southbound": collect_southbound(state),
+            "global": collect_global_indices(yf_cache, em_cache),
+            "hk_stocks": collect_hk_stocks(),
+            "hsi_history": collect_hsi_history(8, last_trade_date),
+            "cbbc_street": collect_cbbc_street(last_trade_date),
+        }
+        th.join(timeout=140)   # 正常路径等 CCASS；超时则按暂缺处理，不阻断简报
+        data["ccass"] = box.get("ccass") or {"status": "missing",
+                                             "note": "CCASS 背景執行未在原期限內完成，本期暫缺"}
+    finally:
+        if th.is_alive():
+            log.warning("CCASS 仍在執行，以 daemon 線程帶離（不阻塞進程退出）")
+    # v2：CCASS 逐日差分（信号来源）
+    data["ccass_diff"] = ccass_diff(data.get("ccass") or {}, state.get("ccass_prev"))
     data["validation"] = {"notes": _validate_data(data)}
+    log.info("[collect] total %.1fs", time.perf_counter() - t0)
     return data
