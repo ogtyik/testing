@@ -68,16 +68,24 @@ def build_tables(data: dict) -> dict[str, str]:
                     f"| {_pf(ah.get('pct')) if ah else '—'} | {(ah.get('as_of_et') or '—')} |")
     for nm, q in (us.get("sectors") or {}).items():
         if q and q.get("last") is not None:
-            # 板块 ETF 的盘后行情按个股/ADR 那张表列示，这里只保留常规盘数据
+            sah = q.get("after_hours") or {}
             rows.append(f"| 板塊:{nm} | {_f(q.get('last'), 2)} | {_f(q.get('change'), 2)} | {_pf(q.get('pct'))} "
-                        f"| — | — | {q.get('session_end_et') or '—'} |")
+                        f"| {_f(sah.get('last'), 2) if sah else '無盤後'} | {_pf(sah.get('pct')) if sah else '—'} "
+                        f"| {(sah.get('as_of_et') or q.get('session_end_et') or '—')} |")
     fut = (data.get("us_futures") or {}).get("futures") or {}
     for nm, q in fut.items():
         if q and q.get("last") is not None:
-            rows.append(f"| **{nm}**（連續報價） | {_f(q.get('last'), 2)} | {_f(q.get('change'), 2)} "
-                        f"| {_pf(q.get('pct'))} | 含盤後/亞洲時段 | — | {q.get('date')} {q.get('time')} |")
+            rows.append(f"| **{nm}**（連續報價，覆蓋盤后與亞洲時段） | {_f(q.get('last'), 2)} | {_f(q.get('change'), 2)} "
+                        f"| {_pf(q.get('pct'))} | 不適用（本身就是連續價） | — | {q.get('date')} {q.get('time')}（北京時間） |")
     if len(rows) > 2:
         tables["美股"] = "\n".join(rows)
+        mix = (data.get("us_afterhours") or {}).get("window_mix") or {}
+        if mix.get("pre_market"):
+            tables["美股"] += (f"\n\n> ⚠️ 盤後列中有 {mix['pre_market']} 條時間戳落在 ET 04:00–09:30，"
+                               "屬**美股盤前**報價（新浪 gb_ 的 f[21..24] 在盘前时段会被盘前价占用），"
+                               "解读为「隔夜盘后」会错；请按 as_of_et 列逐行判讀。")
+        if mix.get("after_hours") is None and mix:
+            tables["美股"] += "\n\n> 注意：本期 AH 列没有任何一条落在 ET 16:00–20:00（盤後）窗口内。"
 
     # ---- 模块 3：ADR 折算（正式盘 vs 盘后） ----
     adr = (data.get("adr") or {}).get("rows") or []
@@ -149,6 +157,12 @@ def build_tables(data: dict) -> dict[str, str]:
                     crows.append(f"| {code} | {r['participant']} | {_f(_num(r['shares']), 0)} | {r.get('pct') or '—'} |")
             tables["CCASS"] = ("\n".join(crows)
                                + "\n\n> " + (cd.get("note") or "本期無差分，僅靜態快照"))
+
+    # ---- 模块 11：开盘路径判定的程序侧输入（高開低走/低開高走这类反转要靠这些） ----
+    dv = data.get("derived") or {}
+    if dv:
+        from . import derived as _derived
+        tables["預測"] = _derived.markdown_table(dv)
     return tables
 
 
@@ -161,7 +175,8 @@ def _num(s):
 
 # 模块关键词 → 注入位置（按 ## 标题匹配）
 _INJECT_KEYS = [("美股", ["隔夜", "美股"]), ("夜期", ["夜期", "期指"]), ("南向", ["南向"]),
-                ("ADR", ["ADR"]), ("板塊", ["權重", "板塊"]), ("CCASS", ["CCASS"])]
+                ("ADR", ["ADR"]), ("板塊", ["權重", "板塊"]), ("CCASS", ["CCASS"]),
+                ("預測", ["開盤預測", "預測總結"])]
 
 
 def inject_tables(content: str, tables: dict[str, str]) -> tuple[str, list[str]]:
@@ -200,12 +215,21 @@ def render_markdown(content: str, reasoning: str, data: dict, output_dir) -> Non
     tables = build_tables(data)
     content, missed = inject_tables(content.strip(), tables)
 
+    tm = data.get("timing") or {}
+    phase_label = {"pre_open": "盤前窗", "intraday": "恒指盤中", "post_close": "恒指收市後",
+                   "non_session": "非交易日/休市", "closed_day": "非交易日"}.get(tm.get("hk_phase"), "未標注")
+    title = f"# 每日港股盤前簡報（{date}）"
+    if tm.get("hk_phase") and tm["hk_phase"] != "pre_open":
+        title = f"# 每日港股簡報（{date}，採集於{phase_label}）"
     md = (
-        f"# 每日港股盤前簡報（{date}）\n\n"
+        title + "\n\n"
         f"> 數據時點：港股 {data.get('last_trade_date', '-')} 收盤 ｜ 美股收市 {((data.get('us_market') or {}).get('session_end_et') or '-')} ｜ 採集 {data.get('collected_at_utc', '-')}\n"
-        f"> 生成方式：GitHub Actions 定時任務 + NVIDIA nemotron-3-ultra-550b-a55b\n"
+        f"> 採集時窗：{phase_label}（{tm.get('collected_local') or '-'}）｜ 美股盤後口徑：{tm.get('ah_status') or '-'} ｜ 本期預測對應交易日：{tm.get('target_date') or date}\n"
+        f"> 生成方式：GitHub Actions（手動或外部定時器觸發）+ NVIDIA nemotron-3-ultra-550b-a55b\n"
         f"> 說明：文中數據表一律由程式產生並注入，模型僅作解讀；標記 suspect 的數據僅供參考\n\n"
     )
+    if tm.get("note"):
+        md += f"> **時窗說明：** {tm['note']}" + (f"（{tm['ah_note']}）" if tm.get("ah_note") else "") + "\n\n"
     if gap_lines:
         md += "**數據可用性提示：**\n\n" + "\n".join(f"- {g}" for g in gap_lines) + "\n\n---\n\n"
     vnotes = data.get("validation", {}).get("notes", [])
@@ -314,13 +338,15 @@ def render_html(data: dict, content: str, output_dir) -> None:
 <body>
 <div class="wrap">
   <h1>每日港股盤前簡報（{date}）</h1>
-  <p class="note">數據時點：港股 {data.get('last_trade_date', '-')} 收盤 ｜ 美股收市 {sess} ｜ 採集 {data.get('collected_at_utc', '-')} ｜ 生成：NVIDIA nemotron-3-ultra-550b-a55b</p>
+  <p class="note">數據時點：港股 {data.get('last_trade_date', '-')} 收盤 ｜ 美股收市 {sess} ｜ 採集 {data.get('collected_at_utc', '-')} ｜ 採集時窗 {((data.get('timing') or {}).get('hk_phase') or '-')} ｜ 預測對應交易日 {((data.get('timing') or {}).get('target_date') or date)} ｜ 生成：NVIDIA nemotron-3-ultra-550b-a55b</p>
   <div class="charts">
     <div class="chart-box"><h3>恒指牛熊證街貨分布（收回價指數區間 高→低，牛藍/熊紅）</h3><div id="chart_street" class="chart"></div></div>
     <div class="chart-box"><h3>恒指/恒生科技近 8 日收盤與期現基差</h3><div id="chart_trend" class="chart"></div></div>
     <div class="chart-box"><h3>ADR 折溢價：正式盤 vs 盤後</h3><div id="chart_adr" class="chart"></div></div>
     <div class="chart-box"><h3>美股個股：常規盤漲幅 vs 盤後漲幅</h3><div id="chart_ah" class="chart"></div></div>
     <div class="chart-box"><h3>南向資金逐日淨買入（合計）</h3><div id="chart_south" class="chart"></div></div>
+    <div class="chart-box"><h3>恒指牛熊街貨六日趨勢（舊→新；牛藍/熊紅，判殺牛/殺熊擁擠方向）</h3><div id="chart_cbbc6" class="chart"></div></div>
+    <div class="chart-box"><h3>恒指逐日「開盤跳空」vs「收盤較開盤」（看高開低走/低開高走是否常发生）</h3><div id="chart_path" class="chart"></div></div>
   </div>
   <div class="briefing">
 {body_html}
@@ -577,6 +603,56 @@ def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
         }))
     else:
         js.append(_empty_chart("chart_south", "南向資金數據暫缺"))
+
+    # ---- 图6：牛熊街货六日趋势（旧→新；用于判断杀牛/杀熊的拥挤方向） ----
+    hh = (data.get("cbbc_street") or {}).get("history") or {}
+    hbull, hbear = hh.get("bull") or [], hh.get("bear") or []
+    if len(hbull) >= 2 and len(hbear) >= 2:
+        js.append(_echarts_init("chart_cbbc6", {
+            "tooltip": {"trigger": "axis"},
+            "legend": {"data": ["牛證街貨", "熊證街貨"], "top": 0},
+            "grid": {"left": 60, "right": 30, "top": 32, "bottom": 40},
+            "xAxis": {"type": "category",
+                      "data": [d or f"T-{len(hbull) - 1 - i}" for i, d in enumerate(hh.get("dates") or [])]},
+            "yAxis": {"type": "value", "name": "相對期指張數"},
+            "series": [
+                {"name": "牛證街貨", "type": "line", "data": hbull, "smooth": True,
+                 "itemStyle": {"color": "#2563EB"}},
+                {"name": "熊證街貨", "type": "line", "data": hbear, "smooth": True,
+                 "itemStyle": {"color": "#DC2626"}},
+            ],
+        }))
+    else:
+        js.append(_empty_chart("chart_cbbc6", "牛熊街貨六日序列暫缺"))
+
+    # ---- 图7：恒指逐日「开盘跳空」vs「收盘较开盘」（反转到底常不常见，用事实说话） ----
+    bars = (data.get("hsi_history") or {}).get("HSI") or []
+    gaps, intra, dts = [], [], []
+    for i in range(1, len(bars)):
+        pc, op, cl = bars[i - 1].get("close"), bars[i].get("open"), bars[i].get("close")
+        if None in (pc, op, cl):
+            continue
+        gaps.append(round(op - pc, 1))
+        intra.append(round(cl - op, 1))
+        dts.append(bars[i].get("date"))
+    if dts:
+        rev = sum(1 for g, v in zip(gaps, intra)
+                  if abs(g) > 30 and abs(v) > 30 and (g > 0) != (v > 0))
+        js.append(_echarts_init("chart_path", {
+            "tooltip": {"trigger": "axis"},
+            "legend": {"data": ["開盤跳空", "收盤較開盤"], "top": 0},
+            "title": {"text": f"近 {len(dts)} 日出現反轉路徑 {rev} 次",
+                      "right": 10, "top": 26, "textStyle": {"fontSize": 12, "color": "#6B7280"}},
+            "grid": {"left": 60, "right": 30, "top": 52, "bottom": 40},
+            "xAxis": {"type": "category", "data": dts},
+            "yAxis": {"type": "value", "name": "點"},
+            "series": [
+                {"name": "開盤跳空", "type": "bar", "data": gaps, "itemStyle": {"color": "#0EA5E9"}},
+                {"name": "收盤較開盤", "type": "bar", "data": intra, "itemStyle": {"color": "#F59E0B"}},
+            ],
+        }))
+    else:
+        js.append(_empty_chart("chart_path", "恒指日 K（開/收）序列暫缺"))
     return "\n".join(js)
 
 

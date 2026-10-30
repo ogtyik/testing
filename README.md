@@ -1,4 +1,4 @@
-# 每日港股盘前简报（GitHub Actions 版 · v2）
+# 每日港股盘前简报（GitHub Actions 版 · v3（含 v2 改动））
 
 把「每日港股盘前简报」放在 **GitHub 上部署、由 GitHub Actions 运行**（当前为手动触发 `Run workflow`）。
 
@@ -27,7 +27,30 @@
 | — | 数字表由程序渲染 | 表格由模型抄写（易错数字） | `render.build_tables()` 生成美股（含盘后）、ADR（正式盘 vs 盘后折溢价）、夜期基差、南向、板块、CCASS 差分六张表，**注入到对应模块标题下**；模型只写解读，注入失败则退到文末附录 |
 | — | 杂项 | `requirements` 未 pin；CCASS 线程非 daemon（失败时仍被 join）；缺 key 时静默 `exit(2)`；`.env` 在 import 之后才加载（读不到）；连续缺数无人知晓 | pin 版本（yfinance 已实测 API 漂移）；CCASS 改 daemon 线程；`LLMConfigError` 也发 Discord 告警；`config.py` 内先加载 `.env`；`state.source_streak` 记录连续缺数，≥3 期自动 Discord 告警；新增 `--collect-only / --no-llm / --from-data / --date` 与 `scripts/probe_sources.py` |
 
-**未做（按你的要求）**：没有给 workflow 加 `schedule:`（你手动跑）。只在 `workflow_dispatch` 上加了 `briefing_date` / `collect_only` 两个输入、把 `cancel-in-progress` 改成 `false`（手动重跑不会砍掉正在生成那次）、加了一个**不阻塞**的离线测试步骤。若要定时，见「六、可选：定时触发」。
+**未做（按你的要求）**：没有给 workflow 加 `schedule:`（你手动跑）。只在 `workflow_dispatch` 上加了 `briefing_date` / `collect_only` 两个输入、把 `cancel-in-progress` 改成 `false`（手动重跑不会砍掉正在生成那次）、加了一个**不阻塞**的离线测试步骤。若要定时，见「六、定时触发（cron-job.org）」。
+
+---
+
+## 一·2、v3 本轮新增（针对 10-30 那次线上扫描结果 + 开盘预测缺反转情景）
+
+那次运行（run 41021110955，10-30 07:36 UTC 触发）体检结论：**11 个模块全部有数、南向/盘后/期指/CCASS 全部 ok、数字表格注入生效、【預測】行被成功解析入库**，只剩下面几件事：
+
+| # | 问题（实测） | v3 修法 |
+|---|---|---|
+| 1 | **东财 push2 在 GitHub Runner 上被 WAF 拦**（连续返回非 JSON），8 个 secid × 重试 3 次 → 采集 295s；`collect_global_indices` 又因为 `em_cache={}` 为假再跑一遍 | `em_index_snapshot` 改「探测一次即置死」：首只 8s 超时、不重试，失败就把 `_EM_STATE["dead"]=True`，本次进程内其余调用直接返回空 → 亚太/美元走 yfinance（Runner 上可用）。新增离线测试断言「只探一次」 |
+| 2 | **FRED 在 Runner 上读超时**（3×30s≈90s）→ 2Y 直接缺 | 超时降到 20s、重试 2 次；失败即用 yfinance 的 `^TNX/^FVX/^IRX`（10Y/5Y/13W）并明确标注「2Y 無對應符號，暫缺」 |
+| 3 | **数字溯源误报 4 条**（`8679/7469/6188/9378`）——模型引的其实是牛熊六日街货的真值，但恒生接口把数值当**字符串**返回，池子里没有 | `verify._iter_numbers` 现在收录数值字符串（排除前导零代码、年份/日期/时间串）；`collect_cbbc_street` 同时把 `history` 转成 float |
+| 4 | **恒生街货 6 日序列方向风险**：接口 `sumBull[0]=最新`，模型这次恰好读对，但极易读反 | `collect_cbbc_street` 统一输出 `history{order:"舊→新", dates, bull, bear}`，prompt 写明只能按该顺序描述趋势；HTML 新增六日街货折线 |
+| 5 | **触发时刻漂移**：cron-job.org 这次在 15:36（恒指盘中）触发，简报却按「盘前」写；预测被存成「对 10-30 开盘的预测」，回填会拿已发生的开盘去验证 | 新增 `briefing/timing.py`：判定 `hk_phase`（pre_open/intraday/post_close/non_session）、`target_date`（预测与回填对应的交易日）、`ah_status`（settled/live/stale/pre_session）。标题与时窗说明自动改写；`main.py` 用 `target_date` 存预测；`--from-data` 复跑旧快照时用快照里的 `collected_at_utc` 判时窗 |
+| 6 | **开盘预测只有多空两条**（缺高開低走／低開高走） | 新增 `briefing/derived.py`：程序算出「开盘方向票 vs 日内走向票」两组证据 + 反转共振计分（0-4）+ 反转线索，并生成**四条路径证据骨架表**注入模块 11；模型必须对四路径各给概率/触发/确认/失效条件。【預測】行新增 `intraday=`（四路径）与 `reversal_prob=`；回填按「跳空方向 + 收盤 vs 開盤」判定实际路径，统计**路径命中率、实际反转比例、反转概率 Brier 分数** |
+| 7 | 板块行盘后被写成「見盤後個股表」（其实 XLK 等有 `after_hours`）；期指行的「含盤後/亞洲時段」挤在盘后列；时间没写时区 | 板块行直接显示自身盘后价/涨跌幅；期指行改为「連續報價」并标注（北京時間）；`parse_hf` 名称字段取 `f[13]`（原来取 `f[-1]` 会解析成数字） |
+| 8 | TCEHY/MPNGY 只靠 ADR 模块标注无盘后，盘后聚合表里没有它们，无法自动发现「哪天开始有盘后」 | `AH_SYMBOLS_SINA` 加入 `gb_tcehy/gb_mpngy`（同一次请求，零成本）→ 有盘后会带上，无盘后按 `no_ah_reason` 显示 |
+| 9 | **新浪 `gb_` 的「盘后」字段（f[21..24]）在美股盘前时段会被盘前报价占用**（实测 18:28/18:40 北京采集 = ET 06:28/06:40，23 条全是 pre-market 值） | 新增 `_gb_session_window()`：按时间戳把这一层归到 `after_hours` / `pre_market` / `regular`；`us_afterhours.window_mix` 汇总，表格下方自动加「这是盘前不是盘后」的警示，`derived` 里改为不计入「常规盘 vs 盘后」背离分（但提示它对下一交易日开盘时点更贴近） |
+| 10 | **整体断网时程序会崩**（`_validate_data` 里 `.get("spx", {})` 遇到值为 None 的键 → `AttributeError`，实测 18:22 本地 DNS 全挂时整个运行失败） | `_validate_data` 全部改 `or {}` / `or []` 兜底并包 try/except；新增 `core_data_ok()`：五组核心数据不足两组时**不发布空简报**，写快照 + Discord 告警 + `exit 3` |
+| 11 | 仓库 `state.json` 里 10-30 那条 v2 预测是 15:36 盘中写的，照常回填会污染命中率 | `predict.backfill()` 只回填带 `run_phase` 的记录；v2 遗留记录自动标 `skipped_reason` 并排除出统计（数据不删，只是不参与） |
+| 12 | 数字溯源的 4 条误报之外，正文里模型把「期貨 23312 vs 現貨 22959」说成「升水 353 點」（其实那是盘中对昨收，不是基差） | 时窗判定 + `basis_suspect` 进 `derived` 线索（「基差為盤中口徑，本期不用它判斷隔夜指向」），模块 4 表格明确写出期貨/現貨各自的数据时点，模型不再有自由发挥空间 |
+
+
 
 ---
 
@@ -43,9 +66,9 @@
 8. CCASS 核心权重持仓变动（**两日快照差分的真实增/减仓**）
 9. 牛熊证街货分布（比例、重货带、6 日趋势）
 10. 关键支持/阻力位
-11. 开盘预测总结 + **结构化预测行**（供次日回填）→ 文末**预测回填命中率**附录
+11. 开盘预测总结 + **四条路径**（高開高走 / **高開低走（反轉）** / **低開高走（反轉）** / 低開低走，各给概率、触发条件、开盘后 30 分钟确认信号、失效条件）→ 文末**预测回填命中率**附录（方向 / 跳空区间 / 全日区间 / **路径命中** / **实际反转比例** / **反转概率 Brier**）
 
-HTML 图表：牛熊街货双向条形（牛蓝 `#2563EB`／熊红 `#DC2626`）、恒指/恒生科技近 8 日、**ADR 折溢价正式盘 vs 盘后**、**七巨头常规 vs 盘后涨跌幅**、**南向逐日净买入**。
+HTML 图表（7 张）：牛熊街货双向条形（牛蓝 `#2563EB`／熊红 `#DC2626`）、恒指/恒生科技近 8 日、**ADR 折溢价正式盘 vs 盘后**、**七巨头常规 vs 盘后涨跌幅**、**南向逐日净买入**、**牛熊街货六日趋势（旧→新）**、**恒指逐日「开盘跳空」vs「收盘较开盘」**（用来直观看高開低走/低開高走历史上多久发生一次，图上标注近 N 日反转次数）。
 
 ## 三、部署到 GitHub（手动运行）
 
@@ -88,18 +111,42 @@ python tests/run_all.py               # 离线测试（解析/渲染/表格/南�
 | CCASS | 港交所 `searchsdw.aspx`（ASP.NET 表单） | — | v2：快照落 `state`，次日差分（`sortBy=shareholding`，非变动排序） |
 | 牛熊街货 | 恒生 `cbbcBandChart` JSON | — | v2 额外取 `d1..d6` 做 6 日趋势与重货带 |
 
-## 六、可选：定时触发（当前未启用）
+## 六、定时触发：用 cron-job.org 调 GitHub（当前方式）
 
-需要每天自动跑时，把这段加到 `.github/workflows/daily-briefing.yml` 的 `on:` 下：
+GitHub 自带的 `schedule:` 没启用（你按之前决定不改），实际由 console.cron-job.org 定时调 GitHub API 触发。两种调法本项目都支持：
 
-```yaml
-  schedule:
-    - cron: '30 0 * * 1-5'   # 00:30 UTC = 08:30 北京；夏令时下=美股 20:30 ET（盘后收市后 30 分钟）
-    - cron: '10 1 * * 1-5'   # 冬令时窗口：01:10 UTC = 09:10 北京（美股盘后 20:00 ET 已收，仍早于港股 09:30 开盘）
+**A) `repository_dispatch`（推荐，参数放 JSON body，v3 已在 workflow 里接收）**
+
+```bash
+curl -X POST https://api.github.com/repos/OWNER/REPO/dispatches \
+  -H "Authorization: Bearer <PAT>" -H "Content-Type: application/json" \
+  -d '{"event_type":"run-briefing","client_payload":{"briefing_date":"","collect_only":"no"}}'
+```
+cron-job.org 的 URL Task：Method=POST、Headers 两条、Body 用上面 JSON。
+PAT 用 Fine-grained，只给目标仓库 **Actions: Read and write permissions**（Workflow permissions）。
+
+**B) `workflow_dispatch`**
+
+```bash
+curl -X POST https://api.github.com/repos/OWNER/REPO/actions/workflows/daily-briefing.yml/dispatches \
+  -H "Authorization: Bearer <PAT>" -H "Content-Type: application/json" \
+  -d '{"ref":"main","inputs":{"briefing_date":"","collect_only":"no"}}'
 ```
 
-- GitHub cron 不认 DST，两条都会触发 → 需要在 `main.py` 里加「按当前美东时点跳过不属于本窗口那次」的守卫。
-- GitHub 的两个坑：非默认分支不触发；私有/fork 仓库 60 天无活动会静默停用 cron（`Actions` 页确认未被 Disabled）。
+**几个坑（都会静默失败）**
+- 被触发的 yml 必须存在于**默认分支**，否则 API 看着像成功但不会跑。
+- `event_type` 必须等于 yml 里的 `types: [run-briefing]`，拼错 = 无任何运行。
+- cron-job.org 的失败重试会**触发第二次**运行；yml 里 `concurrency.cancel-in-progress: false` 让它排队而不是把正在生成那次砍掉。
+- cron-job.org 的任务时区建议设 `Asia/Shanghai`，固定 **工作日 08:30**（=00:30 UTC）。它按你选的时区跑，不受 GitHub「cron 一律按 UTC」的影响，也不需要你处理 GitHub 的 DST 问题。
+
+**美股盘后与夏令时（这次改动后不需要你手动挪时间）**
+- EDT（约 3 月中～11 月初）：盘后时段 = 北京 04:00–08:00 → 08:30 采集拿到的是**盘后最终值**。
+- EST（约 11 月初～3 月中）：盘后时段 = 北京 05:00–09:00 → 08:30 采集时盘后还差 30 分钟，拿到的是**进行中快照**。
+- 程序现在会自己分辨并写进 `timing.ah_status`（`settled` / `live` / `stale` / `pre_session`），简报头部与模块 1 的措辞会跟着变。想全年都拿最终值，就把冬令时的任务挪到 **09:05**（仍在港股 09:30 开盘前）。
+
+**触发时刻漂了怎么办**：这次就是 15:36（恒指盘中）被触发的。程序不再假装「盘前」——标题会写「採集於恒指盤中」，正文顶部有 `時窗說明`，并且预测与回填自动指向**下一交易日**（`timing.target_date`），不会拿已发生的开盘去验证。
+
+**只想体检数据源**：`Run workflow` → `collect_only=yes`（不调模型、不花钱），或直接看 `output/<日期>/health.json` 与日志里的 `[collect] total …`。
 
 ## 七、自定义
 
@@ -117,6 +164,9 @@ python tests/run_all.py               # 离线测试（解析/渲染/表格/南�
 - **恒指 OI**：新浪 `hf_` 尾部字段（f[10]/f[11]/f[14]）含义未确认，不敢当持仓量用，标注暂缺。
 - **新闻/财报事件**：仍未接入。已实测 `api.nasdaq.com/api/calendar/earnings?date=YYYY-MM-DD` 免 key 可用（含 EPS 预期、市值、时段），可作为下一步的事件面数据源。
 - **补跑**：新浪/东财/腾讯均为实时接口，`BRIEFING_DATE` 补跑取到的是「当前」行情；真正的历史重跑请用 `--from-data output/<date>/data.json`。
+- **`gb_` 的 f[21..24] 不总是盘后**：美股盘前时段（ET 04:00–09:30）这组字段是**盘前**报价。程序已按时间戳判定（`window_mix`）并在表格与 `derived` 里标注，但如果你把任务设在 ET 白天，简报里能用的「隔夜」信息就只有期指与盘前，模型会被要求写清口径。
+- **交易日历只跳周末**：`timing.target_date` 不含港股/美股假期（靠行情源的数据日间接识别休市）。假期前后回填会出现「无该交易日 K 线 → 跳过」，不会算错，但少一条样本。
+- **整体断网**：`core_data_ok()` 会拦下空简报（`exit 3` + Discord 告警），不会发布一份全暫缺的简报；快照仍会落盘便于排查。
 - **思考链**：单次运行（含采集）通常 1~4 分钟；Actions 超时上限 30 分钟。
 
 ## 九、目录结构
@@ -127,10 +177,12 @@ python tests/run_all.py               # 离线测试（解析/渲染/表格/南�
 ├── briefing/
 │   ├── config.py                          # 代码/折算/盘后名单/OTC 例外/数据源开关/收盘时刻表
 │   ├── sources.py                         # 采集：含 AH 三层、期指、南向历史、CCASS 差分、partial bar 防护
-│   ├── prompt.py                          # 11 模块 + 结构化【預測】行
-│   ├── render.py                          # 程序生成 6 张表 + 注入 + 5 张 ECharts
-│   ├── predict.py                         # 预测落库 / 回填 / 命中率统计
-│   ├── verify.py                          # 数字溯源（防幻觉）+ 数据时点串
+│   ├── timing.py                          # 时窗判定：盘前/盘中/盘后、预测对应交易日、盘后口径 settled/live/stale
+│   ├── derived.py                         # 派生指标 + 反转线索 + 四条开盘路径证据骨架（模块 11 的判定输入）
+│   ├── prompt.py                          # 11 模块 + 四路径 + 结构化【預測】行（含 intraday/reversal_prob）
+│   ├── render.py                          # 程序生成 7 张表（含派生/路径表）+ 注入 + 6 张 ECharts
+│   ├── predict.py                         # 预测落库 / 回填（方向+跳空+路径+反转概率 Brier）/ 命中率统计
+│   ├── verify.py                          # 数字溯源（防幻觉，含数值字符串池）+ 数据时点串
 │   ├── llm.py / notify.py                 # 模型客户端 / Discord（推送时剥离表格，附件保留）
 ├── scripts/probe_sources.py               # 数据源字段探针（--now / --at / --ah-window）
 ├── tests/                                 # test_parsers / test_render / test_sources / test_offline / run_all

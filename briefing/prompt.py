@@ -36,6 +36,8 @@ MODULES_GUIDE = """請嚴格按照以下 11 個模組組織簡報（每個模組
 **個股請同時解讀「常規盤收盤」與「盤後最新（us_market.megacap[*].after_hours / us_afterhours.rows）」的差異**，
 盤後方向另參考 us_futures.futures 的 ES/NQ/YM 期指與 VIX 期貨（期指為近 24 小時連續報價，是盤後與亞洲時段的方向代理）。
 指數本身無盤後報價，請以期指說明。最後給出對亞太市場的傳導判斷。
+**盤後口徑必須按 timing.ah_status 表述**：`settled`=該交易日盤後最終值；`live`=盤後時段仍在進行（必須寫「截至 xx 時（ET）的盤後進行中快照」）；`stale`=陳舊值（必須寫「非本輪隔夜」）；`pre_session`=尚未進入盤後（只有正式盤收盤）。
+新浪 gb_ 的 f[21..24] 在**美股盘前时段（ET 04:00–09:30）会被盘前报价占用**：若 us_afterhours.window_mix 含 pre_market，或某行 after_hours.window=pre_market，該行必須寫「盤前」而不是「盤後」，並優先改用 us_futures（ES/NQ/YM/A50）作為指向。
 
 ## 2. 宏觀與資產
 2Y/10Y 美債收益率及其利差方向；美元指數 DXY；WTI 原油、COMEX 黃金走勢；VIX 風險情緒解讀（若只有 VIX 期貨 rates_assets.vix.is_future=true，請說明口徑為期貨）。VHSI 無免費源，本期一律寫「暫缺」，不要編造。
@@ -64,21 +66,26 @@ A 股最新表現同圖；結合數據給出港股今日可能的焦點（數據
 若 ccass_diff.status 不是 ok，請明確寫「本期無增減倉差分，僅有靜態托管結構，無法判斷方向」，不要把靜態托管占比當成增倉/減倉。
 
 ## 9. 牛熊證街貨分布分析
-如街貨數據可用：恒指牛熊街貨比例、牛證下方重貨支持帶（cbbc_street.bull_heavy）、熊證上方重貨阻力帶（cbbc_street.bear_heavy）、六日街貨趨勢（cbbc_street.history）、貼價牛熊動向、殺牛/殺熊風險位。不可用則說明暫缺並給風險提示。
+如街貨數據可用：恒指牛熊街貨比例、牛證下方重貨支持帶（cbbc_street.bull_heavy）、熊證上方重貨阻力帶（cbbc_street.bear_heavy）、六日街貨趨勢（**cbbc_street.history 為「舊→新」：dates/bull/bear 三个等长数组，最后一项＝最新交易日，只能按这个顺序描述趋势**）、貼價牛熊動向、殺牛/殺熊風險位。不可用則說明暫缺並給風險提示。
 
 ## 10. 關鍵支持/阻力位
 恒指與恒生科技的關鍵技術位（以 hsi_history 收盤序列、期貨基差與牛熊重貨帶交叉驗證），不得自算均線或編造價位。
 
 ## 11. 開盤預測總結
-以多空情景呈現（信息量大於單一概率）：
-- **基準情景（Base）**：當前數據指向的開盤區間與大概率方向（附概率傾向）；
-- **樂觀情景（Bull）**：需要哪些條件觸發（引用模塊 10 的阻力位與 us_futures 期指方向）；
-- **悲觀情景（Bear）**：需要哪些條件觸發（引用模塊 10 的支持位與夜期/期指）；
-- 每種情景給出觸發條件與應對觀察點，最後列出 3-5 條今日重點觀察清單。
+**本节预测对象是 timing.target_date 那一交易日的开盘（程序已判定；盘前采集=今天，盘中/盘后采集=下一交易日），标题请写明该日期。**
+**程序已在本节注入「派生指標 + 反轉線索 + 四條路徑證據骨架」表（derived.*）。它是判定的输入：开盘方向票与日内走向票是两组不同证据，程序已分开摆好；请在正文里按这四条路径写出概率与条件，不要重抄或改写程序表格。**
+以**四條路徑**呈現（不要只給多空兩條；開盤方向與日內走向是兩件事，必須分開判斷）：
+- **高開高走（趨勢延續）**：需要哪些條件（夜期升水幅度、ADR 盤後折溢價與期指同向、南向轉流入）；
+- **高開低走（利好出盡／反轉）**：需要哪些條件（参考 derived 的「上一交易日收盤在當日區間位置」「距牛證重貨帶點數」「六日牛證街貨遞增」「南向連續流出」「常規盤與盤後方向相反」等線索，逐條引用）；
+- **低開高走（逢低吸納／反轉）**：需要哪些條件（夜期低開但基差未轉弱、距熊證重貨帶近且熊證街貨遞增、南向連續流入、期指亞市時段回穩）；
+- **低開低走（趨勢向下）**：需要哪些條件；
+- 每條路徑給出：**概率傾向（%）、觸發條件、確認信號（開盤後 30 分鐘內看什麼）、失效條件**。
+- 若 derived.reversal_risk_score ≥ 2，必須明確指出「反轉（高開低走 / 低開高走）概率上升」並引用對應線索；若 = 0，說明為何延續性較強。
+- 最後列出 3-5 條今日重點觀察清單。
 
 **本模組最後必須單獨一行輸出結構化預測（程式會解析做次日回填統計，格式必須嚴格一致）：**
-【預測】direction=高開|低開|平開|區間震盪; gap_range=-120~-40; base_low=22850; base_high=23100; prob=0.55; key_signal=night_futures
-說明：gap_range 為預計開盤相對於港股收盤的點數區間（單位：點，可為負）；base_low/base_high 為預計全日區間；prob 為基準情景概率(0-1)；key_signal 為最关键驅動字段名。
+【預測】direction=高開|低開|平開|區間震盪; gap_range=-120~-40; intraday=高開低走|高開高走|低開高走|低開低走|區間震盪; reversal_prob=0.35; base_low=22850; base_high=23100; prob=0.55; key_signal=night_futures
+說明：`direction`=預計開盤跳空方向；`gap_range`=預計開盤相對港股參考收盤的點數區間（可為負）；`intraday`=預計**全日路徑**（與 direction 組合即得四條路徑）；`reversal_prob`=出現反轉路徑（高開低走或低開高走）的概率 0-1；`base_low/base_high`=預計全日區間；`prob`=基準情景概率；`key_signal`=最关键驅動字段名。
 """
 
 
@@ -91,6 +98,11 @@ def build_user_prompt(data: dict[str, Any]) -> str:
                 "after_hours 字段 = 美股盤後報價（指數無盤後、OTC ADR 無盤後屬正常）。"
                 "us_futures.futures = ES/NQ/YM/VIX 期貨與 A50，近 24 小時連續，是盤後方向代理。"
                 "ccass_diff 才是持股增減倉信號；ccass.data 只是靜態快照。"
+                "timing = 本次採集所處時窗（pre_open/intraday/post_close/non_session）、預測應指向的交易日 target_date、"
+                "以及美股盤後口徑 ah_status（settled=已收市最終值 / live=盤後仍在進行 / stale=陳舊 / pre_session=未進入盤後）。"
+                "derived = 程式算好的开盘指向与反转线索（open_bias、structure 含距牛熊重貨帶點數與六日街貨趨勢、"
+                "flow 南向連續性、technicalals/technicals 位置、reversal_risk_score 0-4、reversal_clues 文字線索），"
+                "判定「高開低走/低開高走」这类反转路径时必须引用它，不得自己心算。"
                 "請僅使用這些數據撰寫簡報，缺失數據標注暫缺。",
         "data": data,
     }

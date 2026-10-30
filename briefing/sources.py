@@ -29,7 +29,7 @@ from typing import Any, Optional
 
 import requests
 
-from . import config
+from . import config, derived, timing
 
 log = logging.getLogger("briefing.sources")
 
@@ -177,6 +177,27 @@ def parse_rt_hk(raw: str) -> Optional[dict]:
     }
 
 
+def _gb_session_window(s: Optional[str]) -> Optional[str]:
+    """把新浪/东财的 ET 时间戳（'Oct 29 08:01PM EDT'）归到所属交易时段。
+
+    v3 必要：新浪 gb_ 的 f[21..24] 名义上是「盘后」，但美股**盘前时段（ET 04:00–09:30）**
+    同一组字段会被盘前报价占用。08:30 北京采集 = 20:30(EDT)/19:30(EST) ET，属盘后；
+    若在白天补跑（实测 18:28 北京 = 06:28 ET），拿到的其实是当日**盘前**值 →
+    必须标出来，否则模型会把盘前当成隔夜盘后写进简报。
+    """
+    m = re.search(r"(\d{1,2}):(\d{2})\s*(AM|PM)", s or "", re.I)
+    if not m:
+        return None
+    h = int(m.group(1)) % 12 + (12 if m.group(3).upper() == "PM" else 0)
+    if 16 <= h < 21:
+        return "after_hours"
+    if 4 <= h < 10:
+        return "pre_market"
+    if 10 <= h < 16:
+        return "regular"
+    return "other"
+
+
 def parse_gb(raw: str) -> Optional[dict]:
     """解析新浪 gb_ 美股/ETF/ADR 字段。
 
@@ -222,6 +243,7 @@ def parse_gb(raw: str) -> Optional[dict]:
             "change": _to_float(f[23]) if len(f) > 23 else None,
             "as_of_et": ah_time,
             "as_of_et_date": _parse_et_stamp(ah_time).isoformat() if _parse_et_stamp(ah_time) else None,
+            "window": _gb_session_window(ah_time),   # after_hours / pre_market / regular / other
             "source": "sina_gb_f21_24",
         }
     return out
@@ -428,11 +450,15 @@ def _ah_stockanalysis() -> dict:
                    "close": _to_float(j.get("p")), "prev_close": _to_float(j.get("cl")),
                    "volume": _to_float(j.get("v"))}
             if j.get("ep"):
+                _es = str(j.get("es") or "")
                 rec["after_hours"] = {"last": _to_float(j.get("ep")),
                                       "change": _to_float(j.get("ec")),
                                       "pct": _to_float(j.get("ecp")),
-                                      "status": j.get("es"),
+                                      "status": _es or None,
                                       "as_of_et": j.get("eu"),
+                                      # stockanalysis 的 es 会直接写 Pre-Market / After-hours
+                                      "window": ("pre_market" if "pre" in _es.lower()
+                                                 else _gb_session_window(j.get("eu"))),
                                       "source": "stockanalysis"}
             elif t in config.AH_NO_AH_MAP:
                 rec["no_ah_reason"] = config.AH_NO_AH_MAP[t]
@@ -536,9 +562,18 @@ def collect_us_afterhours(sina_rows: Optional[dict] = None, yf_rows: Optional[di
         rows.append(row)
 
     with_ah = [r for r in rows if r.get("after_hours")]
-    return {"rows": rows, "n_with_ah": len(with_ah),
-            "note": ("盤後價取自新浪 gb_ f[21..24]（實測可用），stockanalysis/yfinance 為互證與兜底；"
-                     "指數無盤後報價 → 指數層面用 hf_ES/hf_NQ/hf_YM 期指；OTC ADR（TCEHY/MPNGY）無正式盤後時段"),
+    # v3：gb_ f[21..24] 名义上是「盘后」，但盘前时段同组字段会被盘前报价占用 → 统计窗口占比并提示
+    mix: dict[str, int] = {}
+    for r in with_ah:
+        w = (r.get("after_hours") or {}).get("window") or "unknown"
+        mix[w] = mix.get(w, 0) + 1
+    note = ("盤後價取自新浪 gb_ f[21..24]（實測可用），stockanalysis/yfinance 為互證與兜底；"
+            "指數無盤後報價 → 指數層面用 hf_ES/hf_NQ/hf_YM 期指；OTC ADR（TCEHY/MPNGY）無正式盤後時段")
+    if mix.get("pre_market"):
+        note += (f"；本期有 {mix['pre_market']} 條時間戳落在 ET 04:00–09:30，屬**美股盤前**報價而非盤後，"
+                 "引用時必須寫「盤前」，不可當隔夜盤後")
+    return {"rows": rows, "n_with_ah": len(with_ah), "window_mix": mix,
+            "note": note,
             "status": "ok" if with_ah else ("partial" if rows else "missing")}
 
 
@@ -612,32 +647,61 @@ def collect_rates_and_assets(yf_cache: Optional[dict] = None, em_cache: Optional
 # --------------------------------------------------------------------------
 # 备用源：东财 push2 指数快照（免 key、带时间戳）
 # --------------------------------------------------------------------------
-def em_index_snapshot(pairs: list[tuple[str, str]]) -> dict:
-    """东财 push2 指数快照 → {name: {last, change, pct, as_of_utc, ticker, source}}。
+# 东财 push2 在 GitHub Runner 上会被 WAF 拦（实测 2026-10-30 07:36 UTC 连续返回非 JSON，
+# 8 个 secid × 重试 3 次 = 白烧 ~160 秒）。所以：单次探测，失败即整个源置死，不再重试。
+_EM_STATE = {"dead": False}
+EM_HEADERS = {**UA, "Referer": "https://quote.eastmoney.com/", "Accept": "application/json"}
 
-    实测（2026-10-30）：100.N225 / 100.KS11 / 100.HSI / 124.HSTECH / 100.DJIA / 100.SPX /
-    100.NDX / 100.UDI 可用；100.VIX、105..IXIC 返回 null。
+
+def em_index_snapshot(pairs: list[tuple[str, str]]) -> dict:
+    """东财 push2 指数快照 → {name: {last, change, pct, as_of, ticker, source, session_state}}。
+
+    实测本地（内地网络）：100.N225 / 100.KS11 / 100.HSI / 124.HSTECH / 100.DJIA / 100.SPX /
+    100.NDX / 100.UDI 全部可用；但 GitHub Runner 上会被拦（返回 HTML）。
+    策略：只探一次（首个 secid，tries=1、8s 超时），失败即置 _EM_STATE['dead']，
+    本次进程内其余调用直接返回空 → 把时间让给 yfinance。
     """
+    if not pairs or _EM_STATE["dead"]:
+        return {}
     out: dict[str, dict] = {}
-    for name, secid in pairs:
+
+    def _one(secid: str):
         url = ("https://push2.eastmoney.com/api/qt/stock/get"
                "?ut=b2884a393a59ad64002292a3e90d46a5&invt=2&fltt=2"
                "&fields=f43,f57,f58,f86,f169,f170,f171&secid=" + secid)
-        j = _retry(lambda u=url: requests.get(u, headers=UA, timeout=15).json(), tries=3, delay=2.0)
+        r = requests.get(url, headers=EM_HEADERS, timeout=8)
+        r.raise_for_status()
+        return r.json()          # 被拦时这里抛 JSONDecodeError → 视为源不可用
+
+    probe_name, probe_secid = pairs[0]
+    try:
+        j = _one(probe_secid)
+    except Exception as e:  # noqa: BLE001
+        _EM_STATE["dead"] = True
+        log.warning("eastmoney push2 不可用（%s），本次改用 yfinance；若是 GitHub Runner 上被 WAF 拦属正常",
+                    str(e)[:120])
+        return {}
+
+    def _fill(name: str, secid: str, j: dict) -> None:
         d = (j or {}).get("data")
         if not d:
-            continue
+            return
         last, chg, pct = _to_float(d.get("f43")), _to_float(d.get("f169")), _to_float(d.get("f170"))
         ts = _to_float(d.get("f86"))
         as_of = (dt.datetime.fromtimestamp(int(ts), UTC).strftime("%Y-%m-%d %H:%M UTC") if ts else None)
         if last is None:
+            return
+        out[name] = {"last": last, "change": chg, "pct": pct,
+                     "prev_close": (round(last - chg, 4) if (chg is not None) else None),
+                     "as_of": as_of, "ticker": secid, "source": "eastmoney_push2",
+                     "session_state": _session_state(name, {"as_of": as_of}, dt.datetime.now(UTC))}
+
+    _fill(probe_name, probe_secid, j)
+    for name, secid in pairs[1:]:
+        j2 = _safe(lambda s=secid: _one(s))
+        if j2 is None:
             continue
-        name_key = name
-        out[name_key] = {"last": last, "change": chg, "pct": pct,
-                         "prev_close": (round(last - chg, 4) if (chg is not None) else None),
-                         "as_of": as_of, "ticker": secid, "source": "eastmoney_push2",
-                         "session_state": _session_state(name_key, {"as_of": as_of},
-                                                         dt.datetime.now(UTC))}
+        _fill(name, secid, j2)
     return out
 
 
@@ -1251,6 +1315,18 @@ def collect_cbbc_street(date_str: str) -> dict:
         hist_bull = sum_bull or _sum_series(bull_hist)
         hist_bear = sum_bear or _sum_series(bear_hist)
 
+        # v3：接口给的 sumBull[0]=最新（udates[0]=最新），模型极易把顺序读反（10-30 那次它写
+        # “由 8679 遞減至 7469” 恰好是逆序读法）。这里统一成「按日期升序 + 数值」的序列，
+        # 并保留原始顺序说明，杜绝方向性错误。
+        hist_dates = fd.get("udates") or []
+        pairs_hist = []
+        for i in range(min(len(hist_bull), len(hist_bear), 6)):
+            pairs_hist.append({"date_newest_first": (hist_dates[i] if i < len(hist_dates) else None),
+                               "bull": _to_float(hist_bull[i]), "bear": _to_float(hist_bear[i])})
+        # 升序（旧→新）供趋势判断与绘图
+        pairs_hist_asc = list(reversed(pairs_hist))
+        hist_dates_asc = list(reversed(hist_dates))[:6]
+
         def _heavy_zone(pairs):
             """重货带：街货张数合计最大的 100 点区间段。"""
             m = {fr: 0.0 for fr, _ in pairs}
@@ -1263,9 +1339,17 @@ def collect_cbbc_street(date_str: str) -> dict:
 
         return {"status": "ok", "bull": bulls, "bear": bears,
                 "date": fd.get("sdate") or date_str,
+                # v3：history 为「旧→新」的 {date, bull, bear}，避免模型把顺序读反
+                "history_asc": [{"date": (hist_dates_asc[i] if i < len(hist_dates_asc) else None),
+                                 "bull": p["bull"], "bear": p["bear"]}
+                                for i, p in enumerate(pairs_hist_asc)],
+                "history_raw_order": "接口 sumBull/udates 的第 0 项＝最新一天",
                 "udates": fd.get("udates") or [],
                 "ratio": ratio_note,
-                "history": {"bull": hist_bull, "bear": hist_bear},
+                "history": {"order": "舊→新（最後一項＝最新交易日）",
+                            "dates": hist_dates_asc,
+                            "bull": [p["bull"] for p in pairs_hist_asc],
+                            "bear": [p["bear"] for p in pairs_hist_asc]},
                 "bull_heavy": _heavy_zone(bulls), "bear_heavy": _heavy_zone(bears),
                 "unit": "相對期指張數（恒生銀行官網口徑）",
                 "note": ratio_note}
@@ -1278,31 +1362,36 @@ def collect_cbbc_street(date_str: str) -> dict:
 # 汇总
 # --------------------------------------------------------------------------
 def _validate_data(data: dict) -> list[str]:
-    """輕量數據質量校驗：明顯越界值打 suspect 標記，供 LLM 謹慎引用。"""
+    """輕量數據質量校驗：明显越界值打 suspect 標記，供 LLM 謹慎引用。
+
+    注意：各源失败时对应字段可能是 None（不是缺键），所以这里一律用 `or {}` / `or []` 兜底，
+    否则一个 None 会把整次运行带崩（实测 10-30 本地断网时就崩在 .get("spx", {})）。
+    """
     notes = []
-    for row in data.get("adr", {}).get("rows", []):
+    for row in (data.get("adr") or {}).get("rows") or []:
         for key, label in (("discount_pct", "正式盤"), ("discount_pct_ah", "盤後")):
             d = row.get(key)
             if d is not None and abs(d) > 15:
                 row["suspect"] = True
                 notes.append(f"ADR {label}折溢價異常（{row.get('name')} {d:+.1f}%）→ 疑折算比/拆股錯配")
-    cash = data.get("futures", {}).get("hsi_cash") or {}
+    f4 = data.get("futures") or {}
+    cash = f4.get("hsi_cash") or {}
     last = cash.get("last")
     if last is not None and not (10000 <= last <= 40000):
         cash["suspect"] = True
         notes.append(f"恒指現貨異常（{last:,.0f}）")
     if cash.get("suspect"):
-        data["futures"]["basis_suspect"] = True
+        f4["basis_suspect"] = True
     # v2：ADR 所属美股交易日应与本期基准日一致（不一致通常是美股休市/接口陈旧，需要人工核对口径）
     ltd = data.get("last_trade_date")
     adr_sess = {(r.get("adr") or {}).get("as_of_et_date")
-                for r in data.get("adr", {}).get("rows", [])
+                for r in (data.get("adr") or {}).get("rows") or []
                 if (r.get("adr") or {}).get("as_of_et_date")}
     if adr_sess and ltd and ltd not in adr_sess:
         notes.append(f"ADR 所屬美股交易日 {sorted(adr_sess)} 與本期基準日 {ltd} 不一致"
                      "（可能美股休市或行情陈旧，請複核隔夜口徑）")
     # v2：美股收盘日与港股基准日相差过大 → 行情陈旧/日历错位
-    us_d = ((data.get("us_market") or {}).get("indices") or {}).get("spx", {}).get("as_of_et_date")
+    us_d = (((data.get("us_market") or {}).get("indices") or {}).get("spx") or {}).get("as_of_et_date")
     if us_d and ltd:
         try:
             gap = (dt.date.fromisoformat(ltd) - dt.date.fromisoformat(us_d)).days
@@ -1310,12 +1399,13 @@ def _validate_data(data: dict) -> list[str]:
                 notes.append(f"美股收盤日 {us_d} 與港股基準日 {ltd} 相差 {gap} 天，隔夜口徑可疑")
         except ValueError:
             pass
-    # v2：盘后数据应来自「同一次」美股交易日，否则说明拿到的是隔日陈旧值
+    # v2：盘后数据应来自「同一次」美股交易日；只在其**早于**收盘日时才判为陈旧
+    # （v3：实测新浪会把 AH 时间戳标成下一个交易日，晚于收盘日不算异常，别误报）
     for r in (data.get("us_afterhours") or {}).get("rows") or []:
         ah = r.get("after_hours") or {}
-        if ah.get("as_of_et_date") and us_d and ah["as_of_et_date"] != us_d:
+        if ah.get("as_of_et_date") and us_d and str(ah["as_of_et_date"])[:10] < str(us_d)[:10]:
             r["stale_ah"] = True
-            notes.append(f"{r.get('ticker')} 盤後時點 {ah['as_of_et_date']} 與美股收盤日 {us_d} 不同，屬陳舊值")
+            notes.append(f"{r.get('ticker')} 盤後時點 {ah['as_of_et_date']} 早於美股收盤日 {us_d}，屬陳舊值")
             break
     # v2：南向合计与两通道合计不自洽
     sb = data.get("southbound", {}).get("latest") or {}
@@ -1331,6 +1421,26 @@ _YF_ALL_TICKERS = ["^VIX", "DX-Y.NYB", "^N225", "^KS11", "^TWII",
 _YF_ALL_MAX_PCTS = {"^VIX": 12.0, "DX-Y.NYB": 3.0,
                     "^N225": 8.0, "^KS11": 8.0, "^TWII": 8.0,
                     "^TNX": 6.0, "^FVX": 6.0, "^IRX": 6.0}
+
+
+def core_data_ok(data: dict) -> tuple[bool, str]:
+    """核心数据是否够用：五组关键数据至少两组非空。
+
+    本地/线上都可能整体断网（实测 10-30 18:22 连 sina 都 DNS 失败），
+    这时不应该发一份「全暫缺」的简报占位，而应明确失败并告警。
+    """
+    got = []
+    if ((data.get("us_market") or {}).get("indices") or {}).get("spx"):
+        got.append("us")
+    if (data.get("hk_stocks") or {}).get("stocks"):
+        got.append("hk")
+    if (data.get("futures") or {}).get("futures"):
+        got.append("futures")
+    if (data.get("adr") or {}).get("rows"):
+        got.append("adr")
+    if (data.get("hsi_history") or {}).get("HSI"):
+        got.append("hsi_hist")
+    return (len(got) >= 2), ",".join(got) or "none"
 
 
 def collect_all(briefing_date: dt.date, last_trade_date: str, state: dict) -> dict:
@@ -1382,6 +1492,25 @@ def collect_all(briefing_date: dt.date, last_trade_date: str, state: dict) -> di
             log.warning("CCASS 仍在執行，以 daemon 線程帶離（不阻塞進程退出）")
     # v2：CCASS 逐日差分（信号来源）
     data["ccass_diff"] = ccass_diff(data.get("ccass") or {}, state.get("ccass_prev"))
-    data["validation"] = {"notes": _validate_data(data)}
+    # v3：时窗判定 + 派生信号（模块 11 的四条路径要靠这些「程序算好的证据」，不能让模型自己心算）
+    now_utc = dt.datetime.now(UTC)
+    data["timing"] = timing.describe(
+        now_utc,
+        (data.get("futures") or {}).get("hsi_cash") or {},
+        (data.get("us_market") or {}).get("indices") or {},
+        (data.get("us_afterhours") or {}).get("rows") or [])
+    data["collected_at_utc"] = data["timing"]["collected_utc"]
+    data["derived"] = derived.compute(data)
+    try:
+        notes = _validate_data(data)
+    except Exception as e:  # noqa: BLE001
+        log.exception("_validate_data 異常（不阻斷發稿）")
+        notes = [f"數據校驗模組異常：{type(e).__name__}: {e}"]
+    if not data["timing"]["is_pre_open"]:        notes.append("採集時刻不在盤前窗（" + data["timing"]["note"] + "）")
+    if data["timing"]["ah_status"] == "live":
+        notes.append("美股盤后可能仍在進行：本輪 AH 數值為進行中快照")
+    elif data["timing"]["ah_status"] == "stale":
+        notes.append("美股盤后數據疑似陳舊值")
+    data["validation"] = {"notes": notes}
     log.info("[collect] total %.1fs", time.perf_counter() - t0)
     return data

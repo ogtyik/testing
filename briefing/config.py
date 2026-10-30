@@ -74,7 +74,10 @@ A50_SINA = "hf_CHA50CFD"
 # ---------- 盘后（after-hours）采集标的 ----------
 # 新浪 gb_ 的 f[21..24] = 盘后价 / 盘后涨跌% / 盘后涨跌额 / 盘后时刻；OTC ADR 该组字段恒为 0
 AH_SYMBOLS_SINA = (list(US_MEGACAP.values()) + list(US_CHINA_ETF_SINA.values())
-                   + ["gb_baba", "gb_jd", "gb_bidu", "gb_ntes", "gb_pdd"])
+                   + list(US_SECTOR_ETF.values())
+                   + ["gb_baba", "gb_jd", "gb_bidu", "gb_ntes", "gb_pdd",
+                      # OTC ADR 也列入：实测确认它们无盘后字段；若日后开始有盘后，程序会自动带上
+                      "gb_tcehy", "gb_mpngy"])
 # stockanalysis.com 互证 ticker（OTC ADR 实测 404，不列入）
 AH_TICKERS_SA = ["AAPL", "NVDA", "MSFT", "GOOGL", "AMZN", "META", "TSLA",
                  "BABA", "JD", "BIDU", "NTES", "PDD", "KWEB", "FXI"]

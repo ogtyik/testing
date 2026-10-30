@@ -24,7 +24,7 @@ try:
 except ImportError:  # 未装 python-dotenv 时退化为「只读系统环境变量」，不阻断运行
     load_dotenv = None
 
-from briefing import config, llm, predict, prompt, render, sources, verify
+from briefing import config, derived, llm, predict, prompt, render, sources, timing, verify
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("main")
@@ -193,6 +193,26 @@ def main() -> int:
         log.info("replay from snapshot: %s（不重新采集，适合回测/回归）", args.from_data)
     else:
         data = sources.collect_all(today, ltd.isoformat(), state)
+    # v3：整体断网/接口全挂时不要发布一份「全暫缺」的简报，直接失败告警
+    ok, got = sources.core_data_ok(data)
+    if not ok:
+        msg = (f"❌ 採集失敗：核心數據不足（可用組：{got}），已中止發佈。"
+               f"常見原因：執行環境到新浪/東方財富/騰訊的網絡被切斷（本地調試常見），"
+               f"或接口整體風控。date={today.isoformat()}")
+        log.error(msg)
+        (config.OUTPUT_DIR / today.isoformat()).mkdir(parents=True, exist_ok=True)
+        (config.OUTPUT_DIR / today.isoformat() / "data.json").write_text(
+            json.dumps(data, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+        if not args.no_discord:
+            try:
+                from briefing import notify
+                notify.send_alert(os.environ.get("DISCORD_WEBHOOK_URL"), msg)
+            except Exception as e:  # noqa: BLE001
+                log.warning("告警推送失敗：%s", e)
+        save_state(state, data)
+        print(msg)
+        return 3
+
     log.info("data collected: us=%s ah=%s fut_idx=%s adr=%s fut=%s south=%s ccass=%s "
              "ccass_diff=%s cbbc=%s",
              data["us_market"].get("status"), data.get("us_afterhours", {}).get("status"),
@@ -202,6 +222,20 @@ def main() -> int:
              data["cbbc_street"].get("status"))
 
     # 2.5 预测回填（v2 新增）：先用恒指日 K 回填历史预测，再解析本期预测
+    # v3：--from-data 复跑旧快照时，快照里可能没有 timing/derived → 就地补齐（口径按当前时刻）
+    if not data.get("derived"):
+        try:
+            if not data.get("timing"):
+                now_snap = timing.parse_collected(data.get("collected_at_utc")) \
+                    or dt.datetime.now(dt.timezone.utc)
+                data["timing"] = timing.describe(
+                    now_snap,
+                    (data.get("futures") or {}).get("hsi_cash") or {},
+                    (data.get("us_market") or {}).get("indices") or {},
+                    (data.get("us_afterhours") or {}).get("rows") or [])
+            data["derived"] = derived.compute(data)
+        except Exception as e:  # noqa: BLE001
+            log.warning("derived/timing 補算失敗：%s", e)
     hsi_hist = (data.get("hsi_history") or {}).get("HSI") or []
     newly = predict.backfill(state, hsi_hist)
     if newly:
@@ -243,8 +277,18 @@ def main() -> int:
             log.warning("數字溯源：%d 個數字找不到依據 → %s", len(bad), "；".join(bad[:5]))
 
         ref_close = (data.get("futures") or {}).get("hsi_cash", {}).get("last")
-        pr = predict.extract_prediction(content, today.isoformat(), ref_close)
+        # v3：预测应指向「下一个待开盘的交易日」。盘前采集 = 今天；盘中/盘后采集 = 下一交易日，
+        # 否则回填会拿已经发生过的开盘去「验证」，命中率统计失真（10-30 那次 15:36 触发就是这种）。
+        tm = data.get("timing") or {}
+        pr_date = tm.get("target_date") or today.isoformat()
+        hist = (data.get("hsi_history") or {}).get("HSI") or []
+        if hist:
+            ref_close = hist[-1].get("close") or ref_close
+        pr = predict.extract_prediction(content, pr_date, ref_close)
         if pr:
+            pr["run_phase"] = tm.get("hk_phase")
+            pr["run_target_date"] = pr_date
+            data["prediction_today"] = pr      # Discord 摘要用
             state.setdefault("predictions", []).append(pr)
             log.info("prediction stored: %s", pr)
         else:

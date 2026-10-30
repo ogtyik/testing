@@ -1,0 +1,397 @@
+# -*- coding: utf-8 -*-
+"""派生指标与「反转线索」计算（v3 新增）。
+
+模块 11 原来的情景只有 基准/乐观/悲観（方向单一），缺少「高開低走 / 低開高走」这类
+日内反转路径的判断。反转判断需要的是「开盘方向」与「开盘后的持续性」两组不同的证据，
+而这些证据应该由程序算出来给模型，而不是让模型自己心算（它会编数字、也会漏看背离）。
+
+本模块输出：
+1. 汇总值：ADR 均值折溢价（正式盘 / 盘后）、七巨头 AH 均值、期指隔夜变动、基差；
+2. 背离信号（→ 反转线索）：开盘指向 vs 持续性指向；
+3. 结构位置：现货距牛证重货带 / 熊证重货带的点数（杀牛/杀熊风险），以及六日街货趋势方向；
+4. 资金与情绪：南向 5 日累计与连续天数、VIX/VIX 期货变动；
+5. 技术位置：恒指 5 日涨跌、收盘在当日区间的位置（贴近日低 → 反弹概率，贴近日高 → 回吐概率）。
+
+全部是「事实描述 + 阈值提示」，不预测价格；模型据此写四情景（高開高走 / 高開低走 /
+低開高走 / 低開低走 + 區間震盪）并给出触发条件。
+"""
+from __future__ import annotations
+
+from typing import Any, Optional
+
+# 与 predict.py 保持同口径：|点数| 小于该值视为「平开/横盘」，不认定为反转路径
+DIR_FLAT = 30.0
+
+
+def _mean(vals: list[float]) -> Optional[float]:
+    vals = [_num(v) for v in vals if _num(v) is not None]
+    return round(sum(vals) / len(vals), 3) if vals else None
+
+
+def _num(v) -> Optional[float]:
+    """兼容把数值当字符串返回的源（恒生街货、CCASS 持股）。"""
+    if v is None or isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    try:
+        return float(str(v).replace(",", "").strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def _sign(v) -> int:
+    v = _num(v)
+    if v is None:
+        return 0
+    return 1 if v > 0 else (-1 if v < 0 else 0)
+
+
+def compute(data: dict) -> dict:
+    out: dict[str, Any] = {}
+
+    # ---------- 1) 开盘指向（隔夜证据） ----------
+    us = data.get("us_market") or {}
+    ah_rows = (data.get("us_afterhours") or {}).get("rows") or []
+    ah_map = {r.get("ticker"): r for r in ah_rows}
+
+    reg_pct = [(v or {}).get("pct") for v in (us.get("megacap") or {}).values()]
+    ah_pct = [(ah_map.get(t) or {}).get("after_hours", {}).get("pct") if (ah_map.get(t) or {}).get("after_hours") else None
+              for t in (us.get("megacap") or {})]
+    fut = (data.get("us_futures") or {}).get("futures") or {}
+    nq = (fut.get("納斯達克期貨") or {}).get("pct")
+    es = (fut.get("標普500期貨") or {}).get("pct")
+    a50 = (fut.get("富時A50期貨") or {}).get("pct")
+    vix_f = (fut.get("VIX期貨") or {}).get("pct")
+
+    adr = (data.get("adr") or {}).get("rows") or []
+    adr_reg = _mean([(r.get("regular") or {}).get("discount_pct") for r in adr])
+    adr_ah = _mean([(r.get("after_hours") or {}).get("discount_pct") for r in adr])
+    adr_ah_n = sum(1 for r in adr if (r.get("after_hours") or {}).get("discount_pct") is not None)
+    kweb = (ah_map.get("KWEB") or {}).get("after_hours", {}).get("pct")
+    fxi = (ah_map.get("FXI") or {}).get("after_hours", {}).get("pct")
+
+    out["open_bias"] = {
+        "us_megacap_close_pct_mean": _mean(reg_pct),
+        "us_megacap_ah_pct_mean": _mean(ah_pct),
+        "es_pct": es, "nq_pct": nq, "a50_pct": a50, "vix_fut_pct": vix_f,
+        "adr_discount_mean": adr_reg,
+        "adr_discount_ah_mean": adr_ah, "adr_ah_coverage": adr_ah_n,
+        "kweb_ah_pct": kweb, "fxi_ah_pct": fxi,
+    }
+
+    # ---------- 2) 持续性 / 反转线索（背离） ----------
+    clues: list[str] = []
+    risk = 0
+
+    # 2.1 常规盘与延展时段反向 → 隔夜情绪未确认，开盘容易反复
+    # v3：新浪 gb_ 的 f[21..24] 在美股盘前时段(ET 04:00–09:30)会被盘前价占用，
+    # 这时它不是「盘后确认」，只能当「盘前风向」，且不计入反转共振分。
+    mix = (data.get("us_afterhours") or {}).get("window_mix") or {}
+    out["open_bias"]["ext_window_mix"] = mix
+    ext_is_pre = bool(mix.get("pre_market")) and not mix.get("after_hours")
+    a, b = _sign(_mean(reg_pct)), _sign(_mean(ah_pct))
+    if ext_is_pre:
+        out["open_bias"]["ext_is_pre_market"] = True
+        clues.append("注意：gb_ f[21..24] 本期為美股**盤前**報價（ET 04:00–09:30），不是盤後確認 → "
+                     "它對「下一交易日港股開盤」的时点反而更贴近，但口徑必須寫「盤前」；"
+                     "「常規盤 vs 盤後」的背离判斷本期不計分，改以 ES/NQ/A50 期指為準")
+    elif a and b and a != b:
+        clues.append(f"美股七巨頭常規盤（{'+' if a > 0 else '-'}）與盤後（{'+' if b > 0 else '-'}）方向相反 → "
+                     "隔夜方向未獲盤后確認，高/低開後延續性存疑")
+        risk += 1
+    elif a and b and a == b:
+        clues.append("美股常規盤與盤後同向 → 开盘方向延续性较强")
+
+    # 2.2 期指与 ADR 盘后折溢价反向 → 科网与大市分歧
+    c = _sign(nq)
+    d = _sign(adr_ah)
+    if c and d and c != d:
+        clues.append(f"納指期貨 {nq:+.2f}% 與 ADR 盤後均值折溢價 {adr_ah:+.2f}% 方向相反 → "
+                     "大市与中概/科网权重背离，指数容易被权重股带偏")
+        risk += 1
+
+    # 2.3 夜期升水 + 恒指前一日尾盘走弱（收在当日区间下沿）→ 高开后回吐
+    f4 = data.get("futures") or {}
+    cash = f4.get("hsi_cash") or {}
+    basis = _num(f4.get("basis"))
+    # 盘中采集时程序会把基差标 suspect（期现同为盘中值，不能当「夜期指向」用）
+    basis_ok = basis is not None and not f4.get("basis_suspect")
+    if basis is not None and not basis_ok:
+        clues.append("基差為盤中口徑（basis_suspect=true），本期不用它判斷隔夜指向")
+    hist = (data.get("hsi_history") or {}).get("HSI") or []
+    last_bar = hist[-1] if hist else {}
+    day_pos = None
+    hi, lo, cl = _num(last_bar.get("high")), _num(last_bar.get("low")), _num(last_bar.get("close"))
+    if hi and lo and cl is not None and (hi - lo):
+        rng = hi - lo
+        day_pos = round((cl - lo) / rng, 2)   # 0=贴日低, 1=贴日高
+    if day_pos is not None:
+        out["last_day_close_position"] = day_pos
+        if basis_ok and day_pos <= 0.25 and _sign(basis) > 0:
+            clues.append(f"恒指上一交易日收在當日區間下沿（位置 {day_pos:.2f}）但夜期升水 "
+                         f"{basis:+.0f} 點 → 低開拉回後若上攻乏力的概率上升；"
+                         "若高开則高開低走風險上升")
+            risk += 1
+        elif basis_ok and day_pos >= 0.75 and _sign(basis) < 0:
+            clues.append(f"恒指上一交易日收在當日區間上沿（位置 {day_pos:.2f}）但夜期貼水 {basis:+.0f} 點 → "
+                         "高開低走（獲利回吐）概率上升")
+            risk += 1
+
+    # 2.4 隐含跳空指向（只在盘前窗口有意义）：夜期最新价 − 上一交易日现货收盘
+    tm = data.get("timing") or {}
+    fut_last = _num((f4.get("futures") or {}).get("last"))
+    prev_close = _num(last_bar.get("close"))
+    if tm.get("hk_phase") == "pre_open" and fut_last and prev_close:
+        out["open_bias"]["implied_gap_pts"] = round(fut_last - prev_close, 1)
+        out["open_bias"]["implied_gap_note"] = "夜期最新 vs 上一交易日現貨收盤＝盤前窗口的隱含跳空指向"
+    else:
+        out["open_bias"]["implied_gap_pts"] = None
+        out["open_bias"]["implied_gap_note"] = (
+            "非盤前窗口（" + str(tm.get("hk_phase") or "未標注") +
+            "）：期貨與現貨同為當日數據，兩者之差只是期現基差，不能當作開盤指向")
+    if prev_close:
+        out["open_bias"]["hk_reference_close"] = prev_close
+
+    # 2.5 上一交易日自身的路径（反转形态是否已在盘中演练过）
+    if len(hist) >= 2:
+        pcl = _num(hist[-2].get("close"))
+        op = _num(last_bar.get("open"))
+        cl2 = _num(last_bar.get("close"))
+        if pcl and op is not None and cl2 is not None:
+            g, mv = op - pcl, cl2 - op
+            path = (("高開" if g > DIR_FLAT else "低開" if g < -DIR_FLAT else "平開")
+                    + ("高走" if mv > DIR_FLAT else "低走" if mv < -DIR_FLAT else "震盪"))
+            out["last_day_path"] = {"gap_pts": round(g, 1), "close_minus_open_pts": round(mv, 1),
+                                    "path": path, "date": last_bar.get("date")}
+            if path in ("高開低走", "低開高走"):
+                clues.append(f"上一交易日（{last_bar.get('date')}）本身即為「{path}」"
+                             f"（跳空 {g:+.0f} 點、收盤較開盤 {mv:+.0f} 點）→ 反轉形態剛在盤中演練過，"
+                             "今日重復同一形态的概率上升")
+                risk += 1
+            elif path in ("高開高走", "低開低走"):
+                clues.append(f"上一交易日為「{path}」单边（跳空 {g:+.0f} 點、收盤較開盤 {mv:+.0f} 點）→ "
+                             "趋势延续中，反轉需要新的催化")
+
+    # ---------- 3) 结构位置：牛熊街货带（杀牛/杀熊） ----------
+    cs = data.get("cbbc_street") or {}
+    spot = _num(cash.get("last"))
+    bh = (cs.get("bull_heavy") or {}).get("band")
+    sh = (cs.get("bear_heavy") or {}).get("band")
+
+    def _mid(band: Optional[str]) -> Optional[float]:
+        if not band:
+            return None
+        try:
+            lo, hi = band.split("-")
+            return (float(lo) + float(hi)) / 2
+        except (ValueError, AttributeError):
+            return None
+
+    bull_mid, bear_mid = _mid(bh), _mid(sh)
+    struct: dict[str, Any] = {"bull_heavy_band": bh, "bear_heavy_band": sh,
+                               "spot": spot, "basis": basis}
+    if spot and bull_mid:
+        struct["dist_to_bull_heavy_pts"] = round(spot - bull_mid, 1)
+        if 0 <= spot - bull_mid <= 250:
+            clues.append(f"現貨距牛證重貨帶 {bh} 僅 {spot - bull_mid:.0f} 點 → 一旦回落到該帶可能引發"
+                         "「殺牛」加速下跌（高開低走 / 低開低走的放大因子）")
+            risk += 1
+    if spot and bear_mid:
+        struct["dist_to_bear_heavy_pts"] = round(bear_mid - spot, 1)
+        if 0 <= bear_mid - spot <= 250:
+            clues.append(f"現貨距熊證重貨帶 {sh} 僅 {bear_mid - spot:.0f} 點 → 上破該帶可能引發"
+                         "「殺熊」加速上行（低開高走 / 高開高走的放大因子）")
+            risk += 1
+    # 六日街货趋势（v3：sources 已统一为「舊→新」，最后一项＝最新交易日）
+    # 旧快照（v2 及更早）没有 order 标注 → 顺序不确定，不据此判趋势，避免给出方向错误的线索
+    h6 = cs.get("history") or {}
+    ordered = str(h6.get("order") or "").startswith("舊")
+    bull6 = [_num(v) for v in (h6.get("bull") or [])]
+    bull6 = [v for v in bull6 if v is not None]
+    bear6 = [_num(v) for v in (h6.get("bear") or [])]
+    bear6 = [v for v in bear6 if v is not None]
+    if not ordered and (bull6 or bear6):
+        struct_note = "未知（快照未標注序列方向）"
+    else:
+        struct_note = None
+    if len(bull6) >= 2 and len(bear6) >= 2 and struct_note is None:
+        struct["bull_6d_trend"] = "遞減" if bull6[-1] < bull6[0] else "递增"
+        struct["bull_6d_from_to"] = [round(bull6[0], 1), round(bull6[-1], 1)]
+        struct["bear_6d_trend"] = "遞減" if bear6[-1] < bear6[0] else "递增"
+        struct["bear_6d_from_to"] = [round(bear6[0], 1), round(bear6[-1], 1)]
+        if struct["bear_6d_trend"] == "递增" and struct["bull_6d_trend"] == "遞減":
+            clues.append("六日街貨：熊證增加、牛證減少 → 悲观拥挤，上破熊證重貨帶易觸發軋空式反彈（低開高走催化）")
+        elif struct["bull_6d_trend"] == "递增" and struct["bear_6d_trend"] == "遞減":
+            clues.append("六日街貨：牛證增加、熊證減少 → 乐观拥挤，回落至牛證重貨帶易觸發多頭踩踏（高開低走催化）")
+    if struct_note:
+        struct["bull_6d_trend"] = struct["bear_6d_trend"] = struct_note
+    out["structure"] = struct
+
+    # ---------- 4) 资金与情绪 ----------
+    sbh = [h for h in ((data.get("southbound") or {}).get("history") or []) if h.get("total") is not None]
+    flow: dict[str, Any] = {"south_5d_sum": None, "south_streak": None}
+    if sbh:
+        tots = [_num(h.get("total")) for h in sbh[-5:]]
+        tots = [t for t in tots if t is not None]
+        if tots:
+            flow["south_5d_sum"] = round(sum(tots), 2)
+        s0 = _sign(sbh[-1].get("total"))
+        n = 0
+        for h in reversed(sbh):
+            if _sign(h["total"]) == s0 and s0:
+                n += 1
+            else:
+                break
+        flow["south_streak_days"], flow["south_streak_dir"] = n, ("流入" if s0 > 0 else "流出")
+        if s0 < 0 and n >= 3:
+            clues.append(f"南向連續 {n} 日淨流出（5 日合計 {flow['south_5d_sum']:+.2f} 億）→ "
+                         "承接力弱，反彈高度受限（高開低走概率上升）")
+            risk += 1
+        elif s0 > 0 and n >= 3:
+            clues.append(f"南向連續 {n} 日淨流入（5 日合計 {flow['south_5d_sum']:+.2f} 億）→ "
+                         "回落有承接（低開高走概率上升）")
+            risk += 1
+    if vix_f is not None and vix_f >= 5:
+        clues.append(f"VIX 期貨 {vix_f:+.2f}%（升波）→ 波動放大，日內反抽/杀跌更容易走扩")
+        risk += 1
+    out["flow"] = flow
+
+    # ---------- 5) 技术位置 ----------
+    if len(hist) >= 6:
+        closes = [_num(x.get("close")) for x in hist]
+        closes = [c for c in closes if c is not None]
+    else:
+        closes = []
+    if len(closes) >= 6:
+        hs = [_num(x.get("high")) or _num(x.get("close")) for x in hist]
+        ls = [_num(x.get("low")) or _num(x.get("close")) for x in hist]
+        hs = [v for v in hs if v is not None]
+        ls = [v for v in ls if v is not None]
+        out["technicals"] = {"hsi_5d_change_pct": round((closes[-1] / closes[-6] - 1) * 100, 2),
+                             "ma5": round(sum(closes[-5:]) / 5, 2),
+                             "ma10": round(sum(closes[-10:]) / 10, 2) if len(closes) >= 10 else None,
+                             "recent_high": max(hs) if hs else None,
+                             "recent_low": min(ls) if ls else None}
+        ma5 = out["technicals"]["ma5"]
+        if ma5 and spot:
+            out["technicals"]["spot_vs_ma5_pct"] = round((spot / ma5 - 1) * 100, 2)
+
+    out["reversal_risk_score"] = risk          # 0-4：背离/结构/资金共振程度
+    out["reversal_clues"] = clues
+    return out
+
+
+def path_grid(dv: dict) -> str:
+    """四条开盘路径的「程序侧证据」骨架：开盘方向票 + 日内持续性证据，概率留给模型填。
+
+    这一张表是为了修掉「只给多空两情景、缺高开低走/低开高走」的问题：
+    开盘方向与日内走向是两组不同证据，程序先把它们分开摆出来，模型只做取舍与措辞。
+    """
+    ob = dv.get("open_bias") or {}
+    st = dv.get("structure") or {}
+    fl = dv.get("flow") or {}
+
+    def vote(v, want_up):
+        return v is not None and ((v > 0) if want_up else (v < 0))
+
+    open_items = [("夜期隱含跳空", ob.get("implied_gap_pts")), ("A50期貨", ob.get("a50_pct")),
+                  ("納指期貨", ob.get("nq_pct")), ("標普期貨", ob.get("es_pct")),
+                  ("ADR 盤後均值折溢價", ob.get("adr_discount_ah_mean")),
+                  ("KWEB 盤後", ob.get("kweb_ah_pct")), ("FXI 盤後", ob.get("fxi_ah_pct"))]
+    up_open = [f"{n} {v:+.2f}" for n, v in open_items if v is not None and vote(v, True)]
+    dn_open = [f"{n} {v:+.2f}" for n, v in open_items if v is not None and vote(v, False)]
+
+    up_day, dn_day = [], []
+    if st.get("bear_6d_trend") == "递增":
+        up_day.append("熊證街貨六日遞增（上破重貨帶可觸發殺熊）")
+    if st.get("bull_6d_trend") == "递增":
+        dn_day.append("牛證街貨六日遞增（回落重貨帶可觸發殺牛）")
+    db = st.get("dist_to_bear_heavy_pts")
+    du = st.get("dist_to_bull_heavy_pts")
+    if db is not None and 0 <= db <= 250:
+        up_day.append(f"熊證重貨帶在現貨上方 {db:+.0f} 點（上破可觸發殺熊）")
+    elif db is not None:
+        up_day.append(f"熊證重貨帶已在現貨下方 {abs(db):.0f} 點（殺熊已部分兑现）")
+    if du is not None and 0 <= du <= 250:
+        dn_day.append(f"牛證重貨帶在現貨下方 {du:+.0f} 點（回落可觸發殺牛）")
+    elif du is not None:
+        dn_day.append(f"牛證重貨帶已在現貨上方 {abs(du):.0f} 點（本期不構成殺牛位）")
+    if (fl.get("south_streak_dir") == "流入" and (fl.get("south_streak_days") or 0) >= 3):
+        up_day.append(f"南向連續 {fl['south_streak_days']} 日流入")
+    if (fl.get("south_streak_dir") == "流出" and (fl.get("south_streak_days") or 0) >= 3):
+        dn_day.append(f"南向連續 {fl['south_streak_days']} 日流出")
+    ext_lbl = "盤前" if ob.get("ext_is_pre_market") else "盤後"
+    if (ob.get("us_megacap_ah_pct_mean") or 0) > 0:
+        up_day.append(f"七巨頭{ext_lbl}均值轉漲")
+    elif (ob.get("us_megacap_ah_pct_mean") or 0) < 0:
+        dn_day.append(f"七巨頭{ext_lbl}均值續跌")
+    if (ob.get("vix_fut_pct") or 0) >= 5:
+        dn_day.append(f"VIX 期貨 {ob['vix_fut_pct']:+.1f}%（升波，殺跌易走擴）")
+
+    def cell(lst):
+        return "、".join(lst) if lst else "無支持證據"
+
+    rows = ["| 路徑 | 開盤方向證據（程序側） | 日內走向證據（程序側） | 概率傾向（模型填） |",
+            "|---|---|---|---|"]
+    rows.append(f"| 高開高走 | 多頭開盤票 {len(up_open)}：{cell(up_open)} | 上行日內票 {len(up_day)}：{cell(up_day)} | __ |")
+    rows.append(f"| **高開低走（反轉）** | 多頭開盤票 {len(up_open)}：{cell(up_open)} | 下行日內票 {len(dn_day)}：{cell(dn_day)} | __ |")
+    rows.append(f"| **低開高走（反轉）** | 空頭開盤票 {len(dn_open)}：{cell(dn_open)} | 上行日內票 {len(up_day)}：{cell(up_day)} | __ |")
+    rows.append(f"| 低開低走 | 空頭開盤票 {len(dn_open)}：{cell(dn_open)} | 下行日內票 {len(dn_day)}：{cell(dn_day)} | __ |")
+    return ("\n".join(rows)
+            + f"\n\n> 反轉共振計分 {dv.get('reversal_risk_score', 0)}/4；"
+              "反轉＝高開低走 或 低開高走；模型必須對四條路徑都給出觸發條件與失效條件，"
+              "且「概率傾向」四條之和應≈100%（含區間震盪）。")
+
+
+def markdown_table(derived: dict) -> str:
+    ob = derived.get("open_bias") or {}
+    st = derived.get("structure") or {}
+    fl = derived.get("flow") or {}
+    tc = derived.get("technicals") or {}
+    rows = ["| 派生指標（程式計算，模型不得重算） | 數值 |", "|---|---|"]
+
+    def add(label, v, fmt="{:+.2f}"):
+        if v is None:
+            rows.append(f"| {label} | 暫缺 |")
+        else:
+            rows.append(f"| {label} | {fmt.format(v) if isinstance(v, (int, float)) else v} |")
+
+    add("七巨頭常規盤漲跌幅均值 %", ob.get("us_megacap_close_pct_mean"))
+    add(("七巨頭盤前漲跌幅均值 %（注意：非盤後）" if ob.get("ext_is_pre_market")
+         else "七巨頭盤後漲跌幅均值 %"), ob.get("us_megacap_ah_pct_mean"))
+    add("ADR 正式盤折溢價均值 %", ob.get("adr_discount_mean"))
+    add(f"ADR 盤後折溢價均值 %（覆蓋 {ob.get('adr_ah_coverage')}/有盤後之 ADR）", ob.get("adr_discount_ah_mean"))
+    add("KWEB 盤後 %", ob.get("kweb_ah_pct"))
+    add("FXI 盤後 %", ob.get("fxi_ah_pct"))
+    add("標普期貨 %", ob.get("es_pct"))
+    add("納指期貨 %", ob.get("nq_pct"))
+    add("A50 期貨 %", ob.get("a50_pct"))
+    add("VIX 期貨 %", ob.get("vix_fut_pct"))
+    add("恒指参考收盤（上一交易日）", ob.get("hk_reference_close"), "{:,.2f}")
+    add("隱含跳空指向（夜期−參考收盤，點）", ob.get("implied_gap_pts"), "{:+.1f}")
+    if ob.get("implied_gap_note"):
+        rows.append(f"| 指向口徑 | {ob['implied_gap_note']} |")
+    add("夜期基差（點）", st.get("basis"), "{:+.1f}")
+    add("上一交易日收盤在當日區間位置（0=日低,1=日高）", derived.get("last_day_close_position"), "{:.2f}")
+    ldp = derived.get("last_day_path") or {}
+    if ldp:
+        add(f"上一交易日自身路徑（{ldp.get('date')}）", ldp.get("path"), "{}")
+        add("　其開盤跳空 / 收盤較開盤（點）",
+            f"{ldp.get('gap_pts'):+.0f} / {ldp.get('close_minus_open_pts'):+.0f}", "{}")
+    add("牛證重貨帶相對現貨（點；正=帶在現貨下方，回落可殺牛）", st.get("dist_to_bull_heavy_pts"), "{:+.0f}")
+    add("熊證重貨帶相對現貨（點；正=帶在現貨上方，上破可殺熊）", st.get("dist_to_bear_heavy_pts"), "{:+.0f}")
+    add("牛證六日街貨趨勢", st.get("bull_6d_trend"), "{}")
+    add("熊證六日街貨趨勢", st.get("bear_6d_trend"), "{}")
+    add("南向 5 日合計（億）", fl.get("south_5d_sum"))
+    add("南向連續天數/方向", (f"{fl.get('south_streak_days')} 日{fl.get('south_streak_dir')}"
+                              if fl.get("south_streak_days") else None), "{}")
+    add("恒指 5 日漲跌幅 %", tc.get("hsi_5d_change_pct"))
+    add("現價 vs MA5 %", tc.get("spot_vs_ma5_pct"))
+    add("反轉共振計分（0-4）", derived.get("reversal_risk_score"), "{}")
+    md = "\n".join(rows)
+    clues = derived.get("reversal_clues") or []
+    if clues:
+        md += "\n\n**反轉/延續線索（程式按閾值生成）：**\n\n" + "\n".join(f"- {c}" for c in clues)
+    md += "\n\n**四條開盤路徑的證據骨架（程序側，概率由模型填）：**\n\n" + path_grid(derived)
+    return md

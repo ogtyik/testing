@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from pathlib import Path
 from typing import Optional
 
@@ -171,6 +172,33 @@ def _strip_reasoning(md_text: str) -> str:
     return md_text
 
 
+def _digest_line(md_text: str, label: str) -> Optional[str]:
+    """从正文里抽出程序生成的「时窗 / 结构化预测」摘要，供 Discord 顶部一行看清口径。"""
+    if label == "window":
+        m = re.search(r"採集時窗：(.+)", md_text)
+        return m.group(1).strip() if m else None
+    m = re.search(r"【預測】(.+)", md_text)
+    if not m:
+        return None
+    kv = dict(re.findall(r"([a-z_]+)=([^;]+)", m.group(1)))
+    parts = []
+    if kv.get("direction"):
+        parts.append(f"開盤 {kv['direction'].strip()}")
+    if kv.get("gap_range"):
+        parts.append(f"跳空 {kv['gap_range'].strip()} 點")
+    if kv.get("intraday"):
+        parts.append(f"全日 {kv['intraday'].strip()}")
+    rp = kv.get("reversal_prob")
+    if rp:
+        try:
+            parts.append(f"反轉概率 {float(rp) * 100:.0f}%")
+        except ValueError:
+            pass
+    if kv.get("base_low") and kv.get("base_high"):
+        parts.append(f"區間 {kv['base_low'].strip()}~{kv['base_high'].strip()}")
+    return " ｜ ".join(parts) if parts else None
+
+
 def _build_embed(md_text: str, date: str):
     """構建單個 Embed：四欄位（開盤總判斷/開盤預測總結/隔夜美股與盤後/宏觀與資產）。"""
     groups = _group_sections(md_text)
@@ -185,9 +213,16 @@ def _build_embed(md_text: str, date: str):
         used += len(name) + len(body)
         if used > _EMBED_TOTAL_MAX:
             break
+    path = _digest_line(md_text, "path")
+    if path:
+        fields.append({"name": "🎯 開盤路徑（程式解析結構化預測）", "value": path[:600], "inline": False})
+    desc = "文字版為重點摘要（數據表以附件呈現），完整正文請查看附件 briefing.md"
+    win = _digest_line(md_text, "window")
+    if win:
+        desc += f"\n採集時窗：{win[:200]}"
     return {
         "title": f"📊 港股盤前簡報 {date}",
-        "description": "文字版為重點摘要（數據表以附件呈現），完整正文請查看附件 briefing.md",
+        "description": desc,
         "color": 0xDC2626,
         "fields": fields,
     }

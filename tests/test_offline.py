@@ -83,7 +83,8 @@ check("正文注入成功（未走附录）", "附錄：程式產生的關鍵數
 check("推理链保留", "推理鏈樣例" in md)
 render.render_html(data, content, tmp)
 html = (tmp / "briefing.html").read_text(encoding="utf-8")
-check("HTML 含 5 个图表容器", all(x in html for x in ("chart_street", "chart_trend", "chart_adr", "chart_ah", "chart_south")))
+check("HTML 含 7 个图表容器", all(x in html for x in ("chart_street", "chart_trend", "chart_adr", "chart_ah",
+                                                     "chart_south", "chart_cbbc6", "chart_path")))
 check("HTML 含 ADR 盘后柱数据", "-4.16" in html)
 check("HTML 表格被渲染", "<table>" in html and "<th>常規盤收盤</th>" in html)
 
@@ -160,6 +161,7 @@ check("解析 direction/gap/prob", pr and pr["direction"] == "低開" and pr["ga
       and pr["gap_high"] == -40 and pr["prob"] == 0.55)
 check("无结构行时返回 None", predict.extract_prediction("沒有結構化預測", "2026-10-29", 1.0) is None)
 st = {"predictions": [pr]}
+pr["run_phase"] = "pre_open"     # v3：回填只认有 run_phase 的记录（v2 遗留记录会被跳过）
 hist = [{"date": "2026-10-28", "open": 23050.0, "close": 23094.83},
         {"date": "2026-10-29", "open": 23010.0, "close": 22958.65}]
 new = predict.backfill(st, hist)
@@ -182,6 +184,165 @@ flagged = verify.verify_numbers(bad, data)
 check("捏造数字被抓出（≥3 个）", len(flagged) >= 3)
 check("可疑项带上下文", flagged and "上下文" in flagged[0])
 check("日期/时间不被误判", verify.verify_numbers("數據時點 2026-10-29 16:08:28（ET 16:00）", data) == [])
+
+print("== v3：数值字符串溯源 / 街货顺序 / 派生指标 / 时窗 / 路径回填 ==")
+import datetime as _dtm  # noqa: E402
+
+from briefing import derived as _derived  # noqa: E402
+from briefing import timing as _timing  # noqa: E402
+
+# 1) 恒生街货接口把数值当字符串返回（曾导致「8679 找不到依据」的误报）
+_fake_pool = {"cbbc_street": {"history": {"bull": ["7468.77", "8679.37"], "bear": ["6188.07", "9377.56"]}}}
+check("数值字符串进溯源池（不误报 8679/7469）",
+      verify.verify_numbers("牛證街貨由 8679 遞減至 7469；熊證由 6188 增至 9378", _fake_pool) == [])
+check("前导零代码不入池（00700 仍会被当可疑）",
+      len(verify.verify_numbers("某股 700.5 元", {"hk": {"00700": "代碼"}})) >= 1)
+
+# 2) 街货 history 顺序：接口第 0 项＝最新，程序必须改成「舊→新」
+class _Resp:
+    status_code = 200
+
+    def __init__(self, js):
+        self._js = js
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return self._js
+
+
+_js = {"mainData": [{"ty": "bull", "fr": "23000", "d1": "1000", "d2": "900"},
+                    {"ty": "bear", "fr": "23400", "d1": "500", "d2": "600"}],
+       "furtherData": {"sdate": "2026-10-29",
+                       "sumBull": ["7468.77", "8679.37"], "sumBear": ["9377.56", "6188.07"],
+                       "udates": ["2026-10-29", "2026-10-22"]}}
+_orig_get = sources.requests.get
+sources.requests.get = lambda *a, **k: _Resp(_js)
+try:
+    cs = sources.collect_cbbc_street("2026-10-29")
+finally:
+    sources.requests.get = _orig_get
+check("街货 history 改为舊→新", cs["history"]["bull"] == [8679.37, 7468.77] or
+      [round(x, 2) for x in cs["history"]["bull"]] == [8679.37, 7468.77])
+check("history 为浮点而非字符串", all(isinstance(x, float) for x in cs["history"]["bull"]))
+check("dates 同步升序", cs["history"]["dates"] == ["2026-10-22", "2026-10-29"])
+check("重货带存在", bool(cs.get("bull_heavy")) and bool(cs.get("bear_heavy")))
+
+# 3) 东财 push2 被拦（返回非 JSON）时必须一次置死、不重试
+class _BadResp:
+    status_code = 200
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        raise ValueError("Expecting value: line 1 column 1 (char 0)")
+
+
+calls = {"n": 0}
+
+
+def _bad_get(*a, **k):
+    calls["n"] += 1
+    return _BadResp()
+
+
+sources.requests.get = _bad_get
+sources._EM_STATE["dead"] = False
+try:
+    em = sources.em_index_snapshot([("日經225", "100.N225"), ("道瓊斯", "100.DJIA"),
+                                    ("標普500", "100.SPX")])
+finally:
+    sources.requests.get = _orig_get
+dead = sources._EM_STATE["dead"]
+sources._EM_STATE["dead"] = False
+check("push2 被拦时只探一次即置死", em == {} and dead is True and calls["n"] == 1)
+
+# 4) 派生指标（模块 11 四路径的判定输入）
+dv = _derived.compute(sample_data())
+check("open_bias 有七巨头 AH 均值", dv["open_bias"]["us_megacap_ah_pct_mean"] is not None)
+check("structure 有距牛熊重货带点数",
+      dv["structure"].get("dist_to_bull_heavy_pts") is not None
+      or dv["structure"].get("dist_to_bear_heavy_pts") is not None)
+check("六日街货趋势按「舊→新」判定", dv["structure"].get("bull_6d_trend") == "递增")
+check("南向连续性被算出", isinstance(dv["flow"].get("south_streak_days"), int))
+check("反转线索是列表", isinstance(dv["reversal_clues"], list))
+_old = sample_data()
+_old["cbbc_street"]["history"] = {"bull": [7468.77, 8679.37], "bear": [9377.5, 6188.0]}  # v2 快照：无 order
+check("旧快照无序列方向 → 街货趋势标为未知（不给方向错误线索）",
+      "未知" in str(_derived.compute(_old)["structure"].get("bull_6d_trend")))
+check("派生表可渲染", "反轉共振計分" in _derived.markdown_table(dv))
+d3 = sample_data()
+d3["derived"] = dv
+check("派生表进入模块 11 注入清单", "預測" in render.build_tables(d3))
+
+# 5) 时窗判定：盘前 vs 盘中（cron-job.org 触发时刻漂移的情况）
+utc = _dtm.timezone.utc
+t_pre = _timing.describe(_dtm.datetime(2026, 10, 30, 0, 30, tzinfo=utc),
+                         {"as_of_date": "2026-10-29"}, {"spx": {"as_of_et_date": "2026-10-29"}},
+                         [{"after_hours": {"as_of_et_date": "2026-10-29"}}])
+check("盘前窗：预测对应今日", t_pre["hk_phase"] == "pre_open" and t_pre["target_date"] == "2026-10-30")
+t_mid = _timing.describe(_dtm.datetime(2026, 10, 30, 7, 40, tzinfo=utc),
+                         {"as_of_date": "2026-10-30"}, {},
+                         [{"after_hours": {"as_of_et_date": "2026-10-29"}}])
+check("盘中窗：预测对应下一交易日（周五→周一）",
+      t_mid["hk_phase"] == "intraday" and t_mid["target_date"] == "2026-11-02")
+check("盘后数据口径可判定（已收市）", t_mid["ah_status"] == "settled")
+check("夏令时下 00:30 UTC 采集会被标为进行中", t_pre["ah_status"] in ("live", "settled"))
+
+# 6) 预测：四条路径 + 反转概率的回填与统计
+st2 = {"predictions": [{"date": "2026-10-30", "direction": "高開", "gap_low": 20, "gap_high": 120,
+                        "intraday_path": "高開高走", "reversal_prob": 0.2, "run_phase": "pre_open",
+                        "base_low": 23200, "base_high": 23600, "prob": 0.5,
+                        "ref_close": 23000.0, "evaluated": False}]}
+h2 = [{"date": "2026-10-29", "open": 22900, "high": 23050, "low": 22850, "close": 23000},
+      {"date": "2026-10-30", "open": 23100, "high": 23150, "low": 22800, "close": 22860}]
+n2 = predict.backfill(st2, h2)
+check("高开低走被识别为反转路径",
+      n2[0]["actual_path"] == "高開低走" and n2[0]["actual_reversal"] is True)
+check("路径判错（预测高開高走）", n2[0]["path_hit"] is False)
+check("反转概率 Brier=0.64（预测 0.2 但实际反转）", n2[0]["reversal_brier"] == 0.64)
+s2 = predict.stats(st2)
+check("路径/反转统计进入 stats", s2["path_n"] == 1 and s2["reversal_actual_rate"] == 100.0)
+check("回填表含路径列", "實際路徑" in predict.review_markdown(st2))
+pr = predict.extract_prediction(
+    "【預測】direction=高開; gap_range=20~120; intraday=高開低走; reversal_prob=0.55; "
+    "base_low=23200; base_high=23600; prob=0.5; key_signal=night_futures", "2026-10-30", 23000.0)
+check("解析 intraday/reversal_prob", pr["intraday_path"] == "高開低走" and pr["reversal_prob"] == 0.55)
+st3 = {"predictions": [{"date": "2026-10-30", "direction": "低開", "gap_low": -200, "gap_high": -80,
+                        "ref_close": 22958.65, "evaluated": False}]}
+check("v2 遗留记录（无 run_phase）不参与回填", predict.backfill(st3, h2) == [])
+check("v2 遗留记录被标注跳过原因", bool(st3["predictions"][0].get("skipped_reason")))
+
+# 7) 全源失败时的健壮性：_validate_data 不能被 None 带崩；core_data_ok 要拦下空简报
+try:
+    _vn = sources._validate_data({"us_market": {"indices": {"spx": None}}, "adr": {"rows": None},
+                                  "futures": {"hsi_cash": None, "futures": None},
+                                  "southbound": {"latest": None}, "us_afterhours": {"rows": None}})
+    check("_validate_data 對 None 字段不崩", isinstance(_vn, list))
+except Exception as e:  # noqa: BLE001
+    check(f"_validate_data 對 None 字段不崩（{e}）", False)
+check("核心數據全缺 → core_data_ok=False",
+      sources.core_data_ok({"us_market": {"indices": {"spx": None}}})[0] is False)
+check("兩組可用 → core_data_ok=True",
+      sources.core_data_ok({"hk_stocks": {"stocks": {"00700": {}}},
+                            "futures": {"futures": {"last": 1}}})[0] is True)
+
+# 8) Discord 摘要：时窗行 + 结构化预测行
+from briefing import notify as _notify  # noqa: E402
+
+_md = ("> 採集時窗：盤前窗（2026-10-30 08:31（北京/港時間））｜ 美股盤後口徑：settled ｜ "
+       "本期預測對應交易日：2026-10-30\n"
+       "【預測】direction=高開; gap_range=20~120; intraday=高開低走; reversal_prob=0.55; "
+       "base_low=23200; base_high=23600; prob=0.5; key_signal=night_futures\n")
+win = _notify._digest_line(_md, "window")
+pat = _notify._digest_line(_md, "path")
+check("Discord 时窗摘要", bool(win) and "盤前窗" in win)
+check("Discord 路径摘要含反轉概率", pat and "高開低走" in pat and "反轉概率 55%" in pat)
+emb = _notify._build_embed("# 标题\n\n## 1. 隔夜美股盤後分析\n内容 A\n\n" + _md, "2026-10-30")
+check("Embed 带路径字段", any("開盤路徑" in f["name"] for f in emb["fields"]))
+check("Embed 描述含时窗", "採集時窗" in emb["description"])
 
 print()
 for p in (".tmp_out",):

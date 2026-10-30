@@ -37,6 +37,20 @@ def _iter_numbers(obj: Any) -> Iterable[float]:
         v = float(obj)
         if v == v:
             yield v
+    elif isinstance(obj, str):
+        # 有些源把数值当字符串返回（恒生街货 sumBull、CCASS 持股 "1,234,567"）。
+        # 不收：股票代码类（前导零，如 "00700"）、年份/日期/时间串——否则会掩盖真幻觉。
+        s = obj.strip().replace(",", "")
+        if not re.fullmatch(r"-?\d{1,15}(\.\d+)?", s):
+            return
+        if s.startswith("0") and len(s) > 2:
+            return
+        try:
+            v = float(s)
+        except ValueError:
+            return
+        if v == v and not (1900 <= abs(v) <= 2100 and float(v).is_integer()):
+            yield v
     elif isinstance(obj, dict):
         for v in obj.values():
             yield from _iter_numbers(v)

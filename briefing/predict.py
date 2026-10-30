@@ -59,9 +59,14 @@ def extract_prediction(content: str, briefing_date: str, ref_close: Optional[flo
         gap_low, gap_high = (a, b) if a is not None and b is not None and a <= b else (b, a)
     elif _to_num(gr) is not None:
         gap_low = gap_high = _to_num(gr)
+    intraday = (kv.get("intraday") or "").strip()
+    if intraday not in ("高開高走", "高開低走", "低開高走", "低開低走", "區間震盪"):
+        intraday = None          # 老版本模型没输出该字段时留空，不影响其余回填
     return {
         "date": briefing_date,
         "direction": direction,
+        "intraday_path": intraday,
+        "reversal_prob": _to_num(kv.get("reversal_prob")),
         "gap_low": gap_low, "gap_high": gap_high,
         "base_low": _to_num(kv.get("base_low")), "base_high": _to_num(kv.get("base_high")),
         "prob": _to_num(kv.get("prob")),
@@ -72,7 +77,7 @@ def extract_prediction(content: str, briefing_date: str, ref_close: Optional[flo
 
 
 def _actual_gap(hist: list[dict], date: str) -> Optional[dict]:
-    """在恒指日 K 里找 date 当天的 open 与上一交易日 close → 实际跳空点数。"""
+    """在恒指日 K 里找 date 当天的 open/high/low/close 与上一交易日 close。"""
     for i, bar in enumerate(hist):
         if bar.get("date") == date:
             op = bar.get("open")
@@ -82,8 +87,24 @@ def _actual_gap(hist: list[dict], date: str) -> Optional[dict]:
             if prev_close is None:
                 return None
             return {"open": op, "prev_close": prev_close, "close": bar.get("close"),
+                    "high": bar.get("high"), "low": bar.get("low"),
                     "gap": round(op - prev_close, 2)}
     return None
+
+
+def _classify_path(gap: float, close: float, open_: float) -> str:
+    """按「跳空方向 + 日内方向」把实际走势归到四条路径（或区间震荡）。
+
+    口径：|gap| <= DIR_FLAT_PT 视为平开；|close-open| <= DIR_FLAT_PT 视为日内横盘。
+    """
+    if abs(close - open_) <= DIR_FLAT_PT:
+        return "區間震盪"
+    up_day = close > open_
+    if abs(gap) <= DIR_FLAT_PT:
+        return "高開高走" if up_day else "高開低走"      # 平开按日内方向命名（便于统计）
+    if gap > 0:
+        return "高開高走" if up_day else "高開低走"
+    return "低開高走" if up_day else "低開低走"
 
 
 def backfill(state: dict, hsi_hist: list[dict]) -> list[dict]:
@@ -92,6 +113,12 @@ def backfill(state: dict, hsi_hist: list[dict]) -> list[dict]:
     newly: list[dict] = []
     for p in preds:
         if p.get("evaluated"):
+            continue
+        # v3 迁移保护：v2 的记录没有 run_phase，无法判断当时是在开盘前还是盘中写的预测
+        # （实测 10-30 那次 15:36 触发，预测已落在当天开盘之后）→ 直接跳过，不污染命中率
+        if not p.get("run_phase"):
+            p.update({"evaluated": True,
+                      "skipped_reason": "v2 遗留記錄無 run_phase（無法確認預測時點在開盤前/盤中）→ 不計入命中率"})
             continue
         act = _actual_gap(hsi_hist, p["date"])
         if not act:
@@ -111,8 +138,20 @@ def backfill(state: dict, hsi_hist: list[dict]) -> list[dict]:
         if p.get("base_low") is not None and p.get("base_high") is not None and act.get("close") is not None:
             rngday_hit = p["base_low"] <= act["close"] <= p["base_high"]
         p.update({"evaluated": True, "actual_open": act["open"], "actual_close": act["close"],
+                  "actual_high": act.get("high"), "actual_low": act.get("low"),
                   "actual_gap": gap, "actual_direction": actual_dir,
                   "direction_hit": dir_hit, "gap_range_hit": rng_hit, "day_range_hit": rngday_hit})
+        # v3：日内路径（高開低走 / 低開高走 这类反转）
+        act_path = _classify_path(gap, act["close"] or act["open"], act["open"])
+        p["actual_path"] = act_path
+        p["actual_reversal"] = act_path in ("高開低走", "低開高走")
+        if p.get("intraday_path"):
+            p["path_hit"] = (p["intraday_path"] == act_path)
+        if p.get("reversal_prob") is not None:
+            # 概率校准用：Brier 分数（越小越准），以及方向上是否判对「有没有反转」
+            pred_r = max(0.0, min(1.0, float(p["reversal_prob"])))
+            p["reversal_brier"] = round((pred_r - (1.0 if p["actual_reversal"] else 0.0)) ** 2, 4)
+            p["reversal_call_hit"] = (pred_r >= 0.5) == p["actual_reversal"]
         newly.append(p)
     return newly
 
@@ -129,12 +168,23 @@ def stats(state: dict) -> dict:
     bn = sum(1 for p in ev if p.get("day_range_hit") is not None)
     mae = round(sum(abs(p.get("actual_gap", 0) - ((p.get("gap_low", 0) + p.get("gap_high", 0)) / 2))
                     for p in ev if p.get("gap_low") is not None) / max(rn, 1), 1) if rn else None
+    # v3：路径（反转）统计
+    pn = [p for p in ev if p.get("path_hit") is not None]
+    ph = sum(1 for p in pn if p.get("path_hit"))
+    rv = [p for p in ev if p.get("reversal_brier") is not None]
+    rev_actual = sum(1 for p in ev if p.get("actual_reversal"))
     return {"n": n, "direction_hit": dh, "direction_rate": round(dh / n * 100, 1),
             "gap_range_hit": rh, "gap_range_n": rn,
             "gap_range_rate": round(rh / rn * 100, 1) if rn else None,
             "day_range_hit": bh, "day_range_n": bn,
             "day_range_rate": round(bh / bn * 100, 1) if bn else None,
-            "gap_mae": mae}
+            "gap_mae": mae,
+            "path_hit": ph, "path_n": len(pn),
+            "path_rate": round(ph / len(pn) * 100, 1) if pn else None,
+            "reversal_actual_rate": round(rev_actual / n * 100, 1),
+            "reversal_brier": round(sum(p["reversal_brier"] for p in rv) / len(rv), 4) if rv else None,
+            "reversal_call_hit": sum(1 for p in rv if p.get("reversal_call_hit")),
+            "reversal_call_n": len(rv)}
 
 
 def review_markdown(state: dict, limit: int = 10) -> str:
@@ -142,19 +192,31 @@ def review_markdown(state: dict, limit: int = 10) -> str:
     ev = [p for p in (state.get("predictions") or []) if p.get("evaluated")]
     if not ev:
         return "## 附錄：開盤預測回填\n\n目前尚無可回填的歷史預測（首次運行，或日 K 還未覆蓋預測日）。\n"
-    rows = ["| 預測日 | 預測方向 | 預測跳空(點) | 實際跳空(點) | 實際方向 | 方向 | 跳空區間 | 全日區間 |",
-            "|---|---|---|---|---|---|---|---|"]
+    rows = ["| 預測日 | 預測方向 | 預測跳空(點) | 實際跳空(點) | 預測路徑 | 實際路徑 | 路徑 | 反轉概率 | 實際反轉 | Brier |",
+            "|---|---|---|---|---|---|---|---|---|---|"]
     for p in ev[-limit:]:
         gr = ("—" if p.get("gap_low") is None else f"{p['gap_low']:+.0f}~{p['gap_high']:+.0f}")
         mark = lambda b: "—" if b is None else ("✓" if b else "✗")  # noqa: E731
+        rp = p.get("reversal_prob")
+        br = p.get("reversal_brier")
         rows.append(f"| {p['date']} | {p.get('direction')} | {gr} | {p.get('actual_gap'):+.0f} "
-                    f"| {p.get('actual_direction')} | {mark(p.get('direction_hit'))} "
-                    f"| {mark(p.get('gap_range_hit'))} | {mark(p.get('day_range_hit'))} |")
+                    f"| {p.get('intraday_path') or '—'} | {p.get('actual_path') or '—'} "
+                    f"| {mark(p.get('path_hit'))} | {('%0.2f' % rp) if rp is not None else '—'} "
+                    f"| {'是' if p.get('actual_reversal') else '否'} "
+                    f"| {('%0.3f' % br) if br is not None else '—'} |")
     s = stats(state)
     head = (f"**累計統計（n={s['n']}）**：方向命中率 {s.get('direction_rate')}%（{s.get('direction_hit')}/{s['n']}）"
+            + (f"；路徑命中率 {s.get('path_rate')}%（{s.get('path_hit')}/{s.get('path_n')}）" if s.get("path_n") else "")
             + (f"；跳空區間命中率 {s.get('gap_range_rate')}%（{s.get('gap_range_hit')}/{s.get('gap_range_n')}）" if s.get("gap_range_n") else "")
             + (f"；全日區間命中率 {s.get('day_range_rate')}%（{s.get('day_range_hit')}/{s.get('day_range_n')}）" if s.get("day_range_n") else "")
-            + (f"；跳空預測平均絕對誤差 {s.get('gap_mae')} 點" if s.get("gap_mae") is not None else ""))
+            + (f"；跳空預測平均絕對誤差 {s.get('gap_mae')} 點" if s.get("gap_mae") is not None else "")
+            + f"；實際出現反轉（高開低走/低開高走）的比例 {s.get('reversal_actual_rate')}%"
+            + (f"；反轉概率 Brier {s.get('reversal_brier')}（判定正確 {s.get('reversal_call_hit')}/{s.get('reversal_call_n')}）"
+               if s.get("reversal_call_n") else "")
+            )
     return ("## 附錄：開盤預測回填（程式自動統計，非模型推演）\n\n" + head + "\n\n" + "\n".join(rows)
             + "\n\n> 口徑：實際跳空 = 預測日恒指開盤 − 上一交易日收盤（點）。"
-            f"平開判定 |gap|≤{DIR_FLAT_PT:.0f} 點，區間震盪判定 |gap|≤{DIR_RANGE_PT:.0f} 點。")
+            f"平開判定 |gap|≤{DIR_FLAT_PT:.0f} 點，區間震盪判定 |gap|≤{DIR_RANGE_PT:.0f} 點。"
+            "路徑判定：先按跳空定「高開/低開/平開」，再按「收盤 vs 開盤」定「高走/低走」，"
+            f"兩者組合為四條路徑；|收盤−開盤|≤{DIR_FLAT_PT:.0f} 點記為區間震盪。"
+            "反轉 = 高開低走 或 低開高走；Brier 為反轉概率的均方误差（0 完美，越小越好）。")

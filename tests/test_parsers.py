@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """解析函数单元测试（v2）：用固定字符串断言字段映射，防「字段错位」这类最贵的 bug 回归。
 
 v2 新增断言：
@@ -111,6 +111,25 @@ check("'Oct 29 04:00PM EDT' → 2026-10-29",
 check("'Oct 29, 2026, 7:59 PM EDT' → 2026-10-29",
       str(sources._parse_et_stamp("Oct 29, 2026, 7:59 PM EDT")) == "2026-10-29")
 check("空/None → None", sources._parse_et_stamp("") is None and sources._parse_et_stamp(None) is None)
+
+print("== v3：_gb_session_window（gb_ 的 f[21..24] 到底是盘后还是盘前）==")
+check("08:01PM EDT → after_hours", sources._gb_session_window("Oct 29 08:01PM EDT") == "after_hours")
+check("04:32PM EDT → after_hours", sources._gb_session_window("Oct 29 04:32PM EDT") == "after_hours")
+check("08:33AM EDT → pre_market", sources._gb_session_window("Oct 30 08:33AM EDT") == "pre_market")
+check("11:00AM EDT → regular", sources._gb_session_window("Oct 30 11:00AM EDT") == "regular")
+check("02:00AM EDT → other", sources._gb_session_window("Oct 30 02:00AM EDT") == "other")
+check("空串 → None", sources._gb_session_window("") is None)
+_parts = (["騰訊", "210.09", "-0.80", "06:33", "-1.72", "211.00", "213.00", "209.00",
+           "0", "0", "12345"] + [""] * 10
+          + ["210.09", "-1.67", "-3.57", "Oct 30 08:33AM EDT", "Oct 29 04:00PM EDT", "213.66"])
+_pg = sources.parse_gb(",".join(_parts))
+check("parse_gb 带出 window=pre_market",
+      (_pg.get("after_hours") or {}).get("window") == "pre_market")
+_parts2 = list(_parts)
+_parts2[24] = "Oct 29 07:59PM EDT"
+_pg2 = sources.parse_gb(",".join(_parts2))
+check("parse_gb 带出 window=after_hours",
+      (_pg2.get("after_hours") or {}).get("window") == "after_hours")
 
 print("== volume 单位标注（防模型把 4258 万股写成 4.2 万亿）==")
 check("gb volume_unit=股", g and g.get("volume_unit") == "股" and g["volume"] == 42582418)
