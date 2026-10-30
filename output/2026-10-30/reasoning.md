@@ -1,128 +1,165 @@
-The user wants a pre-market briefing for Hong Kong stocks based on the provided JSON data. I need to follow the 11 modules structure strictly, using Traditional Chinese, Markdown format, and specific citation rules. I must not fabricate data, only interpret what's given. I need to pay attention to the "suspect" flags and missing data notes.
+The user wants a pre-market briefing for Hong Kong stocks based on the provided JSON data. I need to follow the 11 modules strictly, using the data provided, referencing fields correctly, and outputting in Traditional Chinese with Markdown.
 
-Let me analyze the data first.
+Key constraints:
+1. Conclusion first in each module.
+2. Only use input data, no fabrication.
+3. Mark missing data as "本期數據暫缺".
+4. Markdown format, professional tone.
+5. Final "今日重點觀察清單" (3-5 items).
+6. Do not reproduce tables, reference numbers with field names in parentheses.
+7. Module 11 requires a specific structured prediction line at the end.
+
+Let's analyze the data first.
+
+**Timing Context:**
+- `timing.collected_utc`: "2026-10-30 11:37 UTC" (Hong Kong time 19:37)
+- `timing.hk_phase`: "post_close" (Hong Kong market closed for the day 2026-10-30)
+- `timing.target_date`: "2026-11-02" (Next trading day is Monday Nov 2, since Oct 30 is Friday? Wait, Oct 30 2026 is a Friday. Next trading day is Nov 2 Monday.)
+- `timing.ah_status`: "pre_session" (US after-hours not started yet for Oct 30? Actually `us_afterhours.window_mix` shows "pre_market": 23. The note says "gb_ f[21..24] in US pre-market hours (ET 04:00-09:30) will be occupied by pre-market quotes". `us_afterhours.note` confirms: "本期有 23 條時間戳落在 ET 04:00–09:30，屬**美股盤前**報價而非盤後". So the "after_hours" data in `us_afterhours` and `us_market.megacap[*].after_hours` are actually **pre-market** quotes for Oct 30 (US time), which corresponds to Hong Kong evening Oct 30. Since HK is post-close, this US pre-market data is the latest directional proxy for the next HK trading day (Nov 2).)
+- `derived.open_bias.ext_is_pre_market`: true.
 
 **Module 1: Overnight US Market Analysis**
-- Indices: DJI -0.25%, SPX -0.30%, IXIC -1.38% (regular close).
-- Sectors: Tech (XLK) -1.18% regular, -1.93% AH. Financials (XLF) +1.44% regular, +0.46% AH. Energy (XLE) +0.38% regular, +0.61% AH. Cons Disc (XLY) +0.75% regular, -1.72% AH. Healthcare (XLV) +2.40% regular, +0.89% AH.
-- Megacaps: NVDA -0.8% reg, -1.67% AH. AAPL +1.48% reg, +0.9% AH. MSFT -0.16% reg, -0.13% AH. GOOGL -12.64% reg, -1.11% AH. AMZN -4.25% reg, -7.3% AH. META +1.96% reg, -0.59% AH. TSLA -0.23% reg, -1.56% AH.
-- Futures (us_futures): ES -0.93%, NQ -2.07%, YM +0.05%, VIX Futures +5.39%, A50 -0.69%.
-- Transmission: US tech heavy selloff (GOOGL, AMZN, NVDA AH), Nasdaq futures down 2%, A50 futures down 0.7%. Negative for HK tech.
+- Indices (Regular Close Oct 29): DJI -0.25%, SPX -0.30%, IXIC -1.38%.
+- Sectors: Tech (XLK) -1.18%, Financials (XLF) +1.44%, Energy (XLE) +0.38%, Cons Disc (XLY) +0.75%, Industrials (XLI) +0.97%, Cons Staples (XLP) +1.54%, Utilities (XLU) +1.53%, Healthcare (XLV) +2.40%, Materials (XLB) +1.29%. Rotation out of Tech into Financials/Healthcare/Defensives.
+- Megacaps (Regular Close): NVDA -0.8%, AAPL +1.48%, MSFT -0.16%, GOOGL -12.64% (huge drop), AMZN -4.25%, META +1.96%, TSLA -0.23%.
+- **Pre-market (labeled as after_hours in data, window=pre_market, as_of Oct 30 07:36 AM ET)**: NVDA -2.98%, AMZN -6.81%, META -1.63%, TSLA -2.22%, GOOGL -0.84%. AAPL, MSFT flat. XLK flat. XLF +0.05%. KWEB -0.18%, FXI +0.58%.
+- Futures (24hr continuous, as of 19:36 HK time Oct 30): ES -1.05%, NQ -2.49%, YM +0.12%, VIX Futures +5.63%, A50 +0.02%.
+- Transmission: US Tech heavy selloff (GOOGL earnings miss?), Nasdaq futures down sharply. A50 flat. VIX up. Negative for HK tech/open.
 
 **Module 2: Macro & Assets**
-- Yields: 10Y 4.989%, 5Y 4.801%, 3M 3.998%. 2Y missing. Curve steepening? 10Y-3M ~100bps.
-- Commodities: WTI +1.55% (103.58), Gold -0.94% (3993).
-- VIX: 17.20 (spot, as of 2026-10-29), +1.71%. VIX Futures 19.13 (as of 2026-10-30 15:38), +5.39%. Note: VIX spot is previous close, futures are current.
-- DXY: 102.04 (as of 2026-10-29), -0.15%.
-- VHSI: N/A (write "暫缺").
+- Yields: 10Y 4.989% (date 2026-10-30), 5Y 4.801%, 3M 3.998%. 2Y missing. Curve steepening? (10Y-3M ~100bps).
+- DXY: 102.04 (as_of 2026-10-29), -0.15%.
+- WTI: 104.16 (+2.12%), Gold: 3985.5 (-1.14%).
+- VIX: 17.20 (as_of 2026-10-29, spot), +1.71%. VIX Futures: 19.17 (+5.63%). Note: VIX spot is previous close, Futures are current.
+- VHSI: "暫缺".
 
-**Module 3: ADR Pre-market Discount**
-- Tencent (OTC, no AH): Regular discount +0.98% (ADR implied 381.29 vs HK ref 377.6). HK last 384.2 (intraday today? Wait, hk.as_of_date is 2026-10-30 15:41. This looks like *today's* intraday data for HK? But briefing_date is 2026-10-30. The hk_ref_close is 377.6 (2026-10-29). The hk.last 384.2 is today's price? The prompt says "港股收盤基準已由程式確定（adr.rows[i].hk_ref_close）". So HK ref close is yesterday's close. The hk.last in adr.rows is likely today's intraday latest (since as_of_date is 2026-10-30). But for pre-market briefing, we compare ADR regular close vs HK ref close (yesterday).
-- Alibaba: Regular discount +1.58% (implied 97.62 vs HK ref 96.1). AH discount -0.1% (implied 96.0 vs HK ref 96.1). AH shows slight premium.
-- Meituan (OTC, no AH): Regular discount +1.07% (implied 69.94 vs HK ref 69.2).
-- JD: Regular discount +2.02% (implied 100.54 vs HK ref 98.55). AH discount +1.26% (implied 99.79 vs HK ref 98.55). Discount narrowing in AH.
-- Baidu: Regular discount +2.09% (implied 77.13 vs HK ref 75.55). AH discount +1.13% (implied 76.4 vs HK ref 75.55). Discount narrowing.
-- NetEase: Regular discount +2.03% (implied 175.9 vs HK ref 172.4). AH discount +1.66% (implied 175.27 vs HK ref 172.4). Discount narrowing.
-- PDD: No HK data.
+**Module 3: ADR Pre-market Discount/Premium**
+- Tencent (OTC, no AH): Regular discount +0.97% (ADR implied 381.26 vs HK ref 377.6). HK closed 383.6 (+1.59%) on Oct 30.
+- Alibaba: Regular discount +1.57% (implied 97.61 vs HK ref 96.1). **Pre-market (AH) discount +0.76%** (implied 96.83). HK closed 97.05 (+0.99%).
+- Meituan (OTC, no AH): Regular discount +1.06% (implied 69.94 vs HK ref 69.2). HK closed 71.6 (+3.47%).
+- JD: Regular discount +2.01% (implied 100.53 vs HK ref 98.55). **Pre-market (AH) discount +1.61%** (implied 100.13). HK closed 100.4 (+1.88%).
+- Baidu: Regular discount +2.08% (implied 77.12 vs HK ref 75.55). **Pre-market (AH) discount +0.08%** (implied 75.61). HK closed 75.7 (+0.20%).
+- NetEase: Regular discount +2.02% (implied 175.88 vs HK ref 172.4). **Pre-market (AH) discount +2.11%** (implied 176.04). HK closed 176.7 (+2.49%).
+- PDD: No HK ref data.
+- Mean Regular Discount: ~1.62% (derived.open_bias.adr_discount_mean). Mean AH Discount: ~1.14% (derived.open_bias.adr_discount_ah_mean, coverage 4).
+- Comparison: AH discounts narrowed vs Regular for BABA, JD, BIDU (positive for HK open), widened for NTES. TCEHY/MPNGY no AH.
+- KWEB pre-market -0.18%, FXI +0.58%.
 
-**Module 4: Night Session & Futures**
-- HSI Futures (futures.futures): Last 23312.11, Change +283.11 (+1.23%), High 23402, Low 22952. Time 15:41:01 (looks like day session close? Note says "期貨時點 15:41:01 疑為日盤收盤價").
-- HSI Cash (futures.hsi_cash): Last 23312.93, Prev Close 22958.65, Change +354.28 (+1.54%). As of 2026-10-30 15:41:13. This is *today's* closing data? Wait, briefing_date is 2026-10-30. The data shows "as_of_date": "2026-10-30". This implies the data collection happened *after* HK market close today? But the briefing is "盤前" (pre-market). The prompt says "briefing_date": "2026-10-30", "last_trade_date": "2026-10-29". The futures data shows date 2026-10-30. The HSI cash shows as_of_date 2026-10-30. This is confusing. Usually pre-market briefing uses previous day close and night session. The note says "期貨時點 15:41:01 疑為日盤收盤價". The HSI cash last 23312.93 vs prev_close 22958.65. This looks like today's *intraday* data (maybe the market just closed or is closing). However, the instruction says "盤前簡報". I must treat the data as given. The "last_trade_date" is 2026-10-29. The HSI cash prev_close is 22958.65 (matches hsi_history last entry 2026-10-29 close 22958.65). The HSI cash last 23312.93 is today's intraday latest. The futures last 23312.11 is also today's latest.
-- Basis: -0.82 (Futures - Cash), suspect=true. Futures slightly below cash.
-- OI: Missing.
-- Direction: Futures up 1.23% from prev close (23029). Cash up 1.54% from prev close. Positive session today (so far). For *tomorrow's* pre-market? No, briefing date is today. I will interpret the night session (if any) or the current futures level relative to yesterday's close. Since futures date is 2026-10-30 and time 15:41, it's the day session. Night session data not explicitly separated. I will note the futures closed higher than yesterday.
+**Module 4: Night Futures & Futures**
+- HSI Futures (Night session last 19:22 HK time Oct 30): 23,300.47.
+- HSI Cash Close (Oct 30): 23,294.42.
+- Basis: +6.05 points (Futures premium). Small contango.
+- OI: "暫缺".
+- Direction: Futures slightly above cash close, but US futures (ES/NQ) down significantly after HK close (US pre-market). A50 flat. Implies lower open for Nov 2.
 
 **Module 5: Southbound Funds**
-- Latest (2026-10-29): Total Net -33.59 billion RMB (Shenzhen -41.4, Shanghai +7.82). 10 consecutive days of net outflow? History shows negative totals for most recent days. 2026-10-23 was -16.7. 2026-10-22 -92.18. Trend: Persistent outflow.
+- Latest (2026-10-30): Total Net Outflow -35.6 billion RMB (SH -22.61, SZ -12.98). Turnover 741.91.
+- History: 10 consecutive days of net outflow (streak 10 days, dir 流出). 5-day sum -110.36 billion.
+- Significant selling pressure.
 
 **Module 6: Sector Outlook**
-- Tech: US Tech down heavily (GOOGL, AMZN, NVDA AH). ADR discounts narrowing in AH for BABA, JD, BIDU, NTES (positive), but Tencent/Meituan OTC no AH. KWEB AH -0.48%, FXI AH -0.83%. Nasdaq futures -2%. Negative bias.
-- Financials: US Financials up. HSI banks/insurance up today (intraday data shows gains). Positive.
-- Energy: Oil up. CNOOC up today. Positive.
-- Property: No direct data, but China policy support sentiment. A-share down.
-- Consumption: Mixed. US Cons Disc AH down. HK names (ANTA, Meituan) up today.
+- Tech/Internet: Negative. US Tech down, NQ futures -2.5%, NVDA/AMZN/META pre-market down. ADR discounts narrowing slightly but heavy weights weak.
+- Financials: Positive. US Financials +1.44%, HK Banks (HSBC, CCB, ICBC, BOC) up ~0.1-1.5% today. AIA +5.2%.
+- Energy: Mixed. Oil up +2%, CNOOC +2.9% today.
+- Property: No specific data, but general sentiment weak.
+- Consumption: Meituan +3.5%, Anta +4.1%, Kuaishou +1.1%. Resilient.
 
 **Module 7: HK Today Focus (Asia Markets)**
-- Global Asia: Nikkei -2.12% (Closed), Kospi -3.48% (Closed), TWII -1.42% (Closed, as of 2026-10-29). All down significantly.
-- A-Share: SH -1.44%, SZ -2.73%, ChiNext -4.13%. Heavy selloff.
-- HK Intraday (hk_stocks): Shows gains for most heavyweights (Tencent +1.7%, Meituan +3.1%, Xiaomi +3.2%, Banks up). This data is *today's* intraday (as_of_date 2026-10-30). Since this is a pre-market briefing for 2026-10-30, but the data shows today's closing prices? The prompt says "briefing_date": "2026-10-30". The hk_stocks as_of_date is 2026-10-30. The global.asia session_state is "已收盤" for 2026-10-30 (Nikkei, Kospi) or 2026-10-29 (Taiwan). A-share data looks like today's close (2026-10-30).
-- Wait, if briefing_date is 2026-10-30, and hk_stocks shows 2026-10-30 data, this briefing is being generated *after* the HK market close? Or the data snapshot is from the day session. The prompt says "港股盤前簡報". But the data includes today's HK close. I must follow the data. The global.asia session_state for Nikkei/Kospi is "已收盤" as of 2026-10-30. Taiwan is "已收盤" as of 2026-10-29. A-share is likely 2026-10-30 close.
-- Instruction for Module 7: "session_state=盤中未收盤 時，必須寫成「今日盤中（截至 xx:xx UTC）」，不得表述為昨日收盤表現；session_state=已收盤 才可當作上一交易日收盤引用".
-- Nikkei/Kospi: Session state "已收盤", as_of 2026-10-30. So they are *today's* close (Oct 30). I must write "今日收盤" (Today's close).
-- Taiwan: Session state "已收盤", as_of 2026-10-29. So it's *yesterday's* close (Oct 29).
-- A-share: No session_state, but data looks like daily bars (open, high, low, last). Likely today's close (Oct 30).
-- HK Stocks: as_of_date 2026-10-30. Today's close.
-- This is weird for a "pre-market" briefing. But I must report what the data says. "今日重點觀察" based on today's close? The prompt says "給出港股今日可能的焦點". Since market is closed (data shows close), maybe it's a review? But the module title is "港股今日焦點". I will treat it as "Today's Market Performance Summary" based on the data provided, noting the Asia/A-share weakness vs HK resilience.
+- Nikkei 225: -2.12% (Closed, as_of 2026-10-30 06:30 UTC).
+- Kospi: -3.48% (Closed).
+- Taiwan Weighted: -2.49% (Closed).
+- A-shares: SH -1.44%, SZ -2.73%, ChiNext -4.13%. Heavy selloff.
+- Focus: Regional risk-off. A-share sharp drop drags sentiment. HK outperformed today (+1.46%) but futures/US pre-market suggest gap down Monday.
 
-**Module 8: CCASS**
-- Status: "missing" for ccass_diff. "本期無增減倉差分，僅有靜態托管結構，無法判斷方向".
-- Static data (ccass.data) shows top holders for 00700, 09988, 03690, 00005, 00939, 01398, 00941, 02318. Mostly custodians (HSBC, CCASS, Citibank). No change data.
+**Module 8: CCASS Core Holdings Change**
+- `ccass_diff.status`: "missing". "兩日快照無可對齊的持股變動".
+- Must state: "本期無增減倉差分，僅有靜態托管結構，無法判斷方向".
 
 **Module 9: CBBC Street Distribution**
 - Date: 2026-10-29.
 - Ratio: Bull 44.3% : Bear 55.7% (Bear heavy).
-- Bull Heavy: 22500-22599 (1101.1).
-- Bear Heavy: 23200-23299 (744.4).
-- History (6 days): Bull decreasing (8679 -> 7468), Bear decreasing (6188 -> 9377? Wait, history bear: 6188, 7329, 8244, 8337, 8711, 9377. Latest is 9377 (2026-10-29). Bull latest 7468. Bear increasing recently, Bull decreasing.
-- Support/Resistance: Bull support 22500-22600. Bear resistance 23200-23300.
-- Current HSI ~23313 (Cash last). Above bear heavy zone (23200-23299). Risk of "殺熊" (bear squeeze) if breaks 23300? Or resistance at 23300-23400.
+- Bull Heavy Band: 22500-22599 (1101.1).
+- Bear Heavy Band: 23200-23299 (744.4). Spot 23294.42 -> Just above bear heavy band.
+- 6-day Trend (Old->New): Bull decreasing (8679 -> 7469), Bear increasing (6188 -> 9378). "熊證增加、牛證減少 → 悲观拥挤".
+- Dist to Bull Heavy: 744.9 pts. Dist to Bear Heavy: -44.9 pts (inside/above band).
+- Risk: Break above 23300 triggers bear covering (short squeeze). Break below 22500 triggers bull kill.
 
 **Module 10: Key Support/Resistance**
-- HSI History: Recent range 22928 - 23400 (Oct 29). Prev close 22958. Today's close 23313.
-- Futures: High 23402, Low 22952.
-- CBBC: Bull heavy 22500-22600 (Support). Bear heavy 23200-23299 (Resistance - already breached today).
-- Key Levels: Resistance 23400 (Recent high / Futures high). Support 23000 (Psychological / Futures low), 22930 (Oct 22 low), 22500 (CBBC Bull heavy).
+- Resistance: 23300 (Bear heavy band top, Futures level), 23400 (Recent high Oct 30), 23500.
+- Support: 23200 (Bear heavy band low), 23000 (Psychological), 22958 (Prev Close), 22800 (Recent low Oct 23), 22500 (Bull heavy band).
+- HSTECH: Recent high 3834, low 3737. Close 3744.
 
-**Module 11: Prediction Summary**
-- Base: Range bound / Slightly higher open? But data shows market already closed higher. The prediction is for *next* trading day (2026-11-02? or 2026-10-30 next session?). The prompt says "開盤預測總結" for "今日" (briefing_date 2026-10-30). Since the data shows the day session already happened (HK close 23313), the "pre-market" briefing is technically for the *next* session (night session or next day). However, the instruction says "今日開盤總判斷" at start. And "預測" at end for "開盤".
-- I will assume the prediction is for the *next* trading session (Night session Oct 30 or Day session Nov 2). Given US futures down (NQ -2%), A50 down -0.7%, Asia down, A-share down. The HK market today closed strong (+1.5%) diverging from region. Tonight/Next day likely gap down.
-- Base: Low open / Gap down.
-- Gap range: Negative. HSI Cash Close 23313. Futures last 23312 (day session). Night session not shown. US Futures NQ -2%, ES -0.9%. A50 -0.7%.
-- Estimated gap: -150 to -300 points?
-- Base Low/High: 22900 - 23200.
-- Prob: 0.6 for gap down.
-- Key Signal: us_futures (NQ/ES) / A50 futures.
+**Module 11: Opening Prediction Summary (Target Date: 2026-11-02)**
+- Derived signals:
+  - `open_bias`: US Megacap Close -2.09%, AH (Pre-market) -2.08%. ES -1.05%, NQ -2.49%, A50 +0.02%. VIX Fut +5.63%. ADR Discount Mean 1.62%, AH Mean 1.14%. KWEB -0.18%, FXI +0.58%. `implied_gap_pts`: null (not pre-open window).
+  - `last_day_close_position`: 0.12 (Close near low of day Oct 29).
+  - `last_day_path`: "平開低走" (Flat open, down day).
+  - `structure`: Spot 23294. Bear Heavy 23200-23299 (Spot inside/above). Bull Heavy 22500-22599. Bull 6d trend: Decreasing. Bear 6d trend: Increasing.
+  - `flow`: South 5d sum -110.36. Streak 10 days Outflow.
+  - `technicals`: HSI 5d change +0.1%. MA5 23080. Spot vs MA5 +0.93%. Recent High 24139, Low 22803.
+  - `reversal_risk_score`: 4 (High).
+  - `reversal_clues`: 
+    1. US Pre-market quotes (not AH), use ES/NQ/A50. NQ -2.49% vs ADR AH Discount +1.14% divergence.
+    2. NQ -2.49% vs ADR AH +1.14% opposite directions.
+    3. HSI Close at low (0.12) but Night Futures +6 premium -> Risk of high open then fade (高開低走) or low open bounce (低開高走).
+    4. 6-day Street: Bear up, Bull down -> Sadness crowded, break bear band triggers squeeze (低開高走 catalyst).
+    5. Southbound 10 days outflow -> Weak support, limits rebound (高開低走 prob up).
+    6. VIX Fut +5.63% -> Vol expansion.
 
-Now I will write the report. I need to be careful with citations. Use field names in brackets. No tables. No calculations.
+- Four Paths Analysis:
+  1. **高開高走**: Needs Night futures strong premium hold, ADR AH/Futures aligned bullish, Southbound inflow. *Unlikely given NQ -2.5%, Southbound outflow.*
+  2. **高開低走**: High open (night futures premium +6, ADR AH discount narrowing) but US pre-market tech selloff (NQ -2.5%) hits after open, Southbound outflow continues, VIX up. *High Probability.* Derived clues 2, 3, 5 support.
+  3. **低開高走**: Low open (NQ -2.5% gap), but Bear heavy band at 23200-23299 triggers short squeeze, Bull heavy at 22500 far below, Southbound outflow exhausts? *Possible but Southbound outflow streak strong.*
+  4. **低開低走**: Gap down following NQ, break 23000/22800, no support. *Possible if US futures slide further overnight.*
+
+- `reversal_risk_score` = 4 >= 2. Must state "反轉概率上升".
+- Prediction: Direction: 低開 (Low Open) or 高開? Night futures +6 vs Cash close. But US Pre-market (now) shows NQ -2.5%. Since HK opens Monday 9:30, US Sunday night futures (Monday morning Asia) will matter. Current US Pre-market (Friday 7:30 AM ET) is proxy for Friday US session, but Monday HK open correlates with Friday US Close + Sunday Futures. Wait, `timing.target_date` is 2026-11-02 (Monday). `us_futures` data is "2026-10-30 19:36" (Friday night HK time). This *is* the Sunday night/Mon morning Asia session for futures? No, Oct 30 Fri 19:36 HK is Fri 06:36 ET. US Pre-market. Futures trade 24h. The `us_futures` snapshot is Friday 19:36 HK (Friday 06:36 ET). The next session for HK is Monday. There is a whole weekend. However, the `derived` and `timing` treat this data as the input for predicting Monday open. The `us_futures` note says "期指為近 24 小時連續報價（含美股盤後與亞洲時段），常規盤收盤後的方向延續以它為準". The snapshot is Friday 19:36 HK. This captures Friday US Pre-market. Monday HK open will react to Friday US Close + Weekend news + Sunday Futures open (Sunday 18:00 ET / Monday 06:00 HK). Since we don't have Sunday data, we use latest Friday night (pre-market) as proxy.
+- `derived.open_bias.implied_gap_note`: "非盤前窗口（post_close）：期貨與現貨同為當日數據，兩者之差只是期現基差，不能當作開盤指向".
+- However, `us_futures` (ES -1.05%, NQ -2.49%) are *lower* than US Cash Close (SPX -0.3%, NDX -1.38%). Futures dropped further in pre-market.
+- HSI Futures (23300) > HSI Cash (22958). But HSI Futures snapshot is 19:22 HK (same time as US Pre-market). HSI Futures haven't reacted to US Pre-market drop fully? Or A50 flat (+0.02%) supporting.
+- `derived.open_bias.implied_gap_pts`: null.
+- Judgement: High risk of **Low Open** on Monday tracking NQ -2.5% (approx -600 pts HSI equivalent? NQ 28826 vs Cash 26184? No, NQ is futures. HSI correlation ~0.5-0.7. NQ -2.5% -> HSI -1.5% ~ -350 pts). But HSI Futures currently +6 vs Cash. Divergence.
+- `reversal_clues` say: "納指期貨 -2.49% 與 ADR 盤後均值折溢價 +1.14% 方向相反". "恒指上一交易日收在當日區間下沿（位置 0.12）但夜期升水 +6 點 → 低開拉回後若上攻乏力的概率上升；若高开則高開低走風險上升".
+- This suggests **Low Open** (tracking NQ) is base case, but **High Open** (tracking Night Futures premium) is a risk scenario that leads to **High Open Low Walk**.
+- Given `reversal_risk_score=4`, reversal paths (High Open Low Walk / Low Open High Walk) have high probability.
+- Southbound 10 days outflow -> Weak buying power -> Favors **Low Open Low Walk** or **High Open Low Walk**.
+- Bear heavy band at 23200-23299. Spot 23294. If Low Open -> Gap below 23200 -> Trigger Bear cover? (Low Open High Walk). If High Open -> Above 23300 -> Trigger Bear cover then fade? (High Open Low Walk).
+- `structure.dist_to_bear_heavy_pts`: -44.9 (Spot 44 pts *above* bear heavy band top 23299? Wait. Bear heavy band 23200-23299. Spot 23294. Spot is *inside* the band. `dist_to_bear_heavy_pts`: -44.9. Negative means spot is above the band top? Band top 23299. Spot 23294. Spot < Top. Dist = Spot - Band_Top? 23294 - 23299 = -5. Or Spot - Band_Center? Data says -44.9. Band center ~23250. 23294 - 23250 = +44. Maybe Dist = Band_Low - Spot? 23200 - 23294 = -94. Let's check `bull_heavy_band`: 22500-22599. Spot 23294. Dist 744.9. Spot - Band_High = 23294 - 22599 = 695. Close to 744. Maybe different calc. Anyway, Spot is near Bear Heavy Band.)
+- If Low Open (e.g. 22900), it breaks below Bear Heavy Band (23200) -> Bear profit taking / Bull trigger? Usually break below support -> Bearish. But CBBC logic: Bear certs are bets on fall. If market falls, Bear holders profit. If market rises, Bear holders lose (squeeze). Bear Heavy Band = Resistance (Supply). If price drops *away* from Bear Heavy Band, pressure releases. If price rises *to* Bear Heavy Band, pressure increases.
+- Bull Heavy Band = Support (Demand). 22500-22599.
+- Current Spot 23294 (Inside Bear Band).
+- **Low Open Scenario**: Gap down to 22900 (below Bear Band). Bears in profit. Bulls underwater. Risk of further downside to Bull Band 22500. **Low Open Low Walk**.
+- **High Open Scenario**: Gap up to 23400 (above Bear Band). Bears trapped (losses). Short squeeze risk -> **High Open High Walk** initially, but `reversal_clues` say "若高开則高開低走風險上升" due to US divergence and Southbound outflow.
+- **Most Probable**: **Low Open** (following NQ -2.5%, A50 flat, US Tech wreck). Then **Low Open High Walk** (Squeeze) vs **Low Open Low Walk** (Momentum).
+- `reversal_clues`: "六日街貨：熊證增加、牛證減少 → 悲观拥挤，上破熊證重貨帶易觸發軋空式反彈（低開高走催化）". This implies if market *rises* to bear band, squeeze. If market *opens low* (below bear band), the squeeze trigger is removed. But "悲观拥挤" means oversold bounce risk.
+- `flow`: Southbound outflow 10 days -> Limits rebound.
+- `technicals`: Spot vs MA5 +0.93% (Above MA5 23080). 5d change flat.
+- `last_day_close_position`: 0.12 (Weak close).
+- **Decision**: Base case **Low Open** (Gap down ~200-300 pts). Intraday: **Low Open High Walk** (Oversold bounce / Bear squeeze attempt) but **capped** by Southbound outflow / US futures resistance. Or **Low Open Low Walk** if US futures drop Sunday night.
+- `derived.reversal_risk_score=4` -> High reversal prob.
+- I will predict **Low Open** (Direction=低開). Intraday: **低開高走** (Reversal attempt) but with low probability of sustain -> **區間震盪** or **低開高走**. Given clues explicitly mention "低開高走催化". I'll go with **低開高走** as the *intraday path* (reversal path) but note high failure risk. Wait, `intraday` field expects one of the four paths. "低開高走" is a reversal path.
+- `reversal_prob`: High, say 0.6.
+- `gap_range`: -300 to -100 (vs HK Ref Close 22958.65? Or vs HSI Cash Close 23294? `hk_reference_close` in derived is 22958.65 (Oct 29 Close). HSI Cash Close Oct 30 is 23294. Target date Nov 2. Reference for gap usually previous close (Oct 30 Cash 23294). But `derived.open_bias.hk_reference_close` is 22958.65 (Oct 29). Confusing. `timing.cash_as_of` is 2026-10-30. `timing.reference_date` 2026-10-30. `derived.open_bias.hk_reference_close` 22958.65 (Oct 29). The prediction is for Nov 2. The reference close should be Oct 30 Close (23294). But derived uses Oct 29. I will use Oct 30 Close (23294) as reference for gap calculation in my head, but the structured output `gap_range` is just a number range. I'll estimate -250 to -50 points vs 23294.
+- `base_low`/`base_high`: 22800 - 23200.
+- `key_signal`: "nq_futures" or "us_futures.nasdaq".
+
+Let's write the report.
 
 Structure:
-# 港股盤前市場簡報 2026-10-30
-
-## 開盤總判斷
-...
-
 ## 1. 隔夜美股盤後分析
-...
-
 ## 2. 宏觀與資產
-...
-
 ## 3. ADR 盤前折價
-...
-
 ## 4. 夜期與期指
-...
-
 ## 5. 南向資金
-...
-
 ## 6. 權重板塊速覽
-...
-
 ## 7. 港股今日焦點
-...
-
 ## 8. CCASS 核心權重持倉變動（精簡版）
-...
-
 ## 9. 牛熊證街貨分布分析
-...
-
 ## 10. 關鍵支持/阻力位
-...
+## 11. 開盤預測總結 (Target: 2026-11-02)
 
-## 11. 開盤預測總結
-...
-【預測】...
+Final line: 【預測】direction=低開; gap_range=-250~-50; intraday=低開高走; reversal_prob=0.60; base_low=22800; base_high=23200; prob=0.45; key_signal=us_futures.nasdaq
+
+Wait, `prob` is "基準情景概率". Base scenario Low Open High Walk? Or Low Open Low Walk? I'll set base scenario as Low Open High Walk (reversal) prob 0.45. Reversal_prob 0.60 (High Open Low Walk + Low Open High Walk).
 
 Let's draft.
