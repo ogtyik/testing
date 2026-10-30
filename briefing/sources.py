@@ -837,8 +837,20 @@ def collect_adr_premarket(last_trade_date: str, afterhours: Optional[dict] = Non
             k = _safe(lambda s="hk" + hk_code.split(".")[0].zfill(5): tencent_kline(s, days=10), [])
             hit = next((x for x in (k or []) if x["date"] == last_trade_date), None)
             if hit:
-                if ref_close and abs(hit["close"] - ref_close) / ref_close > 0.005:
-                    log.warning("ADR 基准不一致 %s: 日K=%s vs 新浪prev_close=%s", hk_code, hit["close"], ref_close)
+                # v3.2：互证要用「同一日」的值比。收市后采集时 last_trade_date=今天，
+                # 新浪的 prev_close 是昨天收盘（今日收盘在 last 里）→ 直接比 prev_close 会全线误报
+                # （实测 21:54 那次 5 只全报「ADR 基准不一致」）。
+                cmp_val, cmp_label = None, None
+                if hk:
+                    if hk.get("as_of_date") == last_trade_date:
+                        cmp_val, cmp_label = hk.get("last"), "sina last"
+                    elif hk.get("as_of_date") and hk["as_of_date"] < last_trade_date:
+                        cmp_val, cmp_label = hk.get("last"), "sina last（新浪数据日更早）"
+                    else:
+                        cmp_val, cmp_label = hk.get("prev_close"), "sina prev_close"
+                if cmp_val and abs(hit["close"] - cmp_val) / cmp_val > 0.005:
+                    log.info("ADR 基准互证差异 %s: 日K[%s]=%s vs %s=%s（以更接近基准日的日 K 为准）",
+                             hk_code, hit["date"], hit["close"], cmp_label, cmp_val)
                 ref_close, ref_src, ref_date = hit["close"], f"tencent_daily_k[{hit['date']}]", hit["date"]
         row = {"name": cfg["name"], "hk_code": hk_code, "ticker": cfg.get("ticker"),
                "adr": adr, "hk": hk, "hk_ref_close": ref_close,
@@ -1529,17 +1541,27 @@ def collect_all(briefing_date: dt.date, last_trade_date: str, state: dict) -> di
         (data.get("us_market") or {}).get("indices") or {},
         (data.get("us_afterhours") or {}).get("rows") or [])
     data["collected_at_utc"] = data["timing"]["collected_utc"]
-    data["derived"] = derived.compute(data)
+    # v3.2：派生层连续两次线上崩溃（_validate_data 一次、derived 的 after_hours=None 一次）。
+    # 它不该有能力杀掉整次运行：崩了就记 note、照常出稿（缺的是骨架表，不是简报本身）。
+    try:
+        data["derived"] = derived.compute(data)
+    except Exception as e:  # noqa: BLE001
+        log.exception("derived.compute 失敗（不阻斷發稿，但派生表與五條路徑骨架會缺）")
+        data["derived"] = {"error": f"derived.compute 失敗：{type(e).__name__}: {e}",
+                           "path_grid": f"> ⚠️ 派生指標計算失敗（{type(e).__name__}: {e}），本節無程序側證據骨架。"}
     try:
         notes = _validate_data(data)
     except Exception as e:  # noqa: BLE001
         log.exception("_validate_data 異常（不阻斷發稿）")
         notes = [f"數據校驗模組異常：{type(e).__name__}: {e}"]
     if not data["timing"]["is_pre_open"]:        notes.append("採集時刻不在盤前窗（" + data["timing"]["note"] + "）")
-    if data["timing"]["ah_status"] == "live":
+    if data["timing"]["ah_status"] == "live" and now_utc.astimezone(dt.timezone(dt.timedelta(hours=8))).time() < dt.time(16, 10):
         notes.append("美股盤后可能仍在進行：本輪 AH 數值為進行中快照")
     elif data["timing"]["ah_status"] == "stale":
         notes.append("美股盤后數據疑似陳舊值")
+    # v3.2：21:54（=ET 13:54）触发那次，美股正在盘中——模块 1 的「收盘」口径必须改写，否则会误导
+    if data["timing"].get("us_phase") in ("us_regular", "us_pre", "us_afterhours"):
+        notes.append("美股時窗：" + data["timing"]["us_phase_note"])
     data["validation"] = {"notes": notes}
     log.info("[collect] total %.1fs", time.perf_counter() - t0)
     return data

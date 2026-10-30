@@ -37,7 +37,8 @@ MODULES_GUIDE = """請嚴格按照以下 11 個模組組織簡報（每個模組
 盤後方向另參考 us_futures.futures 的 ES/NQ/YM 期指與 VIX 期貨（期指為近 24 小時連續報價，是盤後與亞洲時段的方向代理）。
 指數本身無盤後報價，請以期指說明。最後給出對亞太市場的傳導判斷。
 **盤後口徑必須按 timing.ah_status 表述**：`settled`=該交易日盤後最終值；`live`=盤後時段仍在進行（必須寫「截至 xx 時（ET）的盤後進行中快照」）；`stale`=陳舊值（必須寫「非本輪隔夜」）；`pre_session`=尚未進入盤後（只有正式盤收盤）。
-新浪 gb_ 的 f[21..24] 在**美股盘前时段（ET 04:00–09:30）会被盘前报价占用**：若 us_afterhours.window_mix 含 pre_market，或某行 after_hours.window=pre_market，該行必須寫「盤前」而不是「盤後」，並優先改用 us_futures（ES/NQ/YM/A50）作為指向。
+**美股自身所處時段必須按 timing.us_phase 表述（v3.2；實測 21:54 北京 = ET 13:54 那次，美股正在盤中）**：`us_regular`=**美股正在盤中**（此時表裡「常規盤收盤」「ADR 現價」其實是盤中最新價，標題與解讀要寫成「隔夜收盤＋今日盤中進行」，並引用 timing.us_et_now 的 ET 時刻，不得宣稱「美股收高/收低」）；`us_pre`=美股盤前進行中；`us_afterhours`=盤後進行中快照；`us_closed`=美股休市，所見為最近一交易日最終值。措辞直接引用 timing.us_phase_note，不要自己推断时段。
+新浪 gb_ 的 f[21..24] 在**美股盘前时段（ET 04:00–09:30）会被盘前报价占用**：若 us_afterhours.window_mix 含 pre_market，或某行 after_hours.window=pre_market，該行必須寫「盤前」而不是「盤後」；美股盤中時段這組字段常為空（after_hours=None），此時盤後列寫暫缺並優先改用 us_futures（ES/NQ/YM/A50）作為指向。
 
 ## 2. 宏觀與資產
 2Y/10Y 美債收益率及其利差方向；美元指數 DXY；WTI 原油、COMEX 黃金走勢；VIX 風險情緒解讀（若只有 VIX 期貨 rates_assets.vix.is_future=true，請說明口徑為期貨）。VHSI 無免費源，本期一律寫「暫缺」，不要編造。
@@ -103,7 +104,8 @@ def build_user_prompt(data: dict[str, Any]) -> str:
                 "恒指整日成交額用 hsi_history.HSI[*].amount_yi_hkd(億港元)——两者口径不同，勿混用；"
                 "恒指期貨 OI 無免費源，一律寫暫缺。"
                 "timing = 本次採集所處時窗（pre_open/intraday/post_close/non_session）、預測應指向的交易日 target_date、"
-                "以及美股盤後口徑 ah_status（settled=已收市最終值 / live=盤後仍在進行 / stale=陳舊 / pre_session=未進入盤後）。"
+                "以及美股盤後口徑 ah_status（settled=已收市最終值 / live=盤後仍在進行 / stale=陳舊 / pre_session=未進入盤後）"
+                "與美股時段 us_phase / us_et_now / us_phase_note（us_regular=美股正在盤中，此时「收盤」欄其實是盤中價）。"
                 "derived = 程式算好的开盘指向与反转线索（open_bias、structure 含距牛熊重貨帶點數與六日街貨趨勢、"
                 "flow 南向連續性、technicalals/technicals 位置、reversal_risk_score 0-4、reversal_clues 文字線索），"
                 "判定「高開低走/低開高走」这类反转路径时必须引用它，不得自己心算。"

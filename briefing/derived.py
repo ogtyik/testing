@@ -55,9 +55,18 @@ def compute(data: dict) -> dict:
     ah_rows = (data.get("us_afterhours") or {}).get("rows") or []
     ah_map = {r.get("ticker"): r for r in ah_rows}
 
+    def _ext_pct(ticker: str) -> Optional[float]:
+        """取某只票的延展时段（盘后/盘前）涨跌幅。
+
+        v3.2 修复（实测 10-30 21:54 线上崩溃）：collect_us_afterhours 会把没有延展时段报价的行
+        写成 `after_hours: None`（键存在但值是 None），`.get("after_hours", {})` 于是返回 None，
+        紧接着 .get("pct") 就 AttributeError。必须在每一层都 `or {}`。
+        """
+        row = ah_map.get(ticker) or {}
+        return ((row.get("after_hours") or {}) or {}).get("pct")
+
     reg_pct = [(v or {}).get("pct") for v in (us.get("megacap") or {}).values()]
-    ah_pct = [(ah_map.get(t) or {}).get("after_hours", {}).get("pct") if (ah_map.get(t) or {}).get("after_hours") else None
-              for t in (us.get("megacap") or {})]
+    ah_pct = [_ext_pct(t) for t in (us.get("megacap") or {})]
     fut = (data.get("us_futures") or {}).get("futures") or {}
     nq = (fut.get("納斯達克期貨") or {}).get("pct")
     es = (fut.get("標普500期貨") or {}).get("pct")
@@ -68,8 +77,8 @@ def compute(data: dict) -> dict:
     adr_reg = _mean([(r.get("regular") or {}).get("discount_pct") for r in adr])
     adr_ah = _mean([(r.get("after_hours") or {}).get("discount_pct") for r in adr])
     adr_ah_n = sum(1 for r in adr if (r.get("after_hours") or {}).get("discount_pct") is not None)
-    kweb = (ah_map.get("KWEB") or {}).get("after_hours", {}).get("pct")
-    fxi = (ah_map.get("FXI") or {}).get("after_hours", {}).get("pct")
+    kweb = _ext_pct("KWEB")
+    fxi = _ext_pct("FXI")
 
     out["open_bias"] = {
         "us_megacap_close_pct_mean": _mean(reg_pct),
@@ -433,6 +442,11 @@ def path_grid(dv: dict) -> str:
 
 
 def markdown_table(derived: dict) -> str:
+    # v3.2：派生层失败时（collect_all 会兜底成 {"error": ...}）不能连累渲染
+    if derived.get("error"):
+        return (f"> ⚠️ 程序側派生指標計算失敗：{derived['error']}\n\n"
+                "請在模組 10/11 標註「程序未給出派生證據」，按原始表格自行判讀；"
+                "五條路徑的概率仍需給出，但要說明缺少程序證據、可信度較低。")
     ob = derived.get("open_bias") or {}
     st = derived.get("structure") or {}
     fl = derived.get("flow") or {}

@@ -190,6 +190,7 @@ import datetime as _dtm  # noqa: E402
 
 from briefing import derived as _derived  # noqa: E402
 from briefing import timing as _timing  # noqa: E402
+import datetime as dt  # noqa: E402
 
 # 1) 恒生街货接口把数值当字符串返回（曾导致「8679 找不到依据」的误报）
 _fake_pool = {"cbbc_street": {"history": {"bull": ["7468.77", "8679.37"], "bear": ["6188.07", "9377.56"]}}}
@@ -280,6 +281,27 @@ check("震荡共振计分随线索变化", isinstance(dv["box"].get("oscillation
 _grid = _derived.markdown_table(dv)
 check("骨架表含「區間震盪」一行", "區間震盪（箱體拉鋸" in _grid and "震盪共振計分" in _grid)
 check("派生表含量能/振幅行", "近5日平均振幅" in _grid and "量能比" in _grid)
+
+# v3.2 回归：21:54（=ET 13:54，美股盘中）线上崩在 derived 的 after_hours=None
+_d2 = dict(sample_data())
+_d2["us_afterhours"] = {"rows": [{"ticker": "FXI", "after_hours": None},
+                                 {"ticker": "KWEB", "after_hours": None},
+                                 {"ticker": "AAPL", "after_hours": {"pct": 1.2}}]}
+try:
+    _dv2 = _derived.compute(_d2)
+    check("after_hours=None 不再讓 derived 崩（回歸 21:54 AttributeError）", True)
+    check("None 行取到 None、有值行仍取到",
+          _dv2["open_bias"]["fxi_ah_pct"] is None and _dv2["open_bias"]["kweb_ah_pct"] is None
+          and _dv2["open_bias"]["us_megacap_ah_pct_mean"] is not None)
+except AttributeError as e:
+    check(f"after_hours=None 不再讓 derived 崩（回歸 21:54 AttributeError）: {e}", False)
+check("派生層失敗時渲染降級不炸", "派生指標計算失敗" in _derived.markdown_table({"error": "boom"}))
+_tm_reg = _timing.describe(dt.datetime(2026, 11, 2, 18, 54, tzinfo=dt.timezone.utc), {}, {}, [])  # 11-02 起為 EST → 13:54 ET
+check("美股盤中時窗被識別（ET 13:54）", _tm_reg["us_phase"] == "us_regular" and "正在盤中" in _tm_reg["us_phase_note"])
+_tm_ah = _timing.describe(dt.datetime(2026, 10, 30, 22, 30, tzinfo=dt.timezone.utc), {}, {}, [])
+check("美股盤後時窗", _tm_ah["us_phase"] == "us_afterhours")
+_tm_closed = _timing.describe(dt.datetime(2026, 10, 31, 1, 30, tzinfo=dt.timezone.utc), {}, {}, [])
+check("美股休市時窗", _tm_closed["us_phase"] == "us_closed")
 d3 = sample_data()
 d3["derived"] = dv
 check("派生表进入模块 11 注入清单", "預測" in render.build_tables(d3))

@@ -243,7 +243,10 @@ def render_markdown(content: str, reasoning: str, data: dict, output_dir) -> Non
         f"> 說明：文中數據表一律由程式產生並注入，模型僅作解讀；標記 suspect 的數據僅供參考\n\n"
     )
     if tm.get("note"):
-        md += f"> **時窗說明：** {tm['note']}" + (f"（{tm['ah_note']}）" if tm.get("ah_note") else "") + "\n\n"
+        _extra = "；".join(x for x in (tm.get("ah_note"),
+                                      tm.get("us_phase_note") if tm.get("us_phase") not in (None, "us_closed") else None)
+                          if x)
+        md += f"> **時窗說明：** {tm['note']}" + (f"（{_extra}）" if _extra else "") + "\n\n"
     if gap_lines:
         md += "**數據可用性提示：**\n\n" + "\n".join(f"- {g}" for g in gap_lines) + "\n\n---\n\n"
     vnotes = data.get("validation", {}).get("notes", [])

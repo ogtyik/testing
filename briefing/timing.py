@@ -107,6 +107,7 @@ def describe(now_utc: dt.datetime, cash: dict, us_indices: dict, ah_rows: list[d
     us_date = _d(Counter(dates).most_common(1)[0][0]) if dates else _d(
         (us_indices.get("spx") or {}).get("as_of_et_date"))
     ah_status, ah_note = "unknown", "無盤後時間戳，無法判斷口徑"
+    et_now = None          # v3.2：us_phase 段要在 us_date 缺失时也能算，故先初始化
     if us_date:
         et_now, close_dt = None, None
         try:  # 优先用真正的America/New_York（自动处理夏/冬令时）
@@ -152,10 +153,27 @@ def describe(now_utc: dt.datetime, cash: dict, us_indices: dict, ah_rows: list[d
             else:
                 ah_status = "pre_session"
                 ah_note = f"尚未進入 {us_date.isoformat()} 的盤後時段（所見為正式盤收盤值）"
+    # v3.2：美股自身的时段状态。实测 21:54（=ET 13:54）触发时美股正在盘中，
+    # 此时 gb_ 的「常规盘」是盘中最新价、ADR 也是盘中价，模块 1 的「隔夜美股收盘」口径必须改写。
+    _et = et_now if et_now is not None else (now_utc - dt.timedelta(hours=5))
+    _t = _et.time()
+    if dt.time(4, 0) <= _t < dt.time(9, 30):
+        us_phase, us_phase_note = "us_pre", f"美股盤前時段進行中（{_et:%H:%M} ET）：gb_ 的 f[21..24] 是盤前價"
+    elif dt.time(9, 30) <= _t < dt.time(16, 0):
+        us_phase, us_phase_note = "us_regular", (
+            f"美股**正在盤中**（{_et:%H:%M} ET）：本表「常規盤收盤」實為盤中最新價，"
+            "ADR/七巨頭 likewise 為盤中口徑；模組 1 標題與解讀請按「隔夜收盤＋今日盤中進行」寫，勿稱作已收市")
+    elif dt.time(16, 0) <= _t < dt.time(20, 0):
+        us_phase, us_phase_note = "us_afterhours", f"美股盤後時段進行中（{_et:%H:%M} ET）：盤後數值為進行中快照"
+    else:
+        us_phase, us_phase_note = "us_closed", "美股休市（非交易時段）：所見為最近一交易日的收盤/盤後最終值"
     return {
         "collected_utc": now_utc.strftime("%Y-%m-%d %H:%M UTC"),
         "collected_local": now_local.strftime("%Y-%m-%d %H:%M") + "（北京/港時間）",
         "hk_phase": phase,
+        "us_et_now": _et.strftime("%Y-%m-%d %H:%M ET"),
+        "us_phase": us_phase,
+        "us_phase_note": us_phase_note,
         "cash_as_of": cash_as_of,
         "reference_date": ref.isoformat(),
         "target_date": target.isoformat(),

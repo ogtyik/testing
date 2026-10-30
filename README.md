@@ -74,6 +74,18 @@
 | 7 | `ma10` 恒为 None（日 K 只取 8 根）；`--from-data` 复跑旧快照时沿用了旧结构的 `derived`（没有 box） | 日 K 取 12 根；复跑时若 `derived` 缺 `box/ext_label` 则重算 |
 | 8 | Discord 只发 md（HTML 里那 7 张图看不到） | 按要求同时附 `briefing.md` + `briefing.html`（`notify` 本就支持多附件与 `text/html` MIME）；日志打印「附件 N 個」；新增离线测试断言两个附件 + MIME + md 已剥离推理链 |
 
+### v3.2.1：21:54 那次崩在 derived（美股盘中触发的新场景）
+
+21:54 北京 = **09:54 ET，美股正在盘中**（你这次是 cron-job.org 在 21:54 触发）。这个时窗带来两个新问题：
+
+| # | 问题（实测） | 修法 |
+|---|---|---|
+| 9 | **`AttributeError: 'NoneType' object has no attribute 'get'`（derived.py:72）→ 整次运行 exit 1**。美股盘中时新浪 `gb_` 的 f[21..24] 是空的，`collect_us_afterhours` 会写出 `after_hours: None`（**键存在但值是 None**），而 `.get("after_hours", {})` 对这种情况仍返回 None，下一层 `.get("pct")` 就炸。这与上次 `_validate_data` 崩的是同一类地雷 | ① `derived` 里所有取值改成逐层 `or {}`（新增 `_ext_pct()` 统一处理）；② **`collect_all` 给 `derived.compute` 包上 try/except**：派生层再也不敢杀掉整次运行，失败时写 `derived.error` 并在模块 11 注入「程序未给出派生证据」的降级说明；③ `markdown_table` 对 `{"error": …}` 降级输出；④ 新增回归测试：用 `after_hours=None` 的行跑 `derived.compute` |
+| 10 | 美股盘中触发时，表里「常規盤收盤」「ADR 現價」其实是**盘中最新价**（`afterhours_count=0`、`window_mix={}`），模型却会被要求写「隔夜美股收盘」 | `timing` 新增 `us_phase`（`us_pre`/`us_regular`/`us_afterhours`/`us_closed`，用 `America/New_York` 判定、含 DST）+ `us_et_now` + `us_phase_note`；简报头部「時窗說明」与校验提示都会带上；prompt 明确要求按 `us_phase` 措辞（盘中不得写「收盘/收高」） |
+| 11 | 「ADR 基准不一致 0700.HK: 日K=383.6 vs 新浪prev_close=377.6」刷 5 行 WARNING | 这是**误报**：收市后采集时 `last_trade_date=今天`，而新浪 `prev_close` 是昨天收盘。互证改为按基准日选比较对象（`as_of_date == 基准日` 时比 `last`），并降级为 INFO |
+
+本地已按 22:29 北京（=10:29 ET，美股盘中）复采 + 复跑渲染：`us_afterhours=partial`、`afterhours_count=0`、`us_phase=us_regular`、五条路径骨架正常输出、`exit=0`（这个时窗以前必崩）。
+
 ## 二、效果（11 个模块）
 
 1. 隔夜美股盘后分析（三大指数 + 板块 + **七巨头常规收盘价 + 盘后最新/涨跌幅** + ES/NQ/YM/VIX 期货）
