@@ -18,6 +18,12 @@ on:
         type: choice
         options: ['no', 'yes']
         default: 'no'
+  # 外部定时器（如 console.cron-job.org）用 GitHub REST API 触发时，
+  # 建议走 repository_dispatch：能把参数放进 JSON body，而不必拼在 URL 上。
+  #   POST /repos/{owner}/{repo}/dispatches
+  #   {"event_type":"run-briefing","client_payload":{"briefing_date":"","collect_only":"no"}}
+  repository_dispatch:
+    types: [run-briefing]
 
 concurrency:
   group: daily-briefing
@@ -53,9 +59,10 @@ jobs:
 
       - name: Run briefing generator
         env:
-          BRIEFING_DATE: ${{ inputs.briefing_date }}
+          BRIEFING_DATE: ${{ github.event.client_payload.briefing_date || inputs.briefing_date || '' }}
+          COLLECT_ONLY: ${{ github.event.client_payload.collect_only || inputs.collect_only || 'no' }}
         run: |
-          if [ "${{ inputs.collect_only }}" = "yes" ]; then
+          if [ "$COLLECT_ONLY" = "yes" ]; then
             python main.py --collect-only
           else
             python main.py
