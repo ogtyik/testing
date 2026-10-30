@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import sys
+import warnings
 import zoneinfo
 
 try:
@@ -35,6 +36,13 @@ for _s in ("stdout", "stderr"):
         getattr(sys, _s).reconfigure(encoding="utf-8", errors="replace")
     except Exception:  # noqa: BLE001
         pass
+
+# yfinance/pandas 的内部 deprecation 噪声（实测 Runner 日志里 Pandas4Warning 刷了 9 遍，
+# 把真正的 WARNING 淹没）。我们不改第三方代码，只压掉这一类。
+warnings.filterwarnings("ignore", message=r"The inplace keyword .*")
+warnings.filterwarnings("ignore", category=FutureWarning, module=r"yfinance\..*")
+warnings.filterwarnings("ignore", category=DeprecationWarning, module=r"yfinance\..*")
+logging.getLogger("py.warnings").setLevel(logging.ERROR)
 
 if load_dotenv:
     load_dotenv(config.BASE_DIR / ".env")
@@ -99,6 +107,9 @@ def save_state(state: dict, data: dict) -> None:
     state["last_run"] = data["briefing_date"]
     config.STATE_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
 
+
+# v3：崩在生成之后的阶段时，也要能把已采集的 state/快照落盘（见 __main__ 的异常处理）
+_SNAPSHOT: dict = {}
 
 _HEALTH_KEYS = {
     "us": lambda d: (d.get("us_market") or {}).get("status"),
@@ -237,12 +248,21 @@ def main() -> int:
         except Exception as e:  # noqa: BLE001
             log.warning("derived/timing 補算失敗：%s", e)
     hsi_hist = (data.get("hsi_history") or {}).get("HSI") or []
-    newly = predict.backfill(state, hsi_hist)
-    if newly:
-        log.info("prediction backfilled: %d 条（%s）", len(newly),
-                 "、".join(p["date"] for p in newly))
-    data["prediction_review"] = {"markdown": predict.review_markdown(state),
-                                 "stats": predict.stats(state)}
+    # v3：回填/统计属于「附录」性质的功能，绝不能因为它自己的 bug 把整份简报带崩
+    # （实测 10-30 19:05 那次：review_markdown 对 actual_gap=None 格式化 → TypeError，采集 138s 白跑）
+    try:
+        newly = predict.backfill(state, hsi_hist)
+        if newly:
+            log.info("prediction backfilled: %d 条（%s）", len(newly),
+                     "、".join(p["date"] for p in newly))
+        data["prediction_review"] = {"markdown": predict.review_markdown(state),
+                                     "stats": predict.stats(state)}
+    except Exception as e:  # noqa: BLE001
+        log.exception("預測回填/統計異常（不阻斷發稿）")
+        data["prediction_review"] = {
+            "markdown": "## 附錄：開盤預測回填\n\n本期回填統計生成失敗（"
+                        f"{type(e).__name__}: {e}），已記錄到 health.json。\n",
+            "stats": {"n": 0, "error": f"{type(e).__name__}: {e}"}}
 
     # 3. 生成
     out_dir = config.OUTPUT_DIR / today.isoformat()
@@ -250,6 +270,7 @@ def main() -> int:
     # 采集快照先落盘：即使 LLM 失败，数据也可复现/做 fixture（README 的回测能力靠它成立）
     (out_dir / "data.json").write_text(json.dumps(data, ensure_ascii=False, indent=1, default=str),
                                        encoding="utf-8")
+    _SNAPSHOT.update({"state": state, "data": data, "dir": out_dir})
     if args.collect_only:
         log.info("--collect-only：跳过 LLM 与 Discord；快照见 %s", out_dir / "data.json")
         save_state(state, data)
@@ -271,29 +292,38 @@ def main() -> int:
     # 3.5 数字溯源（v2 新增）：正文数字必须能在本期数据里找到依据，否则列入 banner
     # 3.6 本期预测落库（v2 新增）：解析模块 11 的【預測】结构化行，供次日回填统计
     if not args.no_llm:
-        bad = verify.verify_numbers(content, data)
-        if bad:
-            data.setdefault("validation", {})["number_check"] = bad
-            log.warning("數字溯源：%d 個數字找不到依據 → %s", len(bad), "；".join(bad[:5]))
+        try:
+            bad = verify.verify_numbers(content, data)
+            if bad:
+                data.setdefault("validation", {})["number_check"] = bad
+                log.warning("數字溯源：%d 個數字找不到依據 → %s", len(bad), "；".join(bad[:5]))
+        except Exception as e:  # noqa: BLE001
+            log.exception("數字溯源異常（不阻斷發稿）")
+            data.setdefault("validation", {})["number_check"] = [f"溯源模組異常：{type(e).__name__}"]
 
-        ref_close = (data.get("futures") or {}).get("hsi_cash", {}).get("last")
-        # v3：预测应指向「下一个待开盘的交易日」。盘前采集 = 今天；盘中/盘后采集 = 下一交易日，
-        # 否则回填会拿已经发生过的开盘去「验证」，命中率统计失真（10-30 那次 15:36 触发就是这种）。
-        tm = data.get("timing") or {}
-        pr_date = tm.get("target_date") or today.isoformat()
-        hist = (data.get("hsi_history") or {}).get("HSI") or []
-        if hist:
-            ref_close = hist[-1].get("close") or ref_close
-        pr = predict.extract_prediction(content, pr_date, ref_close)
-        if pr:
-            pr["run_phase"] = tm.get("hk_phase")
-            pr["run_target_date"] = pr_date
-            data["prediction_today"] = pr      # Discord 摘要用
-            state.setdefault("predictions", []).append(pr)
-            log.info("prediction stored: %s", pr)
-        else:
+        try:
+            ref_close = ((data.get("futures") or {}).get("hsi_cash") or {}).get("last")
+            # v3：预测应指向「下一个待开盘的交易日」。盘前采集 = 今天；盘中/盘后采集 = 下一交易日，
+            # 否则回填会拿已经发生过的开盘去「验证」，命中率统计失真（10-30 那次 15:36 触发就是这种）。
+            tm = data.get("timing") or {}
+            pr_date = tm.get("target_date") or today.isoformat()
+            hist = (data.get("hsi_history") or {}).get("HSI") or []
+            if hist:
+                ref_close = hist[-1].get("close") or ref_close
+            pr = predict.extract_prediction(content, pr_date, ref_close)
+            if pr:
+                pr["run_phase"] = tm.get("hk_phase")
+                pr["run_target_date"] = pr_date
+                data["prediction_today"] = pr      # Discord 摘要用
+                state.setdefault("predictions", []).append(pr)
+                log.info("prediction stored: %s", pr)
+            else:
+                data.setdefault("validation", {}).setdefault("notes", []).append(
+                    "模型未輸出【預測】結構化行 → 本期無法拉回測統計")
+        except Exception as e:  # noqa: BLE001
+            log.exception("預測解析異常（不阻斷發稿）")
             data.setdefault("validation", {}).setdefault("notes", []).append(
-                "模型未輸出【預測】結構化行 → 本期無法拉回測統計")
+                f"預測解析異常：{type(e).__name__}: {e}")
 
     # 4. 渲染
     render.render_markdown(content, result.reasoning, data, out_dir)
@@ -345,6 +375,10 @@ def main() -> int:
     if ps.get("n"):
         print(f"預測回填: n={ps['n']} 方向命中 {ps.get('direction_rate')}% "
               f"跳空區間命中 {ps.get('gap_range_rate')}% MAE {ps.get('gap_mae')} 點")
+        if ps.get("path_n"):
+            print(f"        路徑命中 {ps.get('path_rate')}%（{ps.get('path_hit')}/{ps.get('path_n')}）"
+                  f"｜實際反轉比例 {ps.get('reversal_actual_rate')}%"
+                  f"｜反轉 Brier {ps.get('reversal_brier')}")
     if alerts:
         print("連續缺數提示:", "；".join(alerts))
     print("=" * 26)
@@ -367,6 +401,14 @@ if __name__ == "__main__":
         sys.exit(2)
     except Exception as e:  # noqa: BLE001
         log.exception("运行失败: %s", e)
+        # v3：崩在渲染/统计阶段时，已采集的数据与 state 仍要落盘
+        # （否则 CCASS 快照/预测记录丢失，下一次运行又变「无上一期」，白跑一轮）
+        try:
+            if _SNAPSHOT.get("state") is not None:
+                save_state(_SNAPSHOT["state"], _SNAPSHOT["data"] or {})
+                log.info("已把崩潰前採集的 state/快照落盘")
+        except Exception as e2:  # noqa: BLE001
+            log.warning("崩潰后落盤也失敗：%s", e2)
         # 失败告警：Discord 收不到简报时也要收到一条纯文本通知（不发长日志）
         if config.DISCORD_WEBHOOK_URL:
             try:

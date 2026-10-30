@@ -49,6 +49,8 @@
 | 10 | **整体断网时程序会崩**（`_validate_data` 里 `.get("spx", {})` 遇到值为 None 的键 → `AttributeError`，实测 18:22 本地 DNS 全挂时整个运行失败） | `_validate_data` 全部改 `or {}` / `or []` 兜底并包 try/except；新增 `core_data_ok()`：五组核心数据不足两组时**不发布空简报**，写快照 + Discord 告警 + `exit 3` |
 | 11 | 仓库 `state.json` 里 10-30 那条 v2 预测是 15:36 盘中写的，照常回填会污染命中率 | `predict.backfill()` 只回填带 `run_phase` 的记录；v2 遗留记录自动标 `skipped_reason` 并排除出统计（数据不删，只是不参与） |
 | 12 | 数字溯源的 4 条误报之外，正文里模型把「期貨 23312 vs 現貨 22959」说成「升水 353 點」（其实那是盘中对昨收，不是基差） | 时窗判定 + `basis_suspect` 进 `derived` 线索（「基差為盤中口徑，本期不用它判斷隔夜指向」），模块 4 表格明确写出期貨/現貨各自的数据时点，模型不再有自由发挥空间 |
+| 13 | **v3 自己引入的崩溃**（19:03 那次 run：`collect 138.5s` 全部 ok，却在 `predict.review_markdown` 挂掉 → `TypeError: unsupported format string passed to NoneType.__format__`，整份简报没生成，`{p.get('actual_gap'):+.0f}` 格式化 None）| 原因就在第 11 行的迁移保护：被标 `evaluated=True` 但没有 `actual_gap` 的遗留记录进入了表格。现在 `stats/review_markdown` 只吃 `_scored()`（有 actual_gap 的），遗留记录在附录里以「另有 N 條不参与統計：原因」说明；另外把「回填/统计」「数字溯源」「预测解析」三处都包了 try/except（附录性质的功能不得带崩正文），并在进程级异常处理里补 `save_state`，避免崩溃丢掉 CCASS 基期与预测记录 |
+| 14 | Runner 日志被 yfinance 内部 `Pandas4Warning` 刷 9 遍，淹没真正的 WARNING | `main.py` 里过滤 `inplace keyword` 与 yfinance 模块的 FutureWarning/DeprecationWarning，并把 `py.warnings` 日志级别提到 ERROR |
 
 
 

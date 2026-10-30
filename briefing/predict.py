@@ -156,8 +156,24 @@ def backfill(state: dict, hsi_hist: list[dict]) -> list[dict]:
     return newly
 
 
+def _scored(state: dict) -> list[dict]:
+    """参与统计的记录：已回填且 actual_gap 有值。
+
+    v3 修正：迁移保护会把 v2 遗留记录标成 `evaluated=True` 但没有 `actual_gap`
+    （实测线上就在这里崩：`{None:+.0f}` → TypeError，整份简报生成失败）。
+    """
+    return [p for p in (state.get("predictions") or [])
+            if p.get("evaluated") and p.get("actual_gap") is not None]
+
+
+def _excluded(state: dict) -> list[dict]:
+    """已标 evaluated 但不参与统计的记录（附带原因），用于在附录里说明。"""
+    return [p for p in (state.get("predictions") or [])
+            if p.get("evaluated") and p.get("actual_gap") is None]
+
+
 def stats(state: dict) -> dict:
-    ev = [p for p in (state.get("predictions") or []) if p.get("evaluated")]
+    ev = _scored(state)
     if not ev:
         return {"n": 0}
     n = len(ev)
@@ -189,17 +205,25 @@ def stats(state: dict) -> dict:
 
 def review_markdown(state: dict, limit: int = 10) -> str:
     """生成「预测 vs 实际」复盘表 + 累计命中率（渲染进简报）。"""
-    ev = [p for p in (state.get("predictions") or []) if p.get("evaluated")]
+    ev = _scored(state)
+    excl = _excluded(state)
     if not ev:
-        return "## 附錄：開盤預測回填\n\n目前尚無可回填的歷史預測（首次運行，或日 K 還未覆蓋預測日）。\n"
+        extra = ""
+        if excl:
+            why = "；".join(sorted({str(p.get("skipped_reason") or "無 actual_gap（日K未覆蓋或預測時點不明）")
+                                    for p in excl}))
+            extra = f"\n\n> 本期有 {len(excl)} 條歷史預測**不参与**統計：{why}。"
+        return ("## 附錄：開盤預測回填\n\n目前尚無可回填的歷史預測（首次運行，或日 K 還未覆蓋預測日）。"
+                + extra + "\n")
     rows = ["| 預測日 | 預測方向 | 預測跳空(點) | 實際跳空(點) | 預測路徑 | 實際路徑 | 路徑 | 反轉概率 | 實際反轉 | Brier |",
             "|---|---|---|---|---|---|---|---|---|---|"]
     for p in ev[-limit:]:
+        gap = p.get("actual_gap")
         gr = ("—" if p.get("gap_low") is None else f"{p['gap_low']:+.0f}~{p['gap_high']:+.0f}")
         mark = lambda b: "—" if b is None else ("✓" if b else "✗")  # noqa: E731
         rp = p.get("reversal_prob")
         br = p.get("reversal_brier")
-        rows.append(f"| {p['date']} | {p.get('direction')} | {gr} | {p.get('actual_gap'):+.0f} "
+        rows.append(f"| {p['date']} | {p.get('direction')} | {gr} | {gap:+.0f} "
                     f"| {p.get('intraday_path') or '—'} | {p.get('actual_path') or '—'} "
                     f"| {mark(p.get('path_hit'))} | {('%0.2f' % rp) if rp is not None else '—'} "
                     f"| {'是' if p.get('actual_reversal') else '否'} "
@@ -214,9 +238,15 @@ def review_markdown(state: dict, limit: int = 10) -> str:
             + (f"；反轉概率 Brier {s.get('reversal_brier')}（判定正確 {s.get('reversal_call_hit')}/{s.get('reversal_call_n')}）"
                if s.get("reversal_call_n") else "")
             )
+    note_excl = ""
+    if excl:
+        why = "；".join(sorted({str(p.get("skipped_reason") or "無 actual_gap（日K未覆蓋或預測時點不明）")
+                                for p in excl}))
+        note_excl = f"\n\n> 另有 {len(excl)} 條歷史預測**不参与**統計：{why}。"
     return ("## 附錄：開盤預測回填（程式自動統計，非模型推演）\n\n" + head + "\n\n" + "\n".join(rows)
             + "\n\n> 口徑：實際跳空 = 預測日恒指開盤 − 上一交易日收盤（點）。"
             f"平開判定 |gap|≤{DIR_FLAT_PT:.0f} 點，區間震盪判定 |gap|≤{DIR_RANGE_PT:.0f} 點。"
             "路徑判定：先按跳空定「高開/低開/平開」，再按「收盤 vs 開盤」定「高走/低走」，"
             f"兩者組合為四條路徑；|收盤−開盤|≤{DIR_FLAT_PT:.0f} 點記為區間震盪。"
-            "反轉 = 高開低走 或 低開高走；Brier 為反轉概率的均方误差（0 完美，越小越好）。")
+            "反轉 = 高開低走 或 低開高走；Brier 為反轉概率的均方误差（0 完美，越小越好）。"
+            + note_excl)

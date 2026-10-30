@@ -584,17 +584,18 @@ def collect_rates_and_assets(yf_cache: Optional[dict] = None, em_cache: Optional
     """模块2：美债 2Y/10Y（FRED 主源 + yfinance 备用）、油、金、VIX、DXY。"""
     out = {"yields": {}, "commodities": {}, "vix": None, "dxy": None, "source": {}}
 
-    # 美债：FRED（GitHub runner 上偶发超时，加重试；仍失败则 yfinance 备用）
+    # 美债：FRED（实测 GitHub Runner 上经常读超时：19:05 那次 3×30s 白烧 90s）
+    # → 超时降到 20s、重试 2 次；仍失败立刻走 yfinance（^TNX=10Y、^FVX=5Y、^IRX=13W）。
     def _fred():
         url = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS2,DGS10"
-        r = requests.get(url, headers=UA, timeout=30)
+        r = requests.get(url, headers=UA, timeout=20)
         r.raise_for_status()
         lines = [l for l in r.text.strip().splitlines() if l and l[0].isdigit()]
         if not lines:
             return {}
         last = lines[-1].split(",")
         return {"date": last[0], "y2": _to_float(last[1]), "y10": _to_float(last[2])}
-    fred = _retry(_fred, tries=3, delay=2.0) or {}
+    fred = _retry(_fred, tries=2, delay=2.0) or {}
     if fred.get("y2") and fred.get("y10"):
         out["yields"] = {"date": fred.get("date"), "y2": fred["y2"], "y10": fred["y10"]}
         out["source"]["yields"] = "fred"

@@ -314,6 +314,23 @@ st3 = {"predictions": [{"date": "2026-10-30", "direction": "低開", "gap_low": 
                         "ref_close": 22958.65, "evaluated": False}]}
 check("v2 遗留记录（无 run_phase）不参与回填", predict.backfill(st3, h2) == [])
 check("v2 遗留记录被标注跳过原因", bool(st3["predictions"][0].get("skipped_reason")))
+# 线上崩溃回归：v2 遗留记录被标 evaluated=True 但没有 actual_gap → 附录/统计不得再格式化 None
+st4 = {"predictions": [{"date": "2026-10-30", "direction": "低開", "evaluated": True,
+                        "skipped_reason": "v2 遺留記錄無 run_phase"}]}
+try:
+    _md4 = predict.review_markdown(st4)
+    _s4 = predict.stats(st4)
+    check("無 actual_gap 的記錄不再讓附錄崩（回歸 19:05 線上 TypeError）",
+          _s4.get("n") == 0 and "不参与" in _md4)
+except Exception as e:  # noqa: BLE001
+    check(f"無 actual_gap 的記錄不再讓附錄崩（{e}）", False)
+st5 = {"predictions": [{"date": "2026-11-02", "direction": "高開", "actual_gap": 60,
+                        "actual_path": "高開高走", "intraday_path": "高開高走", "path_hit": True,
+                        "direction_hit": True, "evaluated": True, "run_phase": "pre_open"},
+                       {"date": "2026-10-30", "direction": "低開", "evaluated": True,
+                        "skipped_reason": "v2 遺留"}]}
+_md5 = predict.review_markdown(st5)
+check("混合场景：只渲染可统计记录并说明被排除的", "高開高走" in _md5 and "另有 1 條" in _md5)
 
 # 7) 全源失败时的健壮性：_validate_data 不能被 None 带崩；core_data_ok 要拦下空简报
 try:
