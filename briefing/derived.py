@@ -106,6 +106,21 @@ def compute(data: dict) -> dict:
     if ext_is_pre:
         out["open_bias"]["ext_is_pre_market"] = True
         out["open_bias"]["adr_ext_mean_is_pre"] = True
+    # v3.4（fix.txt 一.2）：均值必须同口径比较。延展时段只覆盖部分 ADR，
+    # 拿「4 只的延展均值」去比「6 只的常规盘均值」会得出假的「明显偏负」。
+    _both = [r for r in adr if (r.get("after_hours") or {}).get("discount_pct") is not None
+             and (r.get("regular") or {}).get("discount_pct") is not None]
+    _reg_common = _mean([(r.get("regular") or {}).get("discount_pct") for r in _both])
+    out["open_bias"]["adr_common_n"] = len(_both)
+    out["open_bias"]["adr_discount_mean_common"] = _reg_common
+    if _both and adr_ah is not None and _reg_common is not None:
+        _d = adr_ah - _reg_common
+        out["open_bias"]["adr_common_delta"] = round(_d, 3)
+        _sent = ("基本持平（变化不足 0.15pp），**不得寫「明顯偏負/折價擴大」**"
+                 if abs(_d) < 0.15 else f"同口径下延展較常規盤{'擴大' if _d < 0 else '收窄'} {abs(_d):.2f}pp")
+        clues.append(f"ADR 同口径比較（{len(_both)} 只同時有常規盤與延展報價）：常規盤均值 {_reg_common:+.2f}% vs "
+                     f"延展均值 {adr_ah:+.2f}% → {_sent}；"
+                     f"（全樣本 {len(adr)} 只的常規盤均值 {adr_reg:+.2f}% 口径不同，不可直接對比）")
     a, b = _sign(_mean(reg_pct)), _sign(_mean(ah_pct))
     if ext_is_pre:
         out["open_bias"]["ext_is_pre_market"] = True
@@ -273,7 +288,20 @@ def compute(data: dict) -> dict:
 
     bull_mid, bear_mid = _mid(bh), _mid(sh)
     struct: dict[str, Any] = {"bull_heavy_band": bh, "bear_heavy_band": sh,
-                               "spot": spot, "basis": basis}
+                              "bull_heavy_mid": bull_mid, "bear_heavy_mid": bear_mid,
+                              "spot": spot, "basis": basis}
+    # v3.4（fix.txt 一.4）：「牛证重货带相对稀疏」这种说法要靠单带量与总街货两个数支撑，
+    # 实测牛证单带 1,003.7 张 > 熊证单带 986.3 张，但牛证总街货 < 熊证总街货 —— 两者不能混为一谈。
+    _bo, _so = _num((cs.get("bull_heavy") or {}).get("oi")), _num((cs.get("bear_heavy") or {}).get("oi"))
+    struct["bull_heavy_oi"], struct["bear_heavy_oi"] = _bo, _so
+    _bt = sum(v for _, v in (cs.get("bull") or []) if isinstance(v, (int, float)))
+    _st = sum(v for _, v in (cs.get("bear") or []) if isinstance(v, (int, float)))
+    struct["bull_total_oi"], struct["bear_total_oi"] = round(_bt, 1), round(_st, 1)
+    if _bo and _so:
+        struct["band_oi_note"] = (f"單帶街貨：牛 {struct['bull_heavy_band']}＝{_bo:,.1f} "
+                                  f"{'≥' if _bo >= _so else '<'} 熊 {struct['bear_heavy_band']}＝{_so:,.1f}；"
+                                  f"總街貨：牛 {_bt:,.1f} {'<' if _bt < _st else '≥'} 熊 {_st:,.1f}。"
+                                  "「單帶不稀疏」與「總量较少」是两件事，措辞不要混用")
     if spot and bull_mid:
         struct["dist_to_bull_heavy_pts"] = round(spot - bull_mid, 1)
         if 0 <= spot - bull_mid <= 250:
@@ -384,6 +412,62 @@ def compute(data: dict) -> dict:
         if ma5 and spot:
             out["technicals"]["spot_vs_ma5_pct"] = round((spot / ma5 - 1) * 100, 2)
 
+    # ---------- 5) 利率曲线（v3.4，fix.txt 一.1）：防止把 10Y>3M 说成「倒挂」 ----------
+    yl = (data.get("rates_assets") or {}).get("yields") or {}
+    y10, y5, y3m, y2 = _num(yl.get("y10")), _num(yl.get("y5")), _num(yl.get("y3m")), _num(yl.get("y2"))
+    cur: dict[str, Any] = {"y10": y10, "y5": y5, "y3m": y3m, "y2": y2,
+                           "spread_10y3m_bp": (round((y10 - y3m) * 100, 1)
+                                               if y10 is not None and y3m is not None else None),
+                           "spread_5y10y_bp": (round((y5 - y10) * 100, 1)
+                                               if y5 is not None and y10 is not None else None),
+                           "spread_2y10y_bp": None,
+                           "can_judge_2s10s": y2 is not None,
+                           "curve_state": "數據不足（關鍵期限缺失）"}
+    if cur["spread_10y3m_bp"] is not None:
+        if cur["spread_10y3m_bp"] > 0:
+            cur["curve_state"] = (f"10Y-3M = {cur['spread_10y3m_bp']:+.1f}bp，**正斜率（未倒挂）**；"
+                                  "正文不得寫「長短利差倒挂」"
+                                  + ("；2Y 缺失 → 2s10s 無法判斷" if y2 is None else ""))
+            clues.append(f"利率曲線：10Y-3M {cur['spread_10y3m_bp']:+.1f}bp 為正 → 無「倒挂」一说"
+                         + ("（2Y 暫缺，2s10s 不判）" if y2 is None else ""))
+        else:
+            cur["curve_state"] = f"10Y-3M = {cur['spread_10y3m_bp']:+.1f}bp，曲線倒挂"
+    if y2 is not None and y10 is not None:
+        cur["spread_2y10y_bp"] = round((y10 - y2) * 100, 1)
+    out["rates_curve"] = cur
+
+    # ---------- 6) 支持/阻力阶梯（v3.4，fix.txt 一.5/六）：按距离排序，模块 10 必须照这个顺序写 ----------
+    _spot = struct.get("spot") or (closes[-1] if closes else None)
+    _tech = out.get("technicals") or {}          # 数据不足时 technicals 可能不存在，别 KeyError
+    cands: list[tuple[float, str]] = []
+    for lvl, lab in [(_num(_tech.get("ma5")), "MA5"), (_num(_tech.get("ma10")), "MA10"),
+                     (_num(box.get("box_high")), "開盤箱体上沿"), (_num(box.get("box_low")), "開盤箱体下沿"),
+                     (_num(struct.get("bull_heavy_mid")), f"牛證重貨帶({struct.get('bull_heavy_band')})"),
+                     (_num(struct.get("bear_heavy_mid")), f"熊證重貨帶({struct.get('bear_heavy_band')})")]:
+        if lvl:
+            cands.append((lvl, lab))
+    if len(hist) >= 5:
+        _hi = _num(max((b.get("high") or 0) for b in hist[-5:]))
+        _lo = _num(min((b.get("low") or 0) for b in hist[-5:]))
+        if _hi:
+            cands.append((_hi, "近5日最高"))
+        if _lo:
+            cands.append((_lo, "近5日最低"))
+    ladder: dict[str, Any] = {"resistances": [], "supports": []}
+    if _spot and cands:
+        seen: set[float] = set()
+        for lvl, lab in sorted(cands, key=lambda x: abs(x[0] - _spot)):
+            if lvl in seen:
+                continue
+            seen.add(lvl)
+            row = {"level": round(lvl, 2), "label": lab, "dist_pts": round(lvl - _spot, 1),
+                   "dist_pct": round((lvl / _spot - 1) * 100, 2)}
+            (ladder["resistances"] if lvl >= _spot else ladder["supports"]).append(row)
+        ladder["resistances"] = sorted(ladder["resistances"], key=lambda r: r["level"])[:4]
+        ladder["supports"] = sorted(ladder["supports"], key=lambda r: -r["level"])[:4]
+        ladder["spot"] = round(_spot, 2)
+    out["ladder"] = ladder
+
     out["reversal_risk_score"] = risk          # 0-4：背离/结构/资金共振程度
     out["reversal_clues"] = clues
     return out
@@ -412,28 +496,32 @@ def path_grid(dv: dict) -> str:
 
     up_day, dn_day = [], []
     _tr = lambda key: st.get(key)  # noqa: E731
-    if str(_tr("bear_6d_trend") or "").startswith("遞增") or "整體增加" in str(_tr("bear_6d_trend") or ""):
-        up_day.append(f"熊證街貨六日{_tr('bear_6d_trend')}（上破重貨帶可觸發殺熊）")
-    if str(_tr("bull_6d_trend") or "").startswith("遞增") or "整體增加" in str(_tr("bull_6d_trend") or ""):
-        dn_day.append(f"牛證街貨六日{_tr('bull_6d_trend')}（回落重貨帶可觸發殺牛）")
     # v3.3 硬错误修正（fix.txt #1，会反转交易含义）：上一版在「距离较远」的分支里
     # 直接把带子说成在现货的另一侧（实测：牛证带 22500-22599 在 23294 下方 745 点，
     # 却写成「已在現貨上方 745 點」；熊证带 23800-23899 在上方 555 点，却写成「已在現貨下方」）。
     # 现在按符号判定在哪一侧，按距离判定是否构成触发位。
     db = st.get("dist_to_bear_heavy_pts")     # 正 = 熊证带在现货上方
     du = st.get("dist_to_bull_heavy_pts")     # 正 = 牛证带在现货下方
+    neutral: list[str] = []                   # v3.4（fix.txt 一.8）：不构成触发位的带子只做背景，不计入上行/下行票
     if db is not None:
         if db > 0:
-            up_day.append(f"熊證重貨帶在現貨上方 {db:.0f} 點（"
-                          + ("上破可觸發殺熊" if db <= 250 else "距離較遠，本期不構成殺熊位") + "）")
+            if db <= 250:
+                up_day.append(f"熊證重貨帶在現貨上方 {db:.0f} 點（上破可觸發殺熊）")
+            else:
+                neutral.append(f"熊證重貨帶在現貨上方 {db:.0f} 點（距離較遠，**不計入走向票**）")
         else:
-            up_day.append(f"熊證重貨帶已在現貨下方 {abs(db):.0f} 點（殺熊已部分兌現，上方減壓）")
+            neutral.append(f"熊證重貨帶已在現貨下方 {abs(db):.0f} 點（殺熊已兌現，**不計入走向票**）")
     if du is not None:
         if du > 0:
-            dn_day.append(f"牛證重貨帶在現貨下方 {du:.0f} 點（"
-                          + ("回落可觸發殺牛" if du <= 250 else "距離較遠，本期不構成殺牛位") + "）")
+            if du <= 250:
+                dn_day.append(f"牛證重貨帶在現貨下方 {du:.0f} 點（回落可觸發殺牛）")
+            else:
+                neutral.append(f"牛證重貨帶在現貨下方 {du:.0f} 點（距離較遠，**不計入走向票**）")
         else:
-            dn_day.append(f"牛證重貨帶已在現貨上方 {abs(du):.0f} 點（反彈至此即面臨殺牛壓力）")
+            neutral.append(f"牛證重貨帶已在現貨上方 {abs(du):.0f} 點（**不計入走向票**）")
+    if (st.get("bear_6d_up") and not st.get("bull_6d_up")) or (st.get("bull_6d_up") and not st.get("bear_6d_up")):
+        neutral.append(f"街貨擁擠方向：牛證{st.get('bull_6d_trend')}、熊證{st.get('bear_6d_trend')}"
+                       "（背景信息，只有当价格进入重货带 ±250 点内才会兑现）")
     _cap = "≥" if fl.get("south_streak_capped") else ""
     if (fl.get("south_streak_dir") == "流入" and (fl.get("south_streak_days") or 0) >= 3):
         up_day.append(f"南向連續 {_cap}{fl['south_streak_days']} 日流入")
@@ -471,6 +559,8 @@ def path_grid(dv: dict) -> str:
     rows.append(f"| 低開低走 | 空頭開盤票 {len(dn_open)}：{cell(dn_open)} | 下行日內票 {len(dn_day)}：{cell(dn_day)} | __ |")
     rows.append(f"| **區間震盪（箱體拉鋸／平開）** | 無明確開盤指向：{cell(osc)} | "
                 f"雙向皆無持續動力（上行票 {len(up_day)} vs 下行票 {len(dn_day)}） | __ |")
+    if neutral:
+        rows.append(f"| 中性/背景（**不計入走向票**） | {cell(neutral)} | —（不构成触发位，只是结构背景） | __ |")
     return ("\n".join(rows)
             + f"\n\n> 反轉共振計分 {dv.get('reversal_risk_score', 0)}/4；"
               f"震盪共振計分 {bx.get('oscillation_score', 0)}/4（"
@@ -505,6 +595,11 @@ def markdown_table(derived: dict) -> str:
     _EL = derived.get("ext_label") or "盤後"
     add("ADR 正式盤折溢價均值 %", ob.get("adr_discount_mean"))
     add(f"ADR {_EL}折溢價均值 %（覆蓋 {ob.get('adr_ah_coverage')}/有{_EL}之 ADR）", ob.get("adr_discount_ah_mean"))
+    if ob.get("adr_discount_mean_common") is not None:
+        add(f"　同口径比較（{ob.get('adr_common_n')} 只同時有兩段報價）：常規盤 vs {_EL}",
+            f"{ob['adr_discount_mean_common']:+.2f}% vs {(ob.get('adr_discount_ah_mean') or 0):+.2f}%"
+            + (f"（{(ob.get('adr_common_delta')):+.2f}pp）" if ob.get("adr_common_delta") is not None else ""),
+            "{}")
     add(f"KWEB {_EL} %", ob.get("kweb_ah_pct"))
     add(f"FXI {_EL} %", ob.get("fxi_ah_pct"))
     add("標普期貨 %", ob.get("es_pct"))
@@ -526,6 +621,20 @@ def markdown_table(derived: dict) -> str:
     add("熊證重貨帶相對現貨（點；正=帶在現貨上方，上破可殺熊）", st.get("dist_to_bear_heavy_pts"), "{:+.0f}")
     add("牛證六日街貨趨勢", st.get("bull_6d_trend"), "{}")
     add("熊證六日街貨趨勢", st.get("bear_6d_trend"), "{}")
+    if st.get("band_oi_note"):
+        add("　單帶 vs 總街貨（勿混用）", st.get("band_oi_note"), "{}")
+    rc = derived.get("rates_curve") or {}
+    add("美債 10Y−3M（bp）", rc.get("spread_10y3m_bp"), "{:+.1f}")
+    add("美債 5Y−10Y（bp）", rc.get("spread_5y10y_bp"), "{:+.1f}")
+    add("美債 2Y（有無）", ("有" if rc.get("can_judge_2s10s") else "暫缺（無法判斷 2s10s）"), "{}")
+    add("曲線狀態（程序判定）", rc.get("curve_state"), "{}")
+    ld = derived.get("ladder") or {}
+    if ld.get("resistances"):
+        add("阻力階梯（由近到遠）", "、".join(f"{r['level']:,.0f}（{r['label']}，{r['dist_pts']:+.0f} 點）"
+                                            for r in ld["resistances"]), "{}")
+    if ld.get("supports"):
+        add("支持階梯（由近到遠）", "、".join(f"{s['level']:,.0f}（{s['label']}，{s['dist_pts']:+.0f} 點）"
+                                            for s in ld["supports"]), "{}")
     add("南向 5 日合計（億）", fl.get("south_5d_sum"))
     add("南向連續天數/方向", (f"{'≥' if fl.get('south_streak_capped') else ''}{fl.get('south_streak_days')} "
                               f"日{fl.get('south_streak_dir')}" if fl.get("south_streak_days") else None), "{}")

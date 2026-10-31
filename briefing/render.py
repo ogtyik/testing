@@ -247,10 +247,31 @@ _INJECT_KEYS = [("美股", ["隔夜", "美股"]), ("夜期", ["夜期", "期指"
                 ("預測", ["開盤預測", "預測總結"])]
 
 
+def _clean_content(text: str) -> str:
+    """清掉模型输出里的替换字符/孤立代理对（实测标题出现「\ufffd 港股盤前市場簡報」乱码）。
+
+    成因：LLM 返回的 emoji 有时是半个代理对（surrogate），拼进 md/html 就变成替换字符。
+    我们不猜它原本是什么，直接删掉坏字符，保证标题与正文可读。
+    """
+    if not text:
+        return text
+    text = re.sub(r"[\ud800-\udfff]", "", text)          # 孤立代理对
+    text = text.replace("\ufffd", "")                     # U+FFFD 替换字符
+    text = re.sub(r"^\s*[\s]*\uFFFD+", "", text, flags=re.M)
+    return text
+
+
 def inject_tables(content: str, tables: dict[str, str]) -> tuple[str, list[str]]:
-    """把程序生成的表格插到对应模块标题下方。返回 (新正文, 未能注入的表名)。"""
+    """把程序生成的表格插到对应模块标题下方。返回 (新正文, 未能注入的表名)。
+
+    v3.4 关键修正（实测 10-31 那次）：模型有时把模块标题写成 `### 1. …`（h3）而不是 `## 1.`，
+    旧正则只认 `## 数字.` → **七张程序表格全部没插进去**，模型只能自己编表格与列
+    （「今日预期观察方向」那种自制列、ADR 拼多多正文与表不一致、支持阻力层级乱，根子都在这里）。
+    现在容忍 2–4 级标题；并对没匹配上的表做第二轮模糊注入。
+    """
     if not tables:
         return content, []
+    content = _clean_content(content)
     lines = content.split("\n")
     used: set[str] = set()
     out: list[str] = []
@@ -258,7 +279,7 @@ def inject_tables(content: str, tables: dict[str, str]) -> tuple[str, list[str]]
     while i < len(lines):
         ln = lines[i]
         out.append(ln)
-        m = re.match(r"^##\s+\d+\.\s*(.+)$", ln.strip())
+        m = re.match(r"^#{2,4}\s*\d+\.\s*(.+?)\s*$", ln.strip())
         if m:
             title = m.group(1)
             for key, keys in _INJECT_KEYS:
@@ -272,6 +293,25 @@ def inject_tables(content: str, tables: dict[str, str]) -> tuple[str, list[str]]
                     out.append("")
                     used.add(key)
         i += 1
+    # 第二轮：标题写法不规范（无编号/用了别的词）时，按关键词宽松匹配再插一次
+    missed = [k for k in tables if k not in used]
+    if missed:
+        out2: list[str] = []
+        for ln in out:
+            out2.append(ln)
+            m2 = re.match(r"^#{2,4}\s*(.+?)\s*$", ln.strip())
+            if not m2:
+                continue
+            title = m2.group(1)
+            for key in list(missed):
+                for k in dict(_INJECT_KEYS).get(key, []):
+                    if k.lower() in title.lower():
+                        out2 += ["", "<!-- 以下數據表由程式自動產生（宽松匹配插入），數字以此為準 -->",
+                                 tables[key], ""]
+                        missed.remove(key)
+                        used.add(key)
+                        break
+        out = out2
     missed = [k for k in tables if k not in used]
     return "\n".join(out), missed
 
@@ -427,7 +467,7 @@ def render_html(data: dict, content: str, output_dir) -> None:
     <div class="chart-box"><h3>美股七巨頭：常規盤漲幅 vs 延展時段漲幅</h3><div id="chart_ah" class="chart"></div></div>
     <div class="chart-box"><h3>南向資金逐日淨買入（合計；零軸以上=淨流入，以下=淨流出）</h3><div id="chart_south" class="chart"></div></div>
     <div class="chart-box"><h3>恒指牛熊街貨六日趨勢（舊→新；牛藍/熊紅，判殺牛/殺熊擁擠方向）</h3><div id="chart_cbbc6" class="chart"></div></div>
-    <div class="chart-box"><h3>恒指逐日「開盤跳空」vs「收盤較開盤」（看高開低走/低開高走是否常发生）</h3><div id="chart_path" class="chart"></div></div>
+    <div class="chart-box"><h3>恒指逐日「開盤跳空」vs「收盤較開盤」（反轉判定口徑：跳空方向與日內方向相反，且兩者幅度均 &gt;30 點）</h3><div id="chart_path" class="chart"></div></div>
   </div>
   <div class="briefing">
 {body_html}
@@ -602,7 +642,11 @@ def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
             mark = {
                 "silent": True, "symbol": "none",
                 "lineStyle": {"color": config.CHART_STYLE["spot_color"], "type": "dashed", "width": 1},
-                "label": {"formatter": f"現貨 {spot:,.0f}", "position": "insideEndTop"},
+                # v3.4（fix.txt 三.2）：类目轴上的 markLine 只能落在档位中心，label 必须说明这一点，
+                # 否则读者会以为线精确画在 23,294。
+                "label": {"formatter": (f"現貨 {spot:,.0f}（落在 {target_band} 檔，線畫在檔位中心）"
+                                        if target_band else f"現貨 {spot:,.0f}"),
+                          "position": "insideEndTop"},
             }
             if target_band:
                 # markLine 必须有 data 坐标，否则只画 label 不画线（fix.txt 三.3）
@@ -630,15 +674,22 @@ def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
                   else "期現基差暫缺")
     js.append(_echarts_init("chart_trend", {
         "tooltip": {"trigger": "axis"},
-        "legend": {"data": ["恒指", "恒生科技"], "top": 0},
-        "grid": {"left": 60, "right": 30, "top": 44, "bottom": 30},
+        "legend": {"data": ["恒指（左轴）", "恒生科技（右轴）"], "top": 0},
+        "grid": {"left": 60, "right": 66, "top": 44, "bottom": 30},
         "title": {"text": f"恒指 / 恒生科技近 {len(dates)} 日收盤", "subtext": basis_note,
                   "left": "center", "textStyle": {"fontSize": 13}, "subtextStyle": {"fontSize": 11, "color": "#6B7280"}},
         "xAxis": {"type": "category", "data": dates},
-        "yAxis": {"type": "value", "name": "指數", "scale": True},
+        # v3.4（fix.txt 三.1）：恒指 2.3 万 vs 恒生科技 3.7 千同轴会把 HSTECH 压成直线 → 改双 Y 轴
+        "yAxis": [
+            {"type": "value", "name": "恒指", "scale": True, "position": "left"},
+            {"type": "value", "name": "恒生科技", "scale": True, "position": "right",
+             "splitLine": {"show": False}},
+        ],
         "series": [
-            {"name": "恒指", "type": "line", "data": hsi_line, "smooth": True, "itemStyle": {"color": "#2563EB"}},
-            {"name": "恒生科技", "type": "line", "data": htech_line, "smooth": True, "itemStyle": {"color": "#7C3AED"}},
+            {"name": "恒指（左轴）", "type": "line", "data": hsi_line, "smooth": True,
+             "yAxisIndex": 0, "itemStyle": {"color": "#2563EB"}},
+            {"name": "恒生科技（右轴）", "type": "line", "data": htech_line, "smooth": True,
+             "yAxisIndex": 1, "itemStyle": {"color": "#7C3AED"}},
         ],
     }))
 
@@ -693,9 +744,14 @@ def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
             "grid": {"left": 60, "right": 30, "top": 24, "bottom": 40},
             "xAxis": {"type": "category", "data": [h.get("date") for h in sb]},
             "yAxis": {"type": "value", "name": "億元"},
+            # v3.4（fix.txt 三.3）：全为负值时肉眼看不出「流入/流出」的分界 → 加 0 轴 markLine
             "series": [{"name": "南向合計淨買入", "type": "bar",
                         "data": [h.get("total") for h in sb],
-                        "itemStyle": {"color": "#16A34A"}}],
+                        "itemStyle": {"color": "#16A34A"},
+                        "markLine": {"silent": True, "symbol": "none",
+                                     "lineStyle": {"color": "#9CA3AF", "type": "solid", "width": 1},
+                                     "label": {"formatter": "0（以上淨流入 / 以下淨流出）"},
+                                     "data": [{"yAxis": 0}]}}],
         }))
     else:
         js.append(_empty_chart("chart_south", "南向資金數據暫缺"))

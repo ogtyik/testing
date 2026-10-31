@@ -120,14 +120,19 @@ def _extract_sections(md_text: str):
     sections = []
     cur_title, cur_body = None, []
     prelude = []
+    # v3.4：模型常把模块写成 h3（### 1. 隔夜…）而不是 h2 → 旧代码只认 "## " 会让
+    # 所有分组都变空（实测 Discord 三个字段全是「本期無此部分內容」）。h2/h3 都当模块边界，
+    # h4 及更深（#### 五條路徑機率…）留在正文里不切分。
+    _head = re.compile(r"^\s*#{2,3}\s+\S")
     for ln in lines[:detail_idx]:
-        if ln.startswith("## "):
+        if _head.match(ln):
+            title = re.sub(r"^\s*#{2,3}\s+", "", ln).strip()
             if cur_title:
                 sections.append((cur_title, "\n".join(cur_body).strip()))
             elif prelude:
                 sections.append(("開盤總判斷（開篇）", "\n".join(prelude).strip()))
                 prelude = []
-            cur_title, cur_body = ln[4:].strip(), []
+            cur_title, cur_body = title, []
         elif ln.startswith("# "):
             continue  # 主標題跳過
         elif cur_title:
@@ -210,6 +215,13 @@ def _accuracy_line(md_text: str) -> Optional[str]:
 def _build_embed(md_text: str, date: str):
     """構建單個 Embed：四欄位（開盤總判斷/開盤預測總結/隔夜美股與盤後/宏觀與資產）。"""
     groups = _group_sections(md_text)
+    # v3.4 兜底：万一分组全部为空（标题写法千变万化、模型没用编号），也不能发三条空字段出去——
+    # 实测 15:58 那次 Discord 只有标题没有正文，就是分组空转造成的。
+    if not any(groups.get(n, "").strip() for n, _ in _SECTIONS if not n.startswith("開盤總判斷")):
+        plain = _clip(_strip_tables(_strip_reasoning(md_text)), _FIELD_MAX * 2)
+        if plain:
+            groups = {name: "" for name, _ in _SECTIONS}
+            groups[_SECTIONS[-1][0]] = plain + "\n\n（未能按模块分组，以上为正文截取）"
     fields = []
     used = 0
     # v3.3（fix.txt 四.7）：Discord 只留结论——开盘预测/路径、美股盘后结论、宏观资产结论、历史准确度。

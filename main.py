@@ -349,7 +349,8 @@ def main() -> int:
                 # v3.3：概率自洽复核（reversal_prob 必须＝高開低走+低開高走；osc_prob＝區間震盪；
                 # 五路径之和≈1；正文不应出现第二个缺口区间）→ 不一致就写进校验提示让读者看到
                 try:
-                    _cn = predict.consistency_notes({**pr, "_content": content})
+                    _cn = predict.consistency_notes({**pr, "_content": content,
+                                                     "_derived": data.get("derived") or {}})
                 except Exception as e:  # noqa: BLE001
                     log.warning("consistency_notes 異常：%s", e)
                     _cn = []

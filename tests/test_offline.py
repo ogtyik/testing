@@ -416,6 +416,46 @@ _p7 = predict.extract_prediction(
     "【預測】direction=高開; gap_range=60~120; intraday=高開高走; reversal_prob=0.1; osc_prob=0.1; "
     "base_low=23300; base_high=23320; prob=0.5; key_signal=x", "2026-10-30", 23000.0)
 check("区间宽度过窄可被标记（main 里比对近5日均振幅）", _p7["base_high"] - _p7["base_low"] == 20)
+
+print("== v3.4：标题层级容错（10-31 表格没插进去的根因）+ 新派生块 + 自洽复核 ==")
+_h3 = ("### 1. 隔夜美股盤後分析\n正文A\n\n### 3. ADR 盤前折價\n正文B\n\n"
+       "### 11. 開盤預測總結（目標交易日：2026-11-02）\n正文C\n")
+_new, _missed = render.inject_tables(_h3, {"美股": "| 品種 |\n|---|\n| SPX |",
+                                           "ADR": "| 股票 |\n|---|\n| BABA |",
+                                           "預測": "| 路徑 |\n|---|\n| 高開高走 |"})
+check("h3 模块标题也能注入表格（不再整批落到附录）", "以下數據表由程式自動產生" in _new and not _missed)
+check("注入后表格出现在所属模块下方", _new.index("SPX") < _new.index("### 3.") < _new.index("BABA")
+      < _new.index("### 11."))
+_md_h3 = ("# 每日港股盤前簡報（2026-10-31）\n> 頭部\n\n"
+          "### 1. 隔夜美股盤後分析\n美股七巨頭常規盤跌 1.7%，納指領跌。\n\n"
+          "### 2. 宏觀與資產\n美債 10Y 4.93%，油金回落。\n\n"
+          "### 11. 開盤預測總結\n基準情景低開低走。\n\n<details>推理鏈</details>\n")
+from briefing import notify as _notify0  # noqa: E402
+_g = _notify0._group_sections(_md_h3)
+check("h3 标题下 Discord 分组不再全空",
+      all(len(_g[k]) > 0 for k in _g if k in ("隔夜美股與盤後", "宏觀與資產", "開盤預測總結")), )
+_emb = _notify0._build_embed(_md_h3, "2026-10-31")
+check("Embed 三个内容字段都有正文（回归 15:58 那次全空）",
+      all("本期無此部分內容" not in f["value"] for f in _emb["fields"]))
+check("乱码替换字符被清掉", "�" not in render._clean_content("� 港股盤前市場簡報｜2026-11-02"))
+_dv4 = _derived.compute(sample_data())
+check("利率曲线由程序判定（防「倒挂」误写）", "curve_state" in (_dv4.get("rates_curve") or {}))
+check("支持/阻力阶梯按距离排序", bool((_dv4.get("ladder") or {}).get("resistances"))
+      and (_dv4["ladder"]["resistances"][0]["dist_pts"] <= (_dv4["ladder"]["resistances"][-1]["dist_pts"])))
+check("派生表含阶梯与曲线行", "阻力階梯（由近到遠）" in _derived.markdown_table(_dv4)
+      and "曲線狀態（程序判定）" in _derived.markdown_table(_dv4))
+check("不构成触发位的带子不再计入走向票", "不計入走向票" in _derived.markdown_table(_dv4))
+_p8 = {"path_probs": {"高開高走": 0.10, "高開低走": 0.10, "低開高走": 0.30, "低開低走": 0.40, "區間震盪": 0.10},
+       "intraday": "低開低走", "prob": 0.55, "reversal_prob": 0.40, "osc_prob": 0.10,
+       "gap_low": -150, "gap_high": -50, "key_signal": "night_futures", "run_phase": "non_session",
+       "_content": "折算恒指約 -100 至 -150 點；今日開盤面臨回補基差壓力；反轉與震盪評分雙低。",
+       "_derived": {"reversal_risk_score": 3, "box": {"oscillation_score": 0}}}
+_cn8 = predict.consistency_notes(_p8)
+check("prob 与 path_probs 不一致会被指出", any("prob=0.55" in x for x in _cn8))
+check("非盘前窗用 night_futures 当 key_signal 会被指出", any("key_signal" in x for x in _cn8))
+check("非交易日出现「今日開盤」会被指出", any("今日開盤" in x for x in _cn8))
+check("「雙低」与分数矛盾会被指出", any("矛盾" in x for x in _cn8))
+check("「-100 至 -150」这种写法也能被区间复核抓到", any("不同的点数区间" in x for x in _cn8))
 pr = predict.extract_prediction(
     "【預測】direction=高開; gap_range=20~120; intraday=高開低走; reversal_prob=0.55; "
     "base_low=23200; base_high=23600; prob=0.5; key_signal=night_futures", "2026-10-30", 23000.0)

@@ -139,13 +139,37 @@ def consistency_notes(p: dict) -> list[str]:
     gr_lo, gr_hi = p.get("gap_low"), p.get("gap_high")
     if gr_lo is not None and gr_hi is not None and p.get("_content"):
         others = set()
-        for mt in re.finditer(r"(-?\d{2,4})\s*[~-]\s*(-?\d{2,4})\s*點", str(p["_content"])):
+        for mt in re.finditer(r"(-?\d{2,4})\s*(?:~|～|至)\s*(-?\d{2,4})\s*(?:點|点)", str(p["_content"])):
             a, b = int(mt.group(1)), int(mt.group(2))
             if (a, b) != (int(gr_lo), int(gr_hi)) and (b, a) != (int(gr_lo), int(gr_hi)):
                 others.add(f"{a}~{b}")
         if others:
             notes.append(f"正文出现了与 gap_range（{int(gr_lo)}~{int(gr_hi)} 點）不同的点数区间：{sorted(others)[:4]}"
-                         "（同一份简报的开盘缺口只应有一个区间）")
+                         "（同一份简报的开盘缺口只应有一个区间，其他模块引用必须与之一致）")
+    # prob 的口径（fix.txt 一.9）：必须等于 path_probs 里 intraday 那条的概率
+    if pp and p.get("intraday") and p.get("prob") is not None:
+        _base = pp.get(p["intraday"])
+        if _base is not None and abs(_base - float(p["prob"])) > 0.08:
+            notes.append(f"prob={float(p['prob']):.2f} 与 path_probs[{p['intraday']}]={_base:.2f} 不一致"
+                         "（口径：prob 就是基准情景 intraday 那条路径的概率）")
+    # key_signal 的合法性（fix.txt 一.10）：非盘前窗时夜期基差不能当开盘驱动
+    _ks = str(p.get("key_signal") or "")
+    if p.get("run_phase") in ("post_close", "intraday", "non_session") and \
+            re.search(r"night|basis|夜期|基差|hsi_futures|fut_basis", _ks, re.I):
+        notes.append(f"key_signal={_ks or '（空）'} 与口径冲突：本轮非盘前采集，夜期与现货同为当日数据，"
+                     "其差只是期现基差，不能当开盘指向。请改用 nq_futures / es_futures / a50_futures / "
+                     "adr_ext / kweb / us_megacap / southbound / cbbc 等真实驱动字段名")
+    _dv = (p.get("_derived") or {})
+    if _dv and p.get("_content"):
+        _rs = _dv.get("reversal_risk_score") or 0
+        _os = (_dv.get("box") or {}).get("oscillation_score") or 0
+        if _rs >= 2 and re.search(r"雙低|双低|反轉風險與震盪評分雙低", str(p["_content"])):
+            notes.append(f"正文写「反轉/震盪評分雙低」，但程序計分 reversal_risk_score={_rs}、"
+                         f"oscillation_score={_os} → 结论与分数矛盾（不得自问自答式表述）")
+    if p.get("run_phase") in ("non_session", "post_close") and re.search(r"今日開盤|今日焦点|今日焦點",
+                                                                        str(p.get("_content") or "")):
+        notes.append(f"本轮为 {p.get('run_phase')} 采集，正文出现「今日開盤/今日焦點」→ 应统一写"
+                     f"「下一交易日（{p.get('date')}）」")
     return notes
 
 
