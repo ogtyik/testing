@@ -170,7 +170,132 @@ def consistency_notes(p: dict) -> list[str]:
                                                                         str(p.get("_content") or "")):
         notes.append(f"本轮为 {p.get('run_phase')} 采集，正文出现「今日開盤/今日焦點」→ 应统一写"
                      f"「下一交易日（{p.get('date')}）」")
+    _c = str(p.get("_content") or "")
+    _st = (_dv.get("structure") or {})
+    _bo, _so = _st.get("bull_heavy_oi"), _st.get("bear_heavy_oi")
+    if _bo and _so and _bo >= _so and "稀疏" in _c:
+        notes.append(f"正文称某条带「稀疏」，但程序给的單帶街貨是 牛 {float(_bo):,.1f} ≥ 熊 {float(_so):,.1f}"
+                     "（只是牛證總街貨較少）→ 措辞与数据矛盾，应写「距離現貨 X 點，短期支撐/壓力力度一般」")
+    if re.search(r"創近期新低|创近期新低|創年內新低|創年新低", _c):
+        notes.append("正文出现「創近期新低」类断言，但本期只提供当日涨跌幅（无近期低点序列）→ 请删除或改为引用表内数值")
     return notes
+
+
+def record_retail_signal(state: dict, data: dict) -> Optional[dict]:
+    """记录「散户拥挤方向」信号（牛熊证街货 + 港股通南向），用于统计**与散户反向**的胜率。
+
+    口径：
+      - 牛熊证：牛证总街货 > 熊证总街货 → 散户偏多（港股散户偏好牛证）；反之偏空。
+        六日趋势同向时强度 +1（拥挤在累积）。
+      - 南向（港股通，主要是内地个人与部分机构）：最新一日净流入 → 偏多；净流出 → 偏空。
+      - 两票同向才记 crowd，否则记「中性（不计）」→ 反指只在单边拥挤时下注。
+    评估：在 target_date 那根恒指日 K 上，收盘相对前收 **反方向** 变动即记为反指命中。
+    """
+    st = ((data.get("derived") or {}).get("structure") or {})
+    fl = ((data.get("derived") or {}).get("flow") or {})
+    prox = ((data.get("derived") or {}).get("retail_proxies") or {})
+    cs = data.get("cbbc_street") or {}
+    if prox.get("crowd"):
+        # v3.6：三代理投票（牛熊街货 / 南向 / 杠反ETF），≥2 票同向才算拥挤方向
+        bt = prox.get("vote_detail", {})
+        return_ = {"date": data.get("briefing_date"),
+                   "target_date": (data.get("timing") or {}).get("target_date") or data.get("briefing_date"),
+                   "crowd": prox["crowd"], "votes": bt, "n_votes": prox.get("n_votes"),
+                   "bull_oi": st.get("bull_total_oi"), "bear_oi": st.get("bear_total_oi"),
+                   "oi_ratio": (round(st["bull_total_oi"] / st["bear_total_oi"], 3)
+                                if st.get("bull_total_oi") and st.get("bear_total_oi") else None),
+                   "south_latest": _to_num(((data.get("southbound") or {}).get("latest") or {}).get("total")),
+                   "li": (prox.get("li_detail") or {}).get("basis"),
+                   "evaluated": False}
+        state.setdefault("retail_signals", []).append(return_)
+        return return_
+    bt, stt = _to_num(st.get("bull_total_oi")), _to_num(st.get("bear_total_oi"))
+    if bt is None:
+        bt = sum(v for _, v in (cs.get("bull") or []) if isinstance(v, (int, float))) or None
+    if stt is None:
+        stt = sum(v for _, v in (cs.get("bear") or []) if isinstance(v, (int, float))) or None
+    if bt is None or stt is None:
+        return None
+    c1 = "偏多" if bt > stt else ("偏空" if bt < stt else "中性")
+    s0 = _to_num(((data.get("southbound") or {}).get("latest") or {}).get("total"))
+    c2 = "偏多" if (s0 or 0) > 0 else ("偏空" if (s0 or 0) < 0 else "中性")
+    crowd = c1 if (c1 == c2) else "中性"
+    strengthen = bool(st.get("bull_6d_up") or st.get("bear_6d_up"))
+    tm = data.get("timing") or {}
+    sig = {"date": data.get("briefing_date"), "target_date": tm.get("target_date") or data.get("briefing_date"),
+           "crowd": crowd, "bull_oi": round(bt, 1), "bear_oi": round(stt, 1),
+           "oi_ratio": round(bt / stt, 3) if stt else None, "south_latest": s0,
+           "crowd_strengthening": strengthen, "evaluated": False}
+    state.setdefault("retail_signals", []).append(sig)
+    return sig
+
+
+def backfill_retail(state: dict, hist: list[dict]) -> list[dict]:
+    """用恒指日 K 评估往期的散户拥挤信号：反向那一侧赚了就算命中。"""
+    newly: list[dict] = []
+    for s in state.get("retail_signals", []):
+        if s.get("evaluated") or s.get("crowd") == "中性":
+            continue
+        bar = next((b for b in hist if b.get("date") == s.get("target_date")), None)
+        if not bar or bar.get("close") is None:
+            continue
+        i = hist.index(bar)
+        if i == 0:
+            continue
+        prev_close = hist[i - 1].get("close")
+        if prev_close is None:
+            continue
+        chg = (bar["close"] / prev_close - 1) * 100
+        s["actual_change_pct"] = round(chg, 2)
+        # 反指下注方向与散户拥挤相反：散户偏多 → 我们做空，收跌才算对
+        s["contrarian_hit"] = (chg < 0) if s["crowd"] == "偏多" else (chg > 0)
+        s["evaluated"] = True
+        newly.append(s)
+    return newly
+
+
+def retail_stats(state: dict) -> dict:
+    ev = [s for s in state.get("retail_signals", []) if s.get("evaluated") and s.get("crowd") != "中性"]
+    n = len(ev)
+    w = sum(1 for s in ev if s.get("contrarian_hit"))
+    follow = sum(1 for s in ev if s.get("actual_change_pct") is not None
+                 and ((s["actual_change_pct"] > 0) == (s["crowd"] == "偏多")))
+    by_crowd: dict[str, dict] = {}
+    for crowd in ("偏多", "偏空"):
+        sub = [s for s in ev if s.get("crowd") == crowd]
+        by_crowd[crowd] = {"n": len(sub),
+                           "wins": sum(1 for s in sub if s.get("contrarian_hit")),
+                           "rate": (round(sum(1 for s in sub if s.get("contrarian_hit")) / len(sub) * 100, 1)
+                                    if sub else None)}
+    return {"n": n, "contrarian_wins": w, "contrarian_rate": (round(w / n * 100, 1) if n else None),
+            "by_crowd": by_crowd,
+            "follow_wins": follow, "follow_rate": (round(follow / n * 100, 1) if n else None),
+            "pending": sum(1 for s in state.get("retail_signals", [])
+                           if not s.get("evaluated") and s.get("crowd") != "中性"),
+            "neutral": sum(1 for s in state.get("retail_signals", []) if s.get("crowd") == "中性")}
+
+
+def retail_markdown(state: dict) -> str:
+    stt = retail_stats(state)
+    head = (f"已評估 **{stt['n']} 條**散户单边拥挤信号（另有 {stt['pending']} 條待评估、"
+            f"{stt['neutral']} 條因方向分歧记为中性不下注）")
+    if stt["n"]:
+        head += (f"：**与散户反向**胜率 {stt['contrarian_wins']}/{stt['n']} = {stt['contrarian_rate']}%；"
+                 f"顺散户方向胜率 {stt['follow_wins']}/{stt['n']} = {stt['follow_rate']}%"
+                 "（两者互补，若反指胜率明显>50%，说明散户拥挤方向是反向指标）")
+    else:
+        head += "，暂无可评估样本（需要跑过若干交易日后才有意义）。"
+    rows = ["| 信号日 | 目标交易日 | 散户拥挤方向 | 牛證總街貨 | 熊證總街貨 | 牛/熊 | 南向最新(億) | 恒指当日涨跌% | 反指是否命中 |",
+            "|---|---|---|---|---|---|---|---|---|"]
+    for s in state.get("retail_signals", [])[-8:]:
+        rows.append(f"| {s.get('date')} | {s.get('target_date')} | {s.get('crowd')} | {s.get('bull_oi')} "
+                    f"| {s.get('bear_oi')} | {s.get('oi_ratio')} | {s.get('south_latest')} "
+                    f"| {('%+.2f' % s['actual_change_pct']) if s.get('actual_change_pct') is not None else '待评估'} "
+                    f"| {'✓' if s.get('contrarian_hit') else ('✗' if s.get('evaluated') else '—')} |")
+    return ("## 附錄：散戶反指勝率（与散户拥挤方向相反）\n\n" + head
+            + "\n\n> 口徑：散户拥挤 = 牛熊證街貨对比（牛>熊＝散户偏多）与南向（港股通）净流入两票一致才记；"
+              "两票分歧记中性、不下注。命中 = 目标交易日恒指收盘相对前收朝**拥挤方向的反面**变动。"
+              "样本量小的时候这个胜率只能当记录，不能当策略。\n\n" + "\n".join(rows))
 
 
 def _actual_gap(hist: list[dict], date: str) -> Optional[dict]:

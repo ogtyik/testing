@@ -127,6 +127,31 @@ check("AM/PM 仍生效 08:01PM → after_hours", sources._gb_session_window("Oct
 check("AM/PM 07:36AM → pre_market", sources._gb_session_window("Oct 30 07:36AM EDT") == "pre_market")
 check("空串 → None", sources._gb_session_window("") is None)
 
+print("== v3.6：杠反 ETF 方向识别 + 份额/净值解析（实测 07552/07500/07200）==")
+check("XI2 = 每日(-2x) → short", sources._li_side("ＸＩ二南方恒科 \")XI2CSOPHSTECH") == "short")
+check("FI2 = 每日反向(-2x) → short", sources._li_side("ＦＩ二南方恒指 \")FI2 CSOP HSI") == "short")
+check("FL2 = 每日(+2x) → long", sources._li_side("ＦＬ二南方恒指 \")FL2 CSOP HSI") == "long")
+check("普通 ETF 不误判", sources._li_side("南方港韩科技 \")SOUTHERN PORT KOREA TECH") == "unknown")
+# 实测腾讯尾段（07552）：GP-FUND ... 814600000.00~814600000.00 ... 2.509 ... 68.32~HKD
+_raw = ("v_hk07552=\"100~南方2倍做空恒科~07552~2.518~2.544~2.574~263899800.0~0~0~2.518~0~0~0~0~0~0~0~0~0"
+        "~2.518~0~0~0~0~0~0~0~0~0~263899800.0~2026/10/30 16:08:15~-0.026~-1.02~2.598~2.456~2.518~263899800.0"
+        "~662165693.000~0~0.00~~0~0~5.58~20.5116~20.5116~XI2CSOPHSTECH~0.00~2.598~1.206~1.10~14.19~0~0~0~0~0"
+        "~0.00~0.00~32.40~100~74.14~5.53~GP-FUND~~~14.56~24.41~64.15~814600000.00~814600000.00~0.00~0.000"
+        "~2.509~68.32~HKD~1\"")
+import re as _re
+mm = _re.match(r'v_hk(\d+)="(.*)"', _raw)
+f = mm.group(2).split("~")
+gp = next((i for i, v in enumerate(f) if str(v).startswith("GP-")), None)
+seg = f[gp:]
+nums = [(sources._to_float(v) or 0.0) for v in seg]
+price = sources._to_float(f[3])
+big = [v for v in nums if v > 1e7]
+cand = [v for v in nums if 0 < v < 1e6 and abs(v / price - 1) < 0.6]
+nav = min(cand, key=lambda v: abs(v / price - 1)) if cand else None
+check("份额=814,600,000", bool(big) and max(big) == 814600000.0)
+check("净值取到 2.509（不是 50/68.32 这类面值）", nav == 2.509)
+check("溢价率合理", nav and abs((price / nav - 1) * 100) < 5.0)
+
 print("== _parse_et_stamp（美东时间戳 → 日期）==")
 check("'Oct 29 04:00PM EDT' → 2026-10-29",
       sources._parse_et_stamp("Oct 29 04:00PM EDT") is not None

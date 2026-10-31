@@ -412,6 +412,57 @@ def compute(data: dict) -> dict:
         if ma5 and spot:
             out["technicals"]["spot_vs_ma5_pct"] = round((spot / ma5 - 1) * 100, 2)
 
+    # ---------- 4.6) 散户拥挤度：三个独立代理投票（v3.6）----------
+    # 单一代理噪音大（牛熊证街货含发行商对冲、T+1；南向不是纯散户；杠反ETF份额才是散户申赎），
+    # 所以要求≥2 票同向才定义「散户方向」，否则记中性、不下注。
+    prox: dict[str, Any] = {"votes": {}, "detail": [], "crowd": None}
+    _bt, _stt = struct.get("bull_total_oi"), struct.get("bear_total_oi")
+    if _bt and _stt:
+        _v = "偏多" if _bt > _stt else "偏空"
+        prox["votes"]["cbbc"] = _v
+        prox["detail"].append(f"① 牛熊證街貨：牛 {_bt:,.1f} vs 熊 {_stt:,.1f} → 散户{_v}"
+                              "（注意含发行商对冲、且 T+1 披露，纯度有限）")
+    if sbh:
+        _sv = _num(sbh[-1].get("total"))
+        if _sv is not None:
+            _v2 = "偏多" if _sv > 0 else "偏空"
+            prox["votes"]["south"] = _v2
+            prox["detail"].append(f"② 南向（港股通）最新 {_sv:+.2f} 億、連續 "
+                                  f"{flow.get('south_streak_days') or 0} 日{flow.get('south_streak_dir') or '—'} → {_v2}"
+                                  "（研报口径：南向的**反向价值集中在买端**，卖出端更像顺向，故此票只作参考）")
+    li = data.get("li_etf") or {}
+    lrows = li.get("rows") or []
+    if lrows:
+        lg = [r for r in lrows if r.get("side") == "long"]
+        sh = [r for r in lrows if r.get("side") == "short"]
+
+        def _mean_key(rows_, key):
+            vals = [_num(r.get(key)) for r in rows_ if _num(r.get(key)) is not None]
+            return (sum(vals) / len(vals)) if vals else None
+        lc, sc, basis = _mean_key(lg, "units_chg_pct"), _mean_key(sh, "units_chg_pct"), "units_chg_pct"
+        if lc is None and sc is None:
+            lc, sc, basis = _mean_key(lg, "turnover_ratio_vs_5d"), _mean_key(sh, "turnover_ratio_vs_5d"), \
+                "turnover_ratio_vs_5d"
+        if lc is not None or sc is not None:
+            lc = lc if lc is not None else 0.0
+            sc = sc if sc is not None else 0.0
+            _v3 = "偏多" if lc > sc else ("偏空" if sc > lc else "中性")
+            prox["votes"]["li_etf"] = _v3
+            prox["li_detail"] = {"long_mean": round(lc, 3), "short_mean": round(sc, 3), "basis": basis,
+                                 "n_long": len(lg), "n_short": len(sh),
+                                 "note": li.get("note") or ""}
+            _u = ("份額變化" if basis == "units_chg_pct" else "成交額放量（份額差分未就绪）")
+            prox["detail"].append(f"③ 杠反 ETF {_u}：多方工具 {lc:+.2f} vs 空方工具 {sc:+.2f} → 散户{_v3}"
+                                  f"（{len(lg)} 只多 / {len(sh)} 只空；这是三个代理里散户纯度最高的一个）")
+    if prox["votes"]:
+        from collections import Counter as _C2
+        cnt = _C2(prox["votes"].values())
+        top, n_top = cnt.most_common(1)[0]
+        prox["crowd"] = top if n_top >= 2 else "中性"
+        prox["n_votes"] = len(prox["votes"])
+        prox["vote_detail"] = prox["votes"]
+    out["retail_proxies"] = prox
+
     # ---------- 5) 利率曲线（v3.4，fix.txt 一.1）：防止把 10Y>3M 说成「倒挂」 ----------
     yl = (data.get("rates_assets") or {}).get("yields") or {}
     y10, y5, y3m, y2 = _num(yl.get("y10")), _num(yl.get("y5")), _num(yl.get("y3m")), _num(yl.get("y2"))
@@ -662,13 +713,31 @@ def markdown_table(derived: dict) -> str:
             "- `隱含跳空`：仅在 `timing.is_pre_open=true` 时计算（夜期−港股参考收盤）；否则一律「暫缺」——非盘前窗时期货与现货同为当日数据，其差只是**期现基差**，不是开盘指向。",
             "- `隱含跳空 ÷ 近5日平均振幅` < 0.5 记 1 分（跳空不足以形成单边）。",
             "- `昨日振幅 < 近5日均值`（波动收缩）记 1 分；`恒指成交額 < 0.9×近5日均量`（缩量）记 1 分。两者构成震荡计分的其余两票。",
-            "- `反轉共振計分`：①七巨头常规盘与延展时段方向相反 ②上一交易日收在区间极端位置（≤0.15 或 ≥0.85）③牛/熊证六日街货呈单向拥挤且重货带在可触发距离内 ④南向连续 ≥3 日净流出或流入。每条 1 分。",
+            "- `反轉共振計分`：①七巨头常规盘与延展时段方向相反 ②上一交易日收在区间极端位置（≤0.15 或 ≥0.85）③**牛/熊证重货带落在现货 ±250 点内**（这是「可触发距离」的明确阈值；超出 250 点只作背景、不计分也不计走向票）④南向连续 ≥3 日净流出或流入。每条 1 分。",
+            "- `prob` 的口径：＝`path_probs[intraday]`，即**基准情景那条路径**的概率；要表达「低开/高开的总概率」请另外把两条相加写出来（例：低開高走 0.25 + 低開低走 0.40 = 0.65）。",
+            "- 利率曲线只有**当期水平**（没有前值序列）→ 不得写「陡峭化/平坦化」这类变化判断，只能写正斜率/倒挂与利差水平；2Y 缺失时 2s10s 不判。",
+            "- 非 `pre_open` 时窗：**任何路径的触发/失效条件都不得引用夜期基差**（那时夜期与现货同为当日数据，差值只是基差）；引用为「暫缺」的指标（如隱含跳空）也不得写进触发条件。",
+            "- 震盪計分 0 ＝ 缺乏箱体拉锯证据（日内容易走单边），**不等于趋势一定延续**；反轉分高时提示方向可能反覆（例如低開後低開高走）。",
             "- 路径判定口径（回填也用同一口径）：`|開盤−前收| ≤30 點`＝平開/區間震盪；`|收盤−開盤| ≤30 點`＝日內無方向（區間震盪）；`>120 點` 才记明显单边。",
+            "- 散戶擁擠度三代理：①牛熊證總街貨（含发行商对冲、T+1，纯度有限）②南向港股通（研报口径：反向价值集中在**买端**）③**杠反 ETF 份額變化/放量**（散户纯度最高）。≥2 票同向才记「散户方向」，否则中性不下注。",
             ]
+    # v3.6：散户拥挤度三代理（放进派生表，模型只需引用，不必自己凑代理变量）
+    rp = derived.get("retail_proxies") or {}
+    if rp.get("votes"):
+        add("散戶擁擠度代理投票（≥2 票同向才算方向）",
+            (f"{rp.get('crowd')}（{rp.get('n_votes')} 票：{rp.get('vote_detail')}）"), "{}")
+        if rp.get("li_detail"):
+            _l = rp["li_detail"]
+            add("　杠反 ETF 明细（纯度最高的一票）",
+                f"口径={_l.get('basis')}；多方均值 {_l.get('long_mean')} vs 空方均值 {_l.get('short_mean')}"
+                f"（{_l.get('n_long')} 只多 / {_l.get('n_short')} 只空）"
+                + (f"；{_l.get('note')}" if _l.get("note") else ""), "{}")
     md = "\n".join(rows)
+    if rp.get("detail"):
+        md += "\n\n**散戶擁擠度三代理（程序判讀）：**\n\n" + "\n".join(f"- {d}" for d in rp["detail"])
     clues = derived.get("reversal_clues") or []
     if clues:
         md += "\n\n**反轉/延續線索（程式按閾值生成）：**\n\n" + "\n".join(f"- {c}" for c in clues)
     md += "\n" + "\n".join(_leg)
-    md += "\n\n**五條開盤路徑的證據骨架（程序側，概率由模型填）：**\n\n" + path_grid(derived)
+    md += "\n\n**五條開盤路徑 + 中性背景的證據骨架（程序側，概率由模型填）：**\n\n" + path_grid(derived)
     return md

@@ -241,6 +241,67 @@ def _cc_name(name, pid: str = "") -> str:
     return f"{out}｜{zh}" if zh else out
 
 
+# 程序注入块的起止标记（Discord 摘要据此剔除；markdown 渲染器不显示 HTML 注释）
+_PROG_BEGIN = "<!-- PROGRAM-BLOCK-BEGIN 以下内容由程式產生，數字以此為準 -->"
+_PROG_END = "<!-- PROGRAM-BLOCK-END -->"
+
+
+_FIELD_PATH = re.compile(r"\b[a-z_][a-z0-9_]*(?:\.[a-z0-9_]+)+\s*=?\s*(?:true|false|None|null|\"[^\"]*\"|[\w.-]*)?", re.I)
+_FIELD_KV = re.compile(r"\b[a-z][a-z0-9_]{3,}\s*=\s*(?:true|false|True|False|None|null|-?[\d.]+)\b")
+
+
+def _strip_field_paths(line: str) -> str:
+    """把正文里夹带的字段路径（bear_heavy.band、rates_assets.vix、bull_6d_strict=false…）机械剔除。
+
+    prompt 里几版都要求「别在正文写路径」，但模型照旧（实测 10-31 17:5x 那次模块 9 又写了
+    `ratio`、`bear_heavy.band`、`bull_6d_strict=true`）。既然要求不管用，就在渲染层删掉：
+    只删路径本身，保留它旁边的数字/单位，读者看到的仍是完整信息。表格行/标题行不动。
+    """
+    if line.lstrip().startswith(("|", "#", "<!--", "`")):
+        return line
+    if "." not in line and not re.search(r"[a-z_]{4,}\s*=\s*\w", line):
+        return line
+    s = line
+    for m in list(re.finditer(r"https?://\S+|www\.\S+", s)):        # 保护 URL
+        s = s.replace(m.group(0), " ")
+    s = _FIELD_PATH.sub("", s)
+    s = _FIELD_KV.sub("", s)
+    s = re.sub(r"[（(]\s*[，,]\s*", "（", s)                          # （，xxx → （xxx
+    s = re.sub(r"[，,]\s*[)）]", "）", s)                              # xxx，） → xxx）
+    s = re.sub(r"[（(]\s*[)）]", "", s)                              # 空括号
+    s = re.sub(r"\s{2,}", " ", s)
+    s = re.sub(r"（\s*）", "", s)
+    return s
+
+
+def strip_program_blocks(text: str) -> str:
+    """去掉程序注入块（表格、派生指标、口径阈值、五路径骨架）。
+
+    Discord 摘要只给读者看模型的结论，程序证据在附件 md/html 里看。
+    没有标记的旧快照/旧正文则退化到按标题剔除。
+    """
+    if not text:
+        return text
+    out, skip = [], False
+    has_marks = _PROG_BEGIN in text
+    for ln in text.splitlines():
+        s = ln.strip()
+        if s == _PROG_BEGIN or s.startswith("<!-- 以下數據表由程式"):
+            skip = True
+            continue
+        if s == _PROG_END:
+            skip = False
+            continue
+        if not skip and not has_marks and (s.startswith("**反轉/延續線索") or s.startswith("**口徑與閾值")
+                                           or s.startswith("**五條開盤路徑的證據骨架")
+                                           or s.startswith("**派生指標")):
+            skip = True          # 没有起止标记时的退化路径
+            continue
+        if not skip:
+            out.append(ln)
+    return "\n".join(out)
+
+
 # 模块关键词 → 注入位置（按 ## 标题匹配）
 _INJECT_KEYS = [("美股", ["隔夜", "美股"]), ("夜期", ["夜期", "期指"]), ("南向", ["南向"]),
                 ("ADR", ["ADR"]), ("板塊", ["權重", "板塊"]), ("CCASS", ["CCASS"]),
@@ -278,6 +339,9 @@ def inject_tables(content: str, tables: dict[str, str]) -> tuple[str, list[str]]
     i = 0
     while i < len(lines):
         ln = lines[i]
+        # 正文里的字段路径剔除（表格行/标题/标记行不动，避免破坏表格与标题）
+        if not ln.lstrip().startswith(("|", "<!--", "#", "`")):
+            ln = _strip_field_paths(ln)
         out.append(ln)
         m = re.match(r"^#{2,4}\s*\d+\.\s*(.+?)\s*$", ln.strip())
         if m:
@@ -288,8 +352,11 @@ def inject_tables(content: str, tables: dict[str, str]) -> tuple[str, list[str]]
                     continue
                 if all(k.lower() in title.lower() for k in keys):
                     out.append("")
-                    out.append("<!-- 以下數據表由程式自動產生，數字以此為準 -->")
+                    # v3.5：给程序注入块加起止标记，Discord 摘要据此剔除（正文里那些
+                    # 「反轉/延續線索」「口徑與閾值」是给我们的、不是给读者的）
+                    out.append(_PROG_BEGIN)
                     out.append(tbl)
+                    out.append(_PROG_END)
                     out.append("")
                     used.add(key)
         i += 1
@@ -306,8 +373,7 @@ def inject_tables(content: str, tables: dict[str, str]) -> tuple[str, list[str]]
             for key in list(missed):
                 for k in dict(_INJECT_KEYS).get(key, []):
                     if k.lower() in title.lower():
-                        out2 += ["", "<!-- 以下數據表由程式自動產生（宽松匹配插入），數字以此為準 -->",
-                                 tables[key], ""]
+                        out2 += ["", _PROG_BEGIN, tables[key], _PROG_END, ""]
                         missed.remove(key)
                         used.add(key)
                         break

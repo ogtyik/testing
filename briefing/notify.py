@@ -32,13 +32,39 @@ MAX_CONTENT = 2000
 _FIELD_MAX = 1000
 _EMBED_TOTAL_MAX = 5000
 
-# 四大欄位與章節關鍵詞
+# 欄位與章節關鍵詞（顺序即 Discord 里的显示顺序）
 _SECTIONS = [
     ("開盤總判斷", ["開盤總判斷", "總判斷", "摘要", "開盤判斷"]),
     ("開盤預測總結", ["開盤預測總結", "預測總結", "重點觀察", "今日觀察"]),
     ("隔夜美股與盤後", ["隔夜", "美股盤後"]),
     ("宏觀與資產", ["宏觀"]),
+    ("今日焦點（亞太/A股/昨日港股）", ["今日焦點", "焦點", "板塊"]),   # v3.5：按用户要求补上
+    ("牛熊街貨結構", ["牛熊", "街貨", "街货"]),                        # v3.5：按用户要求补上
 ]
+# 只给「結論」段的短章节（避免把程序注入的证据再搬一遍）
+_CONCLUDE_ONLY = ("今日焦點（亞太/A股/昨日港股）", "牛熊街貨結構")
+
+
+def _conclusion_of(body: str, limit: int = 700) -> str:
+    """只取章节里的「結論/结论」段落；没有结论段时退化为第一段非空文字。"""
+    if not body:
+        return ""
+    lines = [ln.strip() for ln in body.splitlines()]
+    idx = next((i for i, ln in enumerate(lines)
+                if ln.startswith(("結論", "结论")) or ln.startswith(("**結論", "**结论"))), None)
+    if idx is not None:
+        chunk: list[str] = []
+        for ln in lines[idx:]:
+            if not ln and chunk:
+                break
+            if ln.startswith(("#", "|", "<!--", "**反轉", "**口徑")):
+                break
+            chunk.append(ln)
+        return "\n".join(chunk)[:limit]
+    for ln in lines:
+        if ln and not ln.startswith(("#", "|", "<!--", ">")):
+            return ln[:limit]
+    return ""
 
 
 def _strip_tables(text: str) -> str:
@@ -214,9 +240,14 @@ def _accuracy_line(md_text: str) -> Optional[str]:
 
 def _build_embed(md_text: str, date: str):
     """構建單個 Embed：四欄位（開盤總判斷/開盤預測總結/隔夜美股與盤後/宏觀與資產）。"""
+    # v3.5：程序注入的证据（派生表、反轉線索、口径阈值、五路径骨架）不再进 Discord——
+    # 用户要求「文字讯息只要结论」，证据在附件 md/html 里看。
+    try:
+        from . import render as _render
+        md_text = _render.strip_program_blocks(md_text)
+    except Exception:  # noqa: BLE001
+        log.warning("剔除程序注入块失敗（不影响推送，可能夹带证据段）")
     groups = _group_sections(md_text)
-    # v3.4 兜底：万一分组全部为空（标题写法千变万化、模型没用编号），也不能发三条空字段出去——
-    # 实测 15:58 那次 Discord 只有标题没有正文，就是分组空转造成的。
     if not any(groups.get(n, "").strip() for n, _ in _SECTIONS if not n.startswith("開盤總判斷")):
         plain = _clip(_strip_tables(_strip_reasoning(md_text)), _FIELD_MAX * 2)
         if plain:
@@ -224,13 +255,15 @@ def _build_embed(md_text: str, date: str):
             groups[_SECTIONS[-1][0]] = plain + "\n\n（未能按模块分组，以上为正文截取）"
     fields = []
     used = 0
-    # v3.3（fix.txt 四.7）：Discord 只留结论——开盘预测/路径、美股盘后结论、宏观资产结论、历史准确度。
-    # 「開盤總判斷」与冗长正文不再进 Embed（细节看附件）。
     _SKIP = ("開盤總判斷",)
     for name, _ in _SECTIONS:
         if any(name.startswith(s) for s in _SKIP):
             continue
         body = groups.get(name, "").strip()
+        if name in _CONCLUDE_ONLY:
+            body = _conclusion_of(body)
+            if not body:
+                continue
         if not body:
             body = "（本期無此部分內容，詳見附件 briefing.md）"
         body = _clip(_strip_tables(body), _FIELD_MAX)
@@ -242,6 +275,11 @@ def _build_embed(md_text: str, date: str):
     if path:
         fields.append({"name": "🎯 開盤路徑（程式解析結構化預測）", "value": path[:600], "inline": False})
     # v3.3（fix.txt 四.7）：把「过去预测准度几比几」直接放进 Discord，作为记录
+    # v3.5：散户反指胜率（记录用，不是策略建议）
+    m_rt = re.search(r"已評估 \*\*\d+ 條\*\*散户单边拥挤信号[^\n]*", md_text)
+    if m_rt:
+        fields.append({"name": "🔄 散戶反指勝率（記錄用）", "value": m_rt.group(0).replace("**", "")[:600],
+                       "inline": False})
     acc = _accuracy_line(md_text)
     if acc:
         fields.append({"name": "📈 歷史預測準確度（程式回填）", "value": acc[:600], "inline": False})

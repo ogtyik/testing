@@ -1252,6 +1252,101 @@ def collect_ccass(date_str: str) -> dict:
         return {"status": "missing", "note": f"CCASS 抓取失敗（{type(e).__name__}），本期暫缺"}
 
 
+def _li_side(name: str) -> str:
+    """判断杠反产品是「多方工具」还是「空方工具」（名字来自行情返回，不硬编码，避免贴错名）。
+
+    实测南方东英 CSOP 的命名：FL2＝每日 (+2x) 杠杆、FI2＝每日反向 (-2x)、XI2＝每日 (-2x) 极端反向、
+    SI＝每日反向 (-1x)。所以看的是 FL/FI/XI/SI 前缀 + 中文「多/空/反向」，不是 `\bXI\b` 这种词边界
+    （"XI2CSOPHSTECH" 里 XI 后面紧跟 2，词边界写法会全部判成 unknown——实测踩过）。
+    """
+    n = (name or "").upper()
+    if re.search(r"XI2|FI2|\bSI\b|-2X|2X ?(INVERSE|SHORT)|REVERSE|INVERSE|反向|做空|每日反向", n):
+        return "short"
+    if re.search(r"FL2|\+2X|2X ?(LONG|LEVERAGE)|LEVERAGE|做多|每日 \+|每日（?\+", n):
+        return "long"
+    return "unknown"
+
+
+def collect_li_etfs(prev_snapshot: Optional[dict] = None) -> dict:
+    """v3.6 新增：杠反 ETF（散户拥挤度代理）。两层数据：
+
+    1) 当日成交额 + 近 5 日均成交额（腾讯日 K 的 amount 列）→ 立刻可用的「放量」代理；
+    2) 已发行单位（份额）与每单位净值：腾讯 hk 行情尾部字段带这两列（实测 07552 返回
+       814,600,000 与 2.509）→ 落 state 后下次运行做差分，得到真正的「份额变化」。
+    方向按名字判：XI/-2x/Reverse/反向/做空 = 空方工具；XL/2x/Long/做多 = 多方工具。
+    """
+    out: dict[str, Any] = {"status": "missing", "rows": [], "note": "",
+                           "unit_note": "turnover 單位=港元；units=已發行單位（個）；units_chg_pct=相對上一次快照"}
+    codes = [str(c) for c in (getattr(config, "LI_ETF_CODES", []) or [])]
+    if not getattr(config, "LI_ETF_ON", True) or not codes:
+        out["note"] = "LI_ETF_ON=0，杠反 ETF 代理未啟用"
+        return out
+    txt = _safe(lambda: requests.get(
+        "https://hq.sinajs.cn/list=" + ",".join("rt_hk" + c for c in codes),
+        headers=SINA_HEADERS, timeout=15).text, "")
+    rows: list[dict] = []
+    for ln in txt.strip().splitlines():
+        if "=" not in ln:
+            continue
+        m = re.search(r"hq_str_rt_hk(\d+)", ln)
+        code = m.group(1) if m else None
+        q = parse_rt_hk(ln.split("=", 1)[1])
+        if not q or not code:
+            continue
+        name = f"{q.get('name') or ''} {q.get('en_name') or ''}".strip()
+        k = _safe(lambda c="hk" + code: tencent_kline(c, 8), [])
+        amts = [b.get("amount_hkd") for b in (k or []) if b.get("amount_hkd")]
+        avg5 = (sum(amts[-5:]) / len(amts[-5:])) if amts else None
+        cur = q.get("turnover")
+        rows.append({"code": code, "name": name, "side": _li_side(name),
+                     "last": q.get("last"), "pct": q.get("pct"),
+                     "turnover_hkd": cur,
+                     "turnover_yi_hkd": (round(cur / 1e8, 2) if cur else None),
+                     "avg_turnover_5d_yi_hkd": (round(avg5 / 1e8, 2) if avg5 else None),
+                     "turnover_ratio_vs_5d": (round(cur / avg5, 2) if cur and avg5 else None),
+                     "as_of_date": q.get("as_of_date")})
+    tx = _safe(lambda: requests.get("https://qt.gtimg.cn/q=" + ",".join("hk" + c for c in codes),
+                                    headers=UA, timeout=15).text, "")
+    unit_map: dict[str, dict] = {}
+    for ln in tx.strip().splitlines():
+        m = re.match(r'v_hk(\d+)="(.*)"', ln.strip().rstrip(";"))
+        if not m:
+            continue
+        code, f = m.group(1), m.group(2).split("~")
+        price = _to_float(f[3]) if len(f) > 3 else None
+        gp = next((i for i, v in enumerate(f) if str(v).startswith("GP-")), None)
+        seg = f[gp:] if gp is not None else f[-16:]
+        nums = [(_to_float(v) or 0.0) for v in seg]
+        big = [v for v in nums if v > 1e7]
+        # 每单位净值：取「与现价最接近」的那个（实测 07552 尾部既有 2.509 也有 50.0，
+        # 用「最小的正数」会挑到 50.0 这种发行价/面值 → 溢价率算出来是错的）
+        nav = None
+        if price:
+            cand = [v for v in nums if 0 < v < 1e6 and abs(v / price - 1) < 0.6]
+            nav = min(cand, key=lambda v: abs(v / price - 1)) if cand else None
+        unit_map[code] = {"units": (max(big) if big else None), "nav": nav, "tx_price": price}
+    prev = (prev_snapshot or {}).get("units") or {}
+    prev_date = (prev_snapshot or {}).get("date")
+    for r in rows:
+        u = unit_map.get(r["code"]) or {}
+        r["units"] = u.get("units")
+        r["nav"] = u.get("nav")
+        if r.get("last") and u.get("nav"):
+            r["prem_disc_pct"] = round((r["last"] / u["nav"] - 1) * 100, 2)
+        pu = prev.get(r["code"])
+        if r.get("units") and pu and prev_date and prev_date != r.get("as_of_date"):
+            r["units_prev"], r["units_prev_date"] = pu, prev_date
+            r["units_chg_pct"] = round((r["units"] / pu - 1) * 100, 3)
+    out["rows"] = rows
+    out["status"] = "ok" if rows else "missing"
+    if rows and not any(r.get("units_chg_pct") is not None for r in rows):
+        out["note"] = (f"份額差分要等下一次运行（需兩個不同數據日的快照；上次快照日={prev_date or '無'}）"
+                       "→ 本期先用成交額放量代理")
+    out["snapshot"] = {"date": (rows[0].get("as_of_date") if rows else None),
+                       "units": {r["code"]: r.get("units") for r in rows if r.get("units")}}
+    return out
+
+
 def ccass_diff(cur: dict, prev: Optional[dict]) -> dict:
     """v2 新增：把两日 CCASS 快照按参与者 ID 对齐，产出真实的增/减仓（模块 8 的信号来源）。
 
@@ -1544,6 +1639,10 @@ def collect_all(briefing_date: dt.date, last_trade_date: str, state: dict) -> di
             log.warning("CCASS 仍在執行，以 daemon 線程帶離（不阻塞進程退出）")
     # v2：CCASS 逐日差分（信号来源）
     data["ccass_diff"] = ccass_diff(data.get("ccass") or {}, state.get("ccass_prev"))
+    # v3.6：杠反 ETF 散户代理（份额差分依赖上一次快照）
+    data["li_etf"] = collect_li_etfs(state.get("li_etf_prev"))
+    if (data["li_etf"] or {}).get("snapshot", {}).get("units"):
+        data["save_li_etf_snapshot"] = data["li_etf"]["snapshot"]
     # v3：时窗判定 + 派生信号（模块 11 的四条路径要靠这些「程序算好的证据」，不能让模型自己心算）
     now_utc = dt.datetime.now(UTC)
     data["timing"] = timing.describe(

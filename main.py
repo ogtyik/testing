@@ -124,9 +124,20 @@ def save_state(state: dict, data: dict) -> None:
             state["southbound_history"] = hist[-40:]
 
     # 2) CCASS 快照（v2 新增）：次日 ccass_diff 的对比基期
+    #    v3.6：同一數據日的重复快照不再覆盖基期（否则差分永远等不到新数据日）
     cc = data.get("ccass") or {}
     if cc.get("status") in ("ok", "partial") and cc.get("data"):
-        state["ccass_prev"] = cc
+        prev_cc = state.get("ccass_prev") or {}
+        if not prev_cc.get("data") or prev_cc.get("date") != cc.get("date"):
+            state["ccass_prev"] = cc
+
+    # 2b) 杠反 ETF 份额快照（v3.6）：下一次的 units_chg_pct 基期
+    li = data.get("li_etf") or {}
+    snap = (li.get("snapshot") or {})
+    if snap.get("units"):
+        prev_li = state.get("li_etf_prev") or {}
+        if not prev_li.get("units") or prev_li.get("date") != snap.get("date"):
+            state["li_etf_prev"] = snap
 
     # 3) 开盘预测（v2 新增）：由 predict 模块写入 state["predictions"]，这里只裁剪
     state["predictions"] = (state.get("predictions") or [])[-60:]
@@ -287,8 +298,24 @@ def main() -> int:
         if newly:
             log.info("prediction backfilled: %d 条（%s）", len(newly),
                      "、".join(p["date"] for p in newly))
-        data["prediction_review"] = {"markdown": predict.review_markdown(state),
-                                     "stats": predict.stats(state)}
+        # v3.5：散户拥挤（牛熊证街货 + 南向港股通）信号 → 记录「与散户反向」的胜率，长期对照
+        r_new = predict.backfill_retail(state, hsi_hist)
+        if r_new:
+            log.info("retail signals evaluated: %d 条（%s）", len(r_new),
+                     "、".join(f"{s['date']}:{s['crowd']}→{'✓' if s.get('contrarian_hit') else '✗'}"
+                               for s in r_new))
+        sig = predict.record_retail_signal(state, data)
+        if sig:
+            log.info("retail crowd recorded: %s", {k: sig[k] for k in
+                                                   ("target_date", "crowd", "bull_oi", "bear_oi", "south_latest")})
+        try:
+            _rmd = "\n\n" + predict.retail_markdown(state)
+        except Exception as e:  # noqa: BLE001
+            log.warning("散戶反指附錄生成失敗：%s", e)
+            _rmd = ""
+        data["prediction_review"] = {"markdown": predict.review_markdown(state) + _rmd,
+                                     "stats": predict.stats(state),
+                                     "retail_stats": predict.retail_stats(state)}
     except Exception as e:  # noqa: BLE001
         log.exception("預測回填/統計異常（不阻斷發稿）")
         data["prediction_review"] = {
