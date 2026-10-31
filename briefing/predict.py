@@ -196,16 +196,19 @@ def record_retail_signal(state: dict, data: dict) -> Optional[dict]:
     prox = ((data.get("derived") or {}).get("retail_proxies") or {})
     cs = data.get("cbbc_street") or {}
     if prox.get("crowd"):
-        # v3.6：三代理投票（牛熊街货 / 南向 / 杠反ETF），≥2 票同向才算拥挤方向
-        bt = prox.get("vote_detail", {})
+        # v3.7：三代理投票（牛熊占比 / 南向 / 杠反ETF份额），≥2 张正式票同向才算散户方向
         return_ = {"date": data.get("briefing_date"),
                    "target_date": (data.get("timing") or {}).get("target_date") or data.get("briefing_date"),
-                   "crowd": prox["crowd"], "votes": bt, "n_votes": prox.get("n_votes"),
+                   "crowd": prox["crowd"], "votes": prox.get("vote_detail") or {},
+                   "watch": prox.get("watch") or {},
+                   "n_votes": prox.get("n_votes"), "agree": prox.get("agree"),
+                   "contrarian_side": prox.get("contrarian_side"),
                    "bull_oi": st.get("bull_total_oi"), "bear_oi": st.get("bear_total_oi"),
                    "oi_ratio": (round(st["bull_total_oi"] / st["bear_total_oi"], 3)
                                 if st.get("bull_total_oi") and st.get("bear_total_oi") else None),
                    "south_latest": _to_num(((data.get("southbound") or {}).get("latest") or {}).get("total")),
                    "li": (prox.get("li_detail") or {}).get("basis"),
+                   "li_formal": bool((prox.get("li_detail") or {}).get("formal")),
                    "evaluated": False}
         state.setdefault("retail_signals", []).append(return_)
         return return_
@@ -285,17 +288,28 @@ def retail_markdown(state: dict) -> str:
                  "（两者互补，若反指胜率明显>50%，说明散户拥挤方向是反向指标）")
     else:
         head += "，暂无可评估样本（需要跑过若干交易日后才有意义）。"
-    rows = ["| 信号日 | 目标交易日 | 散户拥挤方向 | 牛證總街貨 | 熊證總街貨 | 牛/熊 | 南向最新(億) | 恒指当日涨跌% | 反指是否命中 |",
-            "|---|---|---|---|---|---|---|---|---|"]
+    if stt.get("by_crowd"):
+        _bc = stt["by_crowd"]
+        head += ("\n\n分方向看（样本小时仅记录）：" + "；".join(
+            f"散户{k}：反指命中 {v['wins']}/{v['n']}"
+            + (f"（{v['rate']}%）" if v.get("rate") is not None else "（暂无）")
+            for k, v in _bc.items() if v.get("n")))
+    rows = ["| 信号日 | 目标交易日 | 散户方向（票源） | 反向操作方向 | 牛證街貨 | 熊證街貨 | 牛/熊 | 南向最新(億) | 恒指当日涨跌% | 反指是否命中 |",
+            "|---|---|---|---|---|---|---|---|---|---|"]
     for s in state.get("retail_signals", [])[-8:]:
-        rows.append(f"| {s.get('date')} | {s.get('target_date')} | {s.get('crowd')} | {s.get('bull_oi')} "
+        _c = s.get("crowd")
+        _anti = {"偏多": "偏空（反指做空/回避追高）", "偏空": "偏多（反指做多/回避杀跌）"}.get(_c, "—（不下注）")
+        _src = f"{_c}（{s.get('n_votes') or 0} 票同向）" + (f" {s.get('votes')}" if s.get("votes") else "")
+        rows.append(f"| {s.get('date')} | {s.get('target_date')} | {_src} | {_anti} | {s.get('bull_oi')} "
                     f"| {s.get('bear_oi')} | {s.get('oi_ratio')} | {s.get('south_latest')} "
                     f"| {('%+.2f' % s['actual_change_pct']) if s.get('actual_change_pct') is not None else '待评估'} "
                     f"| {'✓' if s.get('contrarian_hit') else ('✗' if s.get('evaluated') else '—')} |")
     return ("## 附錄：散戶反指勝率（与散户拥挤方向相反）\n\n" + head
-            + "\n\n> 口徑：散户拥挤 = 牛熊證街貨对比（牛>熊＝散户偏多）与南向（港股通）净流入两票一致才记；"
-              "两票分歧记中性、不下注。命中 = 目标交易日恒指收盘相对前收朝**拥挤方向的反面**变动。"
-              "样本量小的时候这个胜率只能当记录，不能当策略。\n\n" + "\n".join(rows))
+            + "\n\n> 口徑：散户方向由**代理投票**得出——① 牛熊證街貨占比（与模块 9 同口径；含发行商对冲、T+1）"
+              "② 南向港股通（纯度中等，研报称反向价值集中在买端）③ 杠反 ETF 份額變化（份额差分就绪后才计入正式票，"
+              "在此之前只用成交额放量做观察提示）。**≥2 张正式票同向**才记一个方向，否则中性、不下注、不进胜率样本。"
+              "命中 = 目标交易日恒指收盘相对前收朝**散户方向的反面**变动。样本量小时只能当记录，不能当策略。\n\n"
+            + "\n".join(rows))
 
 
 def _actual_gap(hist: list[dict], date: str) -> Optional[dict]:

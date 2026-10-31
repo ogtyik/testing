@@ -246,8 +246,23 @@ _PROG_BEGIN = "<!-- PROGRAM-BLOCK-BEGIN 以下内容由程式產生，數字以�
 _PROG_END = "<!-- PROGRAM-BLOCK-END -->"
 
 
-_FIELD_PATH = re.compile(r"\b[a-z_][a-z0-9_]*(?:\.[a-z0-9_]+)+\s*=?\s*(?:true|false|None|null|\"[^\"]*\"|[\w.-]*)?", re.I)
-_FIELD_KV = re.compile(r"\b[a-z][a-z0-9_]{3,}\s*=\s*(?:true|false|True|False|None|null|-?[\d.]+)\b")
+_PATH_SEG = r"[A-Za-z0-9_\u4e00-\u9fff]+"
+# 字段路径可能带中文段（实测模型写 sectors.科技.regular_close：上一版只匹配 ASCII 段，
+# 于是中文段之后的路径没删掉，还把斜体星号留在原地 → 线上出现 megacap[</em>] 这类乱码）。
+# 所以：段内允许 CJK；首段必须小写开头（避免把 U.S. 这种正常写法删掉）；
+# 并且把包裹路径的 * _ ` 一起删，防止留下空的 emphasis 标记被 Markdown 配对成斜体。
+_FIELD_PATH = re.compile(r"[*_`]{0,3}(?<![A-Za-z0-9_])[a-z][a-z0-9_]+(?:\." + _PATH_SEG + r"|\[[0-9]{0,4}\])+\.?(?![\d])(?:\s*=\s*[^\s，。；、）)】]*)?[*_`]{0,3}")
+_FIELD_KV = re.compile(r"[*_`]{0,3}\b[a-z][a-z0-9_]{3,}\s*=\s*(?:true|false|True|False|None|null|-?[\d.]+)[*_`]{0,3}")
+
+
+def _normalize_bullets(line: str) -> str:
+    """把 `* 项目` 这种单星号列表统一成 `- 项目`。
+
+    模型有时用 `*` 做列表符（有时还和 `*斜体*` 混在一行），markdown 转 HTML 时会把配不上对的
+    星号变成 <em>，线上出现过「megacap[</em>]」这类乱码（fix.txt 一.4）。
+    只处理「星号 + 空格」开头的行；`*text*` 这种斜体没有空格，不会误伤。
+    """
+    return re.sub(r"^(\s*)\*(\s+)", r"\1- \2", line, count=1)
 
 
 def _strip_field_paths(line: str) -> str:
@@ -269,6 +284,12 @@ def _strip_field_paths(line: str) -> str:
     s = re.sub(r"[（(]\s*[，,]\s*", "（", s)                          # （，xxx → （xxx
     s = re.sub(r"[，,]\s*[)）]", "）", s)                              # xxx，） → xxx）
     s = re.sub(r"[（(]\s*[)）]", "", s)                              # 空括号
+    s = re.sub(r"([，、；])\s*(?=[，、；])", "", s)                    # 删掉路径后留下的连续标点
+    s = re.sub(r"(?<=[一-鿿（【])\s*[，,](?=\s*\d)", " ", s)           # 「另有 ，986.3 張」→「另有 986.3 張」
+    s = re.sub(r"^[\s，、；]+", "", s)                                # 行首残留标点
+    # （不再单独删「孤立句点」：实测会误伤 e.g. / U.S. 这类正常缩写；
+    #   路径结尾的点号已由 _FIELD_PATH 里的 `\.?(?![\d])` 吃掉）
+    s = re.sub(r"\s+([，。、；）])", r"\1", s)
     s = re.sub(r"\s{2,}", " ", s)
     s = re.sub(r"（\s*）", "", s)
     return s
@@ -341,7 +362,7 @@ def inject_tables(content: str, tables: dict[str, str]) -> tuple[str, list[str]]
         ln = lines[i]
         # 正文里的字段路径剔除（表格行/标题/标记行不动，避免破坏表格与标题）
         if not ln.lstrip().startswith(("|", "<!--", "#", "`")):
-            ln = _strip_field_paths(ln)
+            ln = _normalize_bullets(_strip_field_paths(ln))
         out.append(ln)
         m = re.match(r"^#{2,4}\s*\d+\.\s*(.+?)\s*$", ln.strip())
         if m:

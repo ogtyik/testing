@@ -347,6 +347,35 @@ def main() -> int:
     content = result.content
     if not args.no_llm:
         check_output_modules(content, data)
+        # v3.7：正文被 max_tokens 截断（线上实测那次只写到模块 3，模块 4–11 与【預測】行全没了，
+        # 结果只剩附录表、无法回填）→ 自动补一轮，只要求续写缺失模块 + 预测行，只补一次。
+        _miss = (data.get("validation") or {}).get("missing_modules") or []
+        if _miss or result.finish_reason == "length":
+            log.warning("正文不完整（缺 %d 个模块：%s；finish_reason=%s）→ 触发补全续写",
+                        len(_miss), "、".join(_miss) or "剩余部分", result.finish_reason)
+            try:
+                _tail = (content or "")[-900:]
+                _cont = (prompt.build_user_prompt(data)
+                         + "\n\n【補全任務（第 2 次調用）】上一次输出在 token 上限处被截断，最后 900 字是：\n"
+                         + _tail
+                         + "\n\n**从被打断处接着写，只输出缺失模块**："
+                         + "、".join(_miss) +
+                         "。已输出过的模块一律不要再写；每个模块以 `## N. 标题` 开头；"
+                         "模块 3 若被截断，请把那只股票的这一行写完；"
+                         "最后必须输出 `【預測】direction=…; gap_range=…; intraday=…; path_probs=…; "
+                         "reversal_prob=…; osc_prob=…; base_low=…; base_high=…; prob=…; key_signal=…` 一行。")
+                r2 = llm.generate_briefing(prompt.SYSTEM_PROMPT, _cont)
+                add = (r2.content or "").strip()
+                if add:
+                    content = (content.rstrip() + "\n\n" + add).strip()
+                    result.content = content
+                    data.setdefault("validation", {}).setdefault("notes", []).append(
+                        f"本輪觸發補全續寫（缺 {len(_miss)} 個模組，補回 {len(add)} 字）")
+                    check_output_modules(content, data)
+                    log.info("补全续写完成：补回 %d 字，剩余缺失 %s", len(add),
+                             "、".join((data.get("validation") or {}).get("missing_modules") or []) or "无")
+            except Exception as e:  # noqa: BLE001
+                log.warning("补全续写失败（不阻断发稿）：%s", e)
 
     # 3.5 数字溯源（v2 新增）：正文数字必须能在本期数据里找到依据，否则列入 banner
     # 3.6 本期预测落库（v2 新增）：解析模块 11 的【預測】结构化行，供次日回填统计
@@ -421,7 +450,8 @@ def main() -> int:
         html_fp = out_dir / "briefing.html"
         if html_fp.exists():
             files.append(html_fp)
-        ok = notify.send_discord(config.DISCORD_WEBHOOK_URL, md_text, files, date=today.isoformat())
+        ok = notify.send_discord(config.DISCORD_WEBHOOK_URL, md_text, files, date=today.isoformat(),
+                                 pred=(data.get("prediction_today") or None))
         log.info("discord push: %s（附件 %d 個）", "ok" if ok else "skipped/failed", len(files))
     else:
         log.info("DISCORD_WEBHOOK_URL 未配置或 --no-discord，跳過 Discord 推送")

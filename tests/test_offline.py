@@ -603,6 +603,84 @@ check("「稀疏」与单带数据矛盾会被指出", any("稀疏" in x and "1,
 check("无低点数据时「創近期新低」会被指出", any("近期新低" in x for x in _n9))
 check("措辞合规时不再乱报（10-31 实际预测行应零提示）", _n10 == [])
 
+print("== v3.6.1：Discord 必带「開盤路徑」字段（程序解析优先、正则兜底、缺失有占位）==")
+_pred61 = {"date": "2026-11-02", "direction": "低開", "gap_low": -300.0, "gap_high": -100.0,
+           "intraday": "低開低走",
+           "path_probs": {"高開高走": 0.10, "高開低走": 0.10, "低開高走": 0.25,
+                          "低開低走": 0.40, "區間震盪": 0.15},
+           "reversal_prob": 0.35, "osc_prob": 0.15,
+           "base_low": 22850.0, "base_high": 23100.0, "key_signal": "nq_futures"}
+_e61 = _notify0._build_embed(_full, "2026-10-31", _pred61)
+_pf = [f for f in _e61["fields"] if "開盤路徑" in f["name"]]
+check("有 開盤路徑 字段", bool(_pf))
+check("内容是程序解析结果（目标日/跳空/路径/概率/关键驱动）",
+      _pf and all(x in _pf[0]["value"] for x in
+                  ("目標交易日 2026-11-02", "跳空 -300~-100 點", "低開低走", "震盪 15%", "關鍵驅動 nq_futures")))
+check("该字段排在最前（不会被长正文挤掉）", "開盤路徑" in _e61["fields"][0]["name"])
+_e62 = _notify0._build_embed(_full, "2026-10-31")
+check("模型没写预测行时也有该字段并说明无法解析",
+      any("開盤路徑" in f["name"] for f in _e62["fields"])
+      and any("無法解析" in f["value"] for f in _e62["fields"]))
+_jp = _notify0._digest_line('前文\n{"direction": "低開", "gap_range": "-350~-150", "intraday": "低開低走", '
+                            '"reversal_prob": 0.4, "base_low": 22800, "base_high": 23200}\n后文', "path")
+check("JSON 写法的预测行也能被摘要（正则兜底）", bool(_jp) and "低開低走" in _jp)
+_tot61 = sum(len(f["name"]) + len(f["value"]) for f in _e61["fields"]) + len(_e61["description"])
+_long = _full + "\n\n## 6. 權重板塊速覽\n" + ("板块结论内容" * 800)
+_e63 = _notify0._build_embed(_long, "2026-10-31", _pred61)
+_tot63 = sum(len(f["name"]) + len(f["value"]) for f in _e63["fields"]) + len(_e63["description"])
+check("Embed 总长不超 Discord 4096（短正文）", _tot61 <= 4096)
+check("长正文下路径字段仍在、总长仍≤4096",
+      any("開盤路徑" in f["name"] for f in _e63["fields"]) and _tot63 <= 4096)
+
+print("== v3.7：散户代理口径（占比 / 方向票 vs 反向票 / 杠反仅观察）+ 中文段路径剔除 + 截断检测 ==")
+_d77 = {"briefing_date": "2026-10-31", "timing": {"target_date": "2026-11-02"},
+        "cbbc_street": {"ratio": "牛證 43.2% : 熊證 56.8%", "bull": [{"band": "22500-22599", "oi": 1003.7}],
+                        "bear": [{"band": "23800-23899", "oi": 986.3}]},
+        "southbound": {"latest": {"total": -35.6, "date": "2026-10-30"},
+                       "history": [{"date": "2026-10-2" + str(i), "total": -8.0 - i} for i in range(4)]},
+        "li_etf": {"status": "ok", "note": "份額差分未就緒", "snapshot": {"date": "2026-10-30", "units": {}},
+                   "rows": [{"code": "07552", "side": "short", "turnover_ratio_vs_5d": 3.08, "as_of_date": "2026-10-30"},
+                            {"code": "07200", "side": "long", "turnover_ratio_vs_5d": 6.78, "as_of_date": "2026-10-30"}]},
+        "hsi": {"last": 23294.42, "prev_close": 23294.42}}
+_p77 = _derived.compute(_d77).get("retail_proxies") or {}
+check("牛熊证这一票用「网站占比」（43.2 vs 56.8 → 偏空），不再用 bands 求和反着判",
+      _p77.get("votes", {}).get("cbbc") == "偏空")
+check("杠反 ETF 份额差分未就绪 → 只观察、不计入正式票",
+      "li_etf" not in (_p77.get("votes") or {}) and (_p77.get("watch") or {}).get("li_etf"))
+check("crowd 由正式票得出且给出票数明细", _p77.get("crowd") == "偏空" and _p77.get("agree") == 2
+      and "2 票" in (_p77.get("label") or ""))
+check("给出「反向操作方向」（散户偏空 → 反指偏多）", "偏多" in (_p77.get("contrarian_side") or ""))
+_d77["derived"] = _derived.compute(_d77)
+_st77 = {"retail_signals": []}
+_sg77 = predict.record_retail_signal(_st77, _d77)
+check("记录里同时存方向票与反向票（避免被误用成操作信号）",
+      _sg77.get("crowd") == "偏空" and "偏多" in (_sg77.get("contrarian_side") or ""))
+check("附录表有「反向操作方向」列", "反向操作方向" in predict.retail_markdown(_st77))
+_s77 = render._strip_field_paths("七巨頭（*megacap[0].pct*）常規盤下跌，sectors.科技.regular_close 缺失，"
+                                 "另有 bull_heavy.band，986.3 張 與 rates_assets.vix=5.2；e.g. 这种缩写要留着。")
+check("带下标的 megacap[0].pct 与斜体包裹被删净", "megacap" not in _s77 and "[0]" not in _s77)
+check("中文段路径（sectors.科技.regular_close）被删", "sectors" not in _s77 and "科技.regular" not in _s77)
+check("k=v（rates_assets.vix=5.2）连值一起删", "vix" not in _s77 and "=5.2" not in _s77)
+check("数字/单位与普通缩写保留", "986.3" in _s77 and "e.g." in _s77)
+check("正常句不误删（10Y-3M、23,800-23,899、23,294.42）",
+      render._strip_field_paths("10Y-3M +95.6bp、23,800-23,899、恒指 23,294.42") ==
+      "10Y-3M +95.6bp、23,800-23,899、恒指 23,294.42")
+_trunc77 = "## 1. 隔夜美股盤後要聞\nx\n\n## 2. 宏觀與資產\nx\n\n## 3. ADR 盤前折價\n網易 (9999)：常"
+try:
+    import main as _main77
+    _dv77 = {"validation": {}}
+    _main77.check_output_modules(_trunc77, _dv77)
+    _m77 = _dv77.get("validation", {}).get("missing_modules") or []
+    check("截断样本能被判出缺失模块（模块 4–11 大面积缺失）", len(_m77) >= 6)
+    check("缺失名单里包含夜期/南向/牛熊等模块",
+          any("夜期" in x or "A50" in x for x in _m77) and any("南向" in x for x in _d77.get("validation", {})
+                                                               .get("missing_modules", _m77))
+          and any("牛熊" in x for x in _m77))
+    _src77 = open(_main77.__file__, encoding="utf-8").read()
+    check("主程序里有截断补全分支", "補全任務" in _src77 and "finish_reason" in _src77)
+except ImportError:  # pragma: no cover
+    print("  (跳过：main 不可导入)")
+
 print()
 for p in (".tmp_out",):
     pass

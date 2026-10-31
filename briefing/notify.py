@@ -28,9 +28,9 @@ log = logging.getLogger("briefing.notify")
 DISCORD_URL = config.DISCORD_WEBHOOK_URL
 MAX_CONTENT = 2000
 
-# 欄位長度上限（Discord field value 上限 1024，留餘量）
+# 欄位長度上限（Discord field value 上限 1024、整个 embed 上限 4096；留余量）
 _FIELD_MAX = 1000
-_EMBED_TOTAL_MAX = 5000
+_EMBED_TOTAL_MAX = 3800
 
 # 欄位與章節關鍵詞（顺序即 Discord 里的显示顺序）
 _SECTIONS = [
@@ -203,15 +203,54 @@ def _strip_reasoning(md_text: str) -> str:
     return md_text
 
 
+def _path_line(pred: Optional[dict]) -> Optional[str]:
+    """把程序解析出的结构化预测拼成一行（不再依赖正文正则）。"""
+    if not pred:
+        return None
+    parts = [f"目標交易日 {pred.get('date') or pred.get('run_target_date') or '-'}"]
+    if pred.get("direction"):
+        parts.append(f"開盤 {pred['direction']}")
+    if pred.get("gap_low") is not None and pred.get("gap_high") is not None:
+        parts.append(f"跳空 {pred['gap_low']:+.0f}~{pred['gap_high']:+.0f} 點")
+    if pred.get("intraday"):
+        parts.append(f"全日 {pred['intraday']}")
+    pp = pred.get("path_probs")
+    if pp:
+        parts.append("概率 " + "/".join(f"{k.replace('高開','高').replace('低開','低').replace('高走','高').replace('低走','低').replace('區間震盪','震')}{v:.2f}"
+                                        for k, v in pp.items()))
+    if pred.get("reversal_prob") is not None:
+        parts.append(f"反轉 {float(pred['reversal_prob']) * 100:.0f}%")
+    if pred.get("osc_prob") is not None:
+        parts.append(f"區間震盪 {float(pred['osc_prob']) * 100:.0f}%")
+    if pred.get("base_low") and pred.get("base_high"):
+        parts.append(f"全日區間 {pred['base_low']:,.0f}~{pred['base_high']:,.0f}")
+    if pred.get("key_signal"):
+        parts.append(f"關鍵驅動 {pred['key_signal']}")
+    if pred.get("consistency_notes"):
+        parts.append("⚠️ 自洽性提示 " + str(len(pred["consistency_notes"])) + " 條（見附件校验）")
+    return " ｜ ".join(parts) if len(parts) > 1 else None
+
+
 def _digest_line(md_text: str, label: str) -> Optional[str]:
-    """从正文里抽出程序生成的「时窗 / 结构化预测」摘要，供 Discord 顶部一行看清口径。"""
+    """从正文里抽出程序生成的「时窗 / 结构化预测」摘要（兼容 【預測】k=v 与 JSON 两种写法）。"""
     if label == "window":
         m = re.search(r"採集時窗：(.+)", md_text)
         return m.group(1).strip() if m else None
     m = re.search(r"【預測】(.+)", md_text)
-    if not m:
-        return None
-    kv = dict(re.findall(r"([a-z_]+)=([^;]+)", m.group(1)))
+    if m:
+        kv = dict(re.findall(r"([a-z_]+)=([^;]+)", m.group(1)))
+    else:
+        ln = next((l for l in md_text.splitlines()
+                   if '"direction"' in l and "{" in l and "}" in l), None)
+        if not ln:
+            return None
+        obj = None
+        try:
+            obj = json.loads(ln[ln.find("{"): ln.rfind("}") + 1])
+        except Exception:  # noqa: BLE001
+            return None
+        kv = {k: (f"{v[0]}~{v[1]}" if isinstance(v, (list, tuple)) else str(v))
+              for k, v in obj.items() if isinstance(v, (str, int, float, list))}
     parts = []
     if kv.get("direction"):
         parts.append(f"開盤 {kv['direction'].strip()}")
@@ -238,8 +277,12 @@ def _accuracy_line(md_text: str) -> Optional[str]:
     return m.group(0).strip() if m else None
 
 
-def _build_embed(md_text: str, date: str):
-    """構建單個 Embed：四欄位（開盤總判斷/開盤預測總結/隔夜美股與盤後/宏觀與資產）。"""
+def _build_embed(md_text: str, date: str, pred: Optional[dict] = None):
+    """構建單個 Embed：程序解析的開盤路徑/準確度/反指胜率 在前，正文结论在后。
+
+    pred = main 里已解析的结构化预测（data["prediction_today"]）；给了就不再去正文里正则，
+    模型换成 JSON 写法也不会丢字段（v3.6.1）。
+    """
     # v3.5：程序注入的证据（派生表、反轉線索、口径阈值、五路径骨架）不再进 Discord——
     # 用户要求「文字讯息只要结论」，证据在附件 md/html 里看。
     try:
@@ -254,42 +297,40 @@ def _build_embed(md_text: str, date: str):
             groups = {name: "" for name, _ in _SECTIONS}
             groups[_SECTIONS[-1][0]] = plain + "\n\n（未能按模块分组，以上为正文截取）"
     fields = []
-    used = 0
-    _SKIP = ("開盤總判斷",)
-    for name, _ in _SECTIONS:
-        if any(name.startswith(s) for s in _SKIP):
-            continue
-        body = groups.get(name, "").strip()
-        if name in _CONCLUDE_ONLY:
-            body = _conclusion_of(body)
-            if not body:
-                continue
-        if not body:
-            body = "（本期無此部分內容，詳見附件 briefing.md）"
-        body = _clip(_strip_tables(body), _FIELD_MAX)
-        fields.append({"name": f"📌 {name}", "value": body, "inline": False})
-        used += len(name) + len(body)
-        if used > _EMBED_TOTAL_MAX:
-            break
-    path = _digest_line(md_text, "path")
-    if path:
-        fields.append({"name": "🎯 開盤路徑（程式解析結構化預測）", "value": path[:600], "inline": False})
-    # v3.3（fix.txt 四.7）：把「过去预测准度几比几」直接放进 Discord，作为记录
-    # v3.5：散户反指胜率（记录用，不是策略建议）
-    m_rt = re.search(r"已評估 \*\*\d+ 條\*\*散户单边拥挤信号[^\n]*", md_text)
+    # v3.6.1：程序解析出的硬信息排在最前，永远不会被长正文挤掉（用户明确要求保留「開盤路徑」）
+    path = _path_line(pred) or _digest_line(md_text, "path")
+    fields.append({"name": "🎯 開盤路徑（程式解析結構化預測）",
+                   "value": path or "（本期模型未輸出【預測】或 JSON 預測行，程式無法解析路徑）",
+                   "inline": False})
+    used = sum(len(f["value"]) + len(f["name"]) for f in fields)
+    m_rt = re.search(r"已評估[^\n]*散户单边拥挤信号[^\n]*", md_text)
     if m_rt:
-        fields.append({"name": "🔄 散戶反指勝率（記錄用）", "value": m_rt.group(0).replace("**", "")[:600],
-                       "inline": False})
+        fields.append({"name": "🔄 散戶反指勝率（記錄用）",
+                       "value": m_rt.group(0).replace("**", "")[:600], "inline": False})
+        used += 640
     acc = _accuracy_line(md_text)
     if acc:
         fields.append({"name": "📈 歷史預測準確度（程式回填）", "value": acc[:600], "inline": False})
-    desc = "文字版為重點摘要（數據表以附件呈現），完整正文請查看附件 briefing.md"
+        used += 640
+    # 正文结论字段：按剩余预算均分，保证整个 embed 不超 Discord 的 4096 硬上限
+    prose = [(n, groups.get(n, "").strip()) for n, _ in _SECTIONS if not n.startswith("開盤總判斷")]
+    prose = [(n, (_conclusion_of(b) if n in _CONCLUDE_ONLY else b)) for n, b in prose]
+    prose = [(n, b) for n, b in prose if n not in _CONCLUDE_ONLY or b]
+    remain = max(900, _EMBED_TOTAL_MAX - used)
+    cap = max(240, int(remain / max(1, len(prose))))
+    for name, body in prose:
+        if used > _EMBED_TOTAL_MAX - 120:
+            break
+        body = _clip(_strip_tables(body), cap) if body else "（本期無此部分內容，詳見附件 briefing.md）"
+        fields.append({"name": f"📌 {name}", "value": body, "inline": False})
+        used += len(name) + len(body)
+    desc = "文字版為重點摘要（數據表與程序证据见附件 briefing.md / briefing.html）"
     win = _digest_line(md_text, "window")
     if win:
         desc += f"\n採集時窗：{win[:200]}"
     return {
         "title": f"📊 港股盤前簡報 {date}",
-        "description": desc,
+        "description": desc[:600],
         "color": 0xDC2626,
         "fields": fields,
     }
@@ -314,15 +355,16 @@ def send_discord(
     md_text: str,
     files: list[Path],
     date: str = "",
+    pred: Optional[dict] = None,
 ) -> bool:
-    """發送到 Discord：一句 content + 單個 Embed（四欄位）+ briefing.md 附件。
+    """發送到 Discord：一句 content + 單個 Embed（结论 + 程序路径）+ md/html 附件。
     失敗返回 False（不拋異常，不阻斷主流程）。
     """
     if not webhook_url:
         log.info("DISCORD_WEBHOOK_URL 未配置，跳過 Discord 推送")
         return False
     title = f"📊 港股盤前簡報 {date}" if date else "📊 港股盤前簡報"
-    embeds = [_build_embed(md_text, date)] if md_text.strip() else []
+    embeds = [_build_embed(md_text, date, pred)] if md_text.strip() else []
     payload: dict = {
         "username": "港股盤前簡報",
         "content": (title + " ｜ 詳細內容見附件") if embeds else title,

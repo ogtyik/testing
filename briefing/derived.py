@@ -17,6 +17,7 @@
 """
 from __future__ import annotations
 
+import re
 from typing import Any, Optional
 
 # 与 predict.py 保持同口径：|点数| 小于该值视为「平开/横盘」，不认定为反转路径
@@ -258,7 +259,11 @@ def compute(data: dict) -> dict:
         box["oscillation_score"] = osc          # 0-4，与 reversal_risk_score 并列看
         box["oscillation_clues"] = osc_clues
         # v3.3（fix.txt 四.3）：程序直接给出「开盘箱体」上下沿，避免模型把箱体和全日区间混用
-        _ref = (_num(hist[-1].get("close")) if hist else None) or (closes[-1] if closes else None)
+        # 参考收盘价：优先日 K 最后一根，其次 hsi 快照的 prev_close（v3.7：修掉
+        # 「hsi_history 缺失时引用后面才定义的 closes」导致的 UnboundLocalError）
+        _ref = (_num(hist[-1].get("close")) if hist else None) \
+            or _num(((data.get("hsi") or {}).get("prev_close"))) \
+            or _num(((data.get("hsi") or {}).get("last")))
         _avg5 = box.get("avg_range_5d_pts")
         if _ref and _avg5:
             _half = _avg5 / 2.0
@@ -415,21 +420,39 @@ def compute(data: dict) -> dict:
     # ---------- 4.6) 散户拥挤度：三个独立代理投票（v3.6）----------
     # 单一代理噪音大（牛熊证街货含发行商对冲、T+1；南向不是纯散户；杠反ETF份额才是散户申赎），
     # 所以要求≥2 票同向才定义「散户方向」，否则记中性、不下注。
-    prox: dict[str, Any] = {"votes": {}, "detail": [], "crowd": None}
+    prox: dict[str, Any] = {"votes": {}, "watch": {}, "detail": [], "crowd": None,
+                            "contrarian_side": None}
+    # ① 牛熊證：优先用「网站自身披露的街货占比」，与模块 9 同一口径。
+    #    上一版用 bands 求和（牛 6,290.7 vs 熊 5,069.2）而模块 9 用占比（43.2% vs 56.8%），
+    #    两处数字不同 → 读者以为结论翻转（fix.txt 三.2）。
+    _rs = str((data.get("cbbc_street") or {}).get("ratio") or "")
+    _pct = [float(x) for x in re.findall(r"([0-9.]+)\s*%", _rs)]
     _bt, _stt = struct.get("bull_total_oi"), struct.get("bear_total_oi")
-    if _bt and _stt:
+    if len(_pct) >= 2:
+        _bp, _sp = _pct[0], _pct[1]
+        _v = "偏多" if _bp > _sp else ("偏空" if _sp > _bp else "中性")
+        prox["votes"]["cbbc"] = _v
+        _alt = (f"（附 bands 求和口径：牛 {_bt:,.1f} vs 熊 {_stt:,.1f}；两个口径定义不同，不是结论翻转）"
+                if _bt and _stt else "")
+        prox["detail"].append(f"① 牛熊證街貨占比（與模塊 9 同口径）：牛 {_bp:.1f}% vs 熊 {_sp:.1f}% → 散户{_v}"
+                              f"{_alt}；含发行商对冲、T+1 披露，纯度有限")
+    elif _bt and _stt:
         _v = "偏多" if _bt > _stt else "偏空"
         prox["votes"]["cbbc"] = _v
-        prox["detail"].append(f"① 牛熊證街貨：牛 {_bt:,.1f} vs 熊 {_stt:,.1f} → 散户{_v}"
-                              "（注意含发行商对冲、且 T+1 披露，纯度有限）")
+        prox["detail"].append(f"① 牛熊證街貨（bands 求和口径，网站占比缺失时的兜底）：牛 {_bt:,.1f} vs "
+                              f"熊 {_stt:,.1f} → 散户{_v}；含发行商对冲、T+1，纯度有限")
+    # ② 南向：明确这是「散户方向票」，不是「反向操作票」（fix.txt 三.3）
     if sbh:
         _sv = _num(sbh[-1].get("total"))
         if _sv is not None:
             _v2 = "偏多" if _sv > 0 else "偏空"
             prox["votes"]["south"] = _v2
             prox["detail"].append(f"② 南向（港股通）最新 {_sv:+.2f} 億、連續 "
-                                  f"{flow.get('south_streak_days') or 0} 日{flow.get('south_streak_dir') or '—'} → {_v2}"
-                                  "（研报口径：南向的**反向价值集中在买端**，卖出端更像顺向，故此票只作参考）")
+                                  f"{flow.get('south_streak_days') or 0} 日{flow.get('south_streak_dir') or '—'}"
+                                  f" → 散户方向{_v2}（此为方向票；反向操作方向见表内「反向方向」列）。"
+                                  "研报口径提示：南向的反向价值集中在**买端**（大幅流入后表现差），"
+                                  "卖端更接近顺向 → 这一票纯度中等，最终胜率以我们自己的样本为准")
+    # ③ 杠反 ETF：份额差分未就绪前**只观察、不计入正式票**（fix.txt 三.4）
     li = data.get("li_etf") or {}
     lrows = li.get("rows") or []
     if lrows:
@@ -439,28 +462,44 @@ def compute(data: dict) -> dict:
         def _mean_key(rows_, key):
             vals = [_num(r.get(key)) for r in rows_ if _num(r.get(key)) is not None]
             return (sum(vals) / len(vals)) if vals else None
-        lc, sc, basis = _mean_key(lg, "units_chg_pct"), _mean_key(sh, "units_chg_pct"), "units_chg_pct"
-        if lc is None and sc is None:
-            lc, sc, basis = _mean_key(lg, "turnover_ratio_vs_5d"), _mean_key(sh, "turnover_ratio_vs_5d"), \
-                "turnover_ratio_vs_5d"
+        lc, sc = _mean_key(lg, "units_chg_pct"), _mean_key(sh, "units_chg_pct")
+        basis = "units_chg_pct"
+        formal = lc is not None or sc is not None
+        if not formal:
+            lc, sc = _mean_key(lg, "turnover_ratio_vs_5d"), _mean_key(sh, "turnover_ratio_vs_5d")
+            basis = "turnover_ratio_vs_5d"
         if lc is not None or sc is not None:
             lc = lc if lc is not None else 0.0
             sc = sc if sc is not None else 0.0
             _v3 = "偏多" if lc > sc else ("偏空" if sc > lc else "中性")
-            prox["votes"]["li_etf"] = _v3
             prox["li_detail"] = {"long_mean": round(lc, 3), "short_mean": round(sc, 3), "basis": basis,
-                                 "n_long": len(lg), "n_short": len(sh),
+                                 "n_long": len(lg), "n_short": len(sh), "formal": formal,
                                  "note": li.get("note") or ""}
-            _u = ("份額變化" if basis == "units_chg_pct" else "成交額放量（份額差分未就绪）")
-            prox["detail"].append(f"③ 杠反 ETF {_u}：多方工具 {lc:+.2f} vs 空方工具 {sc:+.2f} → 散户{_v3}"
-                                  f"（{len(lg)} 只多 / {len(sh)} 只空；这是三个代理里散户纯度最高的一个）")
+            if formal:
+                prox["votes"]["li_etf"] = _v3
+                prox["detail"].append(f"③ 杠反 ETF **份額變化**：多方工具 {lc:+.2f}% vs 空方工具 {sc:+.2f}%"
+                                      f"（{len(lg)} 多 / {len(sh)} 空）→ 散户{_v3}（正式票）")
+            else:
+                prox["watch"]["li_etf"] = _v3
+                prox["detail"].append(f"③ 杠反 ETF（**观察，不计入正式票**）：成交額放量 多方 {lc:.2f}× vs "
+                                      f"空方 {sc:.2f}×（{len(lg)} 多 / {len(sh)} 空，样本偏少）→ 方向提示{_v3}；"
+                                      "份額差分就绪后才转为正式票（样本与口径都还在建立中，不说「纯度最高」这种话）")
     if prox["votes"]:
         from collections import Counter as _C2
         cnt = _C2(prox["votes"].values())
         top, n_top = cnt.most_common(1)[0]
         prox["crowd"] = top if n_top >= 2 else "中性"
         prox["n_votes"] = len(prox["votes"])
+        prox["agree"] = n_top
         prox["vote_detail"] = prox["votes"]
+        prox["counts"] = dict(cnt)
+        prox["contrarian_side"] = ({"偏多": "偏空（反指：做空/避高开）", "偏空": "偏多（反指：做多/避低开）"}
+                                   .get(prox["crowd"]))
+        prox["label"] = (f"{prox['crowd']}（正式票 {prox['n_votes']} 票 = {prox['counts']}，"
+                         f"最大同向 {n_top} 票，{'达到' if n_top >= 2 else '未达到'} ≥2 票门槛）")
+    elif prox["watch"]:
+        prox["crowd"] = "中性"
+        prox["label"] = f"中性（无正式票，仅观察 {list(prox['watch'].items())}）"
     out["retail_proxies"] = prox
 
     # ---------- 5) 利率曲线（v3.4，fix.txt 一.1）：防止把 10Y>3M 说成「倒挂」 ----------
@@ -719,18 +758,19 @@ def markdown_table(derived: dict) -> str:
             "- 非 `pre_open` 时窗：**任何路径的触发/失效条件都不得引用夜期基差**（那时夜期与现货同为当日数据，差值只是基差）；引用为「暫缺」的指标（如隱含跳空）也不得写进触发条件。",
             "- 震盪計分 0 ＝ 缺乏箱体拉锯证据（日内容易走单边），**不等于趋势一定延续**；反轉分高时提示方向可能反覆（例如低開後低開高走）。",
             "- 路径判定口径（回填也用同一口径）：`|開盤−前收| ≤30 點`＝平開/區間震盪；`|收盤−開盤| ≤30 點`＝日內無方向（區間震盪）；`>120 點` 才记明显单边。",
-            "- 散戶擁擠度三代理：①牛熊證總街貨（含发行商对冲、T+1，纯度有限）②南向港股通（研报口径：反向价值集中在**买端**）③**杠反 ETF 份額變化/放量**（散户纯度最高）。≥2 票同向才记「散户方向」，否则中性不下注。",
+            "- 散戶方向代理投票（≥2 张**正式票**同向才算方向，否则中性不下注）：①牛熊證街貨**占比**（与模块 9 同口径；注意它与「重货带 bands 求和」是两个不同口径，数字不同不是结论翻转）②南向港股通（纯度中等，研报称反向价值集中在买端）③杠反 ETF（**份额差分就绪前只观察、不计入正式票**）。表内「反向操作方向」列才是反指要做的那一边，别把方向票当操作信号。",
             ]
     # v3.6：散户拥挤度三代理（放进派生表，模型只需引用，不必自己凑代理变量）
     rp = derived.get("retail_proxies") or {}
-    if rp.get("votes"):
-        add("散戶擁擠度代理投票（≥2 票同向才算方向）",
-            (f"{rp.get('crowd')}（{rp.get('n_votes')} 票：{rp.get('vote_detail')}）"), "{}")
+    if rp.get("votes") or rp.get("watch"):
+        add("散戶方向代理投票（≥2 票同向才算方向）", rp.get("label") or rp.get("crowd"), "{}")
+        add("　反向操作方向（记录反指用）", rp.get("contrarian_side") or "中性（不下注，只记录）", "{}")
         if rp.get("li_detail"):
             _l = rp["li_detail"]
-            add("　杠反 ETF 明细（纯度最高的一票）",
+            add("　杠反 ETF 明细（份額差分就绪前仅作观察）",
                 f"口径={_l.get('basis')}；多方均值 {_l.get('long_mean')} vs 空方均值 {_l.get('short_mean')}"
-                f"（{_l.get('n_long')} 只多 / {_l.get('n_short')} 只空）"
+                f"（{_l.get('n_long')} 只多 / {_l.get('n_short')} 只空）；"
+                f"{'计入正式票' if _l.get('formal') else '本期不计入正式票'}"
                 + (f"；{_l.get('note')}" if _l.get("note") else ""), "{}")
     md = "\n".join(rows)
     if rp.get("detail"):
