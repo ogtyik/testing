@@ -1,7 +1,7 @@
 {
  "briefing_date": "2026-10-31",
  "last_trade_date": "2026-10-30",
- "collected_at_utc": "2026-10-31 07:58 UTC",
+ "collected_at_utc": "2026-10-31 09:13 UTC",
  "us_market": {
   "indices": {
    "dji": {
@@ -498,7 +498,7 @@
   "session_end_et": "Oct 30 04:47PM EDT",
   "source": "sina_gb",
   "status": "ok",
-  "session_state": "已收盘"
+  "session_state": "盘前"
  },
  "us_futures": {
   "futures": {
@@ -2934,12 +2934,12 @@
   "note": "兩期快照的 CCASS 數據日均為 2026-10-30（披露滞后 T+1，尚未出新數据）→ 本期只列靜態持倉結構，差分需等到下一個數據日"
  },
  "timing": {
-  "collected_utc": "2026-10-31 07:58 UTC",
-  "collected_local": "2026-10-31 15:58（北京/港時間）",
+  "collected_utc": "2026-10-31 09:13 UTC",
+  "collected_local": "2026-10-31 17:13（北京/港時間）",
   "hk_phase": "non_session",
-  "us_et_now": "2026-10-31 03:58 ET",
-  "us_phase": "us_closed",
-  "us_phase_note": "美股休市（非交易時段）：所見為最近一交易日的收盤/盤後最終值",
+  "us_et_now": "2026-10-31 05:13 ET",
+  "us_phase": "us_pre",
+  "us_phase_note": "美股盤前時段進行中（05:13 ET）：gb_ 的 f[21..24] 是盤前價",
   "cash_as_of": "2026-10-30",
   "reference_date": "2026-10-30",
   "target_date": "2026-11-02",
@@ -2965,6 +2965,9 @@
    "ext_window_mix": {
     "after_hours": 23
    },
+   "adr_common_n": 4,
+   "adr_discount_mean_common": -0.192,
+   "adr_common_delta": 0.01,
    "implied_gap_pts": null,
    "implied_gap_note": "非盤前窗口（non_session）：期貨與現貨同為當日數據，兩者之差只是期現基差，不能當作開盤指向",
    "hk_reference_close": 23294.42
@@ -3002,8 +3005,14 @@
   "structure": {
    "bull_heavy_band": "22500-22599",
    "bear_heavy_band": "23800-23899",
+   "bull_heavy_mid": 22549.5,
+   "bear_heavy_mid": 23849.5,
    "spot": 23294.42,
    "basis": 35.78,
+   "bull_heavy_oi": null,
+   "bear_heavy_oi": null,
+   "bull_total_oi": 6290.7,
+   "bear_total_oi": 5069.2,
    "dist_to_bull_heavy_pts": 744.9,
    "dist_to_bear_heavy_pts": 555.1,
    "bull_6d_trend": "整體增加（中間有回落，+2.7%）",
@@ -3038,17 +3047,86 @@
    "recent_low": 22803.77,
    "spot_vs_ma5_pct": 0.75
   },
+  "rates_curve": {
+   "y10": 4.928999900817871,
+   "y5": 4.7210001945495605,
+   "y3m": 3.9730000495910645,
+   "y2": null,
+   "spread_10y3m_bp": 95.6,
+   "spread_5y10y_bp": -20.8,
+   "spread_2y10y_bp": null,
+   "can_judge_2s10s": false,
+   "curve_state": "10Y-3M = +95.6bp，**正斜率（未倒挂）**；正文不得寫「長短利差倒挂」；2Y 缺失 → 2s10s 無法判斷"
+  },
+  "ladder": {
+   "resistances": [
+    {
+     "level": 23333.55,
+     "label": "MA10",
+     "dist_pts": 39.1,
+     "dist_pct": 0.17
+    },
+    {
+     "level": 23400.02,
+     "label": "近5日最高",
+     "dist_pts": 105.6,
+     "dist_pct": 0.45
+    },
+    {
+     "level": 23437.0,
+     "label": "開盤箱体上沿",
+     "dist_pts": 142.6,
+     "dist_pct": 0.61
+    },
+    {
+     "level": 23849.5,
+     "label": "熊證重貨帶(23800-23899)",
+     "dist_pts": 555.1,
+     "dist_pct": 2.38
+    }
+   ],
+   "supports": [
+    {
+     "level": 23152.0,
+     "label": "開盤箱体下沿",
+     "dist_pts": -142.4,
+     "dist_pct": -0.61
+    },
+    {
+     "level": 23120.21,
+     "label": "MA5",
+     "dist_pts": -174.2,
+     "dist_pct": -0.75
+    },
+    {
+     "level": 22928.27,
+     "label": "近5日最低",
+     "dist_pts": -366.1,
+     "dist_pct": -1.57
+    },
+    {
+     "level": 22549.5,
+     "label": "牛證重貨帶(22500-22599)",
+     "dist_pts": -744.9,
+     "dist_pct": -3.2
+    }
+   ],
+   "spot": 23294.42
+  },
   "reversal_risk_score": 3,
   "reversal_clues": [
+   "ADR 同口径比較（4 只同時有常規盤與延展報價）：常規盤均值 -0.19% vs 延展均值 -0.18% → 基本持平（变化不足 0.15pp），**不得寫「明顯偏負/折價擴大」**；（全樣本 7 只的常規盤均值 -0.03% 口径不同，不可直接對比）",
    "美股七巨頭常規盤（-）與盤後（+）方向相反 → 隔夜方向未獲盤后確認，高/低開後延續性存疑",
    "上一交易日為「高開高走」单边（跳空 +53 點、收盤較開盤 +283 點）→ 趋势延续中，反轉需要新的催化",
    "南向連續 ≥10 日流出淨流出（5 日合計 -110.36 億）→ 承接力弱，反彈高度受限（高開低走概率上升）",
-   "VIX 期貨 +10.40%（升波）→ 波動放大，日內反抽/杀跌更容易走扩"
+   "VIX 期貨 +10.40%（升波）→ 波動放大，日內反抽/杀跌更容易走扩",
+   "利率曲線：10Y-3M +95.6bp 為正 → 無「倒挂」一说（2Y 暫缺，2s10s 不判）"
   ]
  },
  "validation": {
   "notes": [
-   "採集時刻不在盤前窗（採集日非交易日或當日休市：預測對應下一交易日開盤）"
+   "採集時刻不在盤前窗（採集日非交易日或當日休市：預測對應下一交易日開盤）",
+   "美股時窗：美股盤前時段進行中（05:13 ET）：gb_ 的 f[21..24] 是盤前價"
   ]
  },
  "prediction_review": {
