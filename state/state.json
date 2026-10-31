@@ -677,5 +677,32 @@
     "hsi_history": 0,
     "ccass": 0,
     "cbbc": 0
+  },
+  "retail_signals": [
+    {
+      "date": "2026-10-31",
+      "target_date": "2026-11-02",
+      "crowd": "偏多",
+      "votes": {
+        "cbbc": "偏多",
+        "south": "偏空",
+        "li_etf": "偏多"
+      },
+      "n_votes": 3,
+      "bull_oi": 6290.7,
+      "bear_oi": 5069.2,
+      "oi_ratio": 1.241,
+      "south_latest": -35.6,
+      "li": "turnover_ratio_vs_5d",
+      "evaluated": false
+    }
+  ],
+  "li_etf_prev": {
+    "date": "2026-10-30",
+    "units": {
+      "07552": 814600000.0,
+      "07500": 1328000000.0,
+      "07200": 575200000.0
+    }
   }
 }

@@ -1,7 +1,7 @@
 {
  "briefing_date": "2026-10-31",
  "last_trade_date": "2026-10-30",
- "collected_at_utc": "2026-10-31 09:13 UTC",
+ "collected_at_utc": "2026-10-31 12:34 UTC",
  "us_market": {
   "indices": {
    "dji": {
@@ -1729,23 +1729,21 @@
  "global": {
   "asia": {
    "日經225": {
-    "last": 63290.11,
-    "change": -1369.36,
+    "last": 63290.109375,
     "pct": -2.12,
-    "prev_close": 64659.47,
-    "as_of": "2026-10-30 06:30 UTC",
-    "ticker": "100.N225",
-    "source": "eastmoney_push2",
+    "prev_close": 64659.46875,
+    "as_of": "2026-10-30",
+    "ticker": "^N225",
+    "source": "yfinance_batch",
     "session_state": "已收盘"
    },
    "韓國KOSPI": {
-    "last": 5730.74,
-    "change": -206.92,
+    "last": 5730.740234375,
     "pct": -3.48,
-    "prev_close": 5937.66,
-    "as_of": "2026-10-30 06:29 UTC",
-    "ticker": "100.KS11",
-    "source": "eastmoney_push2",
+    "prev_close": 5937.66015625,
+    "as_of": "2026-10-30",
+    "ticker": "^KS11",
+    "source": "yfinance_batch",
     "session_state": "已收盘"
    },
    "台灣加權": {
@@ -2933,13 +2931,81 @@
   "moved": {},
   "note": "兩期快照的 CCASS 數據日均為 2026-10-30（披露滞后 T+1，尚未出新數据）→ 本期只列靜態持倉結構，差分需等到下一個數據日"
  },
+ "li_etf": {
+  "status": "ok",
+  "rows": [
+   {
+    "code": "07552",
+    "name": "ＸＩ二南方恒科 \"XI2CSOPHSTECH",
+    "side": "short",
+    "last": 2.518,
+    "pct": -1.022,
+    "turnover_hkd": 662165693.0,
+    "turnover_yi_hkd": 6.62,
+    "avg_turnover_5d_yi_hkd": 2.15,
+    "turnover_ratio_vs_5d": 3.08,
+    "as_of_date": "2026-10-30",
+    "units": 814600000.0,
+    "nav": 2.509,
+    "prem_disc_pct": 0.36
+   },
+   {
+    "code": "07500",
+    "name": "ＦＩ二南方恒指 \"FI2 CSOP HSI",
+    "side": "short",
+    "last": 1.95,
+    "pct": -3.082,
+    "turnover_hkd": 298800413.8,
+    "turnover_yi_hkd": 2.99,
+    "avg_turnover_5d_yi_hkd": 0.97,
+    "turnover_ratio_vs_5d": 3.09,
+    "as_of_date": "2026-10-30",
+    "units": 1328000000.0,
+    "nav": 1.96,
+    "prem_disc_pct": -0.51
+   },
+   {
+    "code": "07200",
+    "name": "ＦＬ二南方恒指 \"FL2 CSOP HSI",
+    "side": "long",
+    "last": 4.798,
+    "pct": 3.227,
+    "turnover_hkd": 369504762.8,
+    "turnover_yi_hkd": 3.7,
+    "avg_turnover_5d_yi_hkd": 0.55,
+    "turnover_ratio_vs_5d": 6.78,
+    "as_of_date": "2026-10-30",
+    "units": 575200000.0,
+    "nav": 4.758,
+    "prem_disc_pct": 0.84
+   }
+  ],
+  "note": "份額差分要等下一次运行（需兩個不同數據日的快照；上次快照日=無）→ 本期先用成交額放量代理",
+  "unit_note": "turnover 單位=港元；units=已發行單位（個）；units_chg_pct=相對上一次快照",
+  "snapshot": {
+   "date": "2026-10-30",
+   "units": {
+    "07552": 814600000.0,
+    "07500": 1328000000.0,
+    "07200": 575200000.0
+   }
+  }
+ },
+ "save_li_etf_snapshot": {
+  "date": "2026-10-30",
+  "units": {
+   "07552": 814600000.0,
+   "07500": 1328000000.0,
+   "07200": 575200000.0
+  }
+ },
  "timing": {
-  "collected_utc": "2026-10-31 09:13 UTC",
-  "collected_local": "2026-10-31 17:13（北京/港時間）",
+  "collected_utc": "2026-10-31 12:34 UTC",
+  "collected_local": "2026-10-31 20:34（北京/港時間）",
   "hk_phase": "non_session",
-  "us_et_now": "2026-10-31 05:13 ET",
+  "us_et_now": "2026-10-31 08:34 ET",
   "us_phase": "us_pre",
-  "us_phase_note": "美股盤前時段進行中（05:13 ET）：gb_ 的 f[21..24] 是盤前價",
+  "us_phase_note": "美股盤前時段進行中（08:34 ET）：gb_ 的 f[21..24] 是盤前價",
   "cash_as_of": "2026-10-30",
   "reference_date": "2026-10-30",
   "target_date": "2026-11-02",
@@ -3047,6 +3113,33 @@
    "recent_low": 22803.77,
    "spot_vs_ma5_pct": 0.75
   },
+  "retail_proxies": {
+   "votes": {
+    "cbbc": "偏多",
+    "south": "偏空",
+    "li_etf": "偏多"
+   },
+   "detail": [
+    "① 牛熊證街貨：牛 6,290.7 vs 熊 5,069.2 → 散户偏多（注意含发行商对冲、且 T+1 披露，纯度有限）",
+    "② 南向（港股通）最新 -35.60 億、連續 10 日流出 → 偏空（研报口径：南向的**反向价值集中在买端**，卖出端更像顺向，故此票只作参考）",
+    "③ 杠反 ETF 成交額放量（份額差分未就绪）：多方工具 +6.78 vs 空方工具 +3.08 → 散户偏多（1 只多 / 2 只空；这是三个代理里散户纯度最高的一个）"
+   ],
+   "crowd": "偏多",
+   "li_detail": {
+    "long_mean": 6.78,
+    "short_mean": 3.085,
+    "basis": "turnover_ratio_vs_5d",
+    "n_long": 1,
+    "n_short": 2,
+    "note": "份額差分要等下一次运行（需兩個不同數據日的快照；上次快照日=無）→ 本期先用成交額放量代理"
+   },
+   "n_votes": 3,
+   "vote_detail": {
+    "cbbc": "偏多",
+    "south": "偏空",
+    "li_etf": "偏多"
+   }
+  },
   "rates_curve": {
    "y10": 4.928999900817871,
    "y5": 4.7210001945495605,
@@ -3126,13 +3219,34 @@
  "validation": {
   "notes": [
    "採集時刻不在盤前窗（採集日非交易日或當日休市：預測對應下一交易日開盤）",
-   "美股時窗：美股盤前時段進行中（05:13 ET）：gb_ 的 f[21..24] 是盤前價"
+   "美股時窗：美股盤前時段進行中（08:34 ET）：gb_ 的 f[21..24] 是盤前價"
   ]
  },
  "prediction_review": {
-  "markdown": "## 附錄：開盤預測回填\n\n目前尚無可回填的歷史預測（首次運行，或日 K 還未覆蓋預測日）。\n\n> 本期有 1 條歷史預測**不参与**統計：v2 遗留記錄無 run_phase（無法確認預測時點在開盤前/盤中）→ 不計入命中率。\n",
+  "markdown": "## 附錄：開盤預測回填\n\n目前尚無可回填的歷史預測（首次運行，或日 K 還未覆蓋預測日）。\n\n> 本期有 1 條歷史預測**不参与**統計：v2 遗留記錄無 run_phase（無法確認預測時點在開盤前/盤中）→ 不計入命中率。\n\n\n## 附錄：散戶反指勝率（与散户拥挤方向相反）\n\n已評估 **0 條**散户单边拥挤信号（另有 1 條待评估、0 條因方向分歧记为中性不下注），暂无可评估样本（需要跑过若干交易日后才有意义）。\n\n> 口徑：散户拥挤 = 牛熊證街貨对比（牛>熊＝散户偏多）与南向（港股通）净流入两票一致才记；两票分歧记中性、不下注。命中 = 目标交易日恒指收盘相对前收朝**拥挤方向的反面**变动。样本量小的时候这个胜率只能当记录，不能当策略。\n\n| 信号日 | 目标交易日 | 散户拥挤方向 | 牛證總街貨 | 熊證總街貨 | 牛/熊 | 南向最新(億) | 恒指当日涨跌% | 反指是否命中 |\n|---|---|---|---|---|---|---|---|---|\n| 2026-10-31 | 2026-11-02 | 偏多 | 6290.7 | 5069.2 | 1.241 | -35.6 | 待评估 | — |",
   "stats": {
    "n": 0
+  },
+  "retail_stats": {
+   "n": 0,
+   "contrarian_wins": 0,
+   "contrarian_rate": null,
+   "by_crowd": {
+    "偏多": {
+     "n": 0,
+     "wins": 0,
+     "rate": null
+    },
+    "偏空": {
+     "n": 0,
+     "wins": 0,
+     "rate": null
+    }
+   },
+   "follow_wins": 0,
+   "follow_rate": null,
+   "pending": 1,
+   "neutral": 0
   }
  }
 }
