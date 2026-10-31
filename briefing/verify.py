@@ -68,7 +68,43 @@ def build_pool(data: dict) -> tuple[list[float], set[float]]:
     base = {v for v in base if abs(v) < 1e15}          # 剔除时间戳/ID 类超大整数
     # 同时收录相反数：正文常用「淨流出 33.59 億」表达 -33.59，符号翻转不应判成幻觉
     both = set(base) | {-v for v in base}
+    # v3.3：常见单位换算也入池（实测把 CCASS「Citi +324.1 萬」判成幻觉：源里是 3,240,504 股）。
+    # 只补 萬/億 两档，且保留 1 位小数，避免把无关小数全塞进白名单。
+    for v in list(both):
+        a = abs(v)
+        if a >= 1e4:
+            both.add(round(v / 1e4, 1))
+        if a >= 1e7:
+            both.add(round(v / 1e8, 2))
     return sorted(both), both
+
+
+def code_ids(data: dict) -> set[float]:
+    """正文里写股票代码（如 9988/BABA、01398）不是「数据」，不该进溯源判定。
+
+    v3.3 修正：实测一次运行把 9988/9618/9888/9999/1398/1299/883/2020 全标成可疑，
+    这些都是港股代码（我们有意不把带前导零的代码当数字入池），改为按代码集合豁免。
+    """
+    ids: set[float] = set()
+
+    def add(tok: Any) -> None:
+        s = str(tok or "").strip()
+        if s.isdigit():
+            try:
+                ids.add(float(int(s)))
+            except ValueError:
+                pass
+
+    for k in ((data.get("hk_stocks") or {}).get("stocks") or {}):
+        add(k)
+    for r in (data.get("adr") or {}).get("rows") or []:
+        add(str(r.get("hk_code") or "").split(".")[0])
+        add(r.get("ticker"))
+    for c in ((data.get("ccass") or {}).get("data") or {}):
+        add(c)
+    for lst in ((data.get("ccass_diff") or {}).get("moved") or {}):
+        add(lst)
+    return ids
 
 
 def extract_numbers(text: str) -> list[tuple[str, float]]:
@@ -112,9 +148,12 @@ def _matched(v: float, pool: list[float], pool_set: set[float]) -> bool:
 def verify_numbers(content: str, data: dict) -> list[str]:
     """返回「正文中出现但在本期数据里找不到依据」的可疑数字列表（含上下文）。"""
     pool, pool_set = build_pool(data)
+    codes = code_ids(data)
     bad: list[str] = []
     seen: set[float] = set()
     for ctx, v in extract_numbers(content):
+        if v in codes:                 # 股票代码（9988/01398…）不是数据，勿判为幻觉
+            continue
         if v in seen:
             continue
         if _matched(v, pool, pool_set):

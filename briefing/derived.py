@@ -242,6 +242,16 @@ def compute(data: dict) -> dict:
     if box:
         box["oscillation_score"] = osc          # 0-4，与 reversal_risk_score 并列看
         box["oscillation_clues"] = osc_clues
+        # v3.3（fix.txt 四.3）：程序直接给出「开盘箱体」上下沿，避免模型把箱体和全日区间混用
+        _ref = (_num(hist[-1].get("close")) if hist else None) or (closes[-1] if closes else None)
+        _avg5 = box.get("avg_range_5d_pts")
+        if _ref and _avg5:
+            _half = _avg5 / 2.0
+            box["ref_close"] = round(_ref, 2)
+            box["box_low"] = round(_ref - _half)
+            box["box_high"] = round(_ref + _half)
+            box["box_note"] = (f"開盤箱体＝参考收盤 {_ref:,.0f} ± 0.5×近5日平均振幅（{_half:.0f} 點）"
+                               f"＝{box['box_low']:,.0f}–{box['box_high']:,.0f}（不是全日区間，別與 base_low/base_high 混用）")
         out["box"] = box
         out["oscillation_score"] = osc
         clues.extend(osc_clues)
@@ -289,14 +299,35 @@ def compute(data: dict) -> dict:
     else:
         struct_note = None
     if len(bull6) >= 2 and len(bear6) >= 2 and struct_note is None:
-        struct["bull_6d_trend"] = "遞減" if bull6[-1] < bull6[0] else "递增"
+        # v3.3（fix.txt #7）：不能用「首→尾」两点就写「递增」。
+        # 实测牛证序列 7505→7035→7102→7819→7469→7709：首尾是增，但中间两次回落，
+        # 写成「递增」会夸大拥挤程度。现在区分：嚴格遞增/嚴格遞減/整體增加（中間有回落）/整体减少/大致持平。
+        def _trend6(seq: list[float]) -> tuple[str, float]:
+            net = (seq[-1] / seq[0] - 1) * 100 if seq[0] else 0.0
+            if all(seq[i] >= seq[i - 1] for i in range(1, len(seq))):
+                return "嚴格遞增", net
+            if all(seq[i] <= seq[i - 1] for i in range(1, len(seq))):
+                return "嚴格遞減", net
+            if net > 1:
+                return f"整體增加（中間有回落，{net:+.1f}%）", net
+            if net < -1:
+                return f"整體減少（中間有反彈，{net:+.1f}%）", net
+            return "大致持平", net
+        struct["bull_6d_trend"], _bn = _trend6(bull6)
+        struct["bear_6d_trend"], _rn = _trend6(bear6)
+        struct["bull_6d_net_pct"], struct["bear_6d_net_pct"] = round(_bn, 1), round(_rn, 1)
+        # 供逻辑判断用的布尔量（别再拿字符串做等值比较）
+        struct["bull_6d_up"], struct["bear_6d_up"] = _bn > 1, _rn > 1
+        struct["bull_6d_strict"], struct["bear_6d_strict"] = (struct["bull_6d_trend"] == "嚴格遞增",
+                                                              struct["bear_6d_trend"] == "嚴格遞增")
         struct["bull_6d_from_to"] = [round(bull6[0], 1), round(bull6[-1], 1)]
-        struct["bear_6d_trend"] = "遞減" if bear6[-1] < bear6[0] else "递增"
         struct["bear_6d_from_to"] = [round(bear6[0], 1), round(bear6[-1], 1)]
-        if struct["bear_6d_trend"] == "递增" and struct["bull_6d_trend"] == "遞減":
+        if struct["bear_6d_up"] and not struct["bull_6d_up"]:
             clues.append("六日街貨：熊證增加、牛證減少 → 悲观拥挤，上破熊證重貨帶易觸發軋空式反彈（低開高走催化）")
-        elif struct["bull_6d_trend"] == "递增" and struct["bear_6d_trend"] == "遞減":
+            risk += 1
+        elif struct["bull_6d_up"] and not struct["bear_6d_up"]:
             clues.append("六日街貨：牛證增加、熊證減少 → 乐观拥挤，回落至牛證重貨帶易觸發多頭踩踏（高開低走催化）")
+            risk += 1
     if struct_note:
         struct["bull_6d_trend"] = struct["bear_6d_trend"] = struct_note
     out["structure"] = struct
@@ -380,20 +411,29 @@ def path_grid(dv: dict) -> str:
     dn_open = [f"{n} {v:+.2f}" for n, v in open_items if v is not None and vote(v, False)]
 
     up_day, dn_day = [], []
-    if st.get("bear_6d_trend") == "递增":
-        up_day.append("熊證街貨六日遞增（上破重貨帶可觸發殺熊）")
-    if st.get("bull_6d_trend") == "递增":
-        dn_day.append("牛證街貨六日遞增（回落重貨帶可觸發殺牛）")
-    db = st.get("dist_to_bear_heavy_pts")
-    du = st.get("dist_to_bull_heavy_pts")
-    if db is not None and 0 <= db <= 250:
-        up_day.append(f"熊證重貨帶在現貨上方 {db:+.0f} 點（上破可觸發殺熊）")
-    elif db is not None:
-        up_day.append(f"熊證重貨帶已在現貨下方 {abs(db):.0f} 點（殺熊已部分兑现）")
-    if du is not None and 0 <= du <= 250:
-        dn_day.append(f"牛證重貨帶在現貨下方 {du:+.0f} 點（回落可觸發殺牛）")
-    elif du is not None:
-        dn_day.append(f"牛證重貨帶已在現貨上方 {abs(du):.0f} 點（本期不構成殺牛位）")
+    _tr = lambda key: st.get(key)  # noqa: E731
+    if str(_tr("bear_6d_trend") or "").startswith("遞增") or "整體增加" in str(_tr("bear_6d_trend") or ""):
+        up_day.append(f"熊證街貨六日{_tr('bear_6d_trend')}（上破重貨帶可觸發殺熊）")
+    if str(_tr("bull_6d_trend") or "").startswith("遞增") or "整體增加" in str(_tr("bull_6d_trend") or ""):
+        dn_day.append(f"牛證街貨六日{_tr('bull_6d_trend')}（回落重貨帶可觸發殺牛）")
+    # v3.3 硬错误修正（fix.txt #1，会反转交易含义）：上一版在「距离较远」的分支里
+    # 直接把带子说成在现货的另一侧（实测：牛证带 22500-22599 在 23294 下方 745 点，
+    # 却写成「已在現貨上方 745 點」；熊证带 23800-23899 在上方 555 点，却写成「已在現貨下方」）。
+    # 现在按符号判定在哪一侧，按距离判定是否构成触发位。
+    db = st.get("dist_to_bear_heavy_pts")     # 正 = 熊证带在现货上方
+    du = st.get("dist_to_bull_heavy_pts")     # 正 = 牛证带在现货下方
+    if db is not None:
+        if db > 0:
+            up_day.append(f"熊證重貨帶在現貨上方 {db:.0f} 點（"
+                          + ("上破可觸發殺熊" if db <= 250 else "距離較遠，本期不構成殺熊位") + "）")
+        else:
+            up_day.append(f"熊證重貨帶已在現貨下方 {abs(db):.0f} 點（殺熊已部分兌現，上方減壓）")
+    if du is not None:
+        if du > 0:
+            dn_day.append(f"牛證重貨帶在現貨下方 {du:.0f} 點（"
+                          + ("回落可觸發殺牛" if du <= 250 else "距離較遠，本期不構成殺牛位") + "）")
+        else:
+            dn_day.append(f"牛證重貨帶已在現貨上方 {abs(du):.0f} 點（反彈至此即面臨殺牛壓力）")
     _cap = "≥" if fl.get("south_streak_capped") else ""
     if (fl.get("south_streak_dir") == "流入" and (fl.get("south_streak_days") or 0) >= 3):
         up_day.append(f"南向連續 {_cap}{fl['south_streak_days']} 日流入")
@@ -506,9 +546,20 @@ def markdown_table(derived: dict) -> str:
         (f"{ov.get('up')}/{ov.get('down')}，差 {ov.get('balance')}" if ov else None), "{}")
     add("反轉共振計分（0-4）", derived.get("reversal_risk_score"), "{}")
     add("震盪共振計分（0-4）", bx.get("oscillation_score"), "{}")
+    if bx.get("box_low") and bx.get("box_high"):
+        add("開盤箱体（程序口徑：参考收盤±0.5×近5日均振幅）", f"{bx['box_low']:,.0f}–{bx['box_high']:,.0f}", "{}")
+    _leg = ["", "**口徑與閾值（可复核）**",
+            "- `開盤方向票`：A50 / ES / NQ / ADR延展时段均值 / KWEB / FXI 六个指标各自按符号投票；`差值`＝|多票−空票|，差值 ≤1 记 1 分（震荡计分）。",
+            "- `隱含跳空`：仅在 `timing.is_pre_open=true` 时计算（夜期−港股参考收盤）；否则一律「暫缺」——非盘前窗时期货与现货同为当日数据，其差只是**期现基差**，不是开盘指向。",
+            "- `隱含跳空 ÷ 近5日平均振幅` < 0.5 记 1 分（跳空不足以形成单边）。",
+            "- `昨日振幅 < 近5日均值`（波动收缩）记 1 分；`恒指成交額 < 0.9×近5日均量`（缩量）记 1 分。两者构成震荡计分的其余两票。",
+            "- `反轉共振計分`：①七巨头常规盘与延展时段方向相反 ②上一交易日收在区间极端位置（≤0.15 或 ≥0.85）③牛/熊证六日街货呈单向拥挤且重货带在可触发距离内 ④南向连续 ≥3 日净流出或流入。每条 1 分。",
+            "- 路径判定口径（回填也用同一口径）：`|開盤−前收| ≤30 點`＝平開/區間震盪；`|收盤−開盤| ≤30 點`＝日內無方向（區間震盪）；`>120 點` 才记明显单边。",
+            ]
     md = "\n".join(rows)
     clues = derived.get("reversal_clues") or []
     if clues:
         md += "\n\n**反轉/延續線索（程式按閾值生成）：**\n\n" + "\n".join(f"- {c}" for c in clues)
-    md += "\n\n**四條開盤路徑的證據骨架（程序側，概率由模型填）：**\n\n" + path_grid(derived)
+    md += "\n" + "\n".join(_leg)
+    md += "\n\n**五條開盤路徑的證據骨架（程序側，概率由模型填）：**\n\n" + path_grid(derived)
     return md

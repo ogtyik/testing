@@ -78,12 +78,21 @@ def build_tables(data: dict) -> dict[str, str]:
                         f"| {_f(sah.get('last'), 2) if sah else '無盤後'} | {_pf(sah.get('pct')) if sah else '—'} "
                         f"| {(sah.get('as_of_et') or q.get('session_end_et') or '—')} |")
     fut = (data.get("us_futures") or {}).get("futures") or {}
+    # v3.3（fix.txt #4）：新浪 hf_NQ 是**纳斯达克100 E-mini**，不是纳斯达克综合指数；
+    # 与 IXIC 现货直接比点位会误导（本表 IXIC 25,437 vs NQ 28,520），只能比涨跌幅方向。
+    _FUT_NAME = {"納斯達克期貨": "納指100期貨（NQ）", "標普500期貨": "標普500期貨（ES）",
+                 "道瓊斯期貨": "道瓊斯期貨（YM）", "VIX期貨": "VIX 期貨（VX）",
+                 "富時A50期貨": "富時A50期貨（A50）"}
     for nm, q in fut.items():
         if q and q.get("last") is not None:
-            rows.append(f"| **{nm}**（連續報價，覆蓋盤后與亞洲時段） | {_f(q.get('last'), 2)} | {_f(q.get('change'), 2)} "
+            rows.append(f"| **{_FUT_NAME.get(nm, nm)}**（連續報價，覆蓋盤后與亞洲時段） | {_f(q.get('last'), 2)} "
+                        f"| {_f(q.get('change'), 2)} "
                         f"| {_pf(q.get('pct'))} | 不適用（本身就是連續價） | — | {q.get('date')} {q.get('time')}（北京時間） |")
     if len(rows) > 2:
         tables["美股"] = "\n".join(rows)
+        tables["美股"] += ("\n\n> 比較口徑：期指（ES/NQ/YM）報的是**期貨点位**，與同名現貨指數点位不同"
+                           "（NQ=納指100 E-mini，不是納斯達克綜合指數 IXIC；本表 IXIC 與 NQ 相差数千点属正常），"
+                           "两者只能比**涨跌幅方向**，不能比点位高低。")
         if (us.get("session_state") or "") in ("盘中", "盤中"):
             tables["美股"] += ("\n\n> 口徑：本輪採集時**美股正在盤中**，因此「常規盤（盤中最新價）」是进行中的价格，"
                                "不是收盘价；涨跌幅也是当日盘中临时值。ADR 折溢价同理（对当日港股收盘基准仍可比）。")
@@ -107,19 +116,26 @@ def build_tables(data: dict) -> dict[str, str]:
     _EL = "盤前" if (_mix.get("pre_market") and not _mix.get("after_hours")) else "盤後"
     adr = (data.get("adr") or {}).get("rows") or []
     _ADR_REG = "ADR現價（盤中）" if _REG.endswith("（盤中最新價）") else "ADR常規收盤"
-    arows = [f"| 股票 | {_ADR_REG} | 折算港幣 | 折溢價(常規盤) | ADR{_EL} | {_EL}折算 | {_EL}折溢價 | 港股參考收(來源) |",
-             "|---|---|---|---|---|---|---|---|"]
+    arows = [f"| 股票 | {_ADR_REG}(USD) | ADS:普通股 | 折算(HKD/普通股) | 折溢價(常規盤) | ADR{_EL}(USD) | {_EL}折算 | {_EL}折溢價 | 港股參考收(HKD)(來源) |",
+             "|---|---|---|---|---|---|---|---|---|"]
     for r in adr:
         reg = r.get("regular") or {}
         ah = r.get("after_hours") or {}
+        ratio = (config.ADR_MAP.get(r.get("hk_code")) or {}).get("ratio")
+        no_hk = not str(r.get("hk_code") or "").endswith(".HK")
+        ref_txt = "無港股對標" if no_hk else f"{_f(r.get('hk_ref_close'))}（{r.get('hk_ref_source') or '—'}）"
         arows.append(
-            f"| {r.get('name')} | {_f(reg.get('adr_usd'))} | {_f(reg.get('implied_hkd'))} | {_pf(reg.get('discount_pct'))} "
+            f"| {r.get('name')} | {_f(reg.get('adr_usd'))} | 1:{ratio if ratio else '—'} | {_f(reg.get('implied_hkd'))} "
+            f"| {('—' if no_hk else _pf(reg.get('discount_pct')))} "
             f"| {_f(ah.get('adr_usd')) if ah else (r.get('ah_note') or '—')} | {_f(ah.get('implied_hkd')) if ah else '—'} "
-            f"| {_pf(ah.get('discount_pct')) if ah else '—'} | {_f(r.get('hk_ref_close'))}（{r.get('hk_ref_source') or '—'}） |")
+            f"| {('—' if no_hk else _pf(ah.get('discount_pct')) if ah else '—')} | {ref_txt} |")
     if len(arows) > 2:
         u = (data.get("adr") or {}).get("usdhkd") or {}
         tables["ADR"] = ("\n".join(arows)
-                         + f"\n\n> USDHKD = {_f(u.get('last'), 4)}（{u.get('time') or '-'}，中間價口徑）")
+                         + f"\n\n> USDHKD = {_f(u.get('last'), 4)}（{u.get('time') or '-'}，中間價口徑）；"
+                           "折算價 = ADR(USD) × USDHKD ÷ (ADS:普通股比率)，比率随拆股變化（騰訊1:1、阿里1:8、美團1:2、"
+                           "京東1:2、百度1:8、網易1:5），拆合股後需核對 config.ADR_MAP.ratio。"
+                           "拼多多無港股對標，僅作中概代理，不計折溢價。")
         if _EL == "盤前":
             tables["ADR"] += ("\n> ⚠️ 口徑：本表「盤前」列取自新浪 gb_ f[21..24]（ET 04:00–09:30 的盘前报价），"
                               "**不是上一交易日的盘后**；与「折溢價(正式盤)」对比时请注意两者代表的时点不同。")
@@ -144,12 +160,13 @@ def build_tables(data: dict) -> dict[str, str]:
     # ---- 模块 5：南向资金 ----
     sb = data.get("southbound") or {}
     srows = ["| 交易日 | 滬港股通 | 深港股通 | 合計 | 恒指漲跌 |", "|---|---|---|---|---|"]
-    for h in (sb.get("history") or [])[-8:]:
+    for h in (sb.get("history") or [])[-10:]:
         srows.append(f"| {h.get('date')} | {_f(h.get('sh2hk'))} | {_f(h.get('sz2hk'))} "
                      f"| {_f(h.get('total'))} | {_pf(h.get('index_change'))} |")
     if len(srows) > 2:
         tables["南向"] = ("\n".join(srows)
-                          + f"\n\n> 口徑：{sb.get('unit') or '億元'}；源：{sb.get('source')}")
+                          + f"\n\n> 口徑：{sb.get('unit') or '億元'}（幣種未逐一核實，見 README 已知限制）；"
+                            f"源：{sb.get('source')}；本表與下方南向圖**同一窗口**（近 {min(10, len((sb.get('history') or [])))} 個交易日）。")
     # ---- 模块 6：板块（港股权重） ----
     hk = (data.get("hk_stocks") or {}).get("stocks") or {}
     if hk:
@@ -168,22 +185,24 @@ def build_tables(data: dict) -> dict[str, str]:
     # ---- 模块 8：CCASS 差分（真信号） ----
     cd = data.get("ccass_diff") or {}
     if cd.get("status") == "ok" and cd.get("moved"):
-        crows = ["| 股票 | 參與者 | 持股(股) | 增減 | 增減% | 佔比 |", "|---|---|---|---|---|---|"]
+        crows = ["| 股票 | 參與者（ID） | 持股(股) | 增減(股) | 增減% | 佔比 |", "|---|---|---|---|---|---|"]
         for code, lst in cd["moved"].items():
             for r in lst[:4]:
-                crows.append(f"| {code} | {r['participant']} | {_f(r['shares'], 0)} | {r['delta']:+,} "
+                crows.append(f"| {code} | {_cc_name(r['participant'], r.get('id'))} | {_f(r['shares'], 0)} | {r['delta']:+,} "
                              f"| {_pf(r['delta_pct'])} | {r.get('pct_of_total') or '—'} |")
         tables["CCASS"] = ("\n".join(crows) + f"\n\n> 差分區間：{cd.get('prev_date')} → {cd.get('cur_date')}；"
-                                              "此表由程式按兩日快照差分產生，是模塊 8 的信號來源。")
+                                              "此表由程式按兩日快照差分產生，是模塊 8 的信號來源。"
+                                              + _CCASS_GLOSS)
     else:
         snap = (data.get("ccass") or {}).get("data") or {}
         if snap:
-            crows = ["| 股票 | 參與者 | 持股(股) | 佔比 |", "|---|---|---|---|"]
+            crows = ["| 股票 | 參與者（ID） | 持股(股) | 佔比 |", "|---|---|---|---|"]
             for code, v in snap.items():
                 for r in (v.get("top") or [])[:4]:
-                    crows.append(f"| {code} | {r['participant']} | {_f(_num(r['shares']), 0)} | {r.get('pct') or '—'} |")
+                    crows.append(f"| {code} | {_cc_name(r['participant'], r.get('id'))} | "
+                                 f"{_f(_num(r['shares']), 0)} | {r.get('pct') or '—'} |")
             tables["CCASS"] = ("\n".join(crows)
-                               + "\n\n> " + (cd.get("note") or "本期無差分，僅靜態快照"))
+                               + "\n\n> " + (cd.get("note") or "本期無差分，僅靜態快照") + _CCASS_GLOSS)
 
     # ---- 模块 11：开盘路径判定的程序侧输入（高開低走/低開高走这类反转要靠这些） ----
     dv = data.get("derived") or {}
@@ -198,6 +217,28 @@ def _num(s):
         return int(str(s).replace(",", ""))
     except (TypeError, ValueError):
         return None
+
+
+# v3.3（fix.txt #5/#6）：CCASS 参与者中文名 + 术语纠正。
+# CCASS 参与者 ID 是关键：A00003/A00004 都叫 CHINA SECURITIES DEPOSITORY AND CLEARING，
+# 但一个是沪港通（沪侧结算通道）、一个是深港通（深侧结算通道），持股不同、必须按 ID 区分；
+# 它们是内地投资者经**港股通**买入后在 HKEX 的托管记录（南向），写成「北向」是方向性错误。
+_CC_ALIAS = {
+    "A00003": "中國結算（港股通·滬通道）",
+    "A00004": "中國結算（港股通·深通道）",
+    "C00019": "匯豐（代客通道）", "C00010": "花旗（代客通道）", "C00039": "渣打（代客通道）",
+    "B01161": "UBS", "B01451": "高盛", "B01274": "摩根士丹利", "B01555": "摩根大通",
+}
+_CCASS_GLOSS = ("\n> 術語口徑：`A00003/A00004` 均為中國證券登記結算（CSDC），分別是**港股通滬/深兩條結算通道**的托管记录，"
+                "代表内地投资者经港股通（南向）持有的股份，**不是「北向」**；同一股票出现两行 CSDC 属正常。"
+                "正文引用增减持时必须带 ID，避免与同名行混淆。")
+
+
+def _cc_name(name, pid: str = "") -> str:
+    pid = str(pid or "").upper().strip()
+    zh = _CC_ALIAS.get(pid)
+    out = f"{name}（{pid}）" if pid else str(name)
+    return f"{out}｜{zh}" if zh else out
 
 
 # 模块关键词 → 注入位置（按 ## 标题匹配）
@@ -323,7 +364,11 @@ def _collect_gaps(data: dict) -> list[str]:
     elif ah.get("status") == "partial":
         gaps.append("美股盤後：部分標的無盤後報價（OTC ADR 無正式盤後時段屬正常）")
     for note in data.get("validation", {}).get("notes", []):
-        gaps.append(f"數據校驗：{note}（標記為 suspect，請謹慎引用）")
+        # 时窗/口径类说明不是「数据异常」，不该都挂 suspect（实测把 --no-llm 试跑也标成异常）
+        if note.startswith(("採集時刻", "美股時窗", "美股盤后可能", "--no-llm", "派生指標")):
+            gaps.append(f"時窗/口徑：{note}")
+        else:
+            gaps.append(f"數據校驗：{note}（標記為 suspect，請謹慎引用）")
     for m in data.get("validation", {}).get("missing_modules", []):
         gaps.append(f"輸出校驗：缺少模組「{m}」（模型未生成該章節）")
     return gaps
@@ -377,10 +422,10 @@ def render_html(data: dict, content: str, output_dir) -> None:
   <p class="note">數據時點：港股 {data.get('last_trade_date', '-')} 收盤 ｜ {_uslbl} {sess} ｜ 採集 {data.get('collected_at_utc', '-')} ｜ 採集時窗 {((data.get('timing') or {}).get('hk_phase') or '-')} ｜ 預測對應交易日 {((data.get('timing') or {}).get('target_date') or date)} ｜ 生成：NVIDIA nemotron-3-ultra-550b-a55b</p>
   <div class="charts">
     <div class="chart-box"><h3>恒指牛熊證街貨分布（收回價指數區間 高→低，牛藍/熊紅）</h3><div id="chart_street" class="chart"></div></div>
-    <div class="chart-box"><h3>恒指/恒生科技近 8 日收盤與期現基差</h3><div id="chart_trend" class="chart"></div></div>
-    <div class="chart-box"><h3>ADR 折溢價：正式盤 vs 盤後</h3><div id="chart_adr" class="chart"></div></div>
-    <div class="chart-box"><h3>美股個股：常規盤漲幅 vs 盤後漲幅</h3><div id="chart_ah" class="chart"></div></div>
-    <div class="chart-box"><h3>南向資金逐日淨買入（合計）</h3><div id="chart_south" class="chart"></div></div>
+    <div class="chart-box"><h3>恒指 / 恒生科技收盤走勢（期現基差見圖內註記，只有最新一期）</h3><div id="chart_trend" class="chart"></div></div>
+    <div class="chart-box"><h3>ADR 折溢價：常規盤 vs 延展時段（口徑見表內標注）</h3><div id="chart_adr" class="chart"></div></div>
+    <div class="chart-box"><h3>美股七巨頭：常規盤漲幅 vs 延展時段漲幅</h3><div id="chart_ah" class="chart"></div></div>
+    <div class="chart-box"><h3>南向資金逐日淨買入（合計；零軸以上=淨流入，以下=淨流出）</h3><div id="chart_south" class="chart"></div></div>
     <div class="chart-box"><h3>恒指牛熊街貨六日趨勢（舊→新；牛藍/熊紅，判殺牛/殺熊擁擠方向）</h3><div id="chart_cbbc6" class="chart"></div></div>
     <div class="chart-box"><h3>恒指逐日「開盤跳空」vs「收盤較開盤」（看高開低走/低開高走是否常发生）</h3><div id="chart_path" class="chart"></div></div>
   </div>
@@ -522,18 +567,29 @@ def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
             bands.setdefault(int(strike), {"bull": 0.0, "bear": 0.0})["bull"] = float(oi)
         for strike, oi in bear:
             bands.setdefault(int(strike), {"bull": 0.0, "bear": 0.0})["bear"] = float(oi)
-        strikes = sorted(bands.keys(), reverse=True)  # 高→低
-        cat = [f"{s}-{s+99}" for s in strikes]
-        bull_vals = [bands[s]["bull"] for s in strikes]
-        bear_vals = [-bands[s]["bear"] for s in strikes]
+        strikes = sorted(bands.keys())
+        # v3.3（fix.txt 三.1/2/3）：类目轴只列出「有街货」的区间会让现货落在被省略的档位上
+        # （实测 23294 落在 23300/23200/23100/23000 全被跳过，图上还写「超出圖表區間」）。
+        # 现在补齐 100 点一档的空区间，并把现货 ±1500 点以外的档位裁掉；inverse:true 让高档位在上。
+        lo, hi = strikes[0] // 100 * 100, strikes[-1] // 100 * 100
+        if spot is not None:
+            lo, hi = max(lo, int(spot) - 1500), min(hi, int(spot) + 1500)
+            lo, hi = lo // 100 * 100, hi // 100 * 100
+        full = list(range(hi, lo - 1, -100))          # 高 → 低
+        if len(full) > 40:
+            full = full[:40]
+        bull_vals = [bands.get(s, {"bull": 0.0})["bull"] for s in full]
+        bear_vals = [-bands.get(s, {"bear": 0.0})["bear"] for s in full]
+        cat = [f"{s}-{s + 99}" for s in full]
         option: dict[str, Any] = {
             "tooltip": {"trigger": "axis", "axisPointer": {"type": "shadow"},
-                        "formatter": "function(ps){var s='';ps.forEach(function(p){if(p.value!==0){s+=p.marker+p.seriesName+': '+Math.abs(p.value)+'<br>';}});return s;}"},
+                        "formatter": "function(ps){var s='';ps.forEach(function(p){if(p.value!==0){s+=p.marker+p.seriesName+': '+Math.abs(p.value)+'<br>';}});return s||'該區間無街貨';}"},
             "legend": {"data": ["牛證街貨", "熊證街貨"], "top": 0},
             "grid": {"left": 80, "right": 80, "top": 32, "bottom": 40},
             "xAxis": {"type": "value", "name": "街貨量",
                       "axisLabel": {"formatter": "function(v){return Math.abs(v);}"}},
-            "yAxis": {"type": "category", "data": cat, "name": "收回價區間", "inverse": False},
+            "yAxis": {"type": "category", "data": cat, "name": "收回價區間", "inverse": True,
+                      "axisLabel": {"interval": 0, "fontSize": 10}},
             "series": [
                 {"name": "牛證街貨", "type": "bar", "data": bull_vals,
                  "itemStyle": {"color": config.CHART_STYLE["bull_color"]}, "stack": "s"},
@@ -542,16 +598,18 @@ def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
             ],
         }
         if spot is not None:
-            target_band = next((f"{s}-{s+99}" for s in strikes if s <= spot < s + 100), None)
+            target_band = next((f"{s}-{s + 99}" for s in full if s <= spot < s + 100), None)
             mark = {
                 "silent": True, "symbol": "none",
                 "lineStyle": {"color": config.CHART_STYLE["spot_color"], "type": "dashed", "width": 1},
                 "label": {"formatter": f"現貨 {spot:,.0f}", "position": "insideEndTop"},
             }
             if target_band:
+                # markLine 必须有 data 坐标，否则只画 label 不画线（fix.txt 三.3）
                 mark["data"] = [{"yAxis": target_band}]
             else:
-                mark["label"]["formatter"] = f"現貨 {spot:,.0f}（超出圖表區間）"
+                mark["data"] = [{"yAxis": cat[0]}]
+                mark["label"]["formatter"] = f"現貨 {spot:,.0f}（在本圖展示區間之外）"
             option["series"][0]["markLine"] = mark
         js.append(_echarts_init("chart_street", option))
     else:
@@ -563,19 +621,21 @@ def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
             "series": [],
         }))
 
-    # ---- 图2：恒指/恒生科技近 8 日 + 基差 ----
+    # ---- 图2：恒指/恒生科技收盘走势（v3.3：日 K 已扩到 12 根；基差只有一个现值，不再挂进每日 tooltip） ----
     dates = [r["date"] for r in hist.get("HSI", [])]
     hsi_line = [r["close"] for r in hist.get("HSI", [])]
     htech_line = [r["close"] for r in hist.get("HSTECH", [])]
     basis = fut.get("basis")
-    basis_text = f"基差: {basis:+.2f} 點" if basis is not None else "基差: 暫缺"
+    basis_note = (f"最新一期期現基差 {basis:+.2f} 點（僅此一时点，非逐日序列）" if basis is not None
+                  else "期現基差暫缺")
     js.append(_echarts_init("chart_trend", {
-        "tooltip": {"trigger": "axis",
-                    "formatter": f"function(ps){{var s=ps[0].axisValue+'<br>';ps.forEach(function(p){{s+=p.marker+p.seriesName+': '+p.value+'<br>';}});s+='{basis_text}';return s;}}"},
+        "tooltip": {"trigger": "axis"},
         "legend": {"data": ["恒指", "恒生科技"], "top": 0},
-        "grid": {"left": 60, "right": 30, "top": 32, "bottom": 30},
+        "grid": {"left": 60, "right": 30, "top": 44, "bottom": 30},
+        "title": {"text": f"恒指 / 恒生科技近 {len(dates)} 日收盤", "subtext": basis_note,
+                  "left": "center", "textStyle": {"fontSize": 13}, "subtextStyle": {"fontSize": 11, "color": "#6B7280"}},
         "xAxis": {"type": "category", "data": dates},
-        "yAxis": {"type": "value", "name": "指數"},
+        "yAxis": {"type": "value", "name": "指數", "scale": True},
         "series": [
             {"name": "恒指", "type": "line", "data": hsi_line, "smooth": True, "itemStyle": {"color": "#2563EB"}},
             {"name": "恒生科技", "type": "line", "data": htech_line, "smooth": True, "itemStyle": {"color": "#7C3AED"}},

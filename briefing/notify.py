@@ -199,12 +199,25 @@ def _digest_line(md_text: str, label: str) -> Optional[str]:
     return " ｜ ".join(parts) if parts else None
 
 
+def _accuracy_line(md_text: str) -> Optional[str]:
+    """从附录「開盤預測回填」里抓程序统计行（已评估 N 条：方向命中 x/y、路径命中、反轉/震盪 Brier）。"""
+    m = re.search(r"(?:已評估|尚無可回填)[^\n]*", md_text)
+    if not m:
+        m = re.search(r"回填[^\n]*命中率[^\n]*", md_text)
+    return m.group(0).strip() if m else None
+
+
 def _build_embed(md_text: str, date: str):
     """構建單個 Embed：四欄位（開盤總判斷/開盤預測總結/隔夜美股與盤後/宏觀與資產）。"""
     groups = _group_sections(md_text)
     fields = []
     used = 0
+    # v3.3（fix.txt 四.7）：Discord 只留结论——开盘预测/路径、美股盘后结论、宏观资产结论、历史准确度。
+    # 「開盤總判斷」与冗长正文不再进 Embed（细节看附件）。
+    _SKIP = ("開盤總判斷",)
     for name, _ in _SECTIONS:
+        if any(name.startswith(s) for s in _SKIP):
+            continue
         body = groups.get(name, "").strip()
         if not body:
             body = "（本期無此部分內容，詳見附件 briefing.md）"
@@ -216,6 +229,10 @@ def _build_embed(md_text: str, date: str):
     path = _digest_line(md_text, "path")
     if path:
         fields.append({"name": "🎯 開盤路徑（程式解析結構化預測）", "value": path[:600], "inline": False})
+    # v3.3（fix.txt 四.7）：把「过去预测准度几比几」直接放进 Discord，作为记录
+    acc = _accuracy_line(md_text)
+    if acc:
+        fields.append({"name": "📈 歷史預測準確度（程式回填）", "value": acc[:600], "inline": False})
     desc = "文字版為重點摘要（數據表以附件呈現），完整正文請查看附件 briefing.md"
     win = _digest_line(md_text, "window")
     if win:

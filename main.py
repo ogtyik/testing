@@ -265,7 +265,8 @@ def main() -> int:
     # v3：--from-data 复跑旧快照时，快照里可能没有 timing/derived（或 derived 是旧版结构，缺 box/ext_label）
     #     → 就地补齐/重算，保证表格与骨架用的是当前口径（实测复跑 10-30 快照时旧 derived 没有箱体字段）
     if not data.get("derived") or "box" not in (data.get("derived") or {}) \
-            or "ext_label" not in (data.get("derived") or {}):
+            or "ext_label" not in (data.get("derived") or {}) \
+            or "box_low" not in ((data.get("derived") or {}).get("box") or {}):
         try:
             if not data.get("timing"):
                 now_snap = timing.parse_collected(data.get("collected_at_utc")) \
@@ -345,6 +346,17 @@ def main() -> int:
             if pr:
                 pr["run_phase"] = tm.get("hk_phase")
                 pr["run_target_date"] = pr_date
+                # v3.3：概率自洽复核（reversal_prob 必须＝高開低走+低開高走；osc_prob＝區間震盪；
+                # 五路径之和≈1；正文不应出现第二个缺口区间）→ 不一致就写进校验提示让读者看到
+                try:
+                    _cn = predict.consistency_notes({**pr, "_content": content})
+                except Exception as e:  # noqa: BLE001
+                    log.warning("consistency_notes 異常：%s", e)
+                    _cn = []
+                if _cn:
+                    pr["consistency_notes"] = _cn
+                    data.setdefault("validation", {}).setdefault("notes", []).extend(_cn)
+                    log.warning("預測自洽性：%s", "；".join(_cn))
                 # v3.2：全日区间宽度与近5日平均振幅不相容时标可疑（模型常给出过窄的箱体）
                 bx = (data.get("derived") or {}).get("box") or {}
                 avg_rng = bx.get("avg_range_5d_pts")

@@ -41,7 +41,8 @@ for key in ("美股", "ADR", "夜期", "南向", "板塊", "CCASS"):
 us = tables.get("美股", "")
 check("美股表含 AAPL 常規收盤 348.91", "348.91" in us)
 check("美股表含 AAPL 盤後 352.05 / +0.90%", "352.05" in us and "+0.90%" in us)
-check("美股表含納斯達克期貨 -2.07%", "納斯達克期貨" in us and "-2.07%" in us)
+check("美股表含納指100期貨（NQ） -2.07%", "納指100期貨（NQ）" in us and "-2.07%" in us)
+check("期指不可与现货指数同点位比较的脚注存在", "NQ=納指100 E-mini" in us)
 check("美股表標注個股無盤後原因(TCEHY 在 ADR 表)", "OTC ADR" in tables.get("ADR", ""))
 adr = tables.get("ADR", "")
 check("ADR 表含正式盤折溢價 -2.55%", "-2.55%" in adr)
@@ -266,7 +267,50 @@ check("open_bias 有七巨头 AH 均值", dv["open_bias"]["us_megacap_ah_pct_mea
 check("structure 有距牛熊重货带点数",
       dv["structure"].get("dist_to_bull_heavy_pts") is not None
       or dv["structure"].get("dist_to_bear_heavy_pts") is not None)
-check("六日街货趋势按「舊→新」判定", dv["structure"].get("bull_6d_trend") == "递增")
+check("六日街货趋势按「舊→新」判定（v3.3 分级措辞）",
+      str(dv["structure"].get("bull_6d_trend", "")).startswith("嚴格遞增")
+      or "整體增加" in str(dv["structure"].get("bull_6d_trend", "")))
+_nm = dict(data)
+_nm["cbbc_street"] = dict(data["cbbc_street"],
+                          bull=[(22500, 900.0), (22550, 700.0)],   # 带在现货下方
+                          bear=[(23800, 900.0), (23850, 600.0)],   # 带在现货上方
+                          history={
+    "order": "舊→新（最後一項＝最新交易日）",
+    "dates": ["10-23", "10-24", "10-25", "10-26", "10-27", "10-30"],
+    "bull": [7505.0, 7035.0, 7102.0, 7819.0, 7469.0, 7709.0],   # 首尾增但中间回落
+    "bear": [7329.0, 8000.0, 8500.0, 9000.0, 9600.0, 10148.0]})  # 严格递增
+_dnm = _derived.compute(_nm)
+check("非单调序列不再标「递增」（fix.txt #7）",
+      "整體增加" in str(_dnm["structure"]["bull_6d_trend"]) and _dnm["structure"]["bull_6d_strict"] is False)
+check("严格递增仍标嚴格遞增", _dnm["structure"]["bear_6d_trend"] == "嚴格遞增"
+      and _dnm["structure"]["bear_6d_strict"] is True)
+_st = _dnm["structure"]
+_mdx = _derived.markdown_table(_dnm)
+_okdir = ("牛證重貨帶在現貨下方" in _mdx) if (_st.get("dist_to_bull_heavy_pts") or 0) > 0 \
+    else ("牛證重貨帶已在現貨上方" in _mdx)
+_okdir = _okdir and (("熊證重貨帶在現貨上方" in _mdx) if (_st.get("dist_to_bear_heavy_pts") or 0) > 0
+                     else ("熊證重貨帶已在現貨下方" in _mdx))
+check("重货带文字方向与正负号一致（fix.txt #1；10-31 简报实测已写对：牛带下方745/熊带上方555）", _okdir)
+check("开盘箱体由程序给出（fix.txt 四.3）", (_dnm.get("box") or {}).get("box_low") is not None
+      and "開盤箱体（程序口徑" in _derived.markdown_table(_dnm))
+check("口径与阈值脚注存在（fix.txt 四.2）", "口徑與閾值（可复核）" in _derived.markdown_table(_dnm))
+check("path_probs 可解析（fix.txt 四.4）", (predict.extract_prediction(
+    "【預測】direction=低開; gap_range=-350~-150; intraday=低開低走; "
+    "path_probs=高開高走:0.10,高開低走:0.10,低開高走:0.30,低開低走:0.40,區間震盪:0.10; "
+    "reversal_prob=0.40; osc_prob=0.10; base_low=22800; base_high=23200; prob=0.40; key_signal=NQ",
+    "2026-10-31", 23294.42) or {}).get("path_probs", {}).get("低開高走") == 0.30)
+_j = predict.extract_prediction('{"direction": "低開", "gap_range": [-350, -150], "intraday": "低開低走", '
+                                '"path_probs": {"高開低走": 0.1, "低開高走": 0.3}, "reversal_prob": 0.4, '
+                                '"osc_prob": 0.1, "base_low": 22800, "base_high": 23200, "prob": 0.4}',
+                                "2026-10-31", 23294.42)
+check("JSON 形式的預測行也能解析", _j is not None and _j["gap_low"] == -350 and _j["path_probs"]["低開高走"] == 0.3)
+_badcons = predict.consistency_notes({"path_probs": {"高開低走": 0.10, "低開高走": 0.30, "區間震盪": 0.10,
+                                                     "高開高走": 0.10, "低開低走": 0.40},
+                                      "reversal_prob": 0.30, "osc_prob": 0.10,
+                                      "gap_low": -350, "gap_high": -150,
+                                      "_content": "期指隱含缺口約 -300~-400 點。"})
+check("reversal_prob 与路径表不一致会被指出", any("反轉概率不一致" in x for x in _badcons))
+check("正文出现第二个缺口区间会被指出", any("不同的点数区间" in x for x in _badcons))
 check("南向连续性被算出", isinstance(dv["flow"].get("south_streak_days"), int))
 check("反转线索是列表", isinstance(dv["reversal_clues"], list))
 _old = sample_data()

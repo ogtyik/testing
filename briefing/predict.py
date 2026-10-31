@@ -18,6 +18,7 @@
 """
 from __future__ import annotations
 
+import json
 import logging
 import re
 from typing import Any, Optional
@@ -41,16 +42,55 @@ def _to_num(s: Any) -> Optional[float]:
 def extract_prediction(content: str, briefing_date: str, ref_close: Optional[float]) -> Optional[dict]:
     """从模型正文解析结构化预测行；解析失败返回 None（不影响简报发布）。"""
     m = _LINE.search(content or "")
-    if not m:
-        log.warning("未找到【預測】結構化行，本期不落庫")
-        return None
     kv: dict[str, str] = {}
-    for k, v in _PAIR.findall(m.group(1)):
-        kv[k.strip()] = v.strip()
+    if m:
+        for k, v in _PAIR.findall(m.group(1)):
+            kv[k.strip()] = v.strip()
+    else:
+        # v3.3（fix.txt 四.4）：也接受 JSON 形式。用「行内第一个 { 到最后一个 }」截取，
+        # 不用正则贪婪匹配（带嵌套对象时正则会提前在内层 } 收尾 → json.loads 失败）。
+        jm = None
+        for ln in (content or "").splitlines():
+            if '"direction"' in ln and "{" in ln and "}" in ln:
+                jm = ln[ln.find("{"): ln.rfind("}") + 1]
+                break
+        if jm is None:
+            log.warning("未找到【預測】結構化行或 JSON 預測块，本期不落庫")
+            return None
+        try:
+            obj = json.loads(jm)
+        except NameError:   # 本模块此前不 import json（v3.3 才发现）
+            log.exception("predict 模块缺少 import json")
+            return None
+        except Exception as e:  # noqa: BLE001
+            log.warning("JSON 預測块解析失败：%s | %s", type(e).__name__, jm[:120])
+            return None
+        for k, v in obj.items():
+            if isinstance(v, (int, float)):
+                kv[k] = str(v)
+            elif isinstance(v, str):
+                kv[k] = v
+            elif isinstance(v, (list, tuple)) and len(v) == 2:      # gap_range: [-350, -150]
+                kv[k] = f"{v[0]}~{v[1]}"
+            elif isinstance(v, dict):                               # path_probs: {...}
+                kv[k] = ",".join(f"{a}:{b}" for a, b in v.items())
     direction = (kv.get("direction") or "").strip()
-    if direction not in ("高開", "低開", "平開", "區間震盪"):
+    if direction not in ("高開", "低開", "平開", "區間震盪", "低开", "高开", "平开"):
         log.warning("【預測】direction 非法：%r", direction)
         return None
+    direction = {"低开": "低開", "高开": "高開", "平开": "平開"}.get(direction, direction)
+    # 五路径概率（v3.3）：用于复核 reversal_prob / osc_prob 是否自洽
+    _PATHS = ("高開高走", "高開低走", "低開高走", "低開低走", "區間震盪")
+    pp: dict[str, float] = {}
+    for seg in (kv.get("path_probs") or "").split(","):
+        if ":" in seg:
+            k2, v2 = seg.split(":", 1)
+            k2 = k2.strip().replace("高開低走（反轉）", "高開低走").replace("低開高走（反轉）", "低開高走")
+            k2 = {"高开高走": "高開高走", "高开低走": "高開低走", "低开高走": "低開高走",
+                  "低开低走": "低開低走", "区间震荡": "區間震盪"}.get(k2, k2)
+            fv = _to_num(v2)
+            if fv is not None and k2 in _PATHS:
+                pp[k2] = fv / 100.0 if fv > 1.5 else fv      # 允许模型写百分数
     gap_low = gap_high = None
     gr = kv.get("gap_range") or ""
     mg = re.match(r"^(-?\d+(?:\.\d+)?)\s*[~-]\s*(-?\d+(?:\.\d+)?)$", gr.replace(",", ""))
@@ -70,11 +110,43 @@ def extract_prediction(content: str, briefing_date: str, ref_close: Optional[flo
         "osc_prob": _to_num(kv.get("osc_prob")),
         "gap_low": gap_low, "gap_high": gap_high,
         "base_low": _to_num(kv.get("base_low")), "base_high": _to_num(kv.get("base_high")),
+        "path_probs": pp or None,
         "prob": _to_num(kv.get("prob")),
         "key_signal": kv.get("key_signal"),
         "ref_close": ref_close,
         "evaluated": False,
     }
+
+
+def consistency_notes(p: dict) -> list[str]:
+    """v3.3：模型给出的路径概率之间必须自洽（fix.txt #2/#3）。返回可直接写进校验提示的中文说明。"""
+    notes: list[str] = []
+    pp = p.get("path_probs") or {}
+    if pp:
+        tot = sum(pp.values())
+        if abs(tot - 1.0) > 0.12:
+            notes.append(f"五條路徑概率之和 {tot:.2f}（应≈1.00）→ 概率分配不自洽，请核对模块 11 的表格")
+        rev = pp.get("高開低走", 0.0) + pp.get("低開高走", 0.0)
+        if p.get("reversal_prob") is not None and abs(rev - float(p["reversal_prob"])) > 0.08:
+            notes.append(f"反轉概率不一致：正文路徑表「高開低走 {pp.get('高開低走', 0):.2f} + 低開高走 {pp.get('低開高走', 0):.2f}"
+                         f" = {rev:.2f}」，但 reversal_prob={float(p['reversal_prob']):.2f}（定义上两者必须相等）")
+        osc = pp.get("區間震盪")
+        if osc is not None and p.get("osc_prob") is not None and abs(osc - float(p["osc_prob"])) > 0.08:
+            notes.append(f"震盪概率不一致：路徑表「區間震盪 {osc:.2f}」但 osc_prob={float(p['osc_prob']):.2f}")
+    elif p.get("reversal_prob") is not None:
+        notes.append("模型未输出 path_probs（五條路徑概率），程序无法复核 reversal_prob/osc_prob 是否自洽")
+    # 正文里的缺口区间只能有一个（fix.txt #3）
+    gr_lo, gr_hi = p.get("gap_low"), p.get("gap_high")
+    if gr_lo is not None and gr_hi is not None and p.get("_content"):
+        others = set()
+        for mt in re.finditer(r"(-?\d{2,4})\s*[~-]\s*(-?\d{2,4})\s*點", str(p["_content"])):
+            a, b = int(mt.group(1)), int(mt.group(2))
+            if (a, b) != (int(gr_lo), int(gr_hi)) and (b, a) != (int(gr_lo), int(gr_hi)):
+                others.add(f"{a}~{b}")
+        if others:
+            notes.append(f"正文出现了与 gap_range（{int(gr_lo)}~{int(gr_hi)} 點）不同的点数区间：{sorted(others)[:4]}"
+                         "（同一份简报的开盘缺口只应有一个区间）")
+    return notes
 
 
 def _actual_gap(hist: list[dict], date: str) -> Optional[dict]:
