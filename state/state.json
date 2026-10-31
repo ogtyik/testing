@@ -19,7 +19,7 @@
       "sz2hk": -12.98
     }
   ],
-  "last_run": "2026-10-31",
+  "last_run": "2026-11-01",
   "predictions": [
     {
       "date": "2026-10-30",
@@ -129,6 +129,33 @@
         "區間震盪": 0.15
       },
       "prob": 0.4,
+      "key_signal": "nq_futures",
+      "ref_close": 23294.42,
+      "evaluated": false,
+      "run_phase": "non_session",
+      "run_target_date": "2026-11-02",
+      "consistency_notes": [
+        "本轮为 non_session 采集，正文出现「今日開盤/今日焦點」→ 应统一写「下一交易日（2026-11-02）」"
+      ]
+    },
+    {
+      "date": "2026-11-02",
+      "direction": "低開",
+      "intraday_path": "低開低走",
+      "reversal_prob": 0.35,
+      "osc_prob": 0.1,
+      "gap_low": -300.0,
+      "gap_high": -100.0,
+      "base_low": 22700.0,
+      "base_high": 23300.0,
+      "path_probs": {
+        "高開高走": 0.05,
+        "高開低走": 0.1,
+        "低開高走": 0.25,
+        "低開低走": 0.5,
+        "區間震盪": 0.1
+      },
+      "prob": 0.5,
       "key_signal": "nq_futures",
       "ref_close": 23294.42,
       "evaluated": false,
@@ -694,6 +721,28 @@
       "oi_ratio": 1.241,
       "south_latest": -35.6,
       "li": "turnover_ratio_vs_5d",
+      "evaluated": false
+    },
+    {
+      "date": "2026-11-01",
+      "target_date": "2026-11-02",
+      "crowd": "偏空",
+      "votes": {
+        "cbbc": "偏空",
+        "south": "偏空"
+      },
+      "watch": {
+        "li_etf": "偏多"
+      },
+      "n_votes": 2,
+      "agree": 2,
+      "contrarian_side": "偏多（反指：做多/避低开）",
+      "bull_oi": 6290.7,
+      "bear_oi": 5069.2,
+      "oi_ratio": 1.241,
+      "south_latest": -35.6,
+      "li": "turnover_ratio_vs_5d",
+      "li_formal": false,
       "evaluated": false
     }
   ],
