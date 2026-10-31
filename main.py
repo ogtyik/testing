@@ -20,6 +20,21 @@ import sys
 import warnings
 import zoneinfo
 
+# yfinance/pandas 的内部 deprecation 噪声（实测 Runner 日志里 Pandas4Warning 刷了 17 遍，
+# 把真正的 WARNING 淹没）。我们不改第三方代码，只压掉这一类。
+# 放在 briefing 导入之前：briefing.sources 会 import yfinance，早设过滤器更稳。
+# filterwarnings 的 message 是从头匹配的，所以前面加 .* 兜住任何前缀。
+warnings.filterwarnings("ignore", message=r".*inplace keyword.*")
+warnings.filterwarnings("ignore", message=r".*PDEP-8.*")
+warnings.filterwarnings("ignore", category=FutureWarning, module=r"yfinance.*")
+warnings.filterwarnings("ignore", category=DeprecationWarning, module=r"yfinance.*")
+try:  # pandas 3.x 的 Pandas4Warning 是自定义类目，按类过滤最稳（本地 pandas 2.3 无此类 → 跳过）
+    import pandas.errors as _pe
+    for _n in [n for n in dir(_pe) if n.startswith("Pandas") and n.endswith("Warning")]:
+        warnings.filterwarnings("ignore", category=getattr(_pe, _n))
+except Exception:  # noqa: BLE001
+    pass
+
 try:
     from dotenv import load_dotenv
 except ImportError:  # 未装 python-dotenv 时退化为「只读系统环境变量」，不阻断运行
@@ -36,14 +51,11 @@ for _s in ("stdout", "stderr"):
         getattr(sys, _s).reconfigure(encoding="utf-8", errors="replace")
     except Exception:  # noqa: BLE001
         pass
-
-# yfinance/pandas 的内部 deprecation 噪声（实测 Runner 日志里 Pandas4Warning 刷了 9 遍，
-# 把真正的 WARNING 淹没）。我们不改第三方代码，只压掉这一类。
-# 注意：filterwarnings 的 message 是从头匹配的，所以上面加 .* 兜住任何前缀。
-warnings.filterwarnings("ignore", message=r".*inplace keyword.*")
-warnings.filterwarnings("ignore", message=r".*Pandas4Warning.*")
-warnings.filterwarnings("ignore", category=FutureWarning, module=r"yfinance.*")
-warnings.filterwarnings("ignore", category=DeprecationWarning, module=r"yfinance.*")
+# 关键：把 warnings 交给 logging（showwarning 被全局替换成 logger 输出），再把 py.warnings 静音。
+# 为什么不用 filterwarnings 就够了？实测 Runner 上 yfinance/pandas 内部自带
+# `with warnings.catch_warnings(): simplefilter("always")`（所以同一句 Pandas4Warning 才会刷 17 遍，
+# 我们设的 ignore 过滤器被它们局部覆盖）。而 showwarning 是全局的，它们覆盖不掉 → 这条路才真正有效。
+logging.captureWarnings(True)
 logging.getLogger("py.warnings").setLevel(logging.ERROR)
 
 if load_dotenv:

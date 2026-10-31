@@ -53,7 +53,9 @@ def build_tables(data: dict) -> dict[str, str]:
     # 延展时段口径：gb_ f[21..24] 在美股盘前时段(ET 04:00–09:30)会被盘前价占用（实测 10-30 19:36 那次全是 pre_market）
     _mix = (data.get("us_afterhours") or {}).get("window_mix") or {}
     _EL = "盤前" if (_mix.get("pre_market") and not _mix.get("after_hours")) else "盤後"
-    rows = [f"| 品種 | 常規盤收盤 | 漲跌 | 漲跌幅 | {_EL}最新 | {_EL}漲跌幅 | {_EL}時點(ET) |",
+    # 美股盘中触发时，gb_ f[1] 是盘中最新价而不是收盘价（实测 22:42/23:5x 北京 = 美股盘中）
+    _REG = "常規盤（盤中最新價）" if ((us.get("session_state") or "") in ("盘中", "盤中")) else "常規盤收盤"
+    rows = [f"| 品種 | {_REG} | 漲跌 | 漲跌幅 | {_EL}最新 | {_EL}漲跌幅 | {_EL}時點(ET) |",
             "|---|---|---|---|---|---|---|"]
     idx_names = {"dji": "道瓊斯", "spx": "標普500", "ixic": "納斯達克"}
     for k, nm in idx_names.items():
@@ -82,19 +84,30 @@ def build_tables(data: dict) -> dict[str, str]:
                         f"| {_pf(q.get('pct'))} | 不適用（本身就是連續價） | — | {q.get('date')} {q.get('time')}（北京時間） |")
     if len(rows) > 2:
         tables["美股"] = "\n".join(rows)
+        if (us.get("session_state") or "") in ("盘中", "盤中"):
+            tables["美股"] += ("\n\n> 口徑：本輪採集時**美股正在盤中**，因此「常規盤（盤中最新價）」是进行中的价格，"
+                               "不是收盘价；涨跌幅也是当日盘中临时值。ADR 折溢价同理（对当日港股收盘基准仍可比）。")
         mix = (data.get("us_afterhours") or {}).get("window_mix") or {}
-        if mix.get("pre_market"):
-            tables["美股"] += (f"\n\n> ⚠️ 「{_EL}」列中有 {mix['pre_market']} 條時間戳落在 ET 04:00–09:30，"
-                               "屬**美股盤前**報價（新浪 gb_ 的 f[21..24] 在盘前时段会被盘前价占用），"
-                               "解读为「隔夜盘后」会错；表头已按多数口径改名，仍请逐行看 as_of_et。")
-        if mix.get("after_hours") is None and mix:
-            tables["美股"] += "\n\n> 注意：本期 AH 列没有任何一条落在 ET 16:00–20:00（盤後）窗口内。"
+        if mix:
+            _dist = "、".join(f"{k}={v}" for k, v in sorted(mix.items()))
+            if mix.get("pre_market"):
+                tables["美股"] += (f"\n\n> ⚠️ 「{_EL}」列的時間戳分布：{_dist}。其中有 {mix['pre_market']} 條落在 "
+                                   "ET 04:00–09:30，屬**美股盤前**報價（新浪 gb_ 的 f[21..24] 在盘前时段会被盘前价占用），"
+                                   "解读为「隔夜盘后」会错；表头已按多数口径改名，仍请逐行看 as_of_et。")
+            elif not mix.get("after_hours"):
+                tables["美股"] += (f"\n\n> AH 列時間戳分布：{_dist}（after_hours=真盤後 16:00–20:00 ET、"
+                                   "pre_market=盤前、regular=盤中）。本期沒有落在盤後窗口的記錄 → "
+                                   "「隔夜盤後」這一層缺失，隔夜方向請以期指（ES/NQ/A50）為準。")
+            else:
+                tables["美股"] += (f"\n\n> AH 列時間戳分布：{_dist}；after_hours 為**上一交易日 ET 16:00–20:00 的盤後終值**，"
+                                   "可作隔夜指向（若美股今日尚未收市，今日盤後要等明早才有）。")
 
     # ---- 模块 3：ADR 折算（正式盘 vs 延展时段；延展时段口径由 window_mix 决定） ----
     _mix = (data.get("us_afterhours") or {}).get("window_mix") or {}
     _EL = "盤前" if (_mix.get("pre_market") and not _mix.get("after_hours")) else "盤後"
     adr = (data.get("adr") or {}).get("rows") or []
-    arows = [f"| 股票 | ADR常規收盤 | 折算港幣 | 折溢價 | ADR{_EL} | {_EL}折算 | {_EL}折溢價 | 港股參考收(來源) |",
+    _ADR_REG = "ADR現價（盤中）" if _REG.endswith("（盤中最新價）") else "ADR常規收盤"
+    arows = [f"| 股票 | {_ADR_REG} | 折算港幣 | 折溢價(常規盤) | ADR{_EL} | {_EL}折算 | {_EL}折溢價 | 港股參考收(來源) |",
              "|---|---|---|---|---|---|---|---|"]
     for r in adr:
         reg = r.get("regular") or {}
@@ -232,12 +245,16 @@ def render_markdown(content: str, reasoning: str, data: dict, output_dir) -> Non
     tm = data.get("timing") or {}
     phase_label = {"pre_open": "盤前窗", "intraday": "恒指盤中", "post_close": "恒指收市後",
                    "non_session": "非交易日/休市", "closed_day": "非交易日"}.get(tm.get("hk_phase"), "未標注")
+    # 「美股收市」这个词在美股盘中触发时是错的（实测 22:42 北京=10:42 ET，标着「美股收市 10:42AM EDT」）。
+    _us_state = ((data.get("us_market") or {}).get("session_state") or "").strip()
+    _us_lbl = "美股" + ({"盘中": "盤中", "交易中": "盤中", "已收盘": "收市", "已收市": "收市"}.get(_us_state, "收市"))
+    _us_stamp = ((data.get("us_market") or {}).get("session_end_et") or "-")
     title = f"# 每日港股盤前簡報（{date}）"
     if tm.get("hk_phase") and tm["hk_phase"] != "pre_open":
         title = f"# 每日港股簡報（{date}，採集於{phase_label}）"
     md = (
         title + "\n\n"
-        f"> 數據時點：港股 {data.get('last_trade_date', '-')} 收盤 ｜ 美股收市 {((data.get('us_market') or {}).get('session_end_et') or '-')} ｜ 採集 {data.get('collected_at_utc', '-')}\n"
+        f"> 數據時點：港股 {data.get('last_trade_date', '-')} 收盤 ｜ {_us_lbl} {_us_stamp} ｜ 採集 {data.get('collected_at_utc', '-')}\n"
         f"> 採集時窗：{phase_label}（{tm.get('collected_local') or '-'}）｜ 美股盤後口徑：{tm.get('ah_status') or '-'} ｜ 本期預測對應交易日：{tm.get('target_date') or date}\n"
         f"> 生成方式：GitHub Actions（手動或外部定時器觸發）+ NVIDIA nemotron-3-ultra-550b-a55b\n"
         f"> 說明：文中數據表一律由程式產生並注入，模型僅作解讀；標記 suspect 的數據僅供參考\n\n"
@@ -325,6 +342,8 @@ def render_html(data: dict, content: str, output_dir) -> None:
         extra = "\n\n".join(f"### {k}\n\n{tables[k]}" for k in missed)
         body_html += "\n<hr><h2>附錄：程式產生的關鍵數據表</h2>\n" + _md_to_html(extra)
     sess = ((data.get("us_market") or {}).get("session_end_et") or "-")
+    _uss = ((data.get("us_market") or {}).get("session_state") or "").strip()
+    _uslbl = "美股" + {"盘中": "盤中", "交易中": "盤中", "已收盘": "收市", "已收市": "收市"}.get(_uss, "收市")
     html = f"""<!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
@@ -355,7 +374,7 @@ def render_html(data: dict, content: str, output_dir) -> None:
 <body>
 <div class="wrap">
   <h1>每日港股盤前簡報（{date}）</h1>
-  <p class="note">數據時點：港股 {data.get('last_trade_date', '-')} 收盤 ｜ 美股收市 {sess} ｜ 採集 {data.get('collected_at_utc', '-')} ｜ 採集時窗 {((data.get('timing') or {}).get('hk_phase') or '-')} ｜ 預測對應交易日 {((data.get('timing') or {}).get('target_date') or date)} ｜ 生成：NVIDIA nemotron-3-ultra-550b-a55b</p>
+  <p class="note">數據時點：港股 {data.get('last_trade_date', '-')} 收盤 ｜ {_uslbl} {sess} ｜ 採集 {data.get('collected_at_utc', '-')} ｜ 採集時窗 {((data.get('timing') or {}).get('hk_phase') or '-')} ｜ 預測對應交易日 {((data.get('timing') or {}).get('target_date') or date)} ｜ 生成：NVIDIA nemotron-3-ultra-550b-a55b</p>
   <div class="charts">
     <div class="chart-box"><h3>恒指牛熊證街貨分布（收回價指數區間 高→低，牛藍/熊紅）</h3><div id="chart_street" class="chart"></div></div>
     <div class="chart-box"><h3>恒指/恒生科技近 8 日收盤與期現基差</h3><div id="chart_trend" class="chart"></div></div>

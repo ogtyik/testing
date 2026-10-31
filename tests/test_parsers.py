@@ -119,6 +119,14 @@ _idx = sources.parse_rt_hk(_raw_hsi)
 check("指数 turnover 为千元口径（不当亿港元用）", _idx and abs(_idx["turnover"] - 214317819.786) < 1e-6)
 check("指数 last/pct 正常", _idx and _idx["last"] == 23294.42 and _idx["pct"] == 1.46)
 
+print("== v3.2.2：_gb_session_window 支持 ISO 24 小时时间戳（stockanalysis 兜底源）==")
+check("ISO 19:55 → after_hours", sources._gb_session_window("2026-10-29 19:55:00-04:00") == "after_hours")
+check("ISO 07:36 → pre_market", sources._gb_session_window("2026-10-30T07:36:00-04:00") == "pre_market")
+check("ISO 10:42 → regular", sources._gb_session_window("2026-10-30 10:42:00-04:00") == "regular")
+check("AM/PM 仍生效 08:01PM → after_hours", sources._gb_session_window("Oct 29 08:01PM EDT") == "after_hours")
+check("AM/PM 07:36AM → pre_market", sources._gb_session_window("Oct 30 07:36AM EDT") == "pre_market")
+check("空串 → None", sources._gb_session_window("") is None)
+
 print("== _parse_et_stamp（美东时间戳 → 日期）==")
 check("'Oct 29 04:00PM EDT' → 2026-10-29",
       sources._parse_et_stamp("Oct 29 04:00PM EDT") is not None

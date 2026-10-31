@@ -282,6 +282,25 @@ _grid = _derived.markdown_table(dv)
 check("骨架表含「區間震盪」一行", "區間震盪（箱體拉鋸" in _grid and "震盪共振計分" in _grid)
 check("派生表含量能/振幅行", "近5日平均振幅" in _grid and "量能比" in _grid)
 
+# v3.2.2：AH 时间戳口径 + 头部「美股收市/盤中」标签
+_d3 = dict(sample_data())
+_d3["us_market"] = dict(_d3.get("us_market") or {}, session_state="盘中", session_end_et="Oct 30 10:42AM EDT")
+_d3["us_afterhours"] = {"rows": [{"ticker": "NVDA", "last": 207.0, "pct": -2.9,
+                                  "after_hours": {"last": 210.15, "pct": -1.67,
+                                                  "as_of_et": "2026-10-29 19:55:00-04:00",
+                                                  "window": "after_hours"}}],
+                        "status": "ok", "n_with_ah": 1,
+                        "window_mix": {"after_hours": 1}, "source": ["sina", "stockanalysis"]}
+_t3 = Path(".tmp_out3"); _t3.mkdir(exist_ok=True)
+render.render_markdown("## 1. 隔夜美股盤後分析\nX\n", "", _d3, _t3)
+_md3 = (_t3 / "briefing.md").read_text(encoding="utf-8")
+check("盘中触发时头部不再写「美股收市」", "美股盤中 Oct 30 10:42AM EDT" in _md3)
+check("AH 口径脚注给出时间戳分布", "AH 列時間戳分布：after_hours=1" in _md3)
+_d4 = dict(_d3)
+_d4["us_afterhours"] = dict(_d3["us_afterhours"], window_mix={"regular": 7})
+render.render_markdown("## 1. 隔夜美股盤後分析\nX\n", "", _d4, _t3)
+check("无盘后窗口时脚注说明缺失并指向期指", "本期沒有落在盤後窗口的記錄" in (_t3 / "briefing.md").read_text(encoding="utf-8"))
+
 # v3.2 回归：21:54（=ET 13:54，美股盘中）线上崩在 derived 的 after_hours=None
 _d2 = dict(sample_data())
 _d2["us_afterhours"] = {"rows": [{"ticker": "FXI", "after_hours": None},

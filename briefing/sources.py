@@ -184,11 +184,22 @@ def _gb_session_window(s: Optional[str]) -> Optional[str]:
     同一组字段会被盘前报价占用。08:30 北京采集 = 20:30(EDT)/19:30(EST) ET，属盘后；
     若在白天补跑（实测 18:28 北京 = 06:28 ET），拿到的其实是当日**盘前**值 →
     必须标出来，否则模型会把盘前当成隔夜盘后写进简报。
+
+    实测坑（v3.2.1）：时间戳有两种形态——新浪是 12 小时制（'Oct 29 08:01PM EDT'），
+    stockanalysis 兜底源是 ISO 24 小时带时区（'2026-10-29 19:55:00-04:00'）。
+    只匹配 AM/PM 会让后者 window=None → window_mix 里 7 条全成 unknown，
+    于是表头与「AH 不在盘后窗口」的脚注全线误判（实测 22:42 那次）。
     """
-    m = re.search(r"(\d{1,2}):(\d{2})\s*(AM|PM)", s or "", re.I)
-    if not m:
-        return None
-    h = int(m.group(1)) % 12 + (12 if m.group(3).upper() == "PM" else 0)
+    s = s or ""
+    has_ampm = bool(re.search(r"\d{1,2}:\d{2}\s*(AM|PM)", s, re.I))
+    m24 = None if has_ampm else re.search(r"[T ](\d{1,2}):(\d{2})(?::\d{2})?", s)
+    if m24:
+        h = int(m24.group(1)) % 24
+    else:
+        m = re.search(r"(\d{1,2}):(\d{2})\s*(AM|PM)", s, re.I)
+        if not m:
+            return None
+        h = int(m.group(1)) % 12 + (12 if m.group(3).upper() == "PM" else 0)
     if 16 <= h < 21:
         return "after_hours"
     if 4 <= h < 10:
@@ -1541,6 +1552,12 @@ def collect_all(briefing_date: dt.date, last_trade_date: str, state: dict) -> di
         (data.get("us_market") or {}).get("indices") or {},
         (data.get("us_afterhours") or {}).get("rows") or [])
     data["collected_at_utc"] = data["timing"]["collected_utc"]
+    # v3.2.2：美股层自身也标一个 session_state（新浪 gb_ 不带这个字段）。实测 22:42 触发时
+    # 头部写「美股收市 10:42AM EDT」而美股其实正在盘中——按 us_phase 回填，渲染层据此选词。
+    _ph2lbl = {"us_regular": "盘中", "us_pre": "盘前", "us_afterhours": "盘后", "us_closed": "已收盘"}
+    _lbl = _ph2lbl.get(data["timing"].get("us_phase"))
+    if _lbl and isinstance(data.get("us_market"), dict):
+        data["us_market"]["session_state"] = _lbl
     # v3.2：派生层连续两次线上崩溃（_validate_data 一次、derived 的 after_hours=None 一次）。
     # 它不该有能力杀掉整次运行：崩了就记 note、照常出稿（缺的是骨架表，不是简报本身）。
     try:
