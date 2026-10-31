@@ -83,6 +83,33 @@
       "evaluated": false,
       "run_phase": "non_session",
       "run_target_date": "2026-11-02"
+    },
+    {
+      "date": "2026-11-02",
+      "direction": "低開",
+      "intraday_path": "低開低走",
+      "reversal_prob": 0.45,
+      "osc_prob": 0.1,
+      "gap_low": -150.0,
+      "gap_high": -50.0,
+      "base_low": 23000.0,
+      "base_high": 23500.0,
+      "path_probs": {
+        "高開高走": 0.1,
+        "高開低走": 0.15,
+        "低開高走": 0.3,
+        "低開低走": 0.35,
+        "區間震盪": 0.1
+      },
+      "prob": 0.55,
+      "key_signal": "night_futures",
+      "ref_close": 23294.42,
+      "evaluated": false,
+      "run_phase": "non_session",
+      "run_target_date": "2026-11-02",
+      "consistency_notes": [
+        "正文出现了与 gap_range（-150~-50 點）不同的点数区间：['100~150']（同一份简报的开盘缺口只应有一个区间）"
+      ]
     }
   ],
   "ccass_prev": {
