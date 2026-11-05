@@ -113,7 +113,7 @@ jobs:
           cp latest_report.md "$latest_dir/us_vcp_scan.md"
 
       - name: Upload output artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: us-vcp-cup-handle-scan-${{ github.run_id }}
           path: ${{ steps.latest.outputs.latest_dir }}/
