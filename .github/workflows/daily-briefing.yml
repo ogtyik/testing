@@ -68,11 +68,23 @@ jobs:
             python main.py
           fi
 
+      - name: Prune old outputs（控制仓库与 artifact 体积，不改变生成逻辑）
+        # 产物约 200KB/天（briefing.md+html+data.json+reasoning）。output/ 会被提交回仓库，
+        # 不清理的话：仓库每年 +70MB（git 历史永久保留），而每次上传的 artifact 又包含
+        # 全部历史日期 → 第 N 天单个 artifact ≈ 0.1MB×N，90 天累计可达 ~400MB
+        # （私有仓库 Free 版 artifact 存储只有 500MB）。保留最近 20 个交易日即可。
+        run: |
+          if [ -d output ]; then
+            ls -1 output | sort | head -n -20 | xargs -r -I{} rm -rf "output/{}"
+            echo "kept: $(ls -1 output | tr '\n' ' ')"
+          fi
+
       - name: Upload briefing artifacts
         uses: actions/upload-artifact@v4
         with:
           name: briefing-${{ github.run_id }}
           path: output/
+          retention-days: 14        # 默认 90 天；14 天足够排查，也把存储压到 ~30MB
           if-no-files-found: error
 
       - name: Commit output & state
