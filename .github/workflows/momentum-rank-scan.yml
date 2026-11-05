@@ -58,10 +58,10 @@ jobs:
       MOMENTUM_CACHE_KEEP_DAYS: '365'
     steps:
       - name: Checkout current repository (source code)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Pull shared universe data
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: cybergpxsee/data-share
           path: .tmp/shared-universe
