@@ -92,20 +92,24 @@ def extract_prediction(content: str, briefing_date: str, ref_close: Optional[flo
             if fv is not None and k2 in _PATHS:
                 pp[k2] = fv / 100.0 if fv > 1.5 else fv      # 允许模型写百分数
     gap_low = gap_high = None
-    gr = kv.get("gap_range") or ""
-    mg = re.match(r"^(-?\d+(?:\.\d+)?)\s*[~-]\s*(-?\d+(?:\.\d+)?)$", gr.replace(",", ""))
+    gr = (kv.get("gap_range") or "").strip()
+    # v3.8：允许正负号（模型写 gap_range=+80~+220 时，老正则 ^-?\d+ 直接不匹配 → 缺口回填丢失）
+    mg = re.match(r"^([+-]?\d+(?:\.\d+)?)\s*[~～\-–—至]\s*([+-]?\d+(?:\.\d+)?)$", gr.replace(",", "").replace(" ", ""))
     if mg:
         a, b = _to_num(mg.group(1)), _to_num(mg.group(2))
         gap_low, gap_high = (a, b) if a is not None and b is not None and a <= b else (b, a)
     elif _to_num(gr) is not None:
         gap_low = gap_high = _to_num(gr)
     intraday = (kv.get("intraday") or "").strip()
+    intraday = {"高开高走": "高開高走", "高开低走": "高開低走", "低开高走": "低開高走",
+                "低开低走": "低開低走", "区间震荡": "區間震盪", "区间振荡": "區間震盪"}.get(intraday, intraday)
     if intraday not in ("高開高走", "高開低走", "低開高走", "低開低走", "區間震盪"):
         intraday = None          # 老版本模型没输出该字段时留空，不影响其余回填
     return {
         "date": briefing_date,
         "direction": direction,
-        "intraday_path": intraday,
+        "intraday": intraday,        # v3.8：规范键（此前只有 intraday_path，导致 Discord 路径行/自洽复核读不到）
+        "intraday_path": intraday,   # 兼容旧记录与附录
         "reversal_prob": _to_num(kv.get("reversal_prob")),
         "osc_prob": _to_num(kv.get("osc_prob")),
         "gap_low": gap_low, "gap_high": gap_high,
@@ -116,6 +120,42 @@ def extract_prediction(content: str, briefing_date: str, ref_close: Optional[flo
         "ref_close": ref_close,
         "evaluated": False,
     }
+
+
+def repair_prediction(pr: dict) -> list:
+    """补齐模型漏写的派生字段，并返回「仍然缺的关键字段」列表。
+
+    线上实测（11-05，run 41941657913）模型把预测行写成
+    `direction=高開; ~550; intraday=高開低走; path_probs=…; ; ; ; ; ; key_signal=…`：
+    base_low/base_high/prob/reversal_prob/osc_prob 全空，gap_range 也只剩一个 `~550`。
+    能程序推出来的就别等模型填：prob＝path_probs[intraday]、reversal_prob＝高開低走+低開高走、
+    osc_prob＝區間震盪。推不出来的（缺口区间、全日区间）返回给调用方去「追问一次」。
+    """
+    pp = pr.get("path_probs") or {}
+    filled: list = []
+    if pr.get("intraday") and pp.get(pr["intraday"]) is not None and pr.get("prob") is None:
+        pr["prob"] = pp[pr["intraday"]]
+        filled.append(f"prob={pr['prob']}（取自 path_probs[{pr['intraday']}]）")
+    if pp and pr.get("reversal_prob") is None:
+        rv = (pp.get("高開低走") or 0) + (pp.get("低開高走") or 0)
+        if rv:
+            pr["reversal_prob"] = round(float(rv), 3)
+            filled.append(f"reversal_prob={pr['reversal_prob']}（高開低走+低開高走）")
+    if pp and pr.get("osc_prob") is None and pp.get("區間震盪") is not None:
+        pr["osc_prob"] = pp["區間震盪"]
+        filled.append(f"osc_prob={pr['osc_prob']}（＝區間震盪概率）")
+    pr["filled_by_program"] = filled
+    missing: list = []
+    if pr.get("gap_low") is None or pr.get("gap_high") is None:
+        missing.append("gap_range")
+    if pr.get("base_low") is None or pr.get("base_high") is None:
+        missing.append("base_low/base_high")
+    if not pr.get("intraday"):
+        missing.append("intraday")
+    if not pp:
+        missing.append("path_probs")
+    pr["missing_required"] = missing
+    return missing
 
 
 def consistency_notes(p: dict) -> list[str]:
@@ -196,6 +236,10 @@ def record_retail_signal(state: dict, data: dict) -> Optional[dict]:
     prox = ((data.get("derived") or {}).get("retail_proxies") or {})
     cs = data.get("cbbc_street") or {}
     if prox.get("crowd"):
+        # v3.8：记录牛熊街货的数据日；连续两期 as_of 相同说明 T+1 数据没更新（11-03/11-04 实测如此）
+        _prev_sig = (state.get("retail_signals") or [{}])[-1]
+        _as_of = (data.get("cbbc_street") or {}).get("date")
+        _stale = bool(_as_of and _prev_sig.get("street_as_of") == _as_of)
         # v3.7：三代理投票（牛熊占比 / 南向 / 杠反ETF份额），≥2 张正式票同向才算散户方向
         return_ = {"date": data.get("briefing_date"),
                    "target_date": (data.get("timing") or {}).get("target_date") or data.get("briefing_date"),
@@ -203,6 +247,7 @@ def record_retail_signal(state: dict, data: dict) -> Optional[dict]:
                    "watch": prox.get("watch") or {},
                    "n_votes": prox.get("n_votes"), "agree": prox.get("agree"),
                    "contrarian_side": prox.get("contrarian_side"),
+                   "street_as_of": _as_of, "street_stale": _stale,
                    "bull_oi": st.get("bull_total_oi"), "bear_oi": st.get("bear_total_oi"),
                    "oi_ratio": (round(st["bull_total_oi"] / st["bear_total_oi"], 3)
                                 if st.get("bull_total_oi") and st.get("bear_total_oi") else None),
@@ -299,17 +344,25 @@ def retail_markdown(state: dict) -> str:
     for s in state.get("retail_signals", [])[-8:]:
         _c = s.get("crowd")
         _anti = {"偏多": "偏空（反指做空/回避追高）", "偏空": "偏多（反指做多/回避杀跌）"}.get(_c, "—（不下注）")
-        _src = f"{_c}（{s.get('n_votes') or 0} 票同向）" + (f" {s.get('votes')}" if s.get("votes") else "")
+        _src = (f"{_c}（{s.get('n_votes') or 0} 票同向）"
+                + (f" {s.get('votes')}" if s.get("votes") else "")
+                + (f"｜街貨數據日 {s.get('street_as_of')}"
+                   + ("（與上期相同＝未更新）" if s.get("street_stale") else "")
+                   if s.get("street_as_of") else ""))
         rows.append(f"| {s.get('date')} | {s.get('target_date')} | {_src} | {_anti} | {s.get('bull_oi')} "
                     f"| {s.get('bear_oi')} | {s.get('oi_ratio')} | {s.get('south_latest')} "
                     f"| {('%+.2f' % s['actual_change_pct']) if s.get('actual_change_pct') is not None else '待评估'} "
                     f"| {'✓' if s.get('contrarian_hit') else ('✗' if s.get('evaluated') else '—')} |")
+    _stale_any = any(x.get("street_stale") for x in (state.get("retail_signals") or [])[-8:])
+    _units_flat = any(x.get("li") == "units_chg_pct" and x.get("li_formal") for x in (state.get("retail_signals") or [])[-8:])
     return ("## 附錄：散戶反指勝率（与散户拥挤方向相反）\n\n" + head
             + "\n\n> 口徑：散户方向由**代理投票**得出——① 牛熊證街貨占比（与模块 9 同口径；含发行商对冲、T+1）"
               "② 南向港股通（纯度中等，研报称反向价值集中在买端）③ 杠反 ETF 份額變化（份额差分就绪后才计入正式票，"
               "在此之前只用成交额放量做观察提示）。**≥2 张正式票同向**才记一个方向，否则中性、不下注、不进胜率样本。"
-              "命中 = 目标交易日恒指收盘相对前收朝**散户方向的反面**变动。样本量小时只能当记录，不能当策略。\n\n"
-            + "\n".join(rows))
+              "命中 = 目标交易日恒指收盘相对前收朝**散户方向的反面**变动。样本量小时只能当记录，不能当策略。"
+            + ("\n> ⚠️ 出现连续两期牛熊街貨 as_of 相同的情况：T+1 披露滞后，该期的①号票沿用的是上期数值，"
+               "统计里要按「未更新」看待。" if _stale_any else "")
+            + "\n\n" + "\n".join(rows))
 
 
 def _actual_gap(hist: list[dict], date: str) -> Optional[dict]:

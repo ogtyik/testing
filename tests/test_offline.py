@@ -259,7 +259,8 @@ finally:
     sources.requests.get = _orig_get
 dead = sources._EM_STATE["dead"]
 sources._EM_STATE["dead"] = False
-check("push2 被拦时只探一次即置死", em == {} and dead is True and calls["n"] == 1)
+check("push2 被拦时只探一轮即置死（两域名各一次，不再逐 secid 重试）",
+      em == {} and dead is True and calls["n"] == 2)
 
 # 4) 派生指标（模块 11 四路径的判定输入）
 dv = _derived.compute(sample_data())
@@ -680,6 +681,40 @@ try:
     check("主程序里有截断补全分支", "補全任務" in _src77 and "finish_reason" in _src77)
 except ImportError:  # pragma: no cover
     print("  (跳过：main 不可导入)")
+
+print("== v3.8：预测行解析健壮性（正负号 gap_range / intraday 规范键 / 程序补齐 / 街货未更新标注）==")
+_l78 = ("【預測】direction=高開; gap_range=+80~+220; intraday=高開低走; "
+        "path_probs=高開高走:0.25,高開低走:0.40,低開高走:0.05,低開低走:0.05,區間震盪:0.25; "
+        "reversal_prob=0.45; osc_prob=0.25; base_low=23700; base_high=24350; prob=0.40; key_signal=nq_futures")
+_p78 = predict.extract_prediction(_l78, "2026-11-05", 24117.88)
+check("带正号的 gap_range（+80~+220）能解析", _p78["gap_low"] == 80.0 and _p78["gap_high"] == 220.0)
+check("intraday 规范键存在（Discord 路径行不再丢「全日」）",
+      _p78["intraday"] == "高開低走" and _p78["intraday_path"] == "高開低走")
+check("完整行 repair 不报缺失", predict.repair_prediction(dict(_p78)) == [])
+_bad78 = ("【預測】direction=高開; ~550; intraday=高開低走; path_probs=高開高走:0.25,高開低走:0.40,"
+          "低開高走:0.05,低開低走:0.05,區間震盪:0.25; ; ; ; ; ; key_signal=night_futures")
+_b78 = predict.extract_prediction(_bad78, "2026-11-05", 24117.88)
+_m78 = predict.repair_prediction(_b78)
+check("线上残缺行：prob/reversal/osc 由 path_probs 补齐",
+      _b78["prob"] == 0.40 and _b78["reversal_prob"] == 0.45 and _b78["osc_prob"] == 0.25)
+check("残缺行剩下的缺口/箱体字段被标记为待追问", _m78 == ["gap_range", "base_low/base_high"])
+check("残缺行的 path_probs 仍保留", _b78["path_probs"]["區間震盪"] == 0.25)
+check("程序补齐动作会被记录（附录/校验可说明）", len(_b78.get("filled_by_program") or []) == 3)
+_st78 = {"retail_signals": [
+    {"date": "2026-11-03", "target_date": "2026-11-03", "crowd": "偏空", "n_votes": 3, "agree": 2,
+     "votes": {"cbbc": "偏空", "south": "偏空"}, "bull_oi": 5973.0, "bear_oi": 4699.9, "oi_ratio": 1.271,
+     "south_latest": -44.69, "street_as_of": "2026-11-02", "evaluated": True, "contrarian_hit": True,
+     "actual_change_pct": 0.57},
+    {"date": "2026-11-04", "target_date": "2026-11-04", "crowd": "偏空", "n_votes": 3, "agree": 2,
+     "votes": {"cbbc": "偏空", "south": "偏多"}, "bull_oi": 5973.0, "bear_oi": 4699.9, "oi_ratio": 1.271,
+     "south_latest": 234.2, "street_as_of": "2026-11-02", "street_stale": True, "evaluated": False}]}
+_md78 = predict.retail_markdown(_st78)
+check("附录会标出街货数据日与「未更新」", "街貨數據日 2026-11-02" in _md78 and "未更新" in _md78)
+check("附录说明 T+1 披露滞后", "T+1" in _md78)
+_t78 = render.build_tables(sample_data())
+import re as _re78
+check("CCASS 表的股票列带中文名（治 00939 被模型写成中行）",
+      bool(_t78.get("CCASS")) and _re78.search(r"\|\s*\d{4,5}\s+[\u4e00-\u9fff]", _t78["CCASS"]) is not None)
 
 print()
 for p in (".tmp_out",):

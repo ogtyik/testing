@@ -165,3 +165,12 @@ CHART_STYLE = {
 # 07200 FL2 每日(+2x) 恒指。07553/3431/3441 两个源都取不到 → 已从名单移除（以后确认代码再加）。
 LI_ETF_CODES = ["07552", "07500", "07200"]
 LI_ETF_ON = os.environ.get("LI_ETF_ON", "1") == "1"
+
+# ---------- 利率曲线数据源（v3.8.1：按用户要求，FRED 不再默认调用）----------
+# 实测 GitHub Runner 到 fred.stlouisfed.org 稳定读超时（11-05 那次 20s×2 白烧 40s）。
+# 默认只用 yfinance：^TNX=10Y、^FVX=5Y、^IRX=13W（Yahoo 没有 2Y 指数 → 2s10s 不判）。
+# 想要 2Y/2s10s 就打开 RATES_USE_TREASURY：treasury.gov 官方日频 CSV 一条链含 3M/2Y/5Y/10Y，
+# 与 yfinance 同为「百分点」口径；Runner 在美国东部通常可达，但本仓库未验证其连通性。
+RATES_PRIMARY = os.environ.get("RATES_PRIMARY", "yfinance")
+RATES_USE_TREASURY = os.environ.get("RATES_USE_TREASURY", "0") == "1"
+RATES_USE_FRED = os.environ.get("RATES_USE_FRED", "0") == "1"

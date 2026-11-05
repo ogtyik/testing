@@ -183,12 +183,17 @@ def build_tables(data: dict) -> dict[str, str]:
                               "量能縮放請对比 hsi_history 逐日 amount_yi_hkd（個股成交額與整市口徑不同，勿混用）。")
 
     # ---- 模块 8：CCASS 差分（真信号） ----
+    # v3.8：股票列同时给出中文名（config.HK_CORE），否则模型会自己猜名字——线上把 00939 建行写成「中行」两次
+    def _stk(code: str) -> str:
+        nm = (getattr(config, "HK_CORE", {}) or {}).get(str(code), "")
+        return f"{code} {nm}".strip()
+
     cd = data.get("ccass_diff") or {}
     if cd.get("status") == "ok" and cd.get("moved"):
         crows = ["| 股票 | 參與者（ID） | 持股(股) | 增減(股) | 增減% | 佔比 |", "|---|---|---|---|---|---|"]
         for code, lst in cd["moved"].items():
             for r in lst[:4]:
-                crows.append(f"| {code} | {_cc_name(r['participant'], r.get('id'))} | {_f(r['shares'], 0)} | {r['delta']:+,} "
+                crows.append(f"| {_stk(code)} | {_cc_name(r['participant'], r.get('id'))} | {_f(r['shares'], 0)} | {r['delta']:+,} "
                              f"| {_pf(r['delta_pct'])} | {r.get('pct_of_total') or '—'} |")
         tables["CCASS"] = ("\n".join(crows) + f"\n\n> 差分區間：{cd.get('prev_date')} → {cd.get('cur_date')}；"
                                               "此表由程式按兩日快照差分產生，是模塊 8 的信號來源。"
@@ -199,7 +204,7 @@ def build_tables(data: dict) -> dict[str, str]:
             crows = ["| 股票 | 參與者（ID） | 持股(股) | 佔比 |", "|---|---|---|---|"]
             for code, v in snap.items():
                 for r in (v.get("top") or [])[:4]:
-                    crows.append(f"| {code} | {_cc_name(r['participant'], r.get('id'))} | "
+                    crows.append(f"| {_stk(code)} | {_cc_name(r['participant'], r.get('id'))} | "
                                  f"{_f(_num(r['shares']), 0)} | {r.get('pct') or '—'} |")
             tables["CCASS"] = ("\n".join(crows)
                                + "\n\n> " + (cd.get("note") or "本期無差分，僅靜態快照") + _CCASS_GLOSS)

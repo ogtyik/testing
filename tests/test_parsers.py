@@ -190,6 +190,19 @@ check("VIX -6.3% 在阈值内 → 正常", not suspect2 and note2 is None)
 suspect3, _ = sources._pct_sanity(0.07, 3.0)
 check("DXY +0.07% 在阈值内 → 正常", not suspect3)
 
+print("== v3.8.1：利率默认走 yfinance（FRED 停用）+ 财政部 CSV 解析（可选 2Y 源）==")
+check("默认配置不再调用 FRED", sources.config.RATES_USE_FRED is False and sources.config.RATES_PRIMARY == "yfinance")
+check("财政部 CSV 默认关闭（要 2Y 时手动开）", sources.config.RATES_USE_TREASURY is False)
+_ust_csv = ('Date,"1 Mo","2 Mo","3 Mo","4 Mo","6 Mo","1 Yr","2 Yr","3 Yr","5 Yr","7 Yr","10 Yr","20 Yr","30 Yr"\n'
+            '11/03/2026,3.95,3.90,3.85,3.80,3.75,3.70,3.65,3.70,3.80,4.00,4.20,4.45,4.60\n'
+            '11/04/2026,3.92,3.88,3.83,3.79,3.74,3.69,3.62,3.68,3.78,3.98,4.18,4.43,4.58\n')
+_ust = sources.parse_treasury_csv(_ust_csv)
+check("取到最近一行", _ust.get("date") == "11/04/2026")
+check("2Y/10Y/5Y/3M 都解析出来（百分点口径与 yfinance 一致）",
+      _ust.get("y2") == 3.62 and _ust.get("y10") == 4.18 and _ust.get("y5") == 3.78 and _ust.get("y3m") == 3.83)
+check("乱码/HTML 变体不会崩", sources.parse_treasury_csv("<html>nope</html>") == {}
+      and sources.parse_treasury_csv("") == {})
+
 print()
 if FAILED:
     print(f"✗ {FAILED} 项失败")

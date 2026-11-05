@@ -10,7 +10,8 @@
 - yfinance（prepost bars）：盘后兜底 + VIX/DXY/亚太指数备用
 - 东方财富 push2 stock/get（secid 快照，带 f86 时间戳）：指数类免 key 备份源
 - 东方财富 datacenter RPT_MUTUAL_DEAL_HISTORY：南向资金逐日净买额（含已结算上一交易日）
-- FRED fredgraph.csv：2Y/10Y 美债
+- 美债收益率：默认 yfinance（^TNX/^FVX/^IRX）；可选 美国财政部日频 CSV（RATES_USE_TREASURY=1，含 2Y）
+  FRED 已默认停用（Runner 上必超时），仅 RATES_USE_FRED=1 时启用
 - 腾讯财经 fqkline：恒指/恒生科技/港股个股日 K（ADR 折算基准）
 - 港交所 CCASS：表单流程 + 逐日差分（模块 8 的真实信号来源）
 - 恒生银行 cbbcBandChart：牛熊街货分布
@@ -591,26 +592,62 @@ def collect_us_afterhours(sina_rows: Optional[dict] = None, yf_rows: Optional[di
 # --------------------------------------------------------------------------
 # 模块 2：美债 / 商品 / VIX / DXY
 # --------------------------------------------------------------------------
+def parse_treasury_csv(text: str) -> dict:
+    """解析美国财政部日频收益率 CSV（列名带空格，值为百分点）；取最近一行有 10Y 的数据。"""
+    want = {"3 Mo": "y3m", "2 Yr": "y2", "5 Yr": "y5", "10 Yr": "y10", "30 Yr": "y30"}
+    lines = [l for l in (text or "").replace("\ufeff", "").splitlines() if l.strip()]
+    head = next((i for i, l in enumerate(lines) if l.lower().startswith("date,")), None)
+    if head is None or head + 1 >= len(lines):
+        return {}
+    cols = [c.strip().strip('"') for c in lines[head].split(",")]
+    idx = {k: cols.index(k) for k in want if k in cols}
+    if not idx:
+        return {}
+    for l in reversed(lines[head + 1:]):
+        cells = [c.strip().strip('"') for c in l.split(",")]
+        if len(cells) <= max(idx.values()) or not cells[0][:1].isdigit():
+            continue
+        row = {"date": cells[0]}
+        for k, i in idx.items():
+            v = _to_float(cells[i])
+            if v is not None:
+                row[want[k]] = v
+        if row.get("y10") is not None:
+            return row
+    return {}
+
+
 def collect_rates_and_assets(yf_cache: Optional[dict] = None, em_cache: Optional[dict] = None) -> dict:
-    """模块2：美债 2Y/10Y（FRED 主源 + yfinance 备用）、油、金、VIX、DXY。"""
+    """模块2：美债收益率曲线 + 油/金/VIX/DXY。
+
+    v3.8.1：按用户要求 **FRED 不再默认调用**（Runner 到 fred.stlouisfed.org 稳定读超时，
+    11-05 那次白烧 40s 还刷一条 WARNING）。利率默认只走 yfinance；
+    需要 2Y/2s10s 时用 `RATES_USE_TREASURY=1` 走美国财政部官方 CSV（同「百分点」口径），
+    `RATES_USE_FRED=1` 保留给确实想用 FRED 的环境。
+    """
     out = {"yields": {}, "commodities": {}, "vix": None, "dxy": None, "source": {}}
 
-    # 美债：FRED（实测 GitHub Runner 上经常读超时：19:05 那次 3×30s 白烧 90s）
-    # → 超时降到 20s、重试 2 次；仍失败立刻走 yfinance（^TNX=10Y、^FVX=5Y、^IRX=13W）。
-    def _fred():
-        url = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS2,DGS10"
-        r = requests.get(url, headers=UA, timeout=20)
-        r.raise_for_status()
-        lines = [l for l in r.text.strip().splitlines() if l and l[0].isdigit()]
-        if not lines:
+    # 1) 可选：美国财政部官方 CSV（一条链给 3M/2Y/5Y/10Y，能判 2s10s）
+    if getattr(config, "RATES_USE_TREASURY", False):
+        def _ust():
+            end = dt.date.today()
+            urls = [config.TREASURY_CSV_URL,
+                    (config.TREASURY_CSV_URL + f"?field_tend_date={end:%Y%m}"
+                     f"&field_tstart_date={(end - dt.timedelta(days=12)):%Y%m}")]
+            for u in urls:
+                r = requests.get(u, headers=UA, timeout=12)
+                r.raise_for_status()
+                got = parse_treasury_csv(r.text)
+                if got:
+                    return got
             return {}
-        last = lines[-1].split(",")
-        return {"date": last[0], "y2": _to_float(last[1]), "y10": _to_float(last[2])}
-    fred = _retry(_fred, tries=2, delay=2.0) or {}
-    if fred.get("y2") and fred.get("y10"):
-        out["yields"] = {"date": fred.get("date"), "y2": fred["y2"], "y10": fred["y10"]}
-        out["source"]["yields"] = "fred"
-    else:
+        ust = _safe(lambda: _retry(_ust, tries=1, delay=0.0), {})
+        if ust.get("y10") is not None:
+            out["yields"] = {**ust, "note": "利率取自美国财政部日频 CSV（3M/2Y/5Y/10Y 同源同口径）"}
+            out["source"]["yields"] = "treasury.gov"
+
+    # 2) 主源：yfinance（^TNX=10Y、^FVX=5Y、^IRX=13W；Yahoo 没有 2Y 指数）
+    if not out["yields"]:
         yf_yields = {}
         _yf = yf_cache if yf_cache else yf_batch_last(
             ["^TNX", "^FVX", "^IRX"], max_pcts={"^TNX": 6.0, "^FVX": 6.0, "^IRX": 6.0})
@@ -622,8 +659,26 @@ def collect_rates_and_assets(yf_cache: Optional[dict] = None, em_cache: Optional
                     yf_yields["suspect"] = True
         if yf_yields:
             out["yields"] = {"date": dt.date.today().isoformat(), **yf_yields,
-                             "note": "FRED 主源逾時，改由 yfinance 提供（2Y 無對應符號，暫缺）"}
+                             "note": ("利率源＝yfinance（^TNX=10Y、^FVX=5Y、^IRX=13W）。"
+                                      "Yahoo 无 2Y 指数 → 2Y 缺失、2s10s 不判；要 2Y 请设 "
+                                      "RATES_USE_TREASURY=1（财政部 CSV）。FRED 已默认停用（Runner 上必超时）")}
             out["source"]["yields"] = "yfinance"
+
+    # 3) 可选兜底：FRED（默认关闭）
+    if not out["yields"] and getattr(config, "RATES_USE_FRED", False):
+        def _fred():
+            url = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS2,DGS10"
+            r = requests.get(url, headers=UA, timeout=20)
+            r.raise_for_status()
+            lines = [l for l in r.text.strip().splitlines() if l and l[0].isdigit()]
+            if not lines:
+                return {}
+            last = lines[-1].split(",")
+            return {"date": last[0], "y2": _to_float(last[1]), "y10": _to_float(last[2])}
+        fred = _retry(_fred, tries=2, delay=2.0) or {}
+        if fred.get("y2") and fred.get("y10"):
+            out["yields"] = {**fred, "note": "利率源＝FRED（RATES_USE_FRED=1 手工开启）"}
+            out["source"]["yields"] = "fred"
 
     # 油/金（新浪期货）
     codes = ",".join(config.COMMODITY_SINA.values())
@@ -661,7 +716,9 @@ def collect_rates_and_assets(yf_cache: Optional[dict] = None, em_cache: Optional
 # --------------------------------------------------------------------------
 # 东财 push2 在 GitHub Runner 上会被 WAF 拦（实测 2026-10-30 07:36 UTC 连续返回非 JSON，
 # 8 个 secid × 重试 3 次 = 白烧 ~160 秒）。所以：单次探测，失败即整个源置死，不再重试。
-_EM_STATE = {"dead": False}
+_EM_STATE = {"dead": False, "host": "push2.eastmoney.com"}
+# 备用域名 push2delay（这是你仓库里自己加的兜底，v3.8.2 吸收进包里，整包替换就不会丢掉它）
+EM_HOSTS = ("push2.eastmoney.com", "push2delay.eastmoney.com")
 EM_HEADERS = {**UA, "Referer": "https://quote.eastmoney.com/", "Accept": "application/json"}
 
 
@@ -670,7 +727,7 @@ def em_index_snapshot(pairs: list[tuple[str, str]]) -> dict:
 
     实测本地（内地网络）：100.N225 / 100.KS11 / 100.HSI / 124.HSTECH / 100.DJIA / 100.SPX /
     100.NDX / 100.UDI 全部可用；但 GitHub Runner 上会被拦（返回 HTML）。
-    策略：只探一次（首个 secid，tries=1、8s 超时），失败即置 _EM_STATE['dead']，
+    策略：只探一次（首个 secid，tries=1、8s 超时），两个域名都失败即置 _EM_STATE['dead']，
     本次进程内其余调用直接返回空 → 把时间让给 yfinance。
     """
     if not pairs or _EM_STATE["dead"]:
@@ -678,19 +735,28 @@ def em_index_snapshot(pairs: list[tuple[str, str]]) -> dict:
     out: dict[str, dict] = {}
 
     def _one(secid: str):
-        url = ("https://push2.eastmoney.com/api/qt/stock/get"
-               "?ut=b2884a393a59ad64002292a3e90d46a5&invt=2&fltt=2"
-               "&fields=f43,f57,f58,f86,f169,f170,f171&secid=" + secid)
-        r = requests.get(url, headers=EM_HEADERS, timeout=8)
-        r.raise_for_status()
-        return r.json()          # 被拦时这里抛 JSONDecodeError → 视为源不可用
+        last_err = None
+        hosts = [_EM_STATE["host"]] + [h for h in EM_HOSTS if h != _EM_STATE["host"]]
+        for h in hosts:
+            url = (f"https://{h}/api/qt/stock/get"
+                   "?ut=b2884a393a59ad64002292a3e90d46a5&invt=2&fltt=2"
+                   "&fields=f43,f57,f58,f86,f169,f170,f171&secid=" + secid)
+            try:
+                r = requests.get(url, headers=EM_HEADERS, timeout=8)
+                r.raise_for_status()
+                j = r.json()          # 被拦时这里抛 JSONDecodeError → 换下一个域名
+                _EM_STATE["host"] = h
+                return j
+            except Exception as e:  # noqa: BLE001
+                last_err = e
+        raise last_err
 
     probe_name, probe_secid = pairs[0]
     try:
         j = _one(probe_secid)
     except Exception as e:  # noqa: BLE001
         _EM_STATE["dead"] = True
-        log.warning("eastmoney push2 不可用（%s），本次改用 yfinance；若是 GitHub Runner 上被 WAF 拦属正常",
+        log.warning("eastmoney push2/push2delay 均不可用（%s），本次改用 yfinance；若是 GitHub Runner 上被 WAF 拦属正常",
                     str(e)[:120])
         return {}
 

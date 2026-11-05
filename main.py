@@ -141,6 +141,8 @@ def save_state(state: dict, data: dict) -> None:
 
     # 3) 开盘预测（v2 新增）：由 predict 模块写入 state["predictions"]，这里只裁剪
     state["predictions"] = (state.get("predictions") or [])[-60:]
+    # v3.8.2：散户反指记录同样要裁剪（每天约 300B，不设限会一直涨）
+    state["retail_signals"] = (state.get("retail_signals") or [])[-400:]
 
     # 4) 数据源连续缺失计数（v2 新增）：连续 3 期同源缺失 → 告警
     state["source_streak"] = _streaks(state, data)
@@ -402,6 +404,37 @@ def main() -> int:
             if pr:
                 pr["run_phase"] = tm.get("hk_phase")
                 pr["run_target_date"] = pr_date
+                # v3.8：模型漏写的派生字段先程序补（prob/reversal_prob/osc_prob 都能从 path_probs 推）；
+                # 推不出来的（gap_range、全日区间）追问一次，只要求重发【預測】一行。
+                _miss_p = predict.repair_prediction(pr)
+                if _miss_p:
+                    log.warning("預測行缺字段：%s → 追问一次（只要求重发【預測】行）", "、".join(_miss_p))
+                    try:
+                        _ask = ("你上一輪的【預測】行不完整，缺少：" + "、".join(_miss_p)
+                                + "。\n**只输出一行**【預測】，字段必须齐全：\n"
+                                  "【預測】direction=高開|低開|平開; gap_range=低~高（點，相对前收）; "
+                                  "intraday=高開高走|高開低走|低開高走|低開低走|區間震盪; "
+                                  "path_probs=高開高走:x,高開低走:x,低開高走:x,低開低走:x,區間震盪:x; "
+                                  "reversal_prob=x; osc_prob=x; base_low=数值; base_high=数值; "
+                                  "prob=基準路徑概率; key_signal=字段名\n"
+                                  "不要输出任何其他文字。\n\n参考你自己上一轮的结论：\n" + content[-2500:])
+                        r3 = llm.generate_briefing(prompt.SYSTEM_PROMPT, _ask)
+                        pr2 = predict.extract_prediction((r3.content or ""), pr_date, ref_close)
+                        if pr2:
+                            predict.repair_prediction(pr2)
+                            for _k in ("direction", "gap_low", "gap_high", "intraday", "path_probs",
+                                       "reversal_prob", "osc_prob", "base_low", "base_high", "prob",
+                                       "key_signal"):
+                                if pr.get(_k) in (None, "", {}) and pr2.get(_k) not in (None, "", {}):
+                                    pr[_k] = pr2[_k]
+                            _miss_p = predict.repair_prediction(pr)
+                            log.info("追问后仍缺：%s", "、".join(_miss_p) or "无")
+                    except Exception as e:  # noqa: BLE001
+                        log.warning("追问补齐失败（不阻断）：%s", e)
+                    if _miss_p:
+                        data.setdefault("validation", {}).setdefault("notes", []).append(
+                            f"預測行仍缺 {'、'.join(_miss_p)}（程序已补：{pr.get('filled_by_program') or '无'}）"
+                            "→ 本期该笔记录的跳空/全日区间无法回填，命中率统计会少一项")
                 # v3.3：概率自洽复核（reversal_prob 必须＝高開低走+低開高走；osc_prob＝區間震盪；
                 # 五路径之和≈1；正文不应出现第二个缺口区间）→ 不一致就写进校验提示让读者看到
                 try:
@@ -434,6 +467,14 @@ def main() -> int:
             log.exception("預測解析異常（不阻斷發稿）")
             data.setdefault("validation", {}).setdefault("notes", []).append(
                 f"預測解析異常：{type(e).__name__}: {e}")
+
+    # v3.8：生成之后再回写一次 data.json —— 采集时写的那份不含 prediction_today / validation /
+    # number_check，线上 artifact 里就查不到当天的结构化预测（run 41941657913 就是这样）。
+    try:
+        (out_dir / "data.json").write_text(json.dumps(data, ensure_ascii=False, indent=1, default=str),
+                                           encoding="utf-8")
+    except Exception as e:  # noqa: BLE001
+        log.warning("data.json 回写失敗：%s", e)
 
     # 4. 渲染
     render.render_markdown(content, result.reasoning, data, out_dir)
