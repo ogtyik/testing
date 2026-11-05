@@ -75,7 +75,7 @@ jobs:
           cp -r .tmp/shared-universe/data/universe/* data/universe/
 
       - name: Cache yfinance data
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: data/cache/
           key: yfinance-cache-${{ github.run_id }}-${{ hashFiles('data/universe/us_symbols.csv') }}
