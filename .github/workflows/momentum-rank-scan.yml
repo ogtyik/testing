@@ -103,7 +103,7 @@ jobs:
 
       - name: Upload scan log artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: momentum-scan-log-${{ github.run_id }}
           path: output/*/momentum_scan.log
@@ -115,7 +115,7 @@ jobs:
           python scripts/render_momentum_report.py "$latest_json" output/
 
       - name: Upload output artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: momentum-rank-scan-${{ github.run_id }}
           path: output/
@@ -130,7 +130,7 @@ jobs:
           cat "$latest_md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Discord payload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: discord-payload-${{ github.run_id }}
           path: output/momentum_discord_embed.json
