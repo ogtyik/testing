@@ -1,2 +1,0 @@
-The user wants a pre-market briefing for US stocks based on the provided data for 2026-10-20.
-I need to follow the 12-section structure strictly, using Traditional Chinese, only using provided data, distinguishing pre-market vs close, and keeping it professional and data-driven.
