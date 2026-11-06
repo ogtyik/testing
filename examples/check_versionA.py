@@ -81,7 +81,7 @@ for sym, t in TRUE.items():
             print('  圈 %s  ❌ | %s' % (cd, ' || '.join(steps))); continue
         cnt['ci_ok'] += 1
         print('  圈 %s  ✅ 触发=%s %s区=%.2f 距离=%.2fATR%s 见顶=%s 破前高=%s 翻回=%s 破底=%s 双底=%s/%s fib618=%s 趋势线=%s score=%s'
-              % (cd, r['trigger_date'], r['zone_kind'], r['zone'], r['dist_atr'],
+              % (cd, r['trigger_date'], r['zone_kind'], r['zone_level'], r['dist_atr'],
                  '' if r['tight'] else '(很近)', r['stage_top_date'], r['prior_break_date'],
                  r['reclaim_date'], r['break_date'], r['bottom_left'], r['bottom_right'],
                  r['fib618'], r['trendline_now'], r['score']))

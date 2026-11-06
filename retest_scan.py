@@ -15,7 +15,6 @@
 from __future__ import annotations
 
 import io
-import json
 import numpy as np
 import pandas as pd
 
@@ -297,9 +296,39 @@ def scan_retest_long(symbol: str, df: pd.DataFrame) -> dict | None:
     score += max(0.0, 8.0 - (i - hit['k']) * 1.2)
     stop = float(min(bs['zone_low'], np.nanmin(d['Low'].iloc[bs['break_idx']:i + 1])))
     rng = float(d['High'].iloc[hit['k']]) - stop
+    # ---- 管线契约：run_scan.sh 聚合段按 _sort_* 排序、按 做多/做空 分流；
+    #      clone_row_for_liquidity_band 需要 recent_windows 里带 liquidity_band，
+    #      否则候选会被流动性分组步骤全部丢掉（报告变空表）。
+    trig_dt = pd.Timestamp(D.iloc[hit['k']].date())
+    event_dt = pd.Timestamp(D.iloc[bs['reclaim_idx']].date())
+    confirm_dt = pd.Timestamp(D.iloc[pb].date())
+    windows: list = []
+    try:
+        pts = []
+        for kk in range(top + 1, i + 1):
+            lvk = float(d['Low'].iloc[kk])
+            if abs(lvk - hit['zone']) <= NEAR_ZONE_ATR * atr:
+                pts.append({'idx': int(kk), 'price_level': lvk})
+        if pts:
+            windows = base.build_recent_windows(d, pts, bullish=True)
+            windows = base.add_liquidity_band_to_windows(d, windows) or windows
+    except Exception:
+        windows = []
+    pullback_dt = pd.Timestamp(windows[-1]['representative_date']) if windows else trig_dt
+    zone_text = '%.2f-%.2f' % (float(d['Low'].iloc[hit['k']]), float(d['High'].iloc[hit['k']]))
     return {'symbol': symbol, 'pattern': '破底翻回踩提醒',
+            'direction': '做多',
+            'zone': zone_text,
+            'event_date': event_dt.strftime('%Y-%m-%d'),
+            'confirm_date': confirm_dt.strftime('%Y-%m-%d'),
+            'pullback_date': pullback_dt.strftime('%Y-%m-%d'),
+            'price': round(float(d['Close'].iloc[i]), 2),
+            'volume_feature': '缩量整理' if hit['tight'] else '量平/放量',
+            'slowdown_feature': ('踩线未破' if hit['kind'] == 'trendline' else '破线收回') + ('+假摔' if deep else ''),
+            'recent_windows': windows,
+            '_sort_pullback': pullback_dt, '_sort_event': event_dt, '_sort_confirm': confirm_dt,
             'trigger_date': str(D.iloc[hit['k']].date()), 'trigger_idx': int(hit['k']),
-            'zone': round(hit['zone'], 4), 'zone_kind': hit['kind'],
+            'zone_level': round(hit['zone'], 4), 'zone_kind': hit['kind'],
             'tight': hit['tight'], 'dist_atr': round(hit['dist'], 2),
             'bottom_left': str(D.iloc[bs['feet'][0][0]].date()),
             'bottom_right': str(D.iloc[bs['feet'][1][0]].date()),
@@ -436,7 +465,7 @@ def scan_shelf_dataset(stage2: dict, mapped: dict, stderr_path: str):
             df = pd.DataFrame(rows)
             r = scan_retest_long(sym, df)
             if r:
-                r.setdefault('direction', 'long')
+                r.setdefault('direction', '做多')
                 r['symbol'] = sym
                 results.append(r)
                 long_n += 1
@@ -684,23 +713,3 @@ def base_pct_diff(a: float, b: float) -> float:
     return abs(a - b) / max(abs(a), abs(b), 1e-9)
 
 A_PIV = pivot_lows
-
-
-# ---- 管线契约：run_scan.sh 通过 scan.<name> 访问共享工具 ----
-#   例：scan.json / scan.pd / scan.download_bars / scan.yahoo_symbol ...
-#   原版 us_pattern_scan 自带这些；本模块若不重导出，worker 会 AttributeError。
-json = json
-np = np
-pd = pd
-append_log = base.append_log
-clone_row_for_liquidity_band = base.clone_row_for_liquidity_band
-download_bars = base.download_bars
-is_regular_security = base.is_regular_security
-parse_nasdaq_listed = base.parse_nasdaq_listed
-parse_other_listed = base.parse_other_listed
-split_into_shards = base.split_into_shards
-trailing_avg_dollar_volume = base.trailing_avg_dollar_volume
-yahoo_symbol = base.yahoo_symbol
-# 两个扫描器都提供两条 dataset 入口，避免 worker 在任一模式下取不到属性
-scan_stage2_dataset = base.scan_stage2_dataset
-base.scan_retest_dataset = scan_retest_dataset
