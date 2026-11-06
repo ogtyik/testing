@@ -1,0 +1,7 @@
+﻿__pycache__/
+*.py[cod]
+*.egg-info/
+# 本地回放数据（不入库；需要时用 Actions 的 fetch-history 重新生成）
+data/history/
+data/history_mcp/
+data/yahoo/

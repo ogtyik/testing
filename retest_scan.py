@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import io
+import json
 import numpy as np
 import pandas as pd
 
@@ -683,3 +684,23 @@ def base_pct_diff(a: float, b: float) -> float:
     return abs(a - b) / max(abs(a), abs(b), 1e-9)
 
 A_PIV = pivot_lows
+
+
+# ---- 管线契约：run_scan.sh 通过 scan.<name> 访问共享工具 ----
+#   例：scan.json / scan.pd / scan.download_bars / scan.yahoo_symbol ...
+#   原版 us_pattern_scan 自带这些；本模块若不重导出，worker 会 AttributeError。
+json = json
+np = np
+pd = pd
+append_log = base.append_log
+clone_row_for_liquidity_band = base.clone_row_for_liquidity_band
+download_bars = base.download_bars
+is_regular_security = base.is_regular_security
+parse_nasdaq_listed = base.parse_nasdaq_listed
+parse_other_listed = base.parse_other_listed
+split_into_shards = base.split_into_shards
+trailing_avg_dollar_volume = base.trailing_avg_dollar_volume
+yahoo_symbol = base.yahoo_symbol
+# 两个扫描器都提供两条 dataset 入口，避免 worker 在任一模式下取不到属性
+scan_stage2_dataset = base.scan_stage2_dataset
+base.scan_retest_dataset = scan_retest_dataset
