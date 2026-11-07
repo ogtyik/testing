@@ -38,7 +38,12 @@ ASC_TL_NEAR_ATR = 4.0       # 线离现价不超过 N×ATR（否则不是"今天
 # 筹码密集箱体（2026-11-07 修口径）
 CHIP_FROM_ABOVE_ATR = 1.2   # 命中前须曾在该水平上方 N×ATR（回落触及，不是"本来就在箱体内"）
 CHIP_LOOKBACK = 40          # 判断"曾在上方"的回看根数
-NFLAG_MAX = 1               # 质量预筛：10 条风险标记最多允许中 1 条（回测 nflag<=1 胜率 60%/大亏 5%）
+TRIGGER_MAX_AGE = 0      # 见顶后到水平的根数上限；0 = 不限制（用户 2026-11-08）
+# 回调段全是阴线时怎么处理：'penalty'=扣分并吃掉 1 个风险标记（用户 2026-11-08 要求）
+#   / 'neutral'=只记录不加分不扣分 / 'bonus'=加分。
+#   2026-11-08 回测（470 条）：全阴线 136 条胜率 74% vs 有阳线 334 条 59% —— penalty 口径与数据相反，切 'neutral' 只需改这里。
+ALL_BEAR_MODE = 'neutral'   # 用户 2026-11-08 定案：全阴线只记录，不加分不扣分、不吃风险标记
+NFLAG_MAX = 1               # 质量预筛：计入的 6 条标记最多中 1 条（去重后 604 条独立信号：胜率 61%、大亏(<−10%) 7%）
 SPEED_WINDOW = 45           # 算上涨段/回调段斜率时各取末 N 根（避免早期横盘稀释斜率）
 # 2026-11-07 网格结论：左脚在 GAP×MAXPCT 全平面上只有 0~2/7 命中，
 # 因为用户选的左脚是一个「水平区带」而不是单个 pivot → 此路已到上限，不再调。
@@ -59,6 +64,15 @@ LONG_BOX_BARS = 60
 BOX_MIN_OCCUPANCY = 0.34
 BOX_MIN_WIDTH_PCT = 2.0
 BOX_MAX_WIDTH_PCT = 13.0
+
+
+def _roundv(x, nd=2):
+    """安全四舍五入：None / 非有限值（含 0.0）一律按原值处理，不用 `x or nan` 那种假值写法。"""
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return None
+    return round(v, nd) if np.isfinite(v) else None
 
 
 def box_before_break(d: pd.DataFrame, brk_idx: int, lookback: int = 120):
@@ -341,12 +355,15 @@ def risk_flags_at(d: pd.DataFrame, i: int, bs: dict, top: int, atr: float, hit_k
     leg_top = float(np.nanmax(H[bs['break_idx']:top + 1])) if top >= bs['break_idx'] else np.nan
     leg_gain = (leg_top / max(float(L[bs['break_idx']]), 1e-9) - 1) * 100 if np.isfinite(leg_top) else np.nan
     bb = np.nan
+    all_bear = False
     if top < hit_k:
         body = np.abs(C - O)[top + 1:hit_k + 1]
         sgn = np.sign(C[top + 1:hit_k + 1] - O[top + 1:hit_k + 1])
         bear = body[sgn < 0]; bull = body[sgn > 0]
         if len(bear) and len(bull) and float(np.nanmean(bull)) > 0:
             bb = float(np.nanmean(bear) / np.nanmean(bull))
+        elif len(bear) and not len(bull):
+            all_bear = True                   # 回调段一根阳线都没有 → 后续按惩罚处理
     vals = {
         'range52_pct': (hi52 / lo52 - 1) * 100 if lo52 else np.nan,
         'ma50_slope60_pct': (m50 / m50_prev - 1) * 100 if np.isfinite(m50) and m50_prev else np.nan,
@@ -358,18 +375,27 @@ def risk_flags_at(d: pd.DataFrame, i: int, bs: dict, top: int, atr: float, hit_k
         'adv20m': float(np.nansum(V[i - 19:i + 1] * C[i - 19:i + 1])) / 20 / 1e6 if i >= 19 else np.nan,
         'ret60_pct': (c / float(C[i - 60]) - 1) * 100 if i >= 60 else np.nan,
         'bear_bull_body': bb,
+        'all_bear_pullback': all_bear,
     }
+    def fin(x):
+        # 修掉的缺陷：原先写 np.isfinite(x or np.nan)，x 恰好等于 0.0 时会被当成缺失
+        #（例：近 20 根成交量为 0 → vol_trend=0.0，本应命中 R3，却被跳过）。
+        try:
+            return x is not None and np.isfinite(float(x))
+        except (TypeError, ValueError):
+            return False
     names_all = {
-        'R1_52周振幅过大': vals['range52_pct'] is not None and np.isfinite(vals['range52_pct']) and vals['range52_pct'] > 80,
-        'R2_均线过陡': np.isfinite(vals['ma50_slope60_pct'] or np.nan) and vals['ma50_slope60_pct'] > 6,
-        'R3_量能萎缩': np.isfinite(vals['vol_trend'] or np.nan) and vals['vol_trend'] < 0.85,
-        'R4_波动过大': np.isfinite(vals['atr_pct'] or np.nan) and vals['atr_pct'] > 3.6,
-        'R5_离52周高太远': np.isfinite(vals['dist_hi52_pct'] or np.nan) and vals['dist_hi52_pct'] < -20,
-        'R6_前段涨幅过大': np.isfinite(vals['leg_gain_pct'] or np.nan) and vals['leg_gain_pct'] > 28,
-        'R7_RSI偏高': np.isfinite(vals['rsi14'] or np.nan) and vals['rsi14'] > 62,
-        'R8_超大市值': np.isfinite(vals['adv20m'] or np.nan) and vals['adv20m'] > 300,
-        'R9_近两月已大涨': np.isfinite(vals['ret60_pct'] or np.nan) and vals['ret60_pct'] > 20,
-        'R10_回调阴线实体偏大': np.isfinite(vals['bear_bull_body'] or np.nan) and vals['bear_bull_body'] > 1.6,
+        'R1_52周振幅过大': fin(vals['range52_pct']) and vals['range52_pct'] > 80,
+        'R2_均线过陡': fin(vals['ma50_slope60_pct']) and vals['ma50_slope60_pct'] > 6,
+        'R3_量能萎缩': fin(vals['vol_trend']) and vals['vol_trend'] < 0.85,
+        'R4_波动过大': fin(vals['atr_pct']) and vals['atr_pct'] > 3.6,
+        'R5_离52周高太远': fin(vals['dist_hi52_pct']) and vals['dist_hi52_pct'] < -20,
+        'R6_前段涨幅过大': fin(vals['leg_gain_pct']) and vals['leg_gain_pct'] > 28,
+        'R7_RSI偏高': fin(vals['rsi14']) and vals['rsi14'] > 62,
+        'R8_超大市值': fin(vals['adv20m']) and vals['adv20m'] > 300,
+        'R9_近两月已大涨': fin(vals['ret60_pct']) and vals['ret60_pct'] > 20,
+        'R10_回调阴线实体偏大': (fin(vals['bear_bull_body']) and vals['bear_bull_body'] > 1.6)
+        or (vals.get('all_bear_pullback') and ALL_BEAR_MODE == 'penalty'),
     }
     # 用户 2026-11-07 定案（折中）：R1/R4/R5/R8 与用户的选股口味冲突（会误杀 9/12 个手绘圈），
     # 这四条只作显示、**不计入 nflag**；其余 6 条计入筛选。
@@ -394,6 +420,7 @@ def scan_retest_history(symbol: str, df: pd.DataFrame, min_bars: int = 120,
     """
     out = []
     n = len(df)
+    seen_sig = set()      # 按「结构签名」去重：同一段破底翻只留第一次触发
     last_k, last_kind = -10**9, None
     for i in range(min_bars, n):
         try:
@@ -404,13 +431,21 @@ def scan_retest_history(symbol: str, df: pd.DataFrame, min_bars: int = 120,
             continue
         k = int(r['trigger_idx'])
         kind = r['zone_kind']
+        # 修掉的缺陷（2026-11-07 探针实测）：原来只按 zone_kind 去重，同一段结构会因命中
+        # 不同水平（fib618 / chip_mid / chip_top…）被重复计入回测，导致样本虚高
+        # （v6 1,070 行里有 699 行属于重复结构）。现按结构签名去重。
+        sig = (r['break_date'], r['bottom_left'], r['bottom_right'], r['stage_top_date'])
+        if sig in seen_sig:
+            continue
         if k == last_k and kind == last_kind:
             continue
         if (k - last_k) <= dedup_within and kind == last_kind and last_k >= 0:
             continue
+        seen_sig.add(sig)
         last_k, last_kind = k, kind
         r['trigger_index'] = k
         r['bars_to_last'] = n - 1 - k
+        r['structure_sig'] = sig
         out.append(r)
     return out
 
@@ -452,10 +487,14 @@ def scan_retest_long(symbol: str, df: pd.DataFrame) -> dict | None:
         zp = L2.volume_profile_zone(d, i)
     except Exception:
         zp = None
+    flat = flat_region_before(d, bs['break_idx'])
     levels = {}
     if zp:
         levels['chip_mid'] = zp['mid']
         levels['chip_top'] = zp['hi']
+    if flat:
+        # 横向区上沿：回踩落在这里算命中，并参与「同时命中」共振
+        levels['flat_top'] = flat['hi']
     levels['fib618'] = fib618
     levels['prior_high'] = leg_high          # 破底前的前高，常是回踩位置
     if asc:
@@ -466,13 +505,16 @@ def scan_retest_long(symbol: str, df: pd.DataFrame) -> dict | None:
         s0 = max(0, k - CHIP_LOOKBACK)
         return k > s0 and float(np.nanmax(HIGHW[s0:k])) >= z + CHIP_FROM_ABOVE_ATR * atr
     hit = None
-    for k in range(i, max(top + 1, i - RECENT_TRIGGER) - 1, -1):
+    # 2026-11-08 用户：见顶后到水平的时间不设限制（回调有时很久，重点是「到位」）。
+    # 原来这里用 RECENT_TRIGGER=8 根，会把晚到的回踩全部判不成立 → 现改为向后一直找到 top。
+    k_floor = top + 1 if TRIGGER_MAX_AGE <= 0 else max(top + 1, i - TRIGGER_MAX_AGE)
+    for k in range(i, k_floor - 1, -1):
         lv = float(d['Low'].iloc[k])
         near_all, near_tight = [], []
         for kind, z in levels.items():
             if abs(lv - z) / atr > NEAR_ZONE_ATR:
                 continue
-            if kind.startswith('chip') and not was_above(k, z):
+            if (kind.startswith('chip') or kind == 'flat_top') and not was_above(k, z):
                 continue                      # 箱体：必须是回落触及
             dist = abs(lv - z) / atr
             near_all.append((dist, kind, z))
@@ -502,16 +544,16 @@ def scan_retest_long(symbol: str, df: pd.DataFrame) -> dict | None:
     # 排序（2026-11-07 批次 B：权重改按回测实测强度，箱体降到 0.618 之下）
     #   实测（1,600+ 信号）：asc_trendline 61%/+4.0% > fib618 58%/+2.4% > chip 54~55% > prior_high 51%
     #   下降趋势线：回踩不给分（支撑力弱，实测 49%/−0.6%），只有「已打破」作结构确认加分
-    LEVEL_W = {'asc_trendline': 13.0, 'fib618': 10.0, 'chip_mid': 7.0, 'chip_top': 7.0,
-               'prior_high': 5.0}
+    LEVEL_W = {'asc_trendline': 13.0, 'fib618': 10.0, 'flat_top': 10.0,
+               'chip_mid': 7.0, 'chip_top': 7.0, 'prior_high': 5.0}
     CONF_BONUS = {1: 0.0, 2: 10.0, 3: 16.0, 4: 22.0, 5: 28.0}
-    flat = flat_region_before(d, bs['break_idx'])
     score = 25.0
     prox = (1.0 if hit['dist'] <= 0.3 else 0.8 if hit['dist'] <= 0.6
             else 0.6 if hit['dist'] <= 0.9 else 0.4 if hit['dist'] <= 1.2 else 0.2)
     conf = [kk for dd, kk in hit['hits'] if dd <= ZONE_ATR]
-    if 'chip_mid' in conf and 'chip_top' in conf:
-        conf.remove('chip_top')                # 同一箱体的两条边 → 只计一次
+    for a, b in (('chip_mid', 'chip_top'),):
+        if a in conf and b in conf:
+            conf.remove(b)                     # 同一箱体的两条边 → 只计一次
     score += sum(LEVEL_W.get(kk, 4.0) for kk in conf) * prox
     score += CONF_BONUS.get(min(len(conf), 5), 0.0)
     if asc:                                    # 上升支撑线：触点跨越多，越准 → 分越高
@@ -523,13 +565,29 @@ def scan_retest_long(symbol: str, df: pd.DataFrame) -> dict | None:
         if brs:
             score += 8.0 if (i - brs[-1]) <= 30 else 3.0
     if flat:
-        score += 6.0                          # 结构条件（横向区存在）保留少量加分，不再当主权重
+        # 破底是否真的「打破了一个横向区」：跌破处要比区下沿再深 5% 以上（相对区高）
+        deep_low = float(np.nanmin(d['Low'].iloc[bs['break_idx']:i + 1]))
+        pen = (float(flat['lo']) - deep_low) / max(flat['height'], 1e-9) * 100.0
+        if pen > 5.0:
+            score += 10.0                     # 打破横向区（用户：理应加分，且已计入同时命中）
+        else:
+            score += 4.0                      # 只算擦过区下沿
+        flat_pen_pct = round(pen, 1)
+    else:
+        flat_pen_pct = None
     # 回调段内部「阴线实体 / 阳线实体」（用户 2026-11-07 口径修正后有效的版本）：
     #   回测 1,018 条，比值最低组胜率 62% → 最高组 50%，四个切分方向一致（Spearman 均为负）。
     bbv = flag_vals.get('bear_bull_body')
     if bbv is not None and np.isfinite(bbv):
         score += 8.0 if bbv <= 1.0 else (4.0 if bbv <= 1.6 else 0.0)
-    score += max(0.0, 6.0 - (i - hit['k']) * 1.0)     # 越近今天略加分
+    elif flag_vals.get('all_bear_pullback'):
+        if ALL_BEAR_MODE == 'penalty':
+            score -= 8.0                       # 用户 2026-11-08 要求扣分（回测与此相反，见 ALL_BEAR_MODE 注释）
+        elif ALL_BEAR_MODE == 'bonus':
+            score += 6.0                       # 回测口径：全阴线回调反而更好
+    age = i - int(hit['k'])
+    score += (6.0 if age <= 5 else 3.0 if age <= 15 else 0.0 if age <= 30
+              else -8.0 if age <= 60 else -14.0)   # 到位但很旧的信号要扣分
     # ---- 回调段速度 vs 前面上涨段速度、回调段量能（2026-11-07 新增，**先不进分数**）
     #      用户假设：回调慢=有减速迹象=好；回调缩量=好。先当独立特征跑回测，验证后再决定权重。
     closes_all = d['Close'].astype(float).to_numpy()
@@ -606,14 +664,13 @@ def scan_retest_long(symbol: str, df: pd.DataFrame) -> dict | None:
             'trendline_top_date': None if not ch else str(D.iloc[ch['top_i']].date()),
             'atr': round(atr, 4), 'long_box_before_flip': long_box,
             'hit_levels': '+'.join(conf) or hit['kind'], 'hit_confluence': len(conf),
+            'bars_since_touch': int(i - hit['k']), 'flat_pen_pct': flat_pen_pct,
+            'all_bear_pullback': bool(flag_vals.get('all_bear_pullback')),
             'nflag': int(nflag), 'risk_flags': '+'.join(flag_names) if flag_names else '',
             'risk_flags_shown': '+'.join(flag_vals.get('_flags_all') or []),
-            'bear_bull_body': None if not (bbv is not None and np.isfinite(bbv)) else round(float(bbv), 2),
-            'ma50_slope60_pct': None if not np.isfinite(flag_vals.get('ma50_slope60_pct') or np.nan) else round(flag_vals['ma50_slope60_pct'], 2),
-            'vol_trend': None if not np.isfinite(flag_vals.get('vol_trend') or np.nan) else round(flag_vals['vol_trend'], 2),
-            'leg_gain_pct': None if not np.isfinite(flag_vals.get('leg_gain_pct') or np.nan) else round(flag_vals['leg_gain_pct'], 1),
-            'rsi14': None if not np.isfinite(flag_vals.get('rsi14') or np.nan) else round(flag_vals['rsi14'], 1),
-            'ret60_pct': None if not np.isfinite(flag_vals.get('ret60_pct') or np.nan) else round(flag_vals['ret60_pct'], 1),
+            'bear_bull_body': _roundv(bbv), 'ma50_slope60_pct': _roundv(flag_vals.get('ma50_slope60_pct')),
+            'vol_trend': _roundv(flag_vals.get('vol_trend')), 'leg_gain_pct': _roundv(flag_vals.get('leg_gain_pct')),
+            'rsi14': _roundv(flag_vals.get('rsi14')), 'ret60_pct': _roundv(flag_vals.get('ret60_pct')),
             'up_speed_atr': round(up_spd, 3), 'pullback_speed_atr': round(pull_spd, 3),
             'speed_ratio': speed_ratio, 'pull_vol_ratio': vol_ratio,
             'pull_vol_vs_60d': pull_vol_vs_60d,
