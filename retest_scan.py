@@ -30,6 +30,15 @@ PAIR_MAX_PCT = 0.045        # 原程序 3%，放宽到 4.5%（MRNA 多底价差�
 LEFT_TOL_ATR = 2.0          # 左脚价与右脚价之差 <= N×ATR 即算同一水平带
 LEFT_MAX_PCT = 0.08         # 价差上限（网格实测 8% 最好：左脚±5根 2/7、圈 12）
 LEFT_MAX_GAP_BARS = 20      # 左脚最多往前 N 根（网格实测 20 最优；再大就拖到窗口边缘）
+# 上升支撑线（长期相对低点连线，触点越多越准）
+ASC_TL_LOOKBACK = 300       # 连线窗口（要覆盖跨年度的相对低点）
+ASC_TL_PIVOT_NBR = 15       # 相对低点判定：±N 根内的最低
+ASC_TL_MIN_TOUCHES = 3      # 至少 N 个触点，且须分布在 >=3 个不同月份
+ASC_TL_NEAR_ATR = 4.0       # 线离现价不超过 N×ATR（否则不是"今天在踩的那条"）
+# 筹码密集箱体（2026-11-07 修口径）
+CHIP_FROM_ABOVE_ATR = 1.2   # 命中前须曾在该水平上方 N×ATR（回落触及，不是"本来就在箱体内"）
+CHIP_LOOKBACK = 40          # 判断"曾在上方"的回看根数
+SPEED_WINDOW = 45           # 算上涨段/回调段斜率时各取末 N 根（避免早期横盘稀释斜率）
 # 2026-11-07 网格结论：左脚在 GAP×MAXPCT 全平面上只有 0~2/7 命中，
 # 因为用户选的左脚是一个「水平区带」而不是单个 pivot → 此路已到上限，不再调。
 BREAK_MIN_PCT = 0.005       # 原程序：破底至少 0.5%
@@ -240,6 +249,55 @@ def descending_channel(d: pd.DataFrame, i: int, atr: float):
     return best
 
 
+def ascending_channel(d: pd.DataFrame, i: int, atr: float, lookback: int = ASC_TL_LOOKBACK):
+    """上升支撑线（用户 2026-11-07）：**不看最近的上升低点，看长时间跨度的相对低点**，
+    连线的触点越多越准。做法：取窗口内的长期相对低点（±ASC_TL_PIVOT_NBR 根内最低），
+    枚举点对定正斜率直线，要求在**不同月份簇**里至少 ASC_TL_MIN_TOUCHES 个触点，
+    且线今天在现价下方附近（支撑）。返回 {'m','line_now','touches','touch_months','top_i'} 或 None。
+    """
+    lo_start = max(0, i - lookback)
+    if i - lo_start < 60:
+        return None
+    lows = d['Low'].astype(float).to_numpy()
+    nb = ASC_TL_PIVOT_NBR
+    pts = []
+    for j in range(lo_start + nb, i + 1 - nb):
+        w = lows[j - nb:j + nb + 1]
+        if len(w) and float(np.nanargmin(w)) == nb:
+            pts.append((j, float(lows[j])))
+    if len(pts) < ASC_TL_MIN_TOUCHES:
+        return None
+    best = None
+    for a in range(len(pts) - 1):
+        ja, pa = pts[a]
+        for b in range(a + 1, len(pts)):
+            jb, pb = pts[b]
+            m = (pb - pa) / (jb - ja)
+            if m < 0.01 * atr:               # 必须是上升线
+                continue
+            line_now = pa + m * (i - ja)
+            price_now = float(d['Low'].iloc[i])
+            if line_now <= 0 or line_now > price_now * 1.05:
+                continue                     # 支撑线应在价格下方（略允许刺穿）
+            if abs(line_now - price_now) / atr > ASC_TL_NEAR_ATR:
+                continue
+            tol = 1.5 * atr
+            near = [(j, p) for (j, p) in pts if abs((pa + m * (j - ja)) - p) <= tol]
+            if len(near) < ASC_TL_MIN_TOUCHES:
+                continue
+            months = {str(pd.Timestamp(d['Date'].iloc[j]).to_period('M')) for j, _ in near}
+            if len(months) < 3:              # 触点必须散布在不同月份（同月挤一起不算）
+                continue
+            key = (len(months), len(near), -abs(line_now - price_now) / atr)
+            if best is None or key > best['key']:
+                best = {'key': key, 'm': m, 'line_now': float(line_now), 'touches': len(near),
+                        'touch_months': len(months), 'first_i': near[0][0]}
+    if best is None:
+        return None
+    best.pop('key', None)
+    return best
+
+
 def prior_break_exists(d: pd.DataFrame, base_: dict, ch, i: int):
     """翻回之后是否已「打破前高和趋势线」：收盘升破通道 或 升破此前显著高点。"""
     closes = d['Close'].astype(float).to_numpy()
@@ -252,6 +310,40 @@ def prior_break_exists(d: pd.DataFrame, base_: dict, ch, i: int):
     win_hi = float(np.nanmax(highs[max(0, base_['feet'][-1][0] - LOOKBACK):base_['feet'][-1][0] + 1]))
     above = [j for j in range(r + 1, i + 1) if closes[j] > win_hi * (1 - 0.005)]
     return above[0] if above else None
+
+
+def scan_retest_history(symbol: str, df: pd.DataFrame, min_bars: int = 120,
+                        dedup_within: int = 15) -> list:
+    """走完整段历史，把**每一个**成立过的触发日都列出来（供回测/复盘）。
+
+    与 scan_retest_long 同一套判定，只是把「观察窗右端」逐日往前推。
+    同一段结构里连续几天都会触发，故用 dedup_within（N 根内同一 zone_kind 只留第一次
+    = 最早触发那天，也就是价格第一次碰到水平的那天）。
+    返回按触发日升序的 list[dict]，每条多两个字段：
+      trigger_index       触发日在 df 里的行号
+      bars_to_last        距数据末端还有几根（回测时用来判断前向数据够不够）
+    """
+    out = []
+    n = len(df)
+    last_k, last_kind = -10**9, None
+    for i in range(min_bars, n):
+        try:
+            r = scan_retest_long(symbol, df.iloc[:i + 1].reset_index(drop=True))
+        except Exception:
+            continue
+        if not r:
+            continue
+        k = int(r['trigger_idx'])
+        kind = r['zone_kind']
+        if k == last_k and kind == last_kind:
+            continue
+        if (k - last_k) <= dedup_within and kind == last_kind and last_k >= 0:
+            continue
+        last_k, last_kind = k, kind
+        r['trigger_index'] = k
+        r['bars_to_last'] = n - 1 - k
+        out.append(r)
+    return out
 
 
 def scan_retest_long(symbol: str, df: pd.DataFrame) -> dict | None:
@@ -278,56 +370,114 @@ def scan_retest_long(symbol: str, df: pd.DataFrame) -> dict | None:
     if leg_high <= leg_low:
         return None
     fib618 = leg_high - (leg_high - leg_low) * FIB
-    zones = [('fib', fib618)]
-    if ch:
-        zones.append(('trendline', float(ch['line_now'])))
+    # ---- 支撑水平（2026-11-07 两处口径修正 + 新增上升线）----
+    #   ① 筹码密集箱体：中轴与上沿算**同一个水平**（同一箱体的两条边，旧版算两个 → confluence 虚增）
+    #   ② 箱体必须「从上方回落触及」：命中前 N 根内最高价须在该水平上方 ≥CHIP_FROM_ABOVE_ATR×ATR，
+    #      否则只是"价格本来就在宽箱体内"，天天都算命中（实测信号从 713 暴涨到 1,786 的主因）
+    #   ③ 下降趋势线**不再当回踩支撑**（用户：支撑力弱；回测 trendline 触发 49% 胜率/平均 −0.6%），
+    #      改为只看"是否已打破下降趋势线"加分（见 score 段）
+    #   ④ 新增上升支撑线：连长期相对低点、触点跨月、越多越准（用户 PLUR 例子）
+    asc = ascending_channel(d, i, atr)
+    zp = None
+    try:
+        zp = L2.volume_profile_zone(d, i)
+    except Exception:
+        zp = None
+    levels = {}
+    if zp:
+        levels['chip_mid'] = zp['mid']
+        levels['chip_top'] = zp['hi']
+    levels['fib618'] = fib618
+    levels['prior_high'] = leg_high          # 破底前的前高，常是回踩位置
+    if asc:
+        levels['asc_trendline'] = asc['line_now']
+    HIGHW = d['High'].astype(float).to_numpy()
+
+    def was_above(k: int, z: float) -> bool:
+        s0 = max(0, k - CHIP_LOOKBACK)
+        return k > s0 and float(np.nanmax(HIGHW[s0:k])) >= z + CHIP_FROM_ABOVE_ATR * atr
     hit = None
     for k in range(i, max(top + 1, i - RECENT_TRIGGER) - 1, -1):
         lv = float(d['Low'].iloc[k])
-        best_near = None
-        for kind, z in zones:
+        near_all, near_tight = [], []
+        for kind, z in levels.items():
+            if abs(lv - z) / atr > NEAR_ZONE_ATR:
+                continue
+            if kind.startswith('chip') and not was_above(k, z):
+                continue                      # 箱体：必须是回落触及
             dist = abs(lv - z) / atr
+            near_all.append((dist, kind, z))
             if dist <= ZONE_ATR:
-                best_near = {'k': k, 'zone': z, 'kind': kind, 'dist': dist, 'tight': True}
-                break
-            if dist <= NEAR_ZONE_ATR and (best_near is None or dist < best_near['dist']):
-                best_near = {'k': k, 'zone': z, 'kind': kind, 'dist': dist, 'tight': False}
-        if best_near:
-            hit = best_near
+                near_tight.append((dist, kind, z))
+        pool = near_tight or near_all
+        if pool:
+            pool.sort()
+            dist, kind, z = pool[0]
+            hit = {'k': k, 'zone': z, 'kind': kind, 'dist': dist, 'tight': bool(near_tight),
+                   # 同时命中：当天最低价离多个支撑水平都在带内（confluence）
+                   'hits': sorted([(dd, kk) for dd, kk, _ in pool], key=lambda x: x[0])}
             break
     if not hit:
         return None
     deep = too_deep(d, i, hit['k'], top, bs['break_idx'], leg_high, leg_low, atr)
     if deep:
         return None
-    pre = None
-    if hasattr(v1, 'find_chip_density_window'):
-        try:
-            pre = v1.find_chip_density_window(d, bs['break_idx'])
-        except Exception:
-            pre = None
-    long_box = bool(pre and pre.get('span_bars', 0) >= LONG_BOX_BARS)
+    long_box = False
     D = d['Date']
-    # 排序（用户 2026-11-07 给的优先级，阶梯式：满足才给分）
-    #   破底前有横向区 → 有下降趋势线被打破 → 回踩刚好回到横向区上方 → 又贴近 0.618
+    # 排序（2026-11-07 批次 B：权重改按回测实测强度，箱体降到 0.618 之下）
+    #   实测（1,600+ 信号）：asc_trendline 61%/+4.0% > fib618 58%/+2.4% > chip 54~55% > prior_high 51%
+    #   下降趋势线：回踩不给分（支撑力弱，实测 49%/−0.6%），只有「已打破」作结构确认加分
+    LEVEL_W = {'asc_trendline': 13.0, 'fib618': 10.0, 'chip_mid': 7.0, 'chip_top': 7.0,
+               'prior_high': 5.0}
+    CONF_BONUS = {1: 0.0, 2: 10.0, 3: 16.0, 4: 22.0, 5: 28.0}
     flat = flat_region_before(d, bs['break_idx'])
-    score = 30.0
+    score = 25.0
+    prox = (1.0 if hit['dist'] <= 0.3 else 0.8 if hit['dist'] <= 0.6
+            else 0.6 if hit['dist'] <= 0.9 else 0.4 if hit['dist'] <= 1.2 else 0.2)
+    conf = [kk for dd, kk in hit['hits'] if dd <= ZONE_ATR]
+    if 'chip_mid' in conf and 'chip_top' in conf:
+        conf.remove('chip_top')                # 同一箱体的两条边 → 只计一次
+    score += sum(LEVEL_W.get(kk, 4.0) for kk in conf) * prox
+    score += CONF_BONUS.get(min(len(conf), 5), 0.0)
+    if asc:                                    # 上升支撑线：触点跨越多，越准 → 分越高
+        score += (8.0 if asc['touch_months'] >= 4 else 5.0 if asc['touch_months'] == 3 else 2.0)
+    if ch is not None:                         # 打破下降趋势线 = 结构确认（不是回踩支撑）
+        closes_ = d['Close'].astype(float).to_numpy()
+        brs = [j for j in range(max(bs['reclaim_idx'], 0), i + 1)
+               if closes_[j] > float(ch['line_abs'][j])]
+        if brs:
+            score += 8.0 if (i - brs[-1]) <= 30 else 3.0
     if flat:
-        score += 20.0
-    if ch and pb is not None:
-        score += 15.0
-    if flat:
-        # 回踩落在那个横向区「上方」（不低于区上沿 0.5 ATR，也不远超）
-        lv_hit = float(d['Low'].iloc[hit['k']])
-        if flat['hi'] - 0.5 * atr <= lv_hit <= flat['hi'] + 2.0 * atr:
-            score += 12.0
-    if hit['kind'] == 'fib':
-        score += 12.0 if hit['dist'] <= 0.3 else (8.0 if hit['dist'] <= 0.8 else 3.0)
-    elif ch and hit['dist'] <= 0.5:
-        score += 6.0
-    if long_box:
-        score += 5.0
+        score += 6.0                          # 结构条件（横向区存在）保留少量加分，不再当主权重
     score += max(0.0, 6.0 - (i - hit['k']) * 1.0)     # 越近今天略加分
+    # ---- 回调段速度 vs 前面上涨段速度、回调段量能（2026-11-07 新增，**先不进分数**）
+    #      用户假设：回调慢=有减速迹象=好；回调缩量=好。先当独立特征跑回测，验证后再决定权重。
+    closes_all = d['Close'].astype(float).to_numpy()
+    seg = [s for s in ((bs['break_idx'], top, 'leg'), (top, hit['k'], 'pull')) if s[1] > s[0] >= 0]
+    spd = {}
+    for a0, b0, nm in seg:
+        span = b0 - a0
+        if span <= 0:
+            continue
+        a1 = max(a0, b0 - SPEED_WINDOW)               # 用近 N 根窗口，避免早期横盘稀释斜率
+        dp = closes_all[b0] - closes_all[a1]
+        spd[nm] = abs(dp) / (b0 - a1) / atr if b0 > a1 else 0.0
+    up_spd, pull_spd = spd.get('leg', 0.0), spd.get('pull', 0.0)
+    speed_ratio = round(pull_spd / up_spd, 2) if up_spd > 0 else None   # <1 = 回调比上涨慢（减速）
+    vols_all = d['Volume'].astype(float).to_numpy() if 'Volume' in d.columns else None
+    vol_ratio = None
+    if vols_all is not None:
+        pa = [x for x in vols_all[top + 1:hit['k'] + 1] if np.isfinite(x) and x > 0]
+        ua = [x for x in vols_all[max(0, bs['break_idx']):top + 1] if np.isfinite(x) and x > 0]
+        la = [x for x in vols_all[max(0, i - 60):i + 1] if np.isfinite(x) and x > 0]
+        if pa and ua:
+            vol_ratio = round(float(np.mean(pa)) / float(np.mean(ua)), 2)   # <1 = 回调段缩量
+        if pa and la:
+            pull_vol_vs_60d = round(float(np.mean(pa)) / float(np.mean(la)), 2)
+        else:
+            pull_vol_vs_60d = None
+    else:
+        pull_vol_vs_60d = None
     stop = float(min(bs['zone_low'], np.nanmin(d['Low'].iloc[bs['break_idx']:i + 1])))
     rng = float(d['High'].iloc[hit['k']]) - stop
     # ---- 管线契约：run_scan.sh 聚合段按 _sort_* 排序、按 做多/做空 分流；
@@ -375,6 +525,14 @@ def scan_retest_long(symbol: str, df: pd.DataFrame) -> dict | None:
             'trendline_now': None if not ch else round(float(ch['line_now']), 4),
             'trendline_top_date': None if not ch else str(D.iloc[ch['top_i']].date()),
             'atr': round(atr, 4), 'long_box_before_flip': long_box,
+            'hit_levels': '+'.join(conf) or hit['kind'], 'hit_confluence': len(conf),
+            'up_speed_atr': round(up_spd, 3), 'pullback_speed_atr': round(pull_spd, 3),
+            'speed_ratio': speed_ratio, 'pull_vol_ratio': vol_ratio,
+            'pull_vol_vs_60d': pull_vol_vs_60d,
+            'prior_high_level': round(leg_high, 4),
+            'chip_mid': None if not zp else round(zp['mid'], 4),
+            'chip_top': None if not zp else round(zp['hi'], 4),
+            'chip_lo': None if not zp else round(zp['lo'], 4),
             'flat_before_break': bool(flat), 'flat_lo': None if not flat else round(flat['lo'], 4),
             'flat_hi': None if not flat else round(flat['hi'], 4),
             'flat_height': None if not flat else round(flat['height'], 4),

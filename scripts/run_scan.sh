@@ -397,34 +397,9 @@ for worker_dir in worker_dirs:
             stage2_data.update(shard_data)
 # ================================================
 
-# ========== 新增：執行視覺分析（只針對前 20 檔） ==========
-api_key = os.environ.get('NVIDIA_API_KEY')
-if api_key and deduped:
-    try:
-        from nvidia_vision_analyzer import analyze_top20
-        # 取前 20 檔（因為視覺分析耗時，只做 top20）
-        top_candidates = deduped[:20]
-        artifact_dir = Path(os.environ['ARTIFACT_ROOT'])
-        updated_top = analyze_top20(
-            top_candidates,
-            stage2_data,
-            artifact_dir,
-            api_key,
-            top_n=20,
-            max_concurrent=3
-        )
-        # 將更新後的數據合併回 deduped
-        updated_map = {item['symbol']: item for item in updated_top}
-        for i, row in enumerate(deduped):
-            if row['symbol'] in updated_map:
-                deduped[i] = updated_map[row['symbol']]
-        # 重新對全部 deduped 排序（依照 final_score，若無則用原 score）
-        deduped.sort(key=lambda x: x.get('final_score', x['score']), reverse=True)
-        print(f"Visual analysis completed for {len(updated_top)} candidates")
-    except Exception as e:
-        # append_log(stderr_path, f"VISUAL_ANALYSIS_ERROR: {e}")
-        print(f"Visual analysis error: {e}")
-# ====================================================
+# 视觉分析（nvidia_vision_analyzer）已按用户 2026-11-07 要求从流程移除：
+#   该模块不在纯净包内，之前每次运行都会 print「Visual analysis error: No module named ...」，
+#   且它只做 top20 的 final_score 覆写，对最终榜单排序没有实质作用。
 
 top10 = deduped[:10]
 top10_long = [row for row in deduped if row['direction'] == '做多'][:10]
