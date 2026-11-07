@@ -38,6 +38,7 @@ ASC_TL_NEAR_ATR = 4.0       # 线离现价不超过 N×ATR（否则不是"今天
 # 筹码密集箱体（2026-11-07 修口径）
 CHIP_FROM_ABOVE_ATR = 1.2   # 命中前须曾在该水平上方 N×ATR（回落触及，不是"本来就在箱体内"）
 CHIP_LOOKBACK = 40          # 判断"曾在上方"的回看根数
+NFLAG_MAX = 1               # 质量预筛：10 条风险标记最多允许中 1 条（回测 nflag<=1 胜率 60%/大亏 5%）
 SPEED_WINDOW = 45           # 算上涨段/回调段斜率时各取末 N 根（避免早期横盘稀释斜率）
 # 2026-11-07 网格结论：左脚在 GAP×MAXPCT 全平面上只有 0~2/7 命中，
 # 因为用户选的左脚是一个「水平区带」而不是单个 pivot → 此路已到上限，不再调。
@@ -312,6 +313,74 @@ def prior_break_exists(d: pd.DataFrame, base_: dict, ch, i: int):
     return above[0] if above else None
 
 
+def risk_flags_at(d: pd.DataFrame, i: int, bs: dict, top: int, atr: float, hit_k: int):
+    """触发日当时的「质量风险标记」（只用触发日及之前的数据，不看未来）。
+
+    2026-11-07 由 1,615 条历史信号回测得出：标记越少越好，0 个的组 69% 胜率 / 大亏 1%，
+    4 个以上的组大亏率 20%。检验做了两重互验（按时间切、按标的切一半）方向都一致。
+    返回 (命中标记数, 标记名列表, 各特征值 dict)。
+    """
+    C = d['Close'].astype(float).to_numpy()
+    H = d['High'].astype(float).to_numpy()
+    L = d['Low'].astype(float).to_numpy()
+    V = d['Volume'].astype(float).to_numpy() if 'Volume' in d.columns else np.zeros(len(d))
+    O = d['Open'].astype(float).to_numpy()
+    c = float(C[i])
+    look = min(i + 1, 252)
+    hi52 = float(np.nanmax(H[i - look + 1:i + 1]))
+    lo52 = float(np.nanmin(L[i - look + 1:i + 1]))
+    m50 = float(np.nanmean(C[i - 49:i + 1])) if i >= 49 else np.nan
+    m50_prev = float(np.nanmean(C[i - 110:i - 50])) if i >= 110 else np.nan
+    v20 = float(np.nanmean(V[i - 19:i + 1])) if i >= 19 else np.nan
+    v60 = float(np.nanmean(V[i - 59:i + 1])) if i >= 59 else np.nan
+    rsi = np.nan
+    if i >= 14:
+        d14 = np.diff(C[i - 14:i + 1])
+        g = np.clip(d14, 0, None).mean(); ls = -np.clip(d14, None, 0).mean()
+        rsi = 100.0 - 100.0 / (1.0 + g / max(ls, 1e-9))
+    leg_top = float(np.nanmax(H[bs['break_idx']:top + 1])) if top >= bs['break_idx'] else np.nan
+    leg_gain = (leg_top / max(float(L[bs['break_idx']]), 1e-9) - 1) * 100 if np.isfinite(leg_top) else np.nan
+    bb = np.nan
+    if top < hit_k:
+        body = np.abs(C - O)[top + 1:hit_k + 1]
+        sgn = np.sign(C[top + 1:hit_k + 1] - O[top + 1:hit_k + 1])
+        bear = body[sgn < 0]; bull = body[sgn > 0]
+        if len(bear) and len(bull) and float(np.nanmean(bull)) > 0:
+            bb = float(np.nanmean(bear) / np.nanmean(bull))
+    vals = {
+        'range52_pct': (hi52 / lo52 - 1) * 100 if lo52 else np.nan,
+        'ma50_slope60_pct': (m50 / m50_prev - 1) * 100 if np.isfinite(m50) and m50_prev else np.nan,
+        'vol_trend': (v20 / v60) if np.isfinite(v20) and np.isfinite(v60) and v60 > 0 else np.nan,
+        'atr_pct': atr / c * 100 if c else np.nan,
+        'dist_hi52_pct': (c / hi52 - 1) * 100 if hi52 else np.nan,
+        'leg_gain_pct': leg_gain,
+        'rsi14': rsi,
+        'adv20m': float(np.nansum(V[i - 19:i + 1] * C[i - 19:i + 1])) / 20 / 1e6 if i >= 19 else np.nan,
+        'ret60_pct': (c / float(C[i - 60]) - 1) * 100 if i >= 60 else np.nan,
+        'bear_bull_body': bb,
+    }
+    names_all = {
+        'R1_52周振幅过大': vals['range52_pct'] is not None and np.isfinite(vals['range52_pct']) and vals['range52_pct'] > 80,
+        'R2_均线过陡': np.isfinite(vals['ma50_slope60_pct'] or np.nan) and vals['ma50_slope60_pct'] > 6,
+        'R3_量能萎缩': np.isfinite(vals['vol_trend'] or np.nan) and vals['vol_trend'] < 0.85,
+        'R4_波动过大': np.isfinite(vals['atr_pct'] or np.nan) and vals['atr_pct'] > 3.6,
+        'R5_离52周高太远': np.isfinite(vals['dist_hi52_pct'] or np.nan) and vals['dist_hi52_pct'] < -20,
+        'R6_前段涨幅过大': np.isfinite(vals['leg_gain_pct'] or np.nan) and vals['leg_gain_pct'] > 28,
+        'R7_RSI偏高': np.isfinite(vals['rsi14'] or np.nan) and vals['rsi14'] > 62,
+        'R8_超大市值': np.isfinite(vals['adv20m'] or np.nan) and vals['adv20m'] > 300,
+        'R9_近两月已大涨': np.isfinite(vals['ret60_pct'] or np.nan) and vals['ret60_pct'] > 20,
+        'R10_回调阴线实体偏大': np.isfinite(vals['bear_bull_body'] or np.nan) and vals['bear_bull_body'] > 1.6,
+    }
+    # 用户 2026-11-07 定案（折中）：R1/R4/R5/R8 与用户的选股口味冲突（会误杀 9/12 个手绘圈），
+    # 这四条只作显示、**不计入 nflag**；其余 6 条计入筛选。
+    ACTIVE = ('R2_均线过陡', 'R3_量能萎缩', 'R6_前段涨幅过大', 'R7_RSI偏高', 'R9_近两月已大涨',
+              'R10_回调阴线实体偏大')
+    hit_names = [k for k in ACTIVE if names_all.get(k)]
+    shown = [k for k, v in names_all.items() if v]
+    vals['_flags_all'] = shown
+    return len(hit_names), hit_names, vals
+
+
 def scan_retest_history(symbol: str, df: pd.DataFrame, min_bars: int = 120,
                         dedup_within: int = 15) -> list:
     """走完整段历史，把**每一个**成立过的触发日都列出来（供回测/复盘）。
@@ -422,6 +491,12 @@ def scan_retest_long(symbol: str, df: pd.DataFrame) -> dict | None:
     deep = too_deep(d, i, hit['k'], top, bs['break_idx'], leg_high, leg_low, atr)
     if deep:
         return None
+    # ---- 质量预筛（用户 2026-11-07 采纳）：10 条风险标记，只留 nflag <= NFLAG_MAX ----
+    #      回测（1,615 条，按时间切与按标的切两重互验）：nflag<=1 胜率 60% / 大亏 5%，
+    #      nflag>=4 大亏率 20%。标记一律在**触发那根**上算，与回测口径一致。
+    nflag, flag_names, flag_vals = risk_flags_at(d, int(hit['k']), bs, top, atr, int(hit['k']))
+    if nflag > NFLAG_MAX:
+        return None
     long_box = False
     D = d['Date']
     # 排序（2026-11-07 批次 B：权重改按回测实测强度，箱体降到 0.618 之下）
@@ -449,6 +524,11 @@ def scan_retest_long(symbol: str, df: pd.DataFrame) -> dict | None:
             score += 8.0 if (i - brs[-1]) <= 30 else 3.0
     if flat:
         score += 6.0                          # 结构条件（横向区存在）保留少量加分，不再当主权重
+    # 回调段内部「阴线实体 / 阳线实体」（用户 2026-11-07 口径修正后有效的版本）：
+    #   回测 1,018 条，比值最低组胜率 62% → 最高组 50%，四个切分方向一致（Spearman 均为负）。
+    bbv = flag_vals.get('bear_bull_body')
+    if bbv is not None and np.isfinite(bbv):
+        score += 8.0 if bbv <= 1.0 else (4.0 if bbv <= 1.6 else 0.0)
     score += max(0.0, 6.0 - (i - hit['k']) * 1.0)     # 越近今天略加分
     # ---- 回调段速度 vs 前面上涨段速度、回调段量能（2026-11-07 新增，**先不进分数**）
     #      用户假设：回调慢=有减速迹象=好；回调缩量=好。先当独立特征跑回测，验证后再决定权重。
@@ -526,6 +606,14 @@ def scan_retest_long(symbol: str, df: pd.DataFrame) -> dict | None:
             'trendline_top_date': None if not ch else str(D.iloc[ch['top_i']].date()),
             'atr': round(atr, 4), 'long_box_before_flip': long_box,
             'hit_levels': '+'.join(conf) or hit['kind'], 'hit_confluence': len(conf),
+            'nflag': int(nflag), 'risk_flags': '+'.join(flag_names) if flag_names else '',
+            'risk_flags_shown': '+'.join(flag_vals.get('_flags_all') or []),
+            'bear_bull_body': None if not (bbv is not None and np.isfinite(bbv)) else round(float(bbv), 2),
+            'ma50_slope60_pct': None if not np.isfinite(flag_vals.get('ma50_slope60_pct') or np.nan) else round(flag_vals['ma50_slope60_pct'], 2),
+            'vol_trend': None if not np.isfinite(flag_vals.get('vol_trend') or np.nan) else round(flag_vals['vol_trend'], 2),
+            'leg_gain_pct': None if not np.isfinite(flag_vals.get('leg_gain_pct') or np.nan) else round(flag_vals['leg_gain_pct'], 1),
+            'rsi14': None if not np.isfinite(flag_vals.get('rsi14') or np.nan) else round(flag_vals['rsi14'], 1),
+            'ret60_pct': None if not np.isfinite(flag_vals.get('ret60_pct') or np.nan) else round(flag_vals['ret60_pct'], 1),
             'up_speed_atr': round(up_spd, 3), 'pullback_speed_atr': round(pull_spd, 3),
             'speed_ratio': speed_ratio, 'pull_vol_ratio': vol_ratio,
             'pull_vol_vs_60d': pull_vol_vs_60d,
