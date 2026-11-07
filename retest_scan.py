@@ -26,6 +26,12 @@ import line_scan as L2
 # ---- 结构参数（沿用原程序口径）----
 LOOKBACK = 170
 PAIR_MAX_PCT = 0.045        # 原程序 3%，放宽到 4.5%（MRNA 多底价差较大）
+# 左脚（2026-11-07 改）：用 ATR 水平带 + 价差上限，并优先取**最早**能成立的那个
+LEFT_TOL_ATR = 2.0          # 左脚价与右脚价之差 <= N×ATR 即算同一水平带
+LEFT_MAX_PCT = 0.08         # 价差上限（网格实测 8% 最好：左脚±5根 2/7、圈 12）
+LEFT_MAX_GAP_BARS = 20      # 左脚最多往前 N 根（网格实测 20 最优；再大就拖到窗口边缘）
+# 2026-11-07 网格结论：左脚在 GAP×MAXPCT 全平面上只有 0~2/7 命中，
+# 因为用户选的左脚是一个「水平区带」而不是单个 pivot → 此路已到上限，不再调。
 BREAK_MIN_PCT = 0.005       # 原程序：破底至少 0.5%
 BREAK_MAX_PCT = 0.10        # 原程序 8%，放宽到 10%
 RECLAIM_BARS = 60           # 破底后多少根内必须翻回
@@ -119,21 +125,35 @@ def find_base(d: pd.DataFrame, i: int, atr: float):
     if len(piv) < 2:
         return None
     found = []
+    # 2026-11-07 修正：实测「右脚」偏差中位仅 +2 根、「破底日」+1 根，错的几乎全是**左脚**
+    #（范围 −141~+55）。原因：左脚容差用固定 4.5% 价差，且在多个达标左脚里选了较近的。
+    # 用户选的左脚是**整个底部区的起点**（可以离右脚很远），所以改成：
+    #   ① 先固定右脚（取最近、且能成立的那根 pivot）
+    #   ② 左脚 = 右脚之前**最早**的、落在 ATR 容差带内的低点（价差上限放宽到 LEFT_MAX_PCT）
     for r in range(1, len(piv)):
         lj = piv[r]
         if i - lj > RECENT_BOTTOM_BARS:
             continue
         pl = float(lows[lj])
+        lefts = []
         for l in range(0, r):
             li = piv[l]
+            if lj - li > LEFT_MAX_GAP_BARS:             # 别一路拖到窗口边缘（实测会偏 +126 根）
+                continue
             p1 = float(lows[li])
-            if base.pct_diff(p1, pl) > PAIR_MAX_PCT:
+            if abs(p1 - pl) > LEFT_TOL_ATR * atr:      # 水平带（ATR 口径，不用固定百分比）
+                continue
+            if base.pct_diff(p1, pl) > LEFT_MAX_PCT:   # 上限保险，避免跨大半个价格区间乱配
                 continue
             if lj - li < 2:
                 continue
             mid = lows[li + 1:lj]
             if len(mid) == 0 or float(np.nanmin(mid)) < min(p1, pl) - 0.8 * atr:
                 continue      # 中间有更低的价 = 不是双底形状（允许 0.8 ATR 的假摔）
+            lefts.append((li, p1))
+        if not lefts:
+            continue
+        for li, p1 in lefts:                           # 由最早往最近试，最早能成立的即胜出
             zl, zh = min(p1, pl), max(p1, pl)
             bidx = None
             for k in range(lj + 1, i + 1):
@@ -288,13 +308,26 @@ def scan_retest_long(symbol: str, df: pd.DataFrame) -> dict | None:
             pre = None
     long_box = bool(pre and pre.get('span_bars', 0) >= LONG_BOX_BARS)
     D = d['Date']
-    score = 50.0
-    score += 14.0 if hit['tight'] else 4.0
-    score += 10.0 if hit['kind'] == 'fib' else 5.0
-    if ch:
-        score += 4.0 + min(8.0, ch['touches'] * 1.5)
-    score += 10.0 if long_box else 0.0
-    score += max(0.0, 8.0 - (i - hit['k']) * 1.2)
+    # 排序（用户 2026-11-07 给的优先级，阶梯式：满足才给分）
+    #   破底前有横向区 → 有下降趋势线被打破 → 回踩刚好回到横向区上方 → 又贴近 0.618
+    flat = flat_region_before(d, bs['break_idx'])
+    score = 30.0
+    if flat:
+        score += 20.0
+    if ch and pb is not None:
+        score += 15.0
+    if flat:
+        # 回踩落在那个横向区「上方」（不低于区上沿 0.5 ATR，也不远超）
+        lv_hit = float(d['Low'].iloc[hit['k']])
+        if flat['hi'] - 0.5 * atr <= lv_hit <= flat['hi'] + 2.0 * atr:
+            score += 12.0
+    if hit['kind'] == 'fib':
+        score += 12.0 if hit['dist'] <= 0.3 else (8.0 if hit['dist'] <= 0.8 else 3.0)
+    elif ch and hit['dist'] <= 0.5:
+        score += 6.0
+    if long_box:
+        score += 5.0
+    score += max(0.0, 6.0 - (i - hit['k']) * 1.0)     # 越近今天略加分
     stop = float(min(bs['zone_low'], np.nanmin(d['Low'].iloc[bs['break_idx']:i + 1])))
     rng = float(d['High'].iloc[hit['k']]) - stop
     # ---- 管线契约：run_scan.sh 聚合段按 _sort_* 排序、按 做多/做空 分流；
@@ -342,6 +375,11 @@ def scan_retest_long(symbol: str, df: pd.DataFrame) -> dict | None:
             'trendline_now': None if not ch else round(float(ch['line_now']), 4),
             'trendline_top_date': None if not ch else str(D.iloc[ch['top_i']].date()),
             'atr': round(atr, 4), 'long_box_before_flip': long_box,
+            'flat_before_break': bool(flat), 'flat_lo': None if not flat else round(flat['lo'], 4),
+            'flat_hi': None if not flat else round(flat['hi'], 4),
+            'flat_height': None if not flat else round(flat['height'], 4),
+            'flat_break_depth_pct': None if not flat else round((float(flat['lo']) - float(np.nanmin(d['Low'].iloc[bs['break_idx']:i + 1]))) / flat['height'] * 100, 1),
+            'reclaimed_prior_high': bool(float(d['Close'].iloc[i]) >= float(d['High'].iloc[max(0, int(pb) - 1)])),
             'stop': round(stop, 4),
             'target_618': round(float(d['Close'].iloc[i]) + 0.618 * rng, 4),
             'target_full': round(float(d['Close'].iloc[i]) + rng, 4),

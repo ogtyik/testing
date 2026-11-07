@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""把本次扫描的候选合并导成 Excel（便于事后标注/核对）。
+
+用法（Actions 里由 run_scan.sh 之后调用，或本地手动）：
+    python scripts/export_scan_xlsx.py --run-dir output/<RUN_ID> --out scan_candidates.xlsx
+
+Excel 里含「判定 / 真实买点日期 / 备注」三个空列，可直接标注后回传。
+"""
+from __future__ import annotations
+import argparse
+import json
+from pathlib import Path
+
+FIELDS = ['symbol', 'direction', 'pattern', 'score', 'trigger_date', 'pullback_date',
+          'event_date', 'confirm_date', 'bottom_left', 'bottom_right', 'zone_low', 'zone_high',
+          'break_date', 'reclaim_date', 'prior_break_date', 'stage_top_date', 'stage_top',
+          'fib618', 'zone_level', 'zone_kind', 'dist_atr', 'trendline_now', 'stop',
+          'flat_before_break', 'flat_lo', 'flat_hi', 'flat_height', 'flat_break_depth_pct',
+          'long_box_before_flip', 'reclaimed_prior_high', 'price', 'last_close', 'atr']
+
+HEAD = {'symbol': '代码', 'direction': '方向', 'pattern': '形态', 'score': '分数',
+        'trigger_date': '触发日', 'pullback_date': '回调日', 'event_date': '翻回日',
+        'confirm_date': '破前高日', 'bottom_left': '左脚', 'bottom_right': '右脚',
+        'zone_low': '底区低', 'zone_high': '底区高', 'break_date': '破底日',
+        'reclaim_date': '翻回', 'prior_break_date': '破前高', 'stage_top_date': '见顶日',
+        'stage_top': '见顶价', 'fib618': '0.618', 'zone_level': '触发水平',
+        'zone_kind': '水平类型', 'dist_atr': '距水平ATR', 'trendline_now': '趋势线',
+        'stop': '止损', 'flat_before_break': '破底前有横向区', 'flat_lo': '横向区低',
+        'flat_hi': '横向区高', 'flat_height': '横向区高差', 'flat_break_depth_pct': '跌穿深度%区高',
+        'long_box_before_break': '长箱体', 'long_box_before_flip': '长箱体',
+        'reclaimed_prior_high': '收复前高', 'price': '现价', 'last_close': '今收', 'atr': 'ATR'}
+
+
+def load_rows(run_dir: Path):
+    rows = []
+    for f in sorted(run_dir.rglob('shard_*.json')):
+        try:
+            d = json.loads(f.read_text(encoding='utf-8'))
+        except Exception:
+            continue
+        rs = d.get('results') if isinstance(d, dict) else d
+        if isinstance(rs, dict):
+            rs = rs.get('results', [])
+        rows += [r for r in (rs or []) if isinstance(r, dict)]
+    return rows
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--run-dir', required=True)
+    ap.add_argument('--out', required=True)
+    a = ap.parse_args()
+    rows = load_rows(Path(a.run_dir))
+    print('candidates:', len(rows))
+    if not rows:
+        return 0
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    wb = Workbook()
+    ws = wb.active
+    ws.title = '候选待标注'
+    cols = [c for c in FIELDS if any(c in r for r in rows)] + ['判定', '真实买点日期', '备注']
+    ws.append([HEAD.get(c, c) for c in cols])
+    for cell in ws[1]:
+        cell.font = Font(bold=True)
+        cell.fill = PatternFill('solid', fgColor='DDEBF7')
+    rows.sort(key=lambda r: (-float(r.get('score') or 0), str(r.get('pullback_date') or '')))
+    for r in rows:
+        ws.append([r.get(c, '') for c in cols[:-3]] + ['', '', ''])
+    for j, c in enumerate(cols, 1):
+        ws.column_dimensions[ws.cell(row=1, column=j).column_letter].width = 13 if j <= len(cols) - 3 else 16
+    ws.freeze_panes = 'B2'
+    ws.auto_filter.ref = 'A1:%s%d' % (ws.cell(row=1, column=len(cols)).column_letter, len(rows) + 1)
+    Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+    wb.save(a.out)
+    print('wrote', a.out)
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

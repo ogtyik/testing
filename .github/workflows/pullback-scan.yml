@@ -102,9 +102,15 @@ jobs:
           HERMES_SCAN_STAGE2_PERIOD: ${{ github.event.inputs.stage2_period || '1y' }}
         run: bash scripts/run_scan.sh
 
+      - name: Export scan candidates to Excel
+        run: |
+          latest=$(find output -type d -name '2*' | sort | tail -n 1)
+          python scripts/export_scan_xlsx.py --run-dir "$latest" --out "output/scan_candidates_${{ github.run_id }}.xlsx"
+
       - name: Upload output artifacts
         uses: actions/upload-artifact@v4
         with:
+          retention-days: 14
           name: pullback-scan-${{ github.run_id }}
           path: output/
           if-no-files-found: error
@@ -125,6 +131,7 @@ jobs:
       - name: Upload Discord payload artifact
         uses: actions/upload-artifact@v4
         with:
+          retention-days: 14
           name: discord-payload-${{ github.run_id }}
           path: output/discord_embed_*.json
           if-no-files-found: warn
