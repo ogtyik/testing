@@ -16,10 +16,11 @@ FIELDS = ['symbol', 'direction', 'pattern', 'score', 'trigger_date', 'pullback_d
           'break_date', 'reclaim_date', 'prior_break_date', 'stage_top_date', 'stage_top',
           'fib618', 'zone_level', 'zone_kind', 'dist_atr', 'trendline_now', 'stop',
           'flat_before_break', 'flat_lo', 'flat_hi', 'flat_height', 'flat_break_depth_pct',
-          'long_box_before_flip', 'reclaimed_prior_high', 'price', 'last_close', 'atr',
+          'reclaimed_prior_high', 'price', 'last_close', 'atr',
           'nflag', 'risk_flags', 'risk_flags_shown', 'hit_levels', 'hit_confluence',
           'bear_bull_body', 'ma50_slope60_pct', 'vol_trend', 'leg_gain_pct', 'rsi14',
-          'ret60_pct', 'chip_mid', 'chip_top', 'prior_high_level']
+          'ret60_pct', 'chip_mid', 'chip_top', 'prior_high_level',
+          'bars_since_touch', 'all_bear_pullback', 'touch_kind']
 
 HEAD = {'symbol': '代码', 'direction': '方向', 'pattern': '形态', 'score': '分数',
         'trigger_date': '触发日', 'pullback_date': '回调日', 'event_date': '翻回日',
@@ -30,14 +31,15 @@ HEAD = {'symbol': '代码', 'direction': '方向', 'pattern': '形态', 'score':
         'zone_kind': '水平类型', 'dist_atr': '距水平ATR', 'trendline_now': '趋势线',
         'stop': '止损', 'flat_before_break': '破底前有横向区', 'flat_lo': '横向区低',
         'flat_hi': '横向区高', 'flat_height': '横向区高差', 'flat_break_depth_pct': '跌穿深度%区高',
-        'long_box_before_break': '长箱体', 'long_box_before_flip': '长箱体',
         'reclaimed_prior_high': '收复前高', 'price': '现价', 'last_close': '今收', 'atr': 'ATR',
         'nflag': '风险标记数', 'risk_flags': '计入筛的标记', 'risk_flags_shown': '全部命中标记(仅显示)',
         'hit_levels': '同时命中水平', 'hit_confluence': '同时命中数',
         'bear_bull_body': '回调阴/阳实体比', 'ma50_slope60_pct': 'MA50六十日斜率%',
         'vol_trend': '量趋势20/60', 'leg_gain_pct': '前段涨幅%', 'rsi14': 'RSI14',
         'ret60_pct': '60日涨幅%', 'chip_mid': '筹码密集中轴', 'chip_top': '筹码箱体上沿',
-        'prior_high_level': '前高水平'}
+        'prior_high_level': '前高水平',
+        'bars_since_touch': '到位后到今天的根数', 'all_bear_pullback': '回调全阴线',
+        'touch_kind': '触到的水平种类'}
 
 
 def load_rows(run_dir: Path):

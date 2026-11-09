@@ -43,6 +43,10 @@ TRIGGER_MAX_AGE = 0      # 见顶后到水平的根数上限；0 = 不限制（�
 #   / 'neutral'=只记录不加分不扣分 / 'bonus'=加分。
 #   2026-11-08 回测（470 条）：全阴线 136 条胜率 74% vs 有阳线 334 条 59% —— penalty 口径与数据相反，切 'neutral' 只需改这里。
 ALL_BEAR_MODE = 'neutral'   # 用户 2026-11-08 定案：全阴线只记录，不加分不扣分、不吃风险标记
+SUPPORT_BROKEN_ATR = 0.8   # 今天收盘跌破该支撑水平超过 N×ATR → 支撑已破，不算回踩
+HIT_MAX_DIST_ATR = 2.6     # 到位判定上限（2026-11-09：1.2 会误杀 PLMR/CPNG/SPOT 这类认可的形态，放宽到 2.6）
+MAX_DROP_FROM_TOP = 0.25   # 圈扫描：0.15 会砍掉 3 个圈，0.25 起与不设限等价（见 2026-11-09 记录）
+FLIP_HOLD_ATR = 0.5        # 今天收盘须在「翻回位/底区高沿」下方不超过 N×ATR；=99 表示关不掉这条   # 现价比阶段性见顶价低超过 N → 结构已崩，剔除（同上）
 NFLAG_MAX = 1               # 质量预筛：计入的 6 条标记最多中 1 条（去重后 604 条独立信号：胜率 61%、大亏(<−10%) 7%）
 SPEED_WINDOW = 45           # 算上涨段/回调段斜率时各取末 N 根（避免早期横盘稀释斜率）
 # 2026-11-07 网格结论：左脚在 GAP×MAXPCT 全平面上只有 0~2/7 命中，
@@ -505,22 +509,40 @@ def scan_retest_long(symbol: str, df: pd.DataFrame) -> dict | None:
         s0 = max(0, k - CHIP_LOOKBACK)
         return k > s0 and float(np.nanmax(HIGHW[s0:k])) >= z + CHIP_FROM_ABOVE_ATR * atr
     hit = None
+    _px_now = float(d['Close'].astype(float).to_numpy()[i])
+    if _px_now < bs['zone_high'] - FLIP_HOLD_ATR * atr:
+        # 用户 2026-11-09：名单里一批「翻回其实已经失守、还在下跌」的（AAON/EQT/DOCN/PL/SNDK/AXON/
+        # AAOI/AMAT/POWL/SANM/ONTO/ORCL/NFG/SNX/PTEN…）不该进。判据：今天收盘离翻回位（底区高沿）太远。
+        return None
+    if top is not None and _px_now < leg_high * (1.0 - MAX_DROP_FROM_TOP):
+        # 用户 2026-11-09：名单里一批「见顶后已经跌掉一大截、还在下跌」的（PTGX/AAON/EQT/DOCN/PL/SNDK/
+        # AXON/SPXC/AMAT/POWL/SANM/ORCL…）不该进。判据：现价比阶段性见顶价低超过 MAX_DROP_FROM_TOP。
+        return None
     # 2026-11-08 用户：见顶后到水平的时间不设限制（回调有时很久，重点是「到位」）。
     # 原来这里用 RECENT_TRIGGER=8 根，会把晚到的回踩全部判不成立 → 现改为向后一直找到 top。
     k_floor = top + 1 if TRIGGER_MAX_AGE <= 0 else max(top + 1, i - TRIGGER_MAX_AGE)
     for k in range(i, k_floor - 1, -1):
         lv = float(d['Low'].iloc[k])
         near_all, near_tight = [], []
+        CLOSES = d['Close'].astype(float).to_numpy()
+        now_c = float(CLOSES[i])
         for kind, z in levels.items():
             if abs(lv - z) / atr > NEAR_ZONE_ATR:
                 continue
             if (kind.startswith('chip') or kind == 'flat_top') and not was_above(k, z):
                 continue                      # 箱体：必须是回落触及
+            # 支撑必须**仍然成立**：今天的收盘不能已经跌穿该水平超过 SUPPORT_BROKEN_ATR×ATR。
+            # 修掉的缺陷：距离用 abs()，分不清在水平上方还是下方，于是价格已在支撑下方 2 个 ATR
+            #（= 支撑已破、该结构作废）也会被当成回踩候选（2026-11-08 实跑 NFG 案例）。
+            if now_c < z - SUPPORT_BROKEN_ATR * atr:
+                continue
             dist = abs(lv - z) / atr
             near_all.append((dist, kind, z))
             if dist <= ZONE_ATR:
                 near_tight.append((dist, kind, z))
         pool = near_tight or near_all
+        if pool and pool[0][0] > HIT_MAX_DIST_ATR:
+            continue          # 最近的水平也超过 HIT_MAX_DIST_ATR → 没真到位
         if pool:
             pool.sort()
             dist, kind, z = pool[0]
@@ -539,7 +561,6 @@ def scan_retest_long(symbol: str, df: pd.DataFrame) -> dict | None:
     nflag, flag_names, flag_vals = risk_flags_at(d, int(hit['k']), bs, top, atr, int(hit['k']))
     if nflag > NFLAG_MAX:
         return None
-    long_box = False
     D = d['Date']
     # 排序（2026-11-07 批次 B：权重改按回测实测强度，箱体降到 0.618 之下）
     #   实测（1,600+ 信号）：asc_trendline 61%/+4.0% > fib618 58%/+2.4% > chip 54~55% > prior_high 51%
@@ -662,8 +683,9 @@ def scan_retest_long(symbol: str, df: pd.DataFrame) -> dict | None:
             'fib618': round(fib618, 4),
             'trendline_now': None if not ch else round(float(ch['line_now']), 4),
             'trendline_top_date': None if not ch else str(D.iloc[ch['top_i']].date()),
-            'atr': round(atr, 4), 'long_box_before_flip': long_box,
-            'hit_levels': '+'.join(conf) or hit['kind'], 'hit_confluence': len(conf),
+            'atr': round(atr, 4),
+            'hit_levels': '+'.join(conf), 'hit_confluence': len(conf),
+            'touch_kind': hit['kind'],
             'bars_since_touch': int(i - hit['k']), 'flat_pen_pct': flat_pen_pct,
             'all_bear_pullback': bool(flag_vals.get('all_bear_pullback')),
             'nflag': int(nflag), 'risk_flags': '+'.join(flag_names) if flag_names else '',

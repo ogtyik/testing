@@ -41,6 +41,12 @@ def render(out: dict) -> str:
                 return ' / '.join(dates)
         return fmt_mmdd(row.get('pullback_date', ''))
 
+    def _num(v):
+        try:
+            return str(int(float(v)))
+        except (TypeError, ValueError):
+            return '-'
+
     def build_text_table(rows: list[dict], direction: str) -> str:
         body = []
         if rows:
@@ -50,11 +56,16 @@ def render(out: dict) -> str:
                     '代碼': str(row.get('symbol', '')),
                     '方向': direction,
                     '回調日': display_dates(row),
+                    '分': _num(row.get('score')),
+                    '水平': str(row.get('touch_kind') or row.get('zone_kind') or '')[:10],
+                    '共振': str(int(float(row.get('hit_confluence') or 0))),
+                    '風險': str(int(float(row.get('nflag') if row.get('nflag') is not None else -1))),
                 })
         else:
-            body.append({'序': '--', '代碼': '無', '方向': direction, '回調日': '-'})
+            body.append({'序': '--', '代碼': '無', '方向': direction, '回調日': '-',
+                         '分': '-', '水平': '-', '共振': '-', '風險': '-'})
 
-        headers = ['序', '代碼', '方向', '回調日']
+        headers = ['序', '代碼', '方向', '回調日', '分', '水平', '共振', '風險']
         widths = {h: max(len(h), max(len(str(r[h])) for r in body)) for h in headers}
 
         def fmt_row(r: dict) -> str:
