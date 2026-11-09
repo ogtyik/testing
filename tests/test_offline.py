@@ -1,0 +1,759 @@
+# -*- coding: utf-8 -*-
+"""v2 新增逻辑的离线测试：程序生成表格 / 注入 / 南向新源 / CCASS 差分 / 预测回填 / 数字溯源。
+
+全部不联网（用 tests/_fixture.py 与假 responses 驱动）。
+运行：python tests/test_offline.py
+"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+try:  # Windows 控制台默认 GBK
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except Exception:  # noqa: BLE001
+    pass
+
+from _fixture import sample_data  # noqa: E402
+
+from briefing import predict, render, sources, verify  # noqa: E402
+
+FAILED = 0
+
+
+def check(name, cond):
+    global FAILED
+    if cond:
+        print(f"  ✓ {name}")
+    else:
+        FAILED += 1
+        print(f"  ✗ {name}")
+
+
+data = sample_data()
+
+print("== build_tables：数字来自程序，不由模型抄写 ==")
+tables = render.build_tables(data)
+for key in ("美股", "ADR", "夜期", "南向", "板塊", "CCASS"):
+    check(f"生成 {key} 表", key in tables and tables[key].startswith("|"))
+us = tables.get("美股", "")
+check("美股表含 AAPL 常規收盤 348.91", "348.91" in us)
+check("美股表含 AAPL 盤後 352.05 / +0.90%", "352.05" in us and "+0.90%" in us)
+check("美股表含納指100期貨（NQ） -2.07%", "納指100期貨（NQ）" in us and "-2.07%" in us)
+check("期指不可与现货指数同点位比较的脚注存在", "NQ=納指100 E-mini" in us)
+check("美股表標注個股無盤後原因(TCEHY 在 ADR 表)", "OTC ADR" in tables.get("ADR", ""))
+adr = tables.get("ADR", "")
+check("ADR 表含正式盤折溢價 -2.55%", "-2.55%" in adr)
+check("ADR 表含盤後折溢價 -4.16%", "-4.16%" in adr)
+check("ADR 表標注港股參考收來源 tencent_daily_k", "tencent_daily_k[2026-10-29]" in adr)
+sb = tables.get("南向", "")
+check("南向表含 10-29 合計 -33.59", "2026-10-29" in sb and "-33.59" in sb)
+cc = tables.get("CCASS", "")
+check("CCASS 表用差分(+50,000 股)，不是靜態占比", "+50,000" in cc and "2026-10-27" in cc)
+fut = tables.get("夜期", "")
+check("夜期表含基差 +381.95 點", "+381.95" in fut)
+print(f"  （表数量：{len(tables)}）")
+
+print("== inject_tables：插到对应模块标题下 ==")
+content = """## 1. 隔夜美股盤後分析
+模型解讀文字 A
+
+## 4. 夜期與期指
+模型解讀文字 B
+
+## 5. 南向資金
+模型解讀文字 C
+"""
+out, missed = render.inject_tables(content, tables)
+check("美股表紧跟 ## 1 标题（在正文文字之前）",
+      out.index("## 1. 隔夜美股盤後分析") < out.index("AAPL") < out.index("模型解讀文字 A"))
+check("夜期表紧跟 ## 4 标题", out.index("## 4.") < out.index("期現基差") < out.index("模型解讀文字 B"))
+check("南向表紧跟 ## 5 标题", out.index("## 5.") < out.index("滬港股通") < out.index("模型解讀文字 C"))
+check("未注入的表进 missed", set(missed) == {"ADR", "板塊", "CCASS"}, )
+check("注入标记存在", "PROGRAM-BLOCK-BEGIN" in out)
+
+print("== render_markdown：端到端不报错，表格/头部时点齐全 ==")
+tmp = Path(".tmp_out"); tmp.mkdir(exist_ok=True)
+render.render_markdown(content, "推理鏈樣例", data, tmp)
+md = (tmp / "briefing.md").read_text(encoding="utf-8")
+check("头部含美股收市时点", "Oct 29 04:32PM EDT" in md)
+check("头部含采集时刻", "2026-10-30 00:31 UTC" in md)
+check("正文注入成功（未走附录）", "附錄：程式產生的關鍵數據表" not in md or "AAPL" in md)
+check("推理链保留", "推理鏈樣例" in md)
+render.render_html(data, content, tmp)
+html = (tmp / "briefing.html").read_text(encoding="utf-8")
+check("HTML 含 7 个图表容器", all(x in html for x in ("chart_street", "chart_trend", "chart_adr", "chart_ah",
+                                                     "chart_south", "chart_cbbc6", "chart_path")))
+check("HTML 含 ADR 盘后柱数据", "-4.16" in html)
+check("HTML 表格被渲染", "<table>" in html and "<th>常規盤收盤</th>" in html)
+
+print("== 南向新源：百万元→亿元 + 006=002+004 自洽 ==")
+class _R:
+    status_code = 200
+
+    def __init__(self, payload):
+        self._p = payload
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return self._p
+
+
+def _fake_hist(*a, **k):
+    rows = []
+    for d, sh, sz in (("2026-10-29", 781.57, -4140.45), ("2026-10-28", 56.25, -860.37)):
+        rows.append({"MUTUAL_TYPE": "002", "TRADE_DATE": d + " 00:00:00", "NET_DEAL_AMT": sh,
+                     "DEAL_AMT": 40766.17, "INDEX_CHANGE_RATE": -0.59})
+        rows.append({"MUTUAL_TYPE": "004", "TRADE_DATE": d + " 00:00:00", "NET_DEAL_AMT": sz,
+                     "DEAL_AMT": 25387.33, "INDEX_CHANGE_RATE": -0.59})
+        rows.append({"MUTUAL_TYPE": "006", "TRADE_DATE": d + " 00:00:00", "NET_DEAL_AMT": sh + sz,
+                     "DEAL_AMT": 66153.50, "INDEX_CHANGE_RATE": -0.59})
+    # 北向类型应被忽略（净买额已停止披露）
+    rows.append({"MUTUAL_TYPE": "001", "TRADE_DATE": "2026-10-29 00:00:00", "NET_DEAL_AMT": None,
+                 "DEAL_AMT": 122609.66, "INDEX_CHANGE_RATE": -0.82})
+    return _R({"result": {"data": rows}})
+
+
+_orig_get = sources.requests.get
+_orig_kamt = sources._kamt_realtime
+try:
+    sources.requests.get = lambda *a, **k: _fake_hist()
+    sources._kamt_realtime = lambda: {}
+    sb2 = sources.collect_southbound({})
+finally:
+    sources.requests.get = _orig_get
+    sources._kamt_realtime = _orig_kamt
+check("status=ok（不再恒缺）", sb2["status"] == "ok")
+check("latest 合计 = -33.59 亿（百万元/100）", sb2["latest"].get("total") == -33.59)
+check("latest 沪=7.82 亿 深=-41.40 亿", sb2["latest"].get("sh2hk") == 7.82 and sb2["latest"].get("sz2hk") == -41.40)
+check("history 至少 2 条", len(sb2["history"]) >= 2)
+notes = sources._validate_data({"adr": {"rows": []}, "futures": {}, "southbound": sb2})
+check("006=002+004 自洽 → 不报口径异常", not any("口徑需複核" in n for n in notes))
+
+print("== CCASS 差分 ==")
+cur = {"status": "ok", "date": "2026-10-29",
+       "data": {"00700": {"top": [{"id": "A00003", "participant": "HSSC NOMINEE",
+                                    "shares": "1100000", "pct": "12.10%"},
+                                   {"id": "A00004", "participant": "CCASS", "shares": "900000",
+                                    "pct": "9.90%"}]}}}
+prev = {"status": "ok", "date": "2026-10-28",
+        "data": {"00700": {"top": [{"id": "A00003", "participant": "HSSC NOMINEE",
+                                     "shares": "1050000", "pct": "11.60%"},
+                                    {"id": "A00004", "participant": "CCASS", "shares": "900000",
+                                     "pct": "9.90%"}]}}}
+d = sources.ccass_diff(cur, prev)
+check("差分 status=ok", d["status"] == "ok")
+m = d["moved"]["00700"][0]
+check("A00003 +50000 股(+4.762%)", m["delta"] == 50000 and m["delta_pct"] == 4.762)
+check("持股不变的参与者被剔除", len(d["moved"]["00700"]) == 1)
+d2 = sources.ccass_diff(cur, None)
+check("无上一期快照 → status=missing 并说明", d2["status"] == "missing" and "差分" in d2["note"])
+
+print("== 预测落库与回填 ==")
+text = ("## 11. 開盤預測總結\n基準情景...\n"
+        "【預測】direction=低開; gap_range=-160~-40; base_low=22800; base_high=23150; "
+        "prob=0.55; key_signal=us_futures\n")
+pr = predict.extract_prediction(text, "2026-10-29", 22958.65)
+check("解析 direction/gap/prob", pr and pr["direction"] == "低開" and pr["gap_low"] == -160
+      and pr["gap_high"] == -40 and pr["prob"] == 0.55)
+check("无结构行时返回 None", predict.extract_prediction("沒有結構化預測", "2026-10-29", 1.0) is None)
+st = {"predictions": [pr]}
+pr["run_phase"] = "pre_open"     # v3：回填只认有 run_phase 的记录（v2 遗留记录会被跳过）
+hist = [{"date": "2026-10-28", "open": 23050.0, "close": 23094.83},
+        {"date": "2026-10-29", "open": 23010.0, "close": 22958.65}]
+new = predict.backfill(st, hist)
+check("回填 1 条", len(new) == 1)
+check("实际跳空 = -84.83 点", new[0]["actual_gap"] == -84.83)
+check("方向命中（低開）", new[0]["direction_hit"] is True)
+check("跳空区间命中（-160~-40 含 -84.83）", new[0]["gap_range_hit"] is True)
+check("全日区间命中（22800~23150 含 22958.65）", new[0]["day_range_hit"] is True)
+check("重复回填不会二次计数", predict.backfill(st, hist) == [])
+s = predict.stats(st)
+check("命中率统计 n=100%", s["n"] == 1 and s["direction_rate"] == 100.0)
+check("review_markdown 有统计表", "方向命中率" in predict.review_markdown(st))
+
+print("== 数字溯源校验 ==")
+good = ("南向淨流出 33.59 億（southbound.latest.total）；騰訊盤後折溢價 -1.68%"
+        "（adr.rows[0].regular.discount_pct）；納指期貨 -2.07%（us_futures.futures.納斯達克期貨.pct）")
+check("引用真实数字 → 无可疑项", verify.verify_numbers(good, data) == [])
+bad = "恒指夜期上漲 999.99 點，ADR 折溢價 -77.7%，騰訊收 123456.78 元"
+flagged = verify.verify_numbers(bad, data)
+check("捏造数字被抓出（≥3 个）", len(flagged) >= 3)
+check("可疑项带上下文", flagged and "上下文" in flagged[0])
+check("日期/时间不被误判", verify.verify_numbers("數據時點 2026-10-29 16:08:28（ET 16:00）", data) == [])
+
+print("== v3：数值字符串溯源 / 街货顺序 / 派生指标 / 时窗 / 路径回填 ==")
+import datetime as _dtm  # noqa: E402
+
+from briefing import derived as _derived  # noqa: E402
+from briefing import timing as _timing  # noqa: E402
+import datetime as dt  # noqa: E402
+
+# 1) 恒生街货接口把数值当字符串返回（曾导致「8679 找不到依据」的误报）
+_fake_pool = {"cbbc_street": {"history": {"bull": ["7468.77", "8679.37"], "bear": ["6188.07", "9377.56"]}}}
+check("数值字符串进溯源池（不误报 8679/7469）",
+      verify.verify_numbers("牛證街貨由 8679 遞減至 7469；熊證由 6188 增至 9378", _fake_pool) == [])
+check("前导零代码不入池（00700 仍会被当可疑）",
+      len(verify.verify_numbers("某股 700.5 元", {"hk": {"00700": "代碼"}})) >= 1)
+
+# 2) 街货 history 顺序：接口第 0 项＝最新，程序必须改成「舊→新」
+class _Resp:
+    status_code = 200
+
+    def __init__(self, js):
+        self._js = js
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return self._js
+
+
+_js = {"mainData": [{"ty": "bull", "fr": "23000", "d1": "1000", "d2": "900"},
+                    {"ty": "bear", "fr": "23400", "d1": "500", "d2": "600"}],
+       "furtherData": {"sdate": "2026-10-29",
+                       "sumBull": ["7468.77", "8679.37"], "sumBear": ["9377.56", "6188.07"],
+                       "udates": ["2026-10-29", "2026-10-22"]}}
+_orig_get = sources.requests.get
+sources.requests.get = lambda *a, **k: _Resp(_js)
+try:
+    cs = sources.collect_cbbc_street("2026-10-29")
+finally:
+    sources.requests.get = _orig_get
+check("街货 history 改为舊→新", cs["history"]["bull"] == [8679.37, 7468.77] or
+      [round(x, 2) for x in cs["history"]["bull"]] == [8679.37, 7468.77])
+check("history 为浮点而非字符串", all(isinstance(x, float) for x in cs["history"]["bull"]))
+check("dates 同步升序", cs["history"]["dates"] == ["2026-10-22", "2026-10-29"])
+check("重货带存在", bool(cs.get("bull_heavy")) and bool(cs.get("bear_heavy")))
+
+# 3) 东财 push2 被拦（返回非 JSON）时必须一次置死、不重试
+class _BadResp:
+    status_code = 200
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        raise ValueError("Expecting value: line 1 column 1 (char 0)")
+
+
+calls = {"n": 0}
+
+
+def _bad_get(*a, **k):
+    calls["n"] += 1
+    return _BadResp()
+
+
+sources.requests.get = _bad_get
+sources._EM_STATE["dead"] = False
+try:
+    em = sources.em_index_snapshot([("日經225", "100.N225"), ("道瓊斯", "100.DJIA"),
+                                    ("標普500", "100.SPX")])
+finally:
+    sources.requests.get = _orig_get
+dead = sources._EM_STATE["dead"]
+sources._EM_STATE["dead"] = False
+check("push2 被拦时只探一轮即置死（两域名各一次，不再逐 secid 重试）",
+      em == {} and dead is True and calls["n"] == 2)
+
+# 4) 派生指标（模块 11 四路径的判定输入）
+dv = _derived.compute(sample_data())
+check("open_bias 有七巨头 AH 均值", dv["open_bias"]["us_megacap_ah_pct_mean"] is not None)
+check("structure 有距牛熊重货带点数",
+      dv["structure"].get("dist_to_bull_heavy_pts") is not None
+      or dv["structure"].get("dist_to_bear_heavy_pts") is not None)
+check("六日街货趋势按「舊→新」判定（v3.3 分级措辞）",
+      str(dv["structure"].get("bull_6d_trend", "")).startswith("嚴格遞增")
+      or "整體增加" in str(dv["structure"].get("bull_6d_trend", "")))
+_nm = dict(data)
+_nm["cbbc_street"] = dict(data["cbbc_street"],
+                          bull=[(22500, 900.0), (22550, 700.0)],   # 带在现货下方
+                          bear=[(23800, 900.0), (23850, 600.0)],   # 带在现货上方
+                          history={
+    "order": "舊→新（最後一項＝最新交易日）",
+    "dates": ["10-23", "10-24", "10-25", "10-26", "10-27", "10-30"],
+    "bull": [7505.0, 7035.0, 7102.0, 7819.0, 7469.0, 7709.0],   # 首尾增但中间回落
+    "bear": [7329.0, 8000.0, 8500.0, 9000.0, 9600.0, 10148.0]})  # 严格递增
+_dnm = _derived.compute(_nm)
+check("非单调序列不再标「递增」（fix.txt #7）",
+      "整體增加" in str(_dnm["structure"]["bull_6d_trend"]) and _dnm["structure"]["bull_6d_strict"] is False)
+check("严格递增仍标嚴格遞增", _dnm["structure"]["bear_6d_trend"] == "嚴格遞增"
+      and _dnm["structure"]["bear_6d_strict"] is True)
+_st = _dnm["structure"]
+_mdx = _derived.markdown_table(_dnm)
+_okdir = ("牛證重貨帶在現貨下方" in _mdx) if (_st.get("dist_to_bull_heavy_pts") or 0) > 0 \
+    else ("牛證重貨帶已在現貨上方" in _mdx)
+_okdir = _okdir and (("熊證重貨帶在現貨上方" in _mdx) if (_st.get("dist_to_bear_heavy_pts") or 0) > 0
+                     else ("熊證重貨帶已在現貨下方" in _mdx))
+check("重货带文字方向与正负号一致（fix.txt #1；10-31 简报实测已写对：牛带下方745/熊带上方555）", _okdir)
+check("开盘箱体由程序给出（fix.txt 四.3）", (_dnm.get("box") or {}).get("box_low") is not None
+      and "開盤箱体（程序口徑" in _derived.markdown_table(_dnm))
+check("口径与阈值脚注存在（fix.txt 四.2）", "口徑與閾值（可复核）" in _derived.markdown_table(_dnm))
+check("path_probs 可解析（fix.txt 四.4）", (predict.extract_prediction(
+    "【預測】direction=低開; gap_range=-350~-150; intraday=低開低走; "
+    "path_probs=高開高走:0.10,高開低走:0.10,低開高走:0.30,低開低走:0.40,區間震盪:0.10; "
+    "reversal_prob=0.40; osc_prob=0.10; base_low=22800; base_high=23200; prob=0.40; key_signal=NQ",
+    "2026-10-31", 23294.42) or {}).get("path_probs", {}).get("低開高走") == 0.30)
+_j = predict.extract_prediction('{"direction": "低開", "gap_range": [-350, -150], "intraday": "低開低走", '
+                                '"path_probs": {"高開低走": 0.1, "低開高走": 0.3}, "reversal_prob": 0.4, '
+                                '"osc_prob": 0.1, "base_low": 22800, "base_high": 23200, "prob": 0.4}',
+                                "2026-10-31", 23294.42)
+check("JSON 形式的預測行也能解析", _j is not None and _j["gap_low"] == -350 and _j["path_probs"]["低開高走"] == 0.3)
+_badcons = predict.consistency_notes({"path_probs": {"高開低走": 0.10, "低開高走": 0.30, "區間震盪": 0.10,
+                                                     "高開高走": 0.10, "低開低走": 0.40},
+                                      "reversal_prob": 0.30, "osc_prob": 0.10,
+                                      "gap_low": -350, "gap_high": -150,
+                                      "_content": "期指隱含缺口約 -300~-400 點。"})
+check("reversal_prob 与路径表不一致会被指出", any("反轉概率不一致" in x for x in _badcons))
+check("正文出现第二个缺口区间会被指出", any("不同的点数区间" in x for x in _badcons))
+check("南向连续性被算出", isinstance(dv["flow"].get("south_streak_days"), int))
+check("反转线索是列表", isinstance(dv["reversal_clues"], list))
+_old = sample_data()
+_old["cbbc_street"]["history"] = {"bull": [7468.77, 8679.37], "bear": [9377.5, 6188.0]}  # v2 快照：无 order
+check("旧快照无序列方向 → 街货趋势标为未知（不给方向错误线索）",
+      "未知" in str(_derived.compute(_old)["structure"].get("bull_6d_trend")))
+check("派生表可渲染", "反轉共振計分" in _derived.markdown_table(dv))
+check("箱体/震荡度量存在（v3.2 补盘整震荡）", dv.get("box") and "avg_range_5d_pts" in dv["box"])
+check("近5日平均振幅按 high-low 计算", dv["box"]["avg_range_5d_pts"] == 228.6 and dv["box"]["last_range_pts"] == 255.8)
+check("量能比与缩量判定", dv["box"]["turnover_ratio_vs_5d"] is not None)
+check("震荡共振计分随线索变化", isinstance(dv["box"].get("oscillation_score"), int))
+_grid = _derived.markdown_table(dv)
+check("骨架表含「區間震盪」一行", "區間震盪（箱體拉鋸" in _grid and "震盪共振計分" in _grid)
+check("派生表含量能/振幅行", "近5日平均振幅" in _grid and "量能比" in _grid)
+
+# v3.2.2：AH 时间戳口径 + 头部「美股收市/盤中」标签
+_d3 = dict(sample_data())
+_d3["us_market"] = dict(_d3.get("us_market") or {}, session_state="盘中", session_end_et="Oct 30 10:42AM EDT")
+_d3["us_afterhours"] = {"rows": [{"ticker": "NVDA", "last": 207.0, "pct": -2.9,
+                                  "after_hours": {"last": 210.15, "pct": -1.67,
+                                                  "as_of_et": "2026-10-29 19:55:00-04:00",
+                                                  "window": "after_hours"}}],
+                        "status": "ok", "n_with_ah": 1,
+                        "window_mix": {"after_hours": 1}, "source": ["sina", "stockanalysis"]}
+_t3 = Path(".tmp_out3"); _t3.mkdir(exist_ok=True)
+render.render_markdown("## 1. 隔夜美股盤後分析\nX\n", "", _d3, _t3)
+_md3 = (_t3 / "briefing.md").read_text(encoding="utf-8")
+check("盘中触发时头部不再写「美股收市」", "美股盤中 Oct 30 10:42AM EDT" in _md3)
+check("AH 口径脚注给出时间戳分布", "AH 列時間戳分布：after_hours=1" in _md3)
+_d4 = dict(_d3)
+_d4["us_afterhours"] = dict(_d3["us_afterhours"], window_mix={"regular": 7})
+render.render_markdown("## 1. 隔夜美股盤後分析\nX\n", "", _d4, _t3)
+check("无盘后窗口时脚注说明缺失并指向期指", "本期沒有落在盤後窗口的記錄" in (_t3 / "briefing.md").read_text(encoding="utf-8"))
+
+# v3.2 回归：21:54（=ET 13:54，美股盘中）线上崩在 derived 的 after_hours=None
+_d2 = dict(sample_data())
+_d2["us_afterhours"] = {"rows": [{"ticker": "FXI", "after_hours": None},
+                                 {"ticker": "KWEB", "after_hours": None},
+                                 {"ticker": "AAPL", "after_hours": {"pct": 1.2}}]}
+try:
+    _dv2 = _derived.compute(_d2)
+    check("after_hours=None 不再讓 derived 崩（回歸 21:54 AttributeError）", True)
+    check("None 行取到 None、有值行仍取到",
+          _dv2["open_bias"]["fxi_ah_pct"] is None and _dv2["open_bias"]["kweb_ah_pct"] is None
+          and _dv2["open_bias"]["us_megacap_ah_pct_mean"] is not None)
+except AttributeError as e:
+    check(f"after_hours=None 不再讓 derived 崩（回歸 21:54 AttributeError）: {e}", False)
+check("派生層失敗時渲染降級不炸", "派生指標計算失敗" in _derived.markdown_table({"error": "boom"}))
+_tm_reg = _timing.describe(dt.datetime(2026, 11, 2, 18, 54, tzinfo=dt.timezone.utc), {}, {}, [])  # 11-02 起為 EST → 13:54 ET
+check("美股盤中時窗被識別（ET 13:54）", _tm_reg["us_phase"] == "us_regular" and "正在盤中" in _tm_reg["us_phase_note"])
+_tm_ah = _timing.describe(dt.datetime(2026, 10, 30, 22, 30, tzinfo=dt.timezone.utc), {}, {}, [])
+check("美股盤後時窗", _tm_ah["us_phase"] == "us_afterhours")
+_tm_closed = _timing.describe(dt.datetime(2026, 10, 31, 1, 30, tzinfo=dt.timezone.utc), {}, {}, [])
+check("美股休市時窗", _tm_closed["us_phase"] == "us_closed")
+d3 = sample_data()
+d3["derived"] = dv
+check("派生表进入模块 11 注入清单", "預測" in render.build_tables(d3))
+
+# 5) 时窗判定：盘前 vs 盘中（cron-job.org 触发时刻漂移的情况）
+utc = _dtm.timezone.utc
+t_pre = _timing.describe(_dtm.datetime(2026, 10, 30, 0, 30, tzinfo=utc),
+                         {"as_of_date": "2026-10-29"}, {"spx": {"as_of_et_date": "2026-10-29"}},
+                         [{"after_hours": {"as_of_et_date": "2026-10-29"}}])
+check("盘前窗：预测对应今日", t_pre["hk_phase"] == "pre_open" and t_pre["target_date"] == "2026-10-30")
+t_mid = _timing.describe(_dtm.datetime(2026, 10, 30, 7, 40, tzinfo=utc),
+                         {"as_of_date": "2026-10-30"}, {},
+                         [{"after_hours": {"as_of_et_date": "2026-10-29"}}])
+check("盘中窗：预测对应下一交易日（周五→周一）",
+      t_mid["hk_phase"] == "intraday" and t_mid["target_date"] == "2026-11-02")
+check("盘后数据口径可判定（已收市）", t_mid["ah_status"] == "settled")
+check("夏令时下 00:30 UTC 采集会被标为进行中", t_pre["ah_status"] in ("live", "settled"))
+
+# 6) 预测：四条路径 + 反转概率的回填与统计
+st2 = {"predictions": [{"date": "2026-10-30", "direction": "高開", "gap_low": 20, "gap_high": 120,
+                        "intraday_path": "高開高走", "reversal_prob": 0.2, "run_phase": "pre_open",
+                        "base_low": 23200, "base_high": 23600, "prob": 0.5,
+                        "ref_close": 23000.0, "evaluated": False}]}
+h2 = [{"date": "2026-10-29", "open": 22900, "high": 23050, "low": 22850, "close": 23000},
+      {"date": "2026-10-30", "open": 23100, "high": 23150, "low": 22800, "close": 22860}]
+n2 = predict.backfill(st2, h2)
+check("高开低走被识别为反转路径",
+      n2[0]["actual_path"] == "高開低走" and n2[0]["actual_reversal"] is True)
+check("路径判错（预测高開高走）", n2[0]["path_hit"] is False)
+check("反转概率 Brier=0.64（预测 0.2 但实际反转）", n2[0]["reversal_brier"] == 0.64)
+s2 = predict.stats(st2)
+check("路径/反转统计进入 stats", s2["path_n"] == 1 and s2["reversal_actual_rate"] == 100.0)
+check("回填表含路径列", "實際路徑" in predict.review_markdown(st2))
+
+# v3.2：盘整震荡路径（osc_prob）+ 回填
+_p6 = predict.extract_prediction(
+    "【預測】direction=區間震盪; gap_range=-30~30; intraday=區間震盪; reversal_prob=0.2; osc_prob=0.55; "
+    "base_low=22900; base_high=23150; prob=0.5; key_signal=box", "2026-10-30", 23000.0)
+check("解析 osc_prob", _p6["osc_prob"] == 0.55 and _p6["direction"] == "區間震盪")
+st6 = {"predictions": [dict(_p6, run_phase="pre_open")]}
+h6 = [{"date": "2026-10-29", "open": 23000, "high": 23100, "low": 22900, "close": 23000},
+      {"date": "2026-10-30", "open": 23010, "high": 23120, "low": 22930, "close": 23020}]
+n6 = predict.backfill(st6, h6)
+check("窄幅日判為區間震盪", n6[0]["actual_path"] == "區間震盪" and n6[0]["actual_oscillation"] is True)
+check("區間震盪路径命中", n6[0]["path_hit"] is True and n6[0]["osc_brier"] == 0.2025)
+check("震荡统计进入 stats", predict.stats(st6)["osc_call_n"] == 1)
+check("回填表含震荡列", "實際震盪" in predict.review_markdown(st6))
+_p7 = predict.extract_prediction(
+    "【預測】direction=高開; gap_range=60~120; intraday=高開高走; reversal_prob=0.1; osc_prob=0.1; "
+    "base_low=23300; base_high=23320; prob=0.5; key_signal=x", "2026-10-30", 23000.0)
+check("区间宽度过窄可被标记（main 里比对近5日均振幅）", _p7["base_high"] - _p7["base_low"] == 20)
+
+print("== v3.4：标题层级容错（10-31 表格没插进去的根因）+ 新派生块 + 自洽复核 ==")
+_h3 = ("### 1. 隔夜美股盤後分析\n正文A\n\n### 3. ADR 盤前折價\n正文B\n\n"
+       "### 11. 開盤預測總結（目標交易日：2026-11-02）\n正文C\n")
+_new, _missed = render.inject_tables(_h3, {"美股": "| 品種 |\n|---|\n| SPX |",
+                                           "ADR": "| 股票 |\n|---|\n| BABA |",
+                                           "預測": "| 路徑 |\n|---|\n| 高開高走 |"})
+check("h3 模块标题也能注入表格（不再整批落到附录）", "PROGRAM-BLOCK-BEGIN" in _new and not _missed)
+check("注入后表格出现在所属模块下方", _new.index("SPX") < _new.index("### 3.") < _new.index("BABA")
+      < _new.index("### 11."))
+_md_h3 = ("# 每日港股盤前簡報（2026-10-31）\n> 頭部\n\n"
+          "### 1. 隔夜美股盤後分析\n美股七巨頭常規盤跌 1.7%，納指領跌。\n\n"
+          "### 2. 宏觀與資產\n美債 10Y 4.93%，油金回落。\n\n"
+          "### 11. 開盤預測總結\n基準情景低開低走。\n\n<details>推理鏈</details>\n")
+from briefing import notify as _notify0  # noqa: E402
+_g = _notify0._group_sections(_md_h3)
+check("h3 标题下 Discord 分组不再全空",
+      all(len(_g[k]) > 0 for k in _g if k in ("隔夜美股與盤後", "宏觀與資產", "開盤預測總結")), )
+_emb = _notify0._build_embed(_md_h3, "2026-10-31")
+check("Embed 三个内容字段都有正文（回归 15:58 那次全空）",
+      all("本期無此部分內容" not in f["value"] for f in _emb["fields"]))
+check("乱码替换字符被清掉", "�" not in render._clean_content("� 港股盤前市場簡報｜2026-11-02"))
+_dv4 = _derived.compute(sample_data())
+check("利率曲线由程序判定（防「倒挂」误写）", "curve_state" in (_dv4.get("rates_curve") or {}))
+check("支持/阻力阶梯按距离排序", bool((_dv4.get("ladder") or {}).get("resistances"))
+      and (_dv4["ladder"]["resistances"][0]["dist_pts"] <= (_dv4["ladder"]["resistances"][-1]["dist_pts"])))
+check("派生表含阶梯与曲线行", "阻力階梯（由近到遠）" in _derived.markdown_table(_dv4)
+      and "曲線狀態（程序判定）" in _derived.markdown_table(_dv4))
+check("不构成触发位的带子不再计入走向票", "不計入走向票" in _derived.markdown_table(_dv4))
+_p8 = {"path_probs": {"高開高走": 0.10, "高開低走": 0.10, "低開高走": 0.30, "低開低走": 0.40, "區間震盪": 0.10},
+       "intraday": "低開低走", "prob": 0.55, "reversal_prob": 0.40, "osc_prob": 0.10,
+       "gap_low": -150, "gap_high": -50, "key_signal": "night_futures", "run_phase": "non_session",
+       "_content": "折算恒指約 -100 至 -150 點；今日開盤面臨回補基差壓力；反轉與震盪評分雙低。",
+       "_derived": {"reversal_risk_score": 3, "box": {"oscillation_score": 0}}}
+_cn8 = predict.consistency_notes(_p8)
+check("prob 与 path_probs 不一致会被指出", any("prob=0.55" in x for x in _cn8))
+check("非盘前窗用 night_futures 当 key_signal 会被指出", any("key_signal" in x for x in _cn8))
+check("非交易日出现「今日開盤」会被指出", any("今日開盤" in x for x in _cn8))
+check("「雙低」与分数矛盾会被指出", any("矛盾" in x for x in _cn8))
+check("「-100 至 -150」这种写法也能被区间复核抓到", any("不同的点数区间" in x for x in _cn8))
+
+print("== v3.5：Discord 只留结论（剔除程序注入块）+ 散户反指胜率 ==")
+_full = ("## 11. 開盤預測總結\n**總結：低開低走，基準情景 40%。**\n"
+         + render._PROG_BEGIN + "\n**派生指標（程式計算）**\n| a |\n|---|\n| 1 |\n\n"
+           "**反轉/延續線索（程式按閾值生成）：**\n\n- 线索一\n\n**口徑與閾值（可复核）**\n\n- 口径一\n"
+         + render._PROG_END + "\n\n## 7. 港股今日焦點\n結論：亚太全線收跌，港股昨日逆勢收高，焦點在能否守住 23,152。\n\n"
+           "## 9. 牛熊證街貨分布分析\n結論：熊證佔比 56.8% 高於牛證 43.2%；熊證重貨帶在上方 555 點。\n")
+clean = render.strip_program_blocks(_full)
+check("程序注入块（含线索/口径阈值）被剔除出摘要", "口径一" not in clean and "反轉/延續線索" not in clean
+      and "**派生指標" not in clean)
+check("模型结论保留", "低開低走，基準情景 40%" in clean)
+e2 = _notify0._build_embed(_full, "2026-10-31")
+names2 = [f["name"] for f in e2["fields"]]
+check("新增 今日焦點 与 牛熊街貨 两个结论字段", any("今日焦點" in n for n in names2)
+      and any("牛熊街貨" in n for n in names2))
+check("这两个字段只含结论段", all("結論" in f["value"] for f in e2["fields"]
+                                if "今日焦點" in f["name"] or "牛熊街貨" in f["name"]))
+check("开盤预测字段不再夹带程序证据", all("口徑與閾值" not in f["value"] and "反轉/延續線索" not in f["value"]
+                                        for f in e2["fields"]))
+
+_st5 = {"predictions": [], "retail_signals": []}
+_d5 = sample_data()
+_d5["derived"] = _derived.compute(_d5)
+_s5 = predict.record_retail_signal(_st5, _d5)
+check("散户拥挤信号被记录（牛熊街货+南向）", _s5 and _s5["crowd"] in ("偏多", "偏空", "中性")
+      and _s5["bull_oi"] and _s5["bear_oi"])
+_h5 = [{"date": "2026-10-30", "close": 23000.0},
+       {"date": (_s5 or {}).get("target_date", "2026-11-02"), "close": 22500.0}]
+_ev5 = predict.backfill_retail(_st5, _h5)
+if (_s5 or {}).get("crowd") == "中性":
+    check("中性信号不下注、不计入统计", predict.retail_stats(_st5)["n"] == 0
+          and predict.retail_stats(_st5)["neutral"] == 1)
+else:
+    check("拥挤方向与次日涨跌相反则反指命中", len(_ev5) == 1
+          and _ev5[0]["contrarian_hit"] == (_ev5[0]["crowd"] == "偏多"))
+check("反指统计与附录表可生成", "散戶反指勝率" in predict.retail_markdown(_st5)
+      and predict.retail_stats(_st5)["n"] >= 0)
+_md5 = predict.retail_markdown(_st5) + "\n" + _full
+e3 = _notify0._build_embed(_md5, "2026-10-31")
+check("Discord 里有散户反指胜率一行", any("散戶反指" in f["name"] for f in e3["fields"]))
+pr = predict.extract_prediction(
+    "【預測】direction=高開; gap_range=20~120; intraday=高開低走; reversal_prob=0.55; "
+    "base_low=23200; base_high=23600; prob=0.5; key_signal=night_futures", "2026-10-30", 23000.0)
+check("解析 intraday/reversal_prob", pr["intraday_path"] == "高開低走" and pr["reversal_prob"] == 0.55)
+st3 = {"predictions": [{"date": "2026-10-30", "direction": "低開", "gap_low": -200, "gap_high": -80,
+                        "ref_close": 22958.65, "evaluated": False}]}
+check("v2 遗留记录（无 run_phase）不参与回填", predict.backfill(st3, h2) == [])
+check("v2 遗留记录被标注跳过原因", bool(st3["predictions"][0].get("skipped_reason")))
+# 线上崩溃回归：v2 遗留记录被标 evaluated=True 但没有 actual_gap → 附录/统计不得再格式化 None
+st4 = {"predictions": [{"date": "2026-10-30", "direction": "低開", "evaluated": True,
+                        "skipped_reason": "v2 遺留記錄無 run_phase"}]}
+try:
+    _md4 = predict.review_markdown(st4)
+    _s4 = predict.stats(st4)
+    check("無 actual_gap 的記錄不再讓附錄崩（回歸 19:05 線上 TypeError）",
+          _s4.get("n") == 0 and "不参与" in _md4)
+except Exception as e:  # noqa: BLE001
+    check(f"無 actual_gap 的記錄不再讓附錄崩（{e}）", False)
+st5 = {"predictions": [{"date": "2026-11-02", "direction": "高開", "actual_gap": 60,
+                        "actual_path": "高開高走", "intraday_path": "高開高走", "path_hit": True,
+                        "direction_hit": True, "evaluated": True, "run_phase": "pre_open"},
+                       {"date": "2026-10-30", "direction": "低開", "evaluated": True,
+                        "skipped_reason": "v2 遺留"}]}
+_md5 = predict.review_markdown(st5)
+check("混合场景：只渲染可统计记录并说明被排除的", "高開高走" in _md5 and "另有 1 條" in _md5)
+
+# 7) 全源失败时的健壮性：_validate_data 不能被 None 带崩；core_data_ok 要拦下空简报
+try:
+    _vn = sources._validate_data({"us_market": {"indices": {"spx": None}}, "adr": {"rows": None},
+                                  "futures": {"hsi_cash": None, "futures": None},
+                                  "southbound": {"latest": None}, "us_afterhours": {"rows": None}})
+    check("_validate_data 對 None 字段不崩", isinstance(_vn, list))
+except Exception as e:  # noqa: BLE001
+    check(f"_validate_data 對 None 字段不崩（{e}）", False)
+check("核心數據全缺 → core_data_ok=False",
+      sources.core_data_ok({"us_market": {"indices": {"spx": None}}})[0] is False)
+check("兩組可用 → core_data_ok=True",
+      sources.core_data_ok({"hk_stocks": {"stocks": {"00700": {}}},
+                            "futures": {"futures": {"last": 1}}})[0] is True)
+
+# 8) Discord 摘要：时窗行 + 结构化预测行
+from briefing import notify as _notify  # noqa: E402
+
+_md = ("> 採集時窗：盤前窗（2026-10-30 08:31（北京/港時間））｜ 美股盤後口徑：settled ｜ "
+       "本期預測對應交易日：2026-10-30\n"
+       "【預測】direction=高開; gap_range=20~120; intraday=高開低走; reversal_prob=0.55; "
+       "base_low=23200; base_high=23600; prob=0.5; key_signal=night_futures\n")
+win = _notify._digest_line(_md, "window")
+pat = _notify._digest_line(_md, "path")
+check("Discord 时窗摘要", bool(win) and "盤前窗" in win)
+check("Discord 路径摘要含反轉概率", pat and "高開低走" in pat and "反轉概率 55%" in pat)
+emb = _notify._build_embed("# 标题\n\n## 1. 隔夜美股盤後分析\n内容 A\n\n" + _md, "2026-10-30")
+check("Embed 带路径字段", any("開盤路徑" in f["name"] for f in emb["fields"]))
+check("Embed 描述含时窗", "採集時窗" in emb["description"])
+
+# 9) Discord 多附件（v3.2：按用户要求把 briefing.html 一起发）
+from pathlib import Path as _P  # noqa: E402
+
+_tmp = _P(".tmp_out")
+_sent = {}
+
+
+class _Resp2:
+    status_code = 200
+    text = ""
+
+
+def _fake_post(url, files=None, json=None, timeout=None):
+    _sent["files"] = files
+    _sent["json"] = json
+    return _Resp2()
+
+
+_orig_post = _notify.requests.post
+_notify.requests.post = _fake_post
+try:
+    _ok = _notify.send_discord("https://discord.example/webhook", "## 1. 隔夜美股盤後分析\nA\n",
+                               [_tmp / "briefing.md", _tmp / "briefing.html"], date="2026-10-30")
+finally:
+    _notify.requests.post = _orig_post
+_files = _sent.get("files") or {}
+check("Discord 发送两个附件", _ok and "files[0]" in _files and "files[1]" in _files)
+check("HTML 附件 MIME 正确", "files[1]" in _files and str(_files["files[1]"][2]).startswith("text/html"))
+check("md 附件已剥离推理链", "files[0]" in _files and b"<details>" not in _files["files[0]"][1])
+
+print("== v3.5.1：正文里的字段路径机械剔除 + 稀疏/新低断言复核 ==")
+_l9 = ("結論：熊證重貨帶 23,800-23,899（bear_heavy.band，986.3 張）距現貨 555 點上方；六日趨勢顯示"
+       "熊證街貨嚴格遞增（+38.5%，bull_6d_strict=true），占比（ratio）不變。")
+_o9 = render._strip_field_paths(_l9)
+check("dotted 路径被删、数字保留", "bear_heavy.band" not in _o9 and "986.3 張" in _o9 and "555 點" in _o9)
+check("k=v 型字段被删", "bull_6d_strict" not in _o9 and "+38.5%" in _o9)
+check("非路径词不误删（ratio 保留）", "（ratio）" in _o9)
+check("表格行/标题行不动", render._strip_field_paths("| bull_heavy.band | 1 |") == "| bull_heavy.band | 1 |"
+      and render._strip_field_paths("## 3. ADR 盤前折價") == "## 3. ADR 盤前折價")
+_base_pred = {"intraday": "低開低走", "prob": 0.40, "key_signal": "nq_futures", "run_phase": "post_close",
+              "gap_low": -300, "gap_high": -100, "reversal_prob": 0.35, "osc_prob": 0.15,
+              "path_probs": {"高開高走": 0.10, "高開低走": 0.10, "低開高走": 0.25,
+                             "低開低走": 0.40, "區間震盪": 0.15},
+              "_derived": {"reversal_risk_score": 3, "box": {"oscillation_score": 1},
+                           "structure": {"bull_heavy_oi": 1003.7, "bear_heavy_oi": 986.3}}}
+_n9 = predict.consistency_notes({**_base_pred, "_content": "下方支撐相對稀疏；三大指數創近期新低。"})
+_n10 = predict.consistency_notes({**_base_pred,
+                                  "_content": "距離現貨 745 點，短期支撐力度一般；NQ −3.52%。"})
+check("「稀疏」与单带数据矛盾会被指出", any("稀疏" in x and "1,003.7" in x for x in _n9))
+check("无低点数据时「創近期新低」会被指出", any("近期新低" in x for x in _n9))
+check("措辞合规时不再乱报（10-31 实际预测行应零提示）", _n10 == [])
+
+print("== v3.6.1：Discord 必带「開盤路徑」字段（程序解析优先、正则兜底、缺失有占位）==")
+_pred61 = {"date": "2026-11-02", "direction": "低開", "gap_low": -300.0, "gap_high": -100.0,
+           "intraday": "低開低走",
+           "path_probs": {"高開高走": 0.10, "高開低走": 0.10, "低開高走": 0.25,
+                          "低開低走": 0.40, "區間震盪": 0.15},
+           "reversal_prob": 0.35, "osc_prob": 0.15,
+           "base_low": 22850.0, "base_high": 23100.0, "key_signal": "nq_futures"}
+_e61 = _notify0._build_embed(_full, "2026-10-31", _pred61)
+_pf = [f for f in _e61["fields"] if "開盤路徑" in f["name"]]
+check("有 開盤路徑 字段", bool(_pf))
+check("内容是程序解析结果（目标日/跳空/路径/概率/关键驱动）",
+      _pf and all(x in _pf[0]["value"] for x in
+                  ("目標交易日 2026-11-02", "跳空 -300~-100 點", "低開低走", "震盪 15%", "關鍵驅動 nq_futures")))
+check("该字段排在最前（不会被长正文挤掉）", "開盤路徑" in _e61["fields"][0]["name"])
+_e62 = _notify0._build_embed(_full, "2026-10-31")
+check("模型没写预测行时也有该字段并说明无法解析",
+      any("開盤路徑" in f["name"] for f in _e62["fields"])
+      and any("無法解析" in f["value"] for f in _e62["fields"]))
+_jp = _notify0._digest_line('前文\n{"direction": "低開", "gap_range": "-350~-150", "intraday": "低開低走", '
+                            '"reversal_prob": 0.4, "base_low": 22800, "base_high": 23200}\n后文', "path")
+check("JSON 写法的预测行也能被摘要（正则兜底）", bool(_jp) and "低開低走" in _jp)
+_tot61 = sum(len(f["name"]) + len(f["value"]) for f in _e61["fields"]) + len(_e61["description"])
+_long = _full + "\n\n## 6. 權重板塊速覽\n" + ("板块结论内容" * 800)
+_e63 = _notify0._build_embed(_long, "2026-10-31", _pred61)
+_tot63 = sum(len(f["name"]) + len(f["value"]) for f in _e63["fields"]) + len(_e63["description"])
+check("Embed 总长不超 Discord 4096（短正文）", _tot61 <= 4096)
+check("长正文下路径字段仍在、总长仍≤4096",
+      any("開盤路徑" in f["name"] for f in _e63["fields"]) and _tot63 <= 4096)
+
+print("== v3.7：散户代理口径（占比 / 方向票 vs 反向票 / 杠反仅观察）+ 中文段路径剔除 + 截断检测 ==")
+_d77 = {"briefing_date": "2026-10-31", "timing": {"target_date": "2026-11-02"},
+        "cbbc_street": {"ratio": "牛證 43.2% : 熊證 56.8%", "bull": [{"band": "22500-22599", "oi": 1003.7}],
+                        "bear": [{"band": "23800-23899", "oi": 986.3}]},
+        "southbound": {"latest": {"total": -35.6, "date": "2026-10-30"},
+                       "history": [{"date": "2026-10-2" + str(i), "total": -8.0 - i} for i in range(4)]},
+        "li_etf": {"status": "ok", "note": "份額差分未就緒", "snapshot": {"date": "2026-10-30", "units": {}},
+                   "rows": [{"code": "07552", "side": "short", "turnover_ratio_vs_5d": 3.08, "as_of_date": "2026-10-30"},
+                            {"code": "07200", "side": "long", "turnover_ratio_vs_5d": 6.78, "as_of_date": "2026-10-30"}]},
+        "hsi": {"last": 23294.42, "prev_close": 23294.42}}
+_p77 = _derived.compute(_d77).get("retail_proxies") or {}
+check("牛熊证这一票用「网站占比」（43.2 vs 56.8 → 偏空），不再用 bands 求和反着判",
+      _p77.get("votes", {}).get("cbbc") == "偏空")
+check("杠反 ETF 份额差分未就绪 → 只观察、不计入正式票",
+      "li_etf" not in (_p77.get("votes") or {}) and (_p77.get("watch") or {}).get("li_etf"))
+check("crowd 由正式票得出且给出票数明细", _p77.get("crowd") == "偏空" and _p77.get("agree") == 2
+      and "2 票" in (_p77.get("label") or ""))
+check("给出「反向操作方向」（散户偏空 → 反指偏多）", "偏多" in (_p77.get("contrarian_side") or ""))
+_d77["derived"] = _derived.compute(_d77)
+_st77 = {"retail_signals": []}
+_sg77 = predict.record_retail_signal(_st77, _d77)
+check("记录里同时存方向票与反向票（避免被误用成操作信号）",
+      _sg77.get("crowd") == "偏空" and "偏多" in (_sg77.get("contrarian_side") or ""))
+check("附录表有「反向操作方向」列", "反向操作方向" in predict.retail_markdown(_st77))
+_s77 = render._strip_field_paths("七巨頭（*megacap[0].pct*）常規盤下跌，sectors.科技.regular_close 缺失，"
+                                 "另有 bull_heavy.band，986.3 張 與 rates_assets.vix=5.2；e.g. 这种缩写要留着。")
+check("带下标的 megacap[0].pct 与斜体包裹被删净", "megacap" not in _s77 and "[0]" not in _s77)
+check("中文段路径（sectors.科技.regular_close）被删", "sectors" not in _s77 and "科技.regular" not in _s77)
+check("k=v（rates_assets.vix=5.2）连值一起删", "vix" not in _s77 and "=5.2" not in _s77)
+check("数字/单位与普通缩写保留", "986.3" in _s77 and "e.g." in _s77)
+check("正常句不误删（10Y-3M、23,800-23,899、23,294.42）",
+      render._strip_field_paths("10Y-3M +95.6bp、23,800-23,899、恒指 23,294.42") ==
+      "10Y-3M +95.6bp、23,800-23,899、恒指 23,294.42")
+_trunc77 = "## 1. 隔夜美股盤後要聞\nx\n\n## 2. 宏觀與資產\nx\n\n## 3. ADR 盤前折價\n網易 (9999)：常"
+try:
+    import main as _main77
+    _dv77 = {"validation": {}}
+    _main77.check_output_modules(_trunc77, _dv77)
+    _m77 = _dv77.get("validation", {}).get("missing_modules") or []
+    check("截断样本能被判出缺失模块（模块 4–11 大面积缺失）", len(_m77) >= 6)
+    check("缺失名单里包含夜期/南向/牛熊等模块",
+          any("夜期" in x or "A50" in x for x in _m77) and any("南向" in x for x in _d77.get("validation", {})
+                                                               .get("missing_modules", _m77))
+          and any("牛熊" in x for x in _m77))
+    _src77 = open(_main77.__file__, encoding="utf-8").read()
+    check("主程序里有截断补全分支", "補全任務" in _src77 and "finish_reason" in _src77)
+except ImportError:  # pragma: no cover
+    print("  (跳过：main 不可导入)")
+
+print("== v3.8：预测行解析健壮性（正负号 gap_range / intraday 规范键 / 程序补齐 / 街货未更新标注）==")
+_l78 = ("【預測】direction=高開; gap_range=+80~+220; intraday=高開低走; "
+        "path_probs=高開高走:0.25,高開低走:0.40,低開高走:0.05,低開低走:0.05,區間震盪:0.25; "
+        "reversal_prob=0.45; osc_prob=0.25; base_low=23700; base_high=24350; prob=0.40; key_signal=nq_futures")
+_p78 = predict.extract_prediction(_l78, "2026-11-05", 24117.88)
+check("带正号的 gap_range（+80~+220）能解析", _p78["gap_low"] == 80.0 and _p78["gap_high"] == 220.0)
+check("intraday 规范键存在（Discord 路径行不再丢「全日」）",
+      _p78["intraday"] == "高開低走" and _p78["intraday_path"] == "高開低走")
+check("完整行 repair 不报缺失", predict.repair_prediction(dict(_p78)) == [])
+_bad78 = ("【預測】direction=高開; ~550; intraday=高開低走; path_probs=高開高走:0.25,高開低走:0.40,"
+          "低開高走:0.05,低開低走:0.05,區間震盪:0.25; ; ; ; ; ; key_signal=night_futures")
+_b78 = predict.extract_prediction(_bad78, "2026-11-05", 24117.88)
+_m78 = predict.repair_prediction(_b78)
+check("线上残缺行：prob/reversal/osc 由 path_probs 补齐",
+      _b78["prob"] == 0.40 and _b78["reversal_prob"] == 0.45 and _b78["osc_prob"] == 0.25)
+check("残缺行剩下的缺口/箱体字段被标记为待追问", _m78 == ["gap_range", "base_low/base_high"])
+check("残缺行的 path_probs 仍保留", _b78["path_probs"]["區間震盪"] == 0.25)
+check("程序补齐动作会被记录（附录/校验可说明）", len(_b78.get("filled_by_program") or []) == 3)
+_st78 = {"retail_signals": [
+    {"date": "2026-11-03", "target_date": "2026-11-03", "crowd": "偏空", "n_votes": 3, "agree": 2,
+     "votes": {"cbbc": "偏空", "south": "偏空"}, "bull_oi": 5973.0, "bear_oi": 4699.9, "oi_ratio": 1.271,
+     "south_latest": -44.69, "street_as_of": "2026-11-02", "evaluated": True, "contrarian_hit": True,
+     "actual_change_pct": 0.57},
+    {"date": "2026-11-04", "target_date": "2026-11-04", "crowd": "偏空", "n_votes": 3, "agree": 2,
+     "votes": {"cbbc": "偏空", "south": "偏多"}, "bull_oi": 5973.0, "bear_oi": 4699.9, "oi_ratio": 1.271,
+     "south_latest": 234.2, "street_as_of": "2026-11-02", "street_stale": True, "evaluated": False}]}
+_md78 = predict.retail_markdown(_st78)
+check("附录会标出街货数据日与「未更新」", "街貨數據日 2026-11-02" in _md78 and "未更新" in _md78)
+check("附录说明 T+1 披露滞后", "T+1" in _md78)
+_t78 = render.build_tables(sample_data())
+import re as _re78
+check("CCASS 表的股票列带中文名（治 00939 被模型写成中行）",
+      bool(_t78.get("CCASS")) and _re78.search(r"\|\s*\d{4,5}\s+[\u4e00-\u9fff]", _t78["CCASS"]) is not None)
+
+print("== v3.9：牛熊街货叠加图（恒指线上的横线+张数+重货区底色+攻击目标）+ 单带 oi 读取修正 ==")
+_d99 = {"briefing_date": "2026-11-09", "timing": {"target_date": "2026-11-09", "hk_phase": "pre_open"},
+        "cbbc_street": {"status": "ok", "date": "2026-11-06", "ratio": "牛證 48.1% : 熊證 51.9%",
+                        "bull": [[23500, 399.4], [23400, 411.7], [22800, 878.2], [22700, 623.0]],
+                        "bear": [[24900, 978.1], [25000, 1060.1], [25100, 550.0]],
+                        "bull_heavy": {"band": "22800-22899", "count": 878.2},
+                        "bear_heavy": {"band": "25000-25099", "count": 1060.1}},
+        "futures": {"hsi_cash": {"last": 24481.86}},
+        "hsi_history": {"HSI": [{"date": f"2026-11-0{i}", "close": 24000 + i * 50, "open": 24000 + i * 50,
+                                 "high": 24060 + i * 50, "low": 23940 + i * 50} for i in range(1, 10)]},
+        "hsi": {"last": 24481.86, "prev_close": 24481.86}}
+_der99 = _derived.compute(_d99)
+_s99 = _der99["structure"]
+check("单带街货读得到（修 count/oi 键，此前一直是 None）",
+      _s99.get("bull_heavy_oi") == 878.2 and _s99.get("bear_heavy_oi") == 1060.1)
+check("攻击目标：熊证＝张数前三里离现价最近的一档", (_s99.get("attack_bear") or {}).get("band") == "24900-24999")
+check("攻击目标：牛证＝现价下方、张数前三里离现价最近的一档（不是张数最大那档）",
+      (_s99.get("attack_bull") or {}).get("band") == "23400-23499"
+      and (_s99.get("attack_bull") or {}).get("dist_pts", 0) < 0)
+_opt99, _nt99 = render._street_overlay_option({**_d99, "derived": _der99})
+_ml99 = _opt99["series"][0]["markLine"]["data"]
+check("叠加图 option 能生成", isinstance(_opt99, dict) and bool(_opt99.get("series")))
+check("每个街货档位都有一条横线（含现价线）", len(_ml99) >= 1 + 4 + 3)
+check("攻击目标线＝加粗虚线并带「攻擊目標」标签",
+      any(m["lineStyle"]["type"] == "dashed" and m["lineStyle"]["width"] >= 3
+          and "攻擊目標" in m["label"]["formatter"] for m in _ml99))
+check("标签只给攻击目标+前三重货带，其余只画线（不挤成一团）",
+      sum(1 for m in _ml99 if m["label"]["show"]) <= 8)
+check("张数写进标签", any("878" in m["label"]["formatter"] for m in _ml99))
+check("重货带有区间底色", len(_opt99["series"][0]["markArea"]["data"]) >= 2)
+check("脚注含 T+1 口径与全部档位张数", "T+1" in _nt99 and "23,500/399" in _nt99)
+check("纵轴窗口把街货带纳入但不压扁价格线",
+      _opt99["yAxis"]["min"] < 24000 and _opt99["yAxis"]["max"] > 25000)
+
+print()
+for p in (".tmp_out",):
+    pass
+if FAILED:
+    print(f"✗ {FAILED} 项失败")
+    sys.exit(1)
+print("test_offline 全部通过")

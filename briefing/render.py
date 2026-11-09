@@ -514,6 +514,14 @@ def render_html(data: dict, content: str, output_dir) -> None:
     tables = build_tables(data)
     content, missed = inject_tables(content.strip(), tables)
     charts_js = _build_charts_js(data, tables)
+    # v3.9：新增「恒指 × 牛熊街货档位」叠加图（放最前），原条形图保留在后面
+    _ov_opt, _ov_note = _street_overlay_option(data)
+    _ov_box = (
+        '<div class="chart-box"><h3>恒指收市 × 牛熊證街貨檔位（橫線＝收回價區間中點，粗虛線＝攻擊目標）</h3>'
+        '<div id="chart_overlay" class="chart"></div>'
+        f'<p class="note">{_ov_note}</p></div>\n    '
+        if _ov_opt else "")
+    _tgt = ((data.get("timing") or {}).get("target_date") or date)
     body_html = _md_to_html(content)
     if missed:
         extra = "\n\n".join(f"### {k}\n\n{tables[k]}" for k in missed)
@@ -550,10 +558,10 @@ def render_html(data: dict, content: str, output_dir) -> None:
 </head>
 <body>
 <div class="wrap">
-  <h1>每日港股盤前簡報（{date}）</h1>
+  <h1>每日港股盤前簡報（{date} 採集{'' if _tgt == date else f'，預測 {_tgt} 交易日'}）</h1>
   <p class="note">數據時點：港股 {data.get('last_trade_date', '-')} 收盤 ｜ {_uslbl} {sess} ｜ 採集 {data.get('collected_at_utc', '-')} ｜ 採集時窗 {((data.get('timing') or {}).get('hk_phase') or '-')} ｜ 預測對應交易日 {((data.get('timing') or {}).get('target_date') or date)} ｜ 生成：NVIDIA nemotron-3-ultra-550b-a55b</p>
   <div class="charts">
-    <div class="chart-box"><h3>恒指牛熊證街貨分布（收回價指數區間 高→低，牛藍/熊紅）</h3><div id="chart_street" class="chart"></div></div>
+    {_ov_box}<div class="chart-box"><h3>恒指牛熊證街貨分布（收回價指數區間 高→低，牛藍/熊紅）</h3><div id="chart_street" class="chart"></div></div>
     <div class="chart-box"><h3>恒指 / 恒生科技收盤走勢（期現基差見圖內註記，只有最新一期）</h3><div id="chart_trend" class="chart"></div></div>
     <div class="chart-box"><h3>ADR 折溢價：常規盤 vs 延展時段（口徑見表內標注）</h3><div id="chart_adr" class="chart"></div></div>
     <div class="chart-box"><h3>美股七巨頭：常規盤漲幅 vs 延展時段漲幅</h3><div id="chart_ah" class="chart"></div></div>
@@ -681,6 +689,160 @@ def _md_to_html(md: str) -> str:
 # --------------------------------------------------------------------------
 # ECharts
 # --------------------------------------------------------------------------
+def _fnum(s):
+    """浮点安全的取数（v3.9）。注意本模块原有的 _num 只走 int(str(...))，
+    对 24481.86 这类价格会返回 None —— 叠加图取收盘价/现价必须用这个。"""
+    try:
+        if s is None or isinstance(s, bool):
+            return None
+        return float(str(s).replace(",", "").replace("%", ""))
+    except (TypeError, ValueError):
+        return None
+
+
+def _norm_street_bands(rows: Any) -> list:
+    """把牛熊街货档位统一成 [{band_low, band, oi}]（源格式是 [[100 点档位下沿, 张数], …]）。"""
+    outb: list = []
+    for r in rows or []:
+        k = v = None
+        if isinstance(r, dict):
+            k = r.get("band") or r.get("strike") or r.get("low")
+            v = r.get("oi") if r.get("oi") is not None else r.get("count")
+            k = str(k).split("-")[0] if k is not None else None
+        elif isinstance(r, (list, tuple)) and len(r) >= 2:
+            k, v = r[0], r[1]
+        k2, v2 = _fnum(k), _fnum(v)
+        if k2 and v2 is not None:
+            low = int(k2) // 100 * 100
+            outb.append({"band_low": low, "band": f"{low}-{low + 99}", "oi": float(v2)})
+    return outb
+
+
+def _street_overlay_option(data: dict):
+    """v3.9 新显示模式：把牛熊街货档位叠加在恒指收市走势上（用户要求）。
+
+    读法：横线＝该 100 点档位的中点（牛蓝／熊红，线宽随张数增加）；浅色区间底色＝该侧张数前三的
+    重货带；**加粗虚线＋「攻擊目標」标签＝该侧重货带里离现价最近的一档**——牛证在现价下方（回落至此
+    易杀牛）、熊证在现价上方（上破至此易杀熊），因为离得近的重货带更容易被当成靶子。
+    返回 (option, 脚注文字)；数据不足时返回 (None, "")。
+    """
+    st = ((data.get("derived") or {}).get("structure") or {})
+    cs = data.get("cbbc_street") or {}
+    if cs.get("status") != "ok":
+        return None, ""
+    hist = ((data.get("hsi_history") or {}).get("HSI")) or []
+    rows = [r for r in hist if _fnum(r.get("close")) is not None]
+    bull = st.get("bull_bands") or _norm_street_bands(cs.get("bull"))
+    bear = st.get("bear_bands") or _norm_street_bands(cs.get("bear"))
+    if len(rows) < 3 or not (bull or bear):
+        return None, ""
+    dates = [r.get("date") for r in rows]
+    closes = [float(_fnum(r.get("close"))) for r in rows]
+    fut = (data.get("futures") or {}).get("hsi_cash") or {}
+    spot = _fnum(fut.get("last")) or closes[-1]
+    bull_top = sorted(bull, key=lambda b: b["oi"], reverse=True)[:3]
+    bear_top = sorted(bear, key=lambda b: b["oi"], reverse=True)[:3]
+    heavy = bull_top + bear_top
+    pmin, pmax = min(closes + [float(spot)]), max(closes + [float(spot)])
+    # 纵轴窗口：尽量把重货带纳入，但离价格太远（>2200 点）的不硬拉，改由脚注列出，
+    # 否则价格线会被压成一条直线（图表空间预算原则：宁可少画，不缩字号）。
+    CAP = 2200.0
+    lo_want = min(pmin, *[b["band_low"] + 50 for b in bull_top]) if bull_top else pmin
+    hi_want = max(pmax, *[b["band_low"] + 50 for b in bear_top]) if bear_top else pmax
+    ymin = max(lo_want, pmin - CAP) - 120
+    ymax = min(hi_want, pmax + CAP) + 120
+    inside = [b for b in (bull + bear) if ymin <= b["band_low"] + 50 <= ymax]
+    outside_heavy = [b for b in heavy if not (ymin <= b["band_low"] + 50 <= ymax)]
+
+    max_oi = max([b["oi"] for b in inside] + [1.0])
+    atk = {(st.get("attack_bull") or {}).get("band"), (st.get("attack_bear") or {}).get("band")}
+    top_bands = {b["band"] for b in (bull_top + bear_top)}
+    ml_data = []
+    for b in inside:
+        mid = b["band_low"] + 50
+        side = "bull" if b in bull else "bear"
+        is_atk = b["band"] in atk
+        # 空间预算：只有「攻击目标 + 该侧张数前三 + 现价」写文字标签，其余只画线，
+        # 悬停/脚注给数字（16 条线全带标签会把图挤成一团，反而看不清）。
+        labelled = is_atk or b["band"] in top_bands
+        ml_data.append({
+            "yAxis": mid,
+            "lineStyle": {"color": (config.CHART_STYLE["bull_color"] if side == "bull"
+                                    else config.CHART_STYLE["bear_color"]),
+                          "width": (3.2 if is_atk else 1.0 + 2.2 * (b["oi"] / max_oi)),
+                          "type": ("dashed" if is_atk else "solid"),
+                          "opacity": 0.95 if is_atk else 0.75},
+            "label": {
+                "show": bool(labelled),
+                "position": ("insideStartTop" if side == "bull" else "insideEndTop"),
+                "fontSize": 10,
+                "color": (config.CHART_STYLE["bull_color"] if side == "bull"
+                          else config.CHART_STYLE["bear_color"]),
+                "formatter": (f"{'攻擊目標 ' if is_atk else ''}"
+                              f"{'牛' if side == 'bull' else '熊'} {b['band']}｜{b['oi']:,.0f} 張"
+                              f"｜距現貨 {mid - spot:+,.0f}"),
+            },
+        })
+    # 重货带底色提示（该侧张数前三，且在窗口内）
+    ar = [{"itemStyle": {"color": (config.CHART_STYLE["bull_color"] if b in bull_top
+                                   else config.CHART_STYLE["bear_color"]), "opacity": 0.10},
+           "yAxis": [b["band_low"], b["band_low"] + 100]}
+          for b in heavy if ymin <= b["band_low"] + 50 <= ymax]
+
+    option: dict[str, Any] = {
+        "title": {"text": "", "show": False},
+        "grid": {"left": 74, "right": 88, "top": 28, "bottom": 46},
+        "tooltip": {"trigger": "axis", "confine": True,
+                    "formatter": ("function(ps){var d=ps[0].axisValue+'：恒指收市 '+ps[0].value;"
+                                  "return d;}")},
+        "xAxis": {"type": "category", "data": dates, "boundaryGap": False,
+                  "axisLabel": {"fontSize": 10, "interval": "auto"}},
+        "yAxis": {"type": "value", "min": round(ymin, 0), "max": round(ymax, 0),
+                  "scale": True, "axisLabel": {"fontSize": 10,
+                                               "formatter": "function(v){return v.toLocaleString();}"},
+                  "splitLine": {"lineStyle": {"color": "#EEEEEE"}}},
+        "series": [{
+            "name": "恒指收市", "type": "line", "data": closes, "smooth": False,
+            "symbol": "circle", "symbolSize": 4,
+            "lineStyle": {"color": config.CHART_STYLE["spot_color"], "width": 1.6},
+            "itemStyle": {"color": config.CHART_STYLE["spot_color"]},
+            "markLine": {"silent": True, "symbol": "none",
+                         "data": ([{"yAxis": float(spot),
+                                    "lineStyle": {"color": "#111827", "width": 1, "type": "dotted"},
+                                    "label": {"show": True, "position": "insideEndBottom",
+                                              "fontSize": 10, "color": "#111827",
+                                              "formatter": f"現貨 {float(spot):,.0f}"}}] + ml_data)},
+            "markArea": {"silent": True, "data": ar},
+        }],
+    }
+    notes = [f"線＝牛熊證收回價 100 點區間的中點（張數標在線旁，線粗＝張數多）；"
+             "底色＝該側張數前三的重貨帶；"]
+    ab, abe = st.get("attack_bull"), st.get("attack_bear")
+    if ab:
+        notes.append(f"牛證攻擊目標 {ab['band']}（{ab['oi']:,.0f} 張，距現貨 {ab['dist_pts']:+,.0f} 點，"
+                     f"回落至此易殺牛）；")
+    if abe:
+        notes.append(f"熊證攻擊目標 {abe['band']}（{abe['oi']:,.0f} 張，距現貨 {abe['dist_pts']:+,.0f} 點，"
+                     f"上破至此易殺熊）；")
+    if outside_heavy:
+        notes.append("超出本圖縱軸範圍、未画線的重貨帶："
+                     + "、".join(f"{('牛' if b in bull_top else '熊')} {b['band']}（{b['oi']:,.0f} 張）"
+                                for b in outside_heavy) + "；")
+    def _band_list(rows_, side_label):
+        items = sorted([b for b in rows_ if ymin <= b["band_low"] + 50 <= ymax],
+                       key=lambda b: b["band_low"], reverse=True)
+        if not items:
+            return ""
+        return (f"{side_label}（由高到低，張數）："
+                + " · ".join(f"{b['band_low']:,}/{b['oi']:,.0f}" for b in items))
+    _lst = "；".join(x for x in (_band_list(bull, "牛證線"), _band_list(bear, "熊證線")) if x)
+    if _lst:
+        notes.append(_lst + "。")
+    notes.append(f"街貨張數為 T+1 披露（數據日 {cs.get('date') or '-'}），全场占比 "
+                 f"{cs.get('ratio') or '—'}。位置描述只说明「哪边离得近」，不构成方向预测。")
+    return option, " ".join(notes)
+
+
 def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
     street = data.get("cbbc_street", {})
     hist = data.get("hsi_history", {})
@@ -756,6 +918,11 @@ def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
             "yAxis": {"type": "category", "show": False},
             "series": [],
         }))
+
+    # ---- 图1b（v3.9）：恒指收市 × 牛熊街货档位（叠加显示，攻击目标加粗虚线）----
+    _ov, _ = _street_overlay_option(data)
+    if _ov:
+        js.append(_echarts_init("chart_overlay", _ov))
 
     # ---- 图2：恒指/恒生科技收盘走势（v3.3：日 K 已扩到 12 根；基差只有一个现值，不再挂进每日 tooltip） ----
     dates = [r["date"] for r in hist.get("HSI", [])]

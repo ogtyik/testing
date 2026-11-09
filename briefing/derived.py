@@ -297,11 +297,69 @@ def compute(data: dict) -> dict:
                               "spot": spot, "basis": basis}
     # v3.4（fix.txt 一.4）：「牛证重货带相对稀疏」这种说法要靠单带量与总街货两个数支撑，
     # 实测牛证单带 1,003.7 张 > 熊证单带 986.3 张，但牛证总街货 < 熊证总街货 —— 两者不能混为一谈。
-    _bo, _so = _num((cs.get("bull_heavy") or {}).get("oi")), _num((cs.get("bear_heavy") or {}).get("oi"))
+    # v3.9 修正：源头给的重货带是 {"band":…, "count":…}，不是 {"oi":…}。读错键让
+    # bull_heavy_oi/bear_heavy_oi 一直是 None → band_oi_note、「稀疏」矛盾复核、
+    # 以及街货图上的重货带张数全都静默失效（11-02~11-09 每天如此）。
+    def _heavy_oi(h: Any) -> Optional[float]:
+        h = h or {}
+        v = h.get("oi")
+        if v is None:
+            v = h.get("count")
+        return _num(v)
+
+    _bo, _so = _heavy_oi(cs.get("bull_heavy")), _heavy_oi(cs.get("bear_heavy"))
     struct["bull_heavy_oi"], struct["bear_heavy_oi"] = _bo, _so
     _bt = sum(v for _, v in (cs.get("bull") or []) if isinstance(v, (int, float)))
     _st = sum(v for _, v in (cs.get("bear") or []) if isinstance(v, (int, float)))
     struct["bull_total_oi"], struct["bear_total_oi"] = round(_bt, 1), round(_st, 1)
+    struct["listed_bands_note"] = ("此處合計＝街貨圖展示的 10 檔合計，不是全场街貨；"
+                                   "全场口径以網站披露的占比為準")
+    _pcts = [float(x) for x in re.findall(r"([0-9.]+)\s*%", str(cs.get("ratio") or ""))]
+    if len(_pcts) >= 2:
+        struct["bull_share_pct"], struct["bear_share_pct"] = _pcts[0], _pcts[1]
+
+    # v3.9：为「把牛熊街货叠加到恒指图上」准备的数据层（归一化档位 + 攻击目标候选）。
+    # 攻击目标的定义：该侧**张数前三**的档位里，离现价最近的那一档——牛证在现价下方（下破可杀牛）、
+    # 熊证在现价上方（上破可杀熊）。这不是预测，只是「哪一边更容易被当靶子打」的位置描述。
+    def _bands_of(rows: Any) -> list:
+        outb: list = []
+        for r in (rows or []):
+            k = v = None
+            if isinstance(r, dict):
+                k = r.get("band") or r.get("strike") or r.get("low")
+                v = r.get("oi") if r.get("oi") is not None else r.get("count")
+                k = str(k).split("-")[0] if k is not None else None
+            elif isinstance(r, (list, tuple)) and len(r) >= 2:
+                k, v = r[0], r[1]
+            k2, v2 = _num(k), _num(v)
+            if k2 and v2 is not None:
+                low = int(k2) // 100 * 100
+                outb.append({"band_low": low, "band": f"{low}-{low + 99}", "oi": float(v2)})
+        return outb
+
+    struct["bull_bands"], struct["bear_bands"] = _bands_of(cs.get("bull")), _bands_of(cs.get("bear"))
+
+    def _nearest_target(bands: list, side: str) -> Optional[dict]:
+        if not bands or spot is None:
+            return None
+        top = sorted(bands, key=lambda b: b["oi"], reverse=True)[:3]
+        if side == "bear":
+            cand = [b for b in top if b["band_low"] >= spot]
+            pick = min(cand, key=lambda b: b["band_low"] - spot) if cand else max(top, key=lambda b: b["band_low"])
+        else:
+            cand = [b for b in top if b["band_low"] + 99 <= spot]
+            pick = min(cand, key=lambda b: spot - b["band_low"]) if cand else min(top, key=lambda b: b["band_low"])
+        if not pick:
+            return None
+        mid = pick["band_low"] + 50
+        d = round(mid - spot, 1)
+        return {"band": pick["band"], "oi": pick["oi"], "mid": mid, "dist_pts": d, "side": side,
+                "why": (f"熊證張數前三的檔位中距現貨最近（{abs(d):,.0f} 點）→ 上破至此易殺熊"
+                        if side == "bear" else
+                        f"牛證張數前三的檔位中距現貨最近（{abs(d):,.0f} 點）→ 回落至此易殺牛")}
+
+    struct["attack_bear"] = _nearest_target(struct["bear_bands"], "bear")
+    struct["attack_bull"] = _nearest_target(struct["bull_bands"], "bull")
     if _bo and _so:
         struct["band_oi_note"] = (f"單帶街貨：牛 {struct['bull_heavy_band']}＝{_bo:,.1f} "
                                   f"{'≥' if _bo >= _so else '<'} 熊 {struct['bear_heavy_band']}＝{_so:,.1f}；"
@@ -411,6 +469,11 @@ def compute(data: dict) -> dict:
         out["technicals"] = {"hsi_5d_change_pct": round((closes[-1] / closes[-6] - 1) * 100, 2),
                              "ma5": round(sum(closes[-5:]) / 5, 2),
                              "ma10": round(sum(closes[-10:]) / 10, 2) if len(closes) >= 10 else None,
+                             # v3.9：日 K 扩到 30 根后，「最高/最低」必须写清窗口，
+                             # 否则「近5日最高」会变成“近30日最高”（11-05 之前只有 12 根，误差小）
+                             "recent_high_5d": max(hs[-5:]) if hs else None,
+                             "recent_low_5d": min(ls[-5:]) if ls else None,
+                             "window_bars": len(hs),
                              "recent_high": max(hs) if hs else None,
                              "recent_low": min(ls) if ls else None}
         ma5 = out["technicals"]["ma5"]
@@ -533,7 +596,13 @@ def compute(data: dict) -> dict:
     for lvl, lab in [(_num(_tech.get("ma5")), "MA5"), (_num(_tech.get("ma10")), "MA10"),
                      (_num(box.get("box_high")), "開盤箱体上沿"), (_num(box.get("box_low")), "開盤箱体下沿"),
                      (_num(struct.get("bull_heavy_mid")), f"牛證重貨帶({struct.get('bull_heavy_band')})"),
-                     (_num(struct.get("bear_heavy_mid")), f"熊證重貨帶({struct.get('bear_heavy_band')})")]:
+                     (_num(struct.get("bear_heavy_mid")), f"熊證重貨帶({struct.get('bear_heavy_band')})"),
+                     # v3.9：把「攻击目标」档位（该侧张数前三中离现价最近的一档）也纳入阶梯，
+                     # 这样模块 10 的支持/阻力与叠加图上的标注是同一批位置，不会各说各话。
+                     (_num((struct.get("attack_bull") or {}).get("mid")),
+                      f"牛證攻擊目標({(struct.get('attack_bull') or {}).get('band')})"),
+                     (_num((struct.get("attack_bear") or {}).get("mid")),
+                      f"熊證攻擊目標({(struct.get('attack_bear') or {}).get('band')})")]:
         if lvl:
             cands.append((lvl, lab))
     if len(hist) >= 5:
@@ -709,6 +778,14 @@ def markdown_table(derived: dict) -> str:
             f"{ldp.get('gap_pts'):+.0f} / {ldp.get('close_minus_open_pts'):+.0f}", "{}")
     add("牛證重貨帶相對現貨（點；正=帶在現貨下方，回落可殺牛）", st.get("dist_to_bull_heavy_pts"), "{:+.0f}")
     add("熊證重貨帶相對現貨（點；正=帶在現貨上方，上破可殺熊）", st.get("dist_to_bear_heavy_pts"), "{:+.0f}")
+    for _k, _lbl in (("attack_bull", "牛證攻擊目標（張數前三中離現貨最近的一檔）"),
+                     ("attack_bear", "熊證攻擊目標（張數前三中離現貨最近的一檔）")):
+        _a = st.get(_k) or {}
+        if _a:
+            add(_lbl, f"{_a.get('band')}｜{_a.get('oi'):,.1f} 張｜距現貨 {_a.get('dist_pts'):+,.0f} 點", "{}")
+    if st.get("bull_share_pct") is not None:
+        add("牛熊街貨占比（網站披露，全场口径）",
+            f"牛 {st.get('bull_share_pct'):.1f}% : 熊 {st.get('bear_share_pct'):.1f}%", "{}")
     add("牛證六日街貨趨勢", st.get("bull_6d_trend"), "{}")
     add("熊證六日街貨趨勢", st.get("bear_6d_trend"), "{}")
     if st.get("band_oi_note"):

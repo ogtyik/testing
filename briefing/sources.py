@@ -1694,7 +1694,9 @@ def collect_all(briefing_date: dt.date, last_trade_date: str, state: dict) -> di
             "southbound": collect_southbound(state),
             "global": collect_global_indices(yf_cache, em_cache),
             "hk_stocks": collect_hk_stocks(),
-            "hsi_history": collect_hsi_history(12, last_trade_date),
+            # v3.9：12 → 30 根。叠加图（恒指 × 牛熊街货）需要更长的价格窗口才能同时看清
+            # 形态与档位；近5日/近6日类计算仍按各自窗口取数，不受影响。
+            "hsi_history": collect_hsi_history(30, last_trade_date),
             "cbbc_street": collect_cbbc_street(last_trade_date),
         }
         th.join(timeout=140)   # 正常路径等 CCASS；超时则按暂缺处理，不阻断简报
