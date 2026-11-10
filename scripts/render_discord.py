@@ -62,14 +62,24 @@ def build_group_lines(rows: List[Dict], direction: str, max_show: int = 10, with
         return "  --  無  --\n"
 
     lines = []
-    # Header row - aligned with data: rank, symbol, date
-    # Data format: `01.` SYMBOL    `DATE`
+    # Header row - aligned with data: rank, symbol, date, score, confluence
+    # Data format: `01.` SYMBOL    `DATE`   分   共振
     # Symbol column starts after `01.` (4 chars) + 1 space = position 5
-    lines.append("`編號  代碼    回調日`")
+    # 2026-11-10 加「分 / 共振」两列：用户要求 Discord 文字里也能看到共振数，
+    # 不必回 Excel/md 才知道谁的分高、几条水平叠在一起。
+    lines.append("`編號  代碼    回調日      分  共振`")
     for idx, row in enumerate(rows[:max_show], start=1):
         symbol = str(row.get('symbol', ''))
         pdate = display_pullback_dates(row)
-        lines.append(f"`{idx:02d}.` {symbol:<6}  `{pdate}`")
+        try:
+            sv = float(row.get('score'))
+            # 整数分就显示整数（114 而不是 114.0），和 md 表格口径一致；带小数才保留一位（108.5）。
+            score = f"{sv:.0f}" if abs(sv - round(sv)) < 1e-9 else f"{sv:.1f}"
+        except (TypeError, ValueError):
+            score = '--'
+        conf = row.get('hit_confluence')
+        conf = str(conf) if conf is not None else '--'
+        lines.append(f"`{idx:02d}.` {symbol:<6}  `{pdate}`  {score:>5}  {conf:>2}")
         if with_detail:
             lines.append(shelf_detail_line(row))
     return '\n'.join(lines) + '\n'

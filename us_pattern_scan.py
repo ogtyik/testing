@@ -1035,6 +1035,19 @@ def clone_row_for_liquidity_band(row, band_key):
     return new_row
 
 
+def list_sort_key(row):
+    """榜单排序键：**评分优先**。
+
+    2026-11-10 改：原来第一主键是回调日（_sort_pullback），分数只是次键，
+    结果同一分组里「11-09 的 62 分」会排在「11-06 的 115 分」前面，
+    榜单看着不像按分排（用户 2026-11-10 指出）。现改为分数降序为主键，
+    分数打平再按回调日 → 确认日 → 事件日倒序，方便看最新的。
+    只影响顺序，不影响谁进榜（进榜由分组切片决定）。
+    """
+    return (float(row.get('score') or 0.0), row.get('_sort_pullback'),
+            row.get('_sort_event'), row.get('_sort_confirm'))
+
+
 def render_markdown_report(out: dict) -> str:
     lines = []
     lines.append("# 美股回调交易形态简报")
@@ -1577,7 +1590,7 @@ def main():
             f"STAGE2_SHARD_DONE shard={shard_idx}/{len(shard_lists)} downloaded={len(stage2)} misses={len(shard_miss)} candidates={len(shard_results)}"
         )
 
-    results.sort(key=lambda x: (x['_sort_pullback'], x['score'], x['_sort_event'], x['_sort_confirm']), reverse=True)
+    results.sort(key=list_sort_key, reverse=True)
     deduped = []
     seen_symbols = set()
     for row in results:
@@ -1599,8 +1612,8 @@ def main():
         if row_50m_plus:
             band_rows_50m_plus.append(row_50m_plus)
 
-    band_rows_20m_to_50m.sort(key=lambda x: (x['_sort_pullback'], x['score'], x['_sort_event'], x['_sort_confirm']), reverse=True)
-    band_rows_50m_plus.sort(key=lambda x: (x['_sort_pullback'], x['score'], x['_sort_event'], x['_sort_confirm']), reverse=True)
+    band_rows_20m_to_50m.sort(key=list_sort_key, reverse=True)
+    band_rows_50m_plus.sort(key=list_sort_key, reverse=True)
 
     top10_long_20m_to_50m = [row for row in band_rows_20m_to_50m if row['direction'] == '做多'][:10]
     top10_short_20m_to_50m = [row for row in band_rows_20m_to_50m if row['direction'] == '做空'][:10]

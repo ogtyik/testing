@@ -289,6 +289,31 @@ sys.path.insert(0, str(root))
 import importlib, os
 scan = importlib.import_module(os.environ.get("SCANNER_MODULE", "us_pattern_scan"))  # noqa: E402
 
+
+def _list_sort_key(row):
+    """榜单排序键（评分优先）。判定器模块自带就用它的（us_pattern_scan.list_sort_key），
+    没有就用同口径的本地兜底，免得 SCANNER_MODULE 切走时这里直接 AttributeError。"""
+    fn = getattr(scan, 'list_sort_key', None)
+    if fn:
+        return fn(row)
+    return (float(row.get('score') or 0.0), row.get('_sort_pullback'),
+            row.get('_sort_event'), row.get('_sort_confirm'))
+
+
+def _clone_band(row, band_key):
+    fn = getattr(scan, 'clone_row_for_liquidity_band', None)
+    if fn:
+        return fn(row, band_key)
+    band_windows = [w for w in (row.get('recent_windows') or []) if w.get('liquidity_band') == band_key]
+    if not band_windows:
+        return None
+    new_row = dict(row)
+    new_row['recent_windows'] = band_windows
+    new_row['liquidity_band'] = band_key
+    new_row['pullback_date'] = band_windows[-1]['representative_date']
+    new_row['_sort_pullback'] = band_windows[-1]['representative_date']
+    return new_row
+
 worker_dirs = [Path(x) for x in os.environ['WORKER_DIRS_JOINED'].splitlines() if x.strip()]
 combined_stage1 = Path(os.environ['COMBINED_STAGE1'])
 combined_stderr = Path(os.environ['COMBINED_STDERR'])
@@ -379,7 +404,9 @@ stage1_summary = {
 combined_stage1.write_text(json.dumps(stage1_summary, ensure_ascii=False, indent=2), encoding='utf-8')
 combined_stderr.write_text('\\n\\n'.join(stderr_chunks), encoding='utf-8')
 
-results.sort(key=lambda x: (x['_sort_pullback'], x['score'], x['_sort_event'], x['_sort_confirm']), reverse=True)
+# 排序口径（2026-11-10 改）：评分优先，再按回调日/确认日/事件日倒序。
+# 原先主键是 _sort_pullback（回调日），会出现「11-09 的 62 分」排在「11-06 的 115 分」前面。
+results.sort(key=_list_sort_key, reverse=True)
 deduped = []
 seen_symbols = set()
 for row in results:
@@ -408,15 +435,15 @@ top10_short = [row for row in deduped if row['direction'] == '做空'][:10]
 band_rows_20m_to_50m = []
 band_rows_50m_plus = []
 for row in deduped:
-    row_20m_to_50m = scan.clone_row_for_liquidity_band(row, '20m_to_50m')
-    row_50m_plus = scan.clone_row_for_liquidity_band(row, '50m_plus')
+    row_20m_to_50m = _clone_band(row, '20m_to_50m')
+    row_50m_plus = _clone_band(row, '50m_plus')
     if row_20m_to_50m:
         band_rows_20m_to_50m.append(row_20m_to_50m)
     if row_50m_plus:
         band_rows_50m_plus.append(row_50m_plus)
 
-band_rows_20m_to_50m.sort(key=lambda x: (x['_sort_pullback'], x['score'], x['_sort_event'], x['_sort_confirm']), reverse=True)
-band_rows_50m_plus.sort(key=lambda x: (x['_sort_pullback'], x['score'], x['_sort_event'], x['_sort_confirm']), reverse=True)
+band_rows_20m_to_50m.sort(key=_list_sort_key, reverse=True)
+band_rows_50m_plus.sort(key=_list_sort_key, reverse=True)
 
 top10_long_20m_to_50m = [row for row in band_rows_20m_to_50m if row['direction'] == '做多'][:10]
 top10_short_20m_to_50m = [row for row in band_rows_20m_to_50m if row['direction'] == '做空'][:10]

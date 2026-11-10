@@ -907,7 +907,10 @@ def main(argv=None) -> int:
             base.append_log(stderr_path, f"STAGE2_DUMPED {len(stage2)} -> {args.dump_data}")
 
     results, long_n, short_n = scan_shelf_dataset(stage2, mapped, stderr_path)
-    results.sort(key=lambda x: (x['_sort_pullback'], x['score'], x['_sort_event'], x['_sort_confirm']), reverse=True)
+    # 排序口径与 us_pattern_scan.list_sort_key 一致：评分优先，再按回调日/确认日/事件日倒序
+    # （2026-11-10 改：原主键是回调日，分数只当次键，榜单看着不是按分排）
+    results.sort(key=lambda x: (float(x.get('score') or 0.0), x['_sort_pullback'],
+                                x['_sort_event'], x['_sort_confirm']), reverse=True)
     dedup = []
     seen = set()
     for r in results:
