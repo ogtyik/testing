@@ -22,7 +22,9 @@
       "south_latest": 18.56,
       "li": "turnover_ratio_vs_5d",
       "li_formal": false,
-      "evaluated": false
+      "evaluated": true,
+      "actual_change_pct": 0.44,
+      "contrarian_hit": false
     },
     {
       "date": "2026-11-10",
@@ -45,6 +47,30 @@
       "south_latest": 18.56,
       "li": "units_chg_pct",
       "li_formal": true,
+      "evaluated": false
+    },
+    {
+      "date": "2026-11-10",
+      "target_date": "2026-11-11",
+      "crowd": "偏多",
+      "votes": {
+        "cbbc": "偏多",
+        "south": "偏多"
+      },
+      "watch": {
+        "li_etf": "偏多"
+      },
+      "n_votes": 2,
+      "agree": 2,
+      "contrarian_side": "偏空（反指：做空/避高开）",
+      "street_as_of": "2026-11-09",
+      "street_stale": true,
+      "bull_oi": 2610.6,
+      "bear_oi": 3691.7,
+      "oi_ratio": 0.707,
+      "south_latest": 18.56,
+      "li": "turnover_ratio_vs_5d",
+      "li_formal": false,
       "evaluated": false
     }
   ],
@@ -70,14 +96,31 @@
       "prob": 0.3,
       "key_signal": "nq_futures",
       "ref_close": 24448.95,
-      "evaluated": false,
+      "evaluated": true,
       "run_phase": "post_close",
       "run_target_date": "2026-11-10",
       "filled_by_program": [],
       "missing_required": [],
       "consistency_notes": [
         "本轮为 post_close 采集，正文出现「今日開盤/今日焦點」→ 应统一写「下一交易日（2026-11-10）」"
-      ]
+      ],
+      "actual_open": 24621.13,
+      "actual_close": 24557.04,
+      "actual_high": 24675.53,
+      "actual_low": 24471.5,
+      "actual_gap": 172.18,
+      "actual_direction": "高開",
+      "direction_hit": true,
+      "gap_range_hit": false,
+      "day_range_hit": true,
+      "actual_path": "高開低走",
+      "actual_reversal": true,
+      "path_hit": true,
+      "reversal_brier": 0.3025,
+      "reversal_call_hit": false,
+      "actual_oscillation": false,
+      "osc_brier": 0.0625,
+      "osc_call_hit": true
     },
     {
       "date": "2026-11-11",
@@ -105,6 +148,36 @@
       "run_target_date": "2026-11-11",
       "filled_by_program": [],
       "missing_required": []
+    },
+    {
+      "date": "2026-11-11",
+      "direction": "高開",
+      "intraday": "區間震盪",
+      "intraday_path": "區間震盪",
+      "reversal_prob": 0.4,
+      "osc_prob": 0.4,
+      "gap_low": -200.0,
+      "gap_high": 200.0,
+      "base_low": 24353.0,
+      "base_high": 24761.0,
+      "path_probs": {
+        "高開高走": 0.1,
+        "高開低走": 0.3,
+        "低開高走": 0.1,
+        "低開低走": 0.1,
+        "區間震盪": 0.4
+      },
+      "prob": 0.4,
+      "key_signal": "es_futures",
+      "ref_close": 24557.04,
+      "evaluated": false,
+      "run_phase": "post_close",
+      "run_target_date": "2026-11-11",
+      "filled_by_program": [],
+      "missing_required": [],
+      "consistency_notes": [
+        "本轮为 post_close 采集，正文出现「今日開盤/今日焦點」→ 已按口径改为「下一交易日（2026-11-11）」（渲染层定向替换，模型不遵守也照样纠正）"
+      ]
     }
   ],
   "southbound_history": [
@@ -133,7 +206,7 @@
     "southbound": 0,
     "global": 0,
     "hsi_history": 0,
-    "ccass": 0,
+    "ccass": 1,
     "cbbc": 0
   },
   "last_run": "2026-11-10",
