@@ -72,6 +72,30 @@
       "li": "turnover_ratio_vs_5d",
       "li_formal": false,
       "evaluated": false
+    },
+    {
+      "date": "2026-11-10",
+      "target_date": "2026-11-11",
+      "crowd": "中性",
+      "votes": {
+        "cbbc": "偏多",
+        "south": "偏空"
+      },
+      "watch": {
+        "li_etf": "偏多"
+      },
+      "n_votes": 2,
+      "agree": 1,
+      "contrarian_side": null,
+      "street_as_of": "2026-11-10",
+      "street_stale": false,
+      "bull_oi": 2034.1,
+      "bear_oi": 4200.2,
+      "oi_ratio": 0.484,
+      "south_latest": -27.39,
+      "li": "turnover_ratio_vs_5d",
+      "li_formal": false,
+      "evaluated": false
     }
   ],
   "predictions": [
@@ -178,6 +202,37 @@
       "consistency_notes": [
         "本轮为 post_close 采集，正文出现「今日開盤/今日焦點」→ 已按口径改为「下一交易日（2026-11-11）」（渲染层定向替换，模型不遵守也照样纠正）"
       ]
+    },
+    {
+      "date": "2026-11-11",
+      "direction": "低開",
+      "intraday": "低開低走",
+      "intraday_path": "低開低走",
+      "reversal_prob": 0.4,
+      "osc_prob": 0.1,
+      "gap_low": -120.0,
+      "gap_high": -40.0,
+      "base_low": 22850.0,
+      "base_high": 23100.0,
+      "path_probs": {
+        "高開高走": 0.1,
+        "高開低走": 0.1,
+        "低開高走": 0.3,
+        "低開低走": 0.4,
+        "區間震盪": 0.1
+      },
+      "prob": 0.4,
+      "key_signal": "nq_futures",
+      "ref_close": 24557.04,
+      "evaluated": false,
+      "run_phase": "post_close",
+      "run_target_date": "2026-11-11",
+      "filled_by_program": [],
+      "missing_required": [],
+      "line_normalized": true,
+      "consistency_notes": [
+        "本轮为 post_close 采集，正文出现「今日開盤/今日焦點」→ 已按口径改为「下一交易日（2026-11-11）」（渲染层定向替换，模型不遵守也照样纠正）"
+      ]
     }
   ],
   "southbound_history": [
@@ -186,6 +241,12 @@
       "total": 18.56,
       "sh2hk": 10.49,
       "sz2hk": 8.07
+    },
+    {
+      "date": "2026-11-10",
+      "total": -27.39,
+      "sh2hk": -11.44,
+      "sz2hk": -15.96
     }
   ],
   "li_etf_prev": {
@@ -206,7 +267,7 @@
     "southbound": 0,
     "global": 0,
     "hsi_history": 0,
-    "ccass": 1,
+    "ccass": 2,
     "cbbc": 0
   },
   "last_run": "2026-11-10",
