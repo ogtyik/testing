@@ -435,6 +435,17 @@ def main() -> int:
                         data.setdefault("validation", {}).setdefault("notes", []).append(
                             f"預測行仍缺 {'、'.join(_miss_p)}（程序已补：{pr.get('filled_by_program') or '无'}）"
                             "→ 本期该笔记录的跳空/全日区间无法回填，命中率统计会少一项")
+                # v3.9.4：正文里的【預測】行必须与落库/附录统计同一口径。线上实测（run 42780756927）
+                # 模型第一次写的行残缺（gap_range 只剩 `~+200`、后面四个字段空着），追问补齐后
+                # 落库与附录用的是完整值，正文却还留着残缺那行 → 读者看到两处数字打架。
+                try:
+                    content, _chg = predict.normalize_line_in_content(content, pr)
+                    if _chg:
+                        result.content = content
+                        pr["line_normalized"] = True
+                        log.info("正文【預測】行已按落库值重写，确保与附录统计一致")
+                except Exception as e:  # noqa: BLE001
+                    log.warning("【預測】行回写失败（不阻断）：%s", e)
                 # v3.3：概率自洽复核（reversal_prob 必须＝高開低走+低開高走；osc_prob＝區間震盪；
                 # 五路径之和≈1；正文不应出现第二个缺口区间）→ 不一致就写进校验提示让读者看到
                 try:
@@ -481,6 +492,17 @@ def main() -> int:
     render.render_html(data, content, out_dir)
     save_state(state, data)
 
+    # 4.1 v4.0：把「恒指一年 × 牛熊街货重货区」叠加图渲成 PNG。
+    # Discord 文字消息不能内嵌网页图表，图片只有作为附件（PNG）才会在消息里显示，
+    # 所以这里用同一份图表 option 走 echarts SSR → resvg 出图；失败就只发文字+md/html。
+    png_fp = None
+    try:
+        from briefing import chart_image
+        spec_fp = render.write_overlay_spec(data, out_dir)
+        png_fp = chart_image.render_overlay_png(spec_fp, out_dir / "chart_overlay.png")
+    except Exception as e:  # noqa: BLE001
+        log.warning("圖片附件生成異常（不阻斷發稿）：%s: %s", type(e).__name__, e)
+
     # 4.5 Discord 推送（可选：配置了 DISCORD_WEBHOOK_URL 才发送）
     if config.DISCORD_WEBHOOK_URL and not args.no_discord:
         from briefing import notify
@@ -491,6 +513,9 @@ def main() -> int:
         html_fp = out_dir / "briefing.html"
         if html_fp.exists():
             files.append(html_fp)
+        # v4.0：图片放第一个附件，Discord 会把图片显示在消息里（点开可看大图）
+        if png_fp is not None and png_fp.exists():
+            files.insert(0, png_fp)
         ok = notify.send_discord(config.DISCORD_WEBHOOK_URL, md_text, files, date=today.isoformat(),
                                  pred=(data.get("prediction_today") or None))
         log.info("discord push: %s（附件 %d 個）", "ok" if ok else "skipped/failed", len(files))

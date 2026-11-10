@@ -181,3 +181,36 @@ RATES_USE_FRED = os.environ.get("RATES_USE_FRED", "0") == "1"
 # 加长不影响；只有「恒指/恒生科技走勢」对比图会裁到最近 60 根，避免 260 点挤在一起。
 HSI_HIST_BARS = int(os.environ.get("HSI_HIST_BARS", "260"))
 HSI_TREND_CHART_BARS = int(os.environ.get("HSI_TREND_CHART_BARS", "60"))
+# 叠加图（恒指一年 + 牛熊街货横线）默认聚焦最近多少根（v3.9.4）：260 根全画时每根只有约 4px，
+# 街货横线与重货带会被蜡烛压糊。默认只画最近 N 根（120 ≈ 半年），滑块/滚轮仍可拉回整年。
+HSI_OVERLAY_ZOOM_BARS = int(os.environ.get("HSI_OVERLAY_ZOOM_BARS", "120"))
+
+# ---------- 叠加图画几条街货线（v3.9.5，按用户反馈）----------
+# 线上 21 条实线在一年尺度里彼此只隔 7~8px，线与标签互相压字，蜡烛上的文字也看不清。
+# 默认 heavy：只画「该侧张数前三的重货档＋攻擊目標」那几条和現貨線，其余档位只在脚注列数字。
+# 想看全部档位线：设 HSI_OVERLAY_LINE_MODE=all。
+HSI_OVERLAY_LINE_MODE = os.environ.get("HSI_OVERLAY_LINE_MODE", "heavy").strip().lower()
+# 标签避让：同侧两条标签的垂直距离小于这个像素数时，后面那条不写文字（线仍然画），并在脚注点名。
+# 432 = 叠加图绘图区高度（CSS .chart.tall 520px − grid top 26 − bottom 62，SSR 实测一致）。
+HSI_OVERLAY_LABEL_MIN_PX = int(os.environ.get("HSI_OVERLAY_LABEL_MIN_PX", "15"))
+HSI_OVERLAY_PLOT_PX = int(os.environ.get("HSI_OVERLAY_PLOT_PX", "432"))
+
+# ---------- Discord 图片附件：叠加图渲成 PNG（v4.0）----------
+# 用户要求「发送到 Discord 的文字讯息可以加上这张恒指连牛熊线的图」。Discord 的文字消息
+# 不能内嵌 HTML/JS，也不预览 SVG —— 图片只能作为**附件**（PNG/JPG）发出去才会显示。
+# 做法：render.write_overlay_spec() 把叠加图同一份 option 落成 output/<日期>/chart_overlay.json，
+# 交给 scripts/render_chart_png.cjs（echarts SSR 出 SVG → @resvg/resvg-js 转 PNG），
+# main.py 再把 PNG 作为第一个附件交给 notify.send_discord。渲染失败就只发文字+md/html，不阻断。
+CHART_PNG_ENABLED = os.environ.get("CHART_PNG_ENABLED", "1").strip().lower() not in ("0", "false", "no", "off")
+# 1100×2 倍＝2200px 宽，手机上放大看标签不糊；单张 PNG 约 150~250KB（Discord 附件上限远大于此）。
+CHART_PNG_WIDTH = int(os.environ.get("CHART_PNG_WIDTH", "1100"))
+# PNG 版不放 dataZoom 滑块（静态图拖不动），省下底部 36px 给绘图区，标题走 ECharts title 画在图内。
+CHART_PNG_HEIGHT = int(os.environ.get("CHART_PNG_HEIGHT", "520"))
+CHART_PNG_SCALE = int(os.environ.get("CHART_PNG_SCALE", "2"))
+# ubuntu-latest 上 workflow 会 apt-get install fonts-noto-cjk，族名即下面这个；
+# 没装字体时中文会渲染成方块（豆腐块），脚本会在日志里提示。本机调试可设 "Microsoft YaHei"。
+CHART_PNG_CJK_FAMILY = os.environ.get("CHART_PNG_CJK_FAMILY", "Noto Sans CJK SC")
+CHART_PNG_NODE = os.environ.get("CHART_PNG_NODE", "node")
+CHART_PNG_TIMEOUT = int(os.environ.get("CHART_PNG_TIMEOUT", "120"))
+# 成品小于这个字节数基本就是「空白图」（例如字体缺失导致只剩坐标轴），宁可不发图片。
+CHART_PNG_MIN_BYTES = int(os.environ.get("CHART_PNG_MIN_BYTES", "20000"))

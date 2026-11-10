@@ -749,7 +749,8 @@ check("蜡烛用中性色，蓝/红留给牛/熊（不撞色）",
       and render.config.CHART_STYLE["bull_color"] == "#2563EB")
 check("纵轴覆盖整段价格区间（不是只框住街货带）",
       _opt99["yAxis"]["min"] <= 24050 and _opt99["yAxis"]["max"] >= 24450)
-check("每个街货档位都有一条横线（含现价线）", len(_ml99) >= 1 + 4 + 3)
+check("每个街货档位都有张数可查（图上只画重货档，其余在脚注列出）",
+      len(_ml99) >= 1 + 3 and "23,500/399" in _nt99 and "25,100/550" in _nt99)
 check("攻击目标线＝加粗虚线并带「攻擊目標」标签",
       any(m["lineStyle"]["type"] == "dashed" and m["lineStyle"]["width"] >= 3
           and "攻擊目標" in m["label"]["formatter"] for m in _ml99))
@@ -796,9 +797,174 @@ check("页面里有 CHARTS 注册表 + resize（窗口变化重排）",
 check("CDN 三级回退都在（jsDelivr→npmmirror→cdnjs）",
       _h93.count("echarts.min.js") >= 3 and "npmmirror.com" in _h93 and "cdnjs.cloudflare.com" in _h93)
 
+print("== v3.9.4：一年尺度可读性（默认聚焦最近 N 根）+ 正文【預測】行与落库口径一致 ==")
+import datetime as _dt94
+# 1) 叠加图：260 根全画时每根只有 ~4px，街货线/重货带会被压糊 → 默认只看最近 120 根
+_d94 = dict(_d99)
+_d94["hsi_history"] = {"HSI": [
+    {"date": (_dt94.date(2025, 10, 21) + _dt94.timedelta(days=i)).isoformat(),
+     "open": 24000 + 40 * (i % 7), "close": 24050 + 40 * (i % 7),
+     "high": 24120 + 40 * (i % 7), "low": 23930 + 40 * (i % 7)} for i in range(260)]}
+_der94 = _derived.compute(_d94)
+_o94, _n94 = render._street_overlay_option({**_d94, "derived": _der94})
+_z94 = _o94.get("dataZoom") or []
+_nin94 = len(_o94["series"][0]["data"])
+check("260 根时默认聚焦最近 HSI_OVERLAY_ZOOM_BARS 根（inside 与 slider 同一个窗口）",
+      _nin94 == 260 and len(_z94) == 2 and _z94[0]["start"] > 0 and _z94[0]["end"] == 100
+      and _z94[0]["start"] == _z94[1]["start"]
+      and abs((100.0 - _z94[0]["start"]) / 100.0 * _nin94
+              - render.config.HSI_OVERLAY_ZOOM_BARS) <= 1.0)
+_ar94 = _o94["series"][0]["markArea"]["data"]
+_ylo, _yhi = _o94["yAxis"]["min"], _o94["yAxis"]["max"]
+check("重货带高度至少 100 点，且在宽窗口下会加高（一年尺度不再是一条细线）",
+      bool(_ar94) and all(a[1]["yAxis"] - a[0]["yAxis"] >= max(100.0, 0.02 * (_yhi - _ylo)) for a in _ar94))
+check("该侧最厚的重货带底色更深并带描边，其余也不低于可读阈值",
+      any(a[0]["itemStyle"]["opacity"] >= 0.15 and a[0]["itemStyle"]["borderWidth"] >= 1.0 for a in _ar94)
+      and all(a[0]["itemStyle"]["opacity"] >= 0.10 for a in _ar94))
+_ml94 = _o94["series"][0]["markLine"]["data"]
+_street94 = [m for m in _ml94 if "張" in (m.get("label") or {}).get("formatter", "")]
+check("攻击目标线加粗到 3.6，普通街货线最细也有 1.2（一年尺度看得见）",
+      any(m["lineStyle"]["width"] >= 3.6 and "攻擊目標" in m["label"]["formatter"] for m in _street94)
+      and len(_street94) >= 3 and all(m["lineStyle"]["width"] >= 1.2 for m in _street94))
+check("脚注说明默认显示最近多少根", "預設顯示最近" in _n94 and "120" in _n94)
+
+# 2) 正文【預測】行必须与落库/附录同一口径（11-10 那次正文残缺、附录完整 → 两处数字打架）
+_l94b = ("【預測】direction=高開; ~+200; intraday=區間震盪; path_probs=高開高走:0.10,高開低走:0.30,"
+         "低開高走:0.10,低開低走:0.10,區間震盪:0.40; ; ; ; ; key_signal=es_futures")
+_p94b = predict.extract_prediction(_l94b, "2026-11-11", 24557.36)
+_r94b = predict.repair_prediction(_p94b)
+_line94 = predict.render_line(_p94b)
+check("残缺行重建后不再有空字段段（`; ; ; ;`）", "; ;" not in _line94 and "~+200" not in _line94)
+check("重建行标明程序推不出的字段，读者看得见", "程式未能推得" in _line94 and "gap_range" in _line94)
+_p94c = predict.extract_prediction(_line94, "2026-11-11", 24557.36)
+check("重建行能被再次解析且数值不变（口径闭环）",
+      _p94c["direction"] == _p94b["direction"] and _p94c["intraday"] == _p94b["intraday"]
+      and _p94c["prob"] == _p94b["prob"] and _p94c["reversal_prob"] == _p94b["reversal_prob"]
+      and _p94c["osc_prob"] == _p94b["osc_prob"]
+      and _p94c["path_probs"] == _p94b["path_probs"]
+      and _p94c["key_signal"] == _p94b["key_signal"])
+_md94 = "## 11. 開盤預測\n推演正文。\n" + _l94b + "\n結尾段落。\n"
+_new94, _chg94 = predict.normalize_line_in_content(_md94, _p94b)
+check("正文里的残缺行被替换成落库口径", _chg94 and _l94b not in _new94 and _line94 in _new94)
+check("替换只动那一行，正文其余不变",
+      _new94.count("\n") == _md94.count("\n") and _new94.startswith("## 11.") and _new94.rstrip().endswith("結尾段落。"))
+_same94, _chg94b = predict.normalize_line_in_content(_new94, _p94b)
+check("已一致时不再改动（幂等）", (not _chg94b) and _same94 == _new94)
+_p94d = predict.extract_prediction(_l78, "2026-11-05", 24117.88)
+_full94 = predict.render_line(_p94d)
+check("完整行重建保留全部字段（gap/prob/reversal/osc/base）",
+      all(k in _full94 for k in ("gap_range=80~220", "reversal_prob=0.45", "osc_prob=0.25",
+                                 "base_low=23700", "base_high=24350", "prob=0.4", "key_signal=nq_futures")))
+check("程序补齐的行不会带「程式未能推得」尾巴", "程式未能推得" not in _full94)
+
+print("== v3.9.5：只画重货区那几条线（用户：多余实线太多、挡住字）+ 标签避让与白底 ==")
+_ml95 = _o94["series"][0]["markLine"]["data"]
+_spot95 = [m for m in _ml95 if m["label"]["formatter"].startswith("現貨")]
+_street95 = [m for m in _ml95 if "張" in m["label"]["formatter"]]
+check("默认 heavy：只画現貨線＋重货档（该侧前三／攻击目标）＝1+6 条",
+      len(_spot95) == 1 and len(_street95) == 6 and len(_ml95) == 7)
+check("非重货档不再画线，但张数在脚注逐档列出（信息不丢）",
+      "只画該側張數前三" in _n94 and "23,500/399" in _n94 and "25,100/550" in _n94
+      and "100 點的檔位在圖上只隔約" in _n94)
+check("每条街货线都是白底带边框标签（字压在蜡烛上也能读）",
+      all(m["label"].get("backgroundColor") and m["label"].get("borderColor") for m in _street95))
+check("攻击目标标签加粗、字号 11",
+      all(m["label"]["fontWeight"] == "bold" and m["label"]["fontSize"] == 11
+          for m in _street95 if "攻擊目標" in m["label"]["formatter"]))
+check("街货线按价位由高到低排列（顺序稳定、不随优先级乱掉）",
+      [m["yAxis"] for m in _street95] == sorted([m["yAxis"] for m in _street95], reverse=True))
+render.config.HSI_OVERLAY_LINE_MODE = "all"
+_o95, _n95 = render._street_overlay_option({**_d94, "derived": _der94})
+render.config.HSI_OVERLAY_LINE_MODE = "heavy"
+check("HSI_OVERLAY_LINE_MODE=all 时全部档位都画线（7 条＋現貨線）",
+      len(_o95["series"][0]["markLine"]["data"]) == 8 and "全部 7 檔都画" in _n95)
+render.config.HSI_OVERLAY_PLOT_PX = 60          # 模拟窗口被压扁（档位间隔 < 15px）
+_o95b, _n95b = render._street_overlay_option({**_d94, "derived": _der94})
+render.config.HSI_OVERLAY_PLOT_PX = 432
+_ml95b = _o95b["series"][0]["markLine"]["data"]
+check("间隔不够时标签避让：只画线不写字，并在脚注点名是哪几档",
+      len(_ml95b) == len(_ml95) and "未標字" in _n95b
+      and sum(1 for m in _ml95b if m["label"]["show"]) < sum(1 for m in _ml95 if m["label"]["show"]))
+check("避让不影响数据：被压掉标签的档位仍然画线、仍带完整张数文案",
+      sum(1 for m in _ml95b if "張" in m["label"]["formatter"]) == 6
+      and sum(1 for m in _ml95b if "張" in m["label"]["formatter"] and not m["label"]["show"]) >= 1)
+check("叠加图 option 里没有函数字符串", '"function(' not in _json93.dumps(_o94, ensure_ascii=False))
+
+print("== v4.0：叠加图出成 PNG，作为 Discord 消息的图片附件（文字里嵌不了网页图表）==")
+from briefing import chart_image as _ci96  # noqa: E402
+_ROOT96 = Path(__file__).resolve().parent.parent
+with _tf93.TemporaryDirectory() as _td96:
+    _dir96 = _P93(_td96)
+    _spec96 = render.write_overlay_spec({**_d94, "derived": _der94}, _dir96)
+    check("叠加图 option 落成 chart_overlay.json（PNG 与网页用同一份配置，不会两边长得不一样）",
+          _spec96 is not None and _spec96.name == render.CHART_PNG_SPEC and _spec96.exists())
+    _sp96 = _json93.loads(_spec96.read_text(encoding="utf-8")) if _spec96 else {}
+    check("spec 带画布尺寸/放大倍数/字体族（不打开浏览器也能画）",
+          _sp96.get("width") == render.config.CHART_PNG_WIDTH
+          and _sp96.get("height") == render.config.CHART_PNG_HEIGHT
+          and _sp96.get("scale") >= 2
+          and _sp96.get("family") == render.config.CHART_PNG_CJK_FAMILY)
+    _o96 = _sp96.get("option") or {}
+    _ser96 = (_o96.get("series") or [{}])[0]
+    check("静态图不放缩放滑块，260 根蜡烛全部画出来（图片不会只显示最近 120 根）",
+          _o96.get("dataZoom") == [] and len(_ser96.get("data") or []) == len(_d94["hsi_history"]["HSI"]))
+    check("图片自带标题与攻击目标结论（离开网页也能看懂这张图）",
+          "牛熊證街貨" in (_o96.get("title") or {}).get("text", "")
+          and "23400" in (_o96.get("title") or {}).get("subtext", "")
+          and "24900" in (_o96.get("title") or {}).get("subtext", ""))
+    _ml96 = (_ser96.get("markLine") or {}).get("data") or []
+    check("PNG 与网页同源：街货线齐、攻击目标＝2 条加粗虚线",
+          len(_ml96) >= 7
+          and sum(1 for m in _ml96 if "攻擊目標" in m["label"]["formatter"]) == 2
+          and all(m["lineStyle"]["type"] == "dashed" for m in _ml96 if "攻擊目標" in m["label"]["formatter"]))
+    check("spec 里同样没有函数字符串（SSR 与网页一致）",
+          '"function(' not in _json93.dumps(_o96, ensure_ascii=False))
+    check("数据不足时不产出 spec（宁可不附图，也不发一张空图）",
+          render.write_overlay_spec({"briefing_date": "2026-11-10", "timing": {}}, _dir96) is None)
+    # 出图失败必须降级：没有 node / 没装 npm 依赖 / 超时，都不能把发稿带崩
+    _node_bak = render.config.CHART_PNG_NODE
+    render.config.CHART_PNG_NODE = "no-such-node-xyz"
+    check("环境里没有 node 时返回 None（只发文字与 md/html，不发坏图）",
+          _ci96.render_overlay_png(_spec96, _dir96 / "chart_overlay.png") is None)
+    render.config.CHART_PNG_NODE = _node_bak
+    _en_bak = render.config.CHART_PNG_ENABLED
+    render.config.CHART_PNG_ENABLED = False
+    check("CHART_PNG_ENABLED=0 可关掉图片附件（只想发文字时用）",
+          _ci96.render_overlay_png(_spec96, _dir96 / "chart_overlay.png") is None)
+    render.config.CHART_PNG_ENABLED = _en_bak
+    check("spec 不存在时也返回 None（街货缺失的交易日）",
+          _ci96.render_overlay_png(_dir96 / "chart_overlay.json", _dir96 / "x.png") is None)
+    check("成品太小就当空白图丢掉（CHART_PNG_MIN_BYTES）", render.config.CHART_PNG_MIN_BYTES > 1000)
+
+_js96 = (_ROOT96 / "scripts" / "render_chart_png.cjs").read_text(encoding="utf-8")
+check("出图脚本在：echarts SSR 出 SVG → resvg-js 转 PNG（不需要浏览器/Chromium）",
+      "renderToSVGString" in _js96 and "Resvg" in _js96 and "fitTo" in _js96)
+check("出图脚本显式垫白底（透明 PNG 在 Discord 深色模式下会把深灰文字糊没）",
+      "withWhiteBg" in _js96 and 'fill="#FFFFFF"' in _js96)
+check("出图脚本把字体族交给 resvg（runner 上要渲染中文）",
+      "defaultFontFamily" in _js96 and "loadSystemFonts" in _js96)
+check("缺依赖/渲染异常有不同退出码，日志看得出该跑 npm install",
+      "process.exit(3)" in _js96 and "process.exit(4)" in _js96)
+check("仓库里有 package.json 且只依赖 echarts + resvg（版本与网页 CDN 同为 5.x）",
+      '"echarts": "^5.' in (_ROOT96 / "package.json").read_text(encoding="utf-8")
+      and "@resvg/resvg-js" in (_ROOT96 / "package.json").read_text(encoding="utf-8"))
+check("node_modules 不进仓库（runner 上现装）",
+      "node_modules/" in (_ROOT96 / ".gitignore").read_text(encoding="utf-8"))
+_yml96 = (_ROOT96 / ".github" / "workflows" / "daily-briefing.yml").read_text(encoding="utf-8")
+check("workflow 备好 node + 中文字体 + npm 依赖（runner 上真能出这张图）",
+      "actions/setup-node" in _yml96 and "fonts-noto-cjk" in _yml96 and "npm install" in _yml96)
+check("装字体/装依赖失败不拖垮整个 job（简报正文照发）",
+      _yml96.count("continue-on-error: true") >= 3)
+check("PNG 的 MIME 在附件表里（Discord 才把它显示成图片而不是文件）",
+      _notify._mime_for(_P93("chart_overlay.png")) == "image/png")
+_main96 = (_ROOT96 / "main.py").read_text(encoding="utf-8")
+check("主流程先写 spec 再出图，失败也不阻断（try 包住）",
+      "render.write_overlay_spec(" in _main96 and "chart_image.render_overlay_png(" in _main96)
+check("图片放附件第一位，md/html 跟在后面（消息里图最显眼）",
+      "files.insert(0, png_fp)" in _main96
+      and _main96.index("files.insert(0, png_fp)") > _main96.index('files = [out_dir / "briefing.md"]'))
+
 print()
-for p in (".tmp_out",):
-    pass
 if FAILED:
     print(f"✗ {FAILED} 项失败")
     sys.exit(1)

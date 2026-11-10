@@ -5,3 +5,7 @@ __pycache__/
 err*.log
 t[0-9].log
 scripts/probe_result.log
+# v4.0：图片附件只需要 echarts + @resvg/resvg-js 两个 node 依赖。
+# 不提交 node_modules（runner 上 npm install 现装），也不提交 lockfile（避免锁到平台专用二进制）。
+node_modules/
+package-lock.json

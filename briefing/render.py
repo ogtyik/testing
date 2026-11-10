@@ -21,9 +21,11 @@
 """
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import re
+from pathlib import Path
 from typing import Any, Optional
 
 from . import config
@@ -777,6 +779,8 @@ def _street_overlay_option(data: dict):
     读法：横线＝该 100 点档位的中点（牛蓝／熊红，线宽随张数增加）；浅色区间底色＝该侧张数前三的
     重货带；**加粗虚线＋「攻擊目標」标签＝该侧重货带里离现价最近的一档**——牛证在现价下方（回落至此
     易杀牛）、熊证在现价上方（上破至此易杀熊），因为离得近的重货带更容易被当成靶子。
+    v3.9.5（用户反馈「多余的实线挡住字」）：默认只画重货档（该侧前三＋攻击目标）与現貨線，其余档位
+    只在脚注列数字；标签还会按优先级避让，同侧隔得太近就不写字（线仍画）。
     返回 (option, 脚注文字)；数据不足时返回 (None, "")。
     """
     st = ((data.get("derived") or {}).get("structure") or {})
@@ -820,42 +824,93 @@ def _street_overlay_option(data: dict):
     max_oi = max([b["oi"] for b in inside] + [1.0])
     atk = {(st.get("attack_bull") or {}).get("band"), (st.get("attack_bear") or {}).get("band")}
     top_bands = {b["band"] for b in (bull_top + bear_top)}
+    top_oi = {"bull": max([b["oi"] for b in bull_top] or [0.0]),
+              "bear": max([b["oi"] for b in bear_top] or [0.0])}
+
+    def _prio(b):
+        """标签优先级：攻擊目標 > 该侧张数第一 > 其余重货档 > 非重货档（只在 all 模式出现）。"""
+        if b["band"] in atk:
+            return 3
+        side = "bull" if b in bull else "bear"
+        if abs(b["oi"] - top_oi[side]) < 1e-9:
+            return 2
+        return 1
+
+    # v3.9.5（用户反馈：「多余的实线可以不用显示，只显示重货区的几条」）：
+    # 一年尺度下 y 窗口常有 5,800 点，100 点的档位只隔 7~8px，21 条实线连成一片，
+    # 标签互相压字、线也把蜡烛上的数字糊掉 → 默认只画重货档（该侧前三＋攻击目标）与現貨線，
+    # 其余档位的张数照旧在脚注逐档列出（_band_list）。想全画：HSI_OVERLAY_LINE_MODE=all。
+    line_mode = str(getattr(config, "HSI_OVERLAY_LINE_MODE", "heavy")).strip().lower()
+    drawn = [b for b in inside
+             if line_mode == "all" or b["band"] in top_bands or b["band"] in atk]
+    # 标签避让：按优先级依次占位，同侧两条标签太近（< 15px）就把后者留空（线仍画，悬停可看数字），
+    # 并在脚注点名，免得读者以为漏了一档。
+    plot_px = float(getattr(config, "HSI_OVERLAY_PLOT_PX", 432))
+    min_px = float(getattr(config, "HSI_OVERLAY_LABEL_MIN_PX", 15))
+    px_per_pt = plot_px / max(1.0, ymax - ymin)
+    taken = {"bull": [], "bear": []}
+    hidden: list = []
     ml_data = []
-    for b in inside:
+    for b in sorted(drawn, key=lambda x: (-_prio(x), -x["oi"])):
         mid = b["band_low"] + 50
         side = "bull" if b in bull else "bear"
         is_atk = b["band"] in atk
-        # 空间预算：只有「攻击目标 + 该侧张数前三 + 现价」写文字标签，其余只画线，
-        # 悬停/脚注给数字（16 条线全带标签会把图挤成一团，反而看不清）。
-        labelled = is_atk or b["band"] in top_bands
+        col = config.CHART_STYLE["bull_color" if side == "bull" else "bear_color"]
+        ypx = (ymax - mid) * px_per_pt
+        show_lab = all(abs(ypx - t) >= min_px for t in taken[side])
+        if show_lab:
+            taken[side].append(ypx)
+        else:
+            hidden.append(b)
         ml_data.append({
             "yAxis": mid,
-            "lineStyle": {"color": (config.CHART_STYLE["bull_color"] if side == "bull"
-                                    else config.CHART_STYLE["bear_color"]),
-                          "width": (3.2 if is_atk else 1.0 + 2.2 * (b["oi"] / max_oi)),
+            "lineStyle": {"color": col,
+                          "width": (3.6 if is_atk else 1.2 + 2.4 * (b["oi"] / max_oi)),
                           "type": ("dashed" if is_atk else "solid"),
-                          "opacity": 0.95 if is_atk else 0.75},
+                          "opacity": 0.95 if is_atk else 0.8},
             "label": {
-                "show": bool(labelled),
+                "show": show_lab,
                 "position": ("insideStartTop" if side == "bull" else "insideEndTop"),
-                "fontSize": 10,
-                "color": (config.CHART_STYLE["bull_color"] if side == "bull"
-                          else config.CHART_STYLE["bear_color"]),
+                "fontSize": 11,
+                "fontWeight": ("bold" if is_atk else "normal"),
+                "color": col,
+                # 白底＋细边框：字压在蜡烛上也能读（用户反馈「字看不清」）
+                "backgroundColor": "rgba(255,255,255,0.85)",
+                "borderColor": col, "borderWidth": 0.6, "borderRadius": 2,
+                "padding": [2, 4],
                 "formatter": (f"{'攻擊目標 ' if is_atk else ''}"
                               f"{'牛' if side == 'bull' else '熊'} {b['band']}｜{b['oi']:,.0f} 張"
                               f"｜距現貨 {mid - spot:+,.0f}"),
             },
         })
+    ml_data.sort(key=lambda m: m["yAxis"], reverse=True)
     # 重货带底色提示（该侧张数前三，且在窗口内）。
     # v3.9.3 修正：markArea 的 data 必须是**成对两点**的写法 [[{yAxis:下沿},{yAxis:上沿}], …]；
     # 之前写成 [{"yAxis":[lo,hi]}] 会让 ECharts 5 抛 "Cannot read properties of undefined
     # (reading 'coord')"，而且因为所有图表在同一段 script 里顺序 init，一个抛错 → 后面六个图表
     # 全部空白（11-09 用户截图就是这样）。用 SSR 复现确认（scripts/check_charts.mjs）。
-    ar = [[{"yAxis": b["band_low"],
-            "itemStyle": {"color": (config.CHART_STYLE["bull_color"] if b in bull_top
-                                    else config.CHART_STYLE["bear_color"]), "opacity": 0.10}},
-           {"yAxis": b["band_low"] + 100}]
-          for b in heavy if ymin <= b["band_low"] + 50 <= ymax]
+    # v3.9.4：一年尺度下 y 窗口常有 ~5,800 点，100 点的档位只占高度 1.7%，底色几乎看不见。
+    # 于是底色高度取 max(100, 窗口的 2%)，并给「该侧张数第一」的重货带更高的不透明度＋描边，
+    # 让读者一眼看到最厚的那一块在哪里。
+    band_h = int(round(max(100.0, (ymax - ymin) * 0.02) / 5.0) * 5)
+    ar = []
+    for b in heavy:
+        if not (ymin <= b["band_low"] + 50 <= ymax):
+            continue
+        side2 = "bull" if b in bull_top else "bear"
+        col = config.CHART_STYLE["bull_color" if side2 == "bull" else "bear_color"]
+        heaviest = abs(b["oi"] - top_oi[side2]) < 1e-9
+        ar.append([{"yAxis": b["band_low"],
+                    "itemStyle": {"color": col,
+                                  "opacity": 0.18 if heaviest else 0.11,
+                                  "borderColor": col,
+                                  "borderWidth": 1.2 if heaviest else 0.6}},
+                   {"yAxis": b["band_low"] + band_h}])
+
+    # v3.9.4：260 根蜡烛挤在一张图里每根只有 ~4px，街货线与重货带会被压糊 →
+    # 默认只显示最近 HSI_OVERLAY_ZOOM_BARS 根（滑块/滚轮仍可拉回整年）。
+    zb = int(getattr(config, "HSI_OVERLAY_ZOOM_BARS", 120))
+    zstart = 0 if len(kline) <= zb else round(100.0 * (1.0 - zb / float(len(kline))), 1)
 
     option: dict[str, Any] = {
         "title": {"text": "", "show": False},
@@ -869,10 +924,10 @@ def _street_overlay_option(data: dict):
         "yAxis": {"type": "value", "min": round(ymin, 0), "max": round(ymax, 0),
                   "scale": True, "axisLabel": {"fontSize": 10},
                   "splitLine": {"lineStyle": {"color": "#EEEEEE"}}},
-        # 默认显示整段（近一年）；用滑块或滚轮放大就能看到每一根阴阳烛。
+        # 默认聚焦最近 zb 根（其余留在窗口里，用滑块/滚轮可拉回整年并看到每一根阴阳烛）。
         # filterMode:'none' 保证 x 轴缩放时不会把街货横线/底色这些 y 向元素过滤掉。
-        "dataZoom": [{"type": "inside", "start": 0, "end": 100},
-                     {"type": "slider", "height": 16, "bottom": 10, "start": 0, "end": 100,
+        "dataZoom": [{"type": "inside", "start": zstart, "end": 100},
+                     {"type": "slider", "height": 16, "bottom": 10, "start": zstart, "end": 100,
                       "filterMode": "none"}],
         "series": [{
             "name": "恒指日 K", "type": "candlestick", "data": kline,
@@ -888,10 +943,20 @@ def _street_overlay_option(data: dict):
             "markArea": {"silent": True, "data": ar},
         }],
     }
-    notes = [f"蠟燭圖＝恒指日 K（{len(kline)} 根，約一年；漲＝空心、跌＝實心）；"
-             "下方滑塊或滾輪可縮放到最近的每一根；"]
-    notes.append("橫線＝牛熊證收回價 100 點區間的中點（線粗＝張數多，張數標在線上）；"
-                 "淺色底＝該側張數前三的重貨帶；")
+    notes = [f"蠟燭圖＝恒指日 K（共 {len(kline)} 根，約一年；預設顯示最近 {min(zb, len(kline))} 根，"
+             "漲＝空心、跌＝實心；下方滑塊或滾輪可拉回整年看每一根）；"]
+    px100 = 100.0 * px_per_pt
+    if line_mode == "all":
+        notes.append(f"橫線＝牛熊證收回價 100 點區間的中點（全部 {len(drawn)} 檔都画，線粗＝張數多）；")
+    else:
+        notes.append(f"橫線＝**只画該側張數前三的重貨檔與攻擊目標（共 {len(drawn)} 條）**，其餘 "
+                     f"{max(0, len(inside) - len(drawn))} 檔不画線：一年尺度下 100 點的檔位在圖上只隔約 "
+                     f"{px100:.1f} 像素，線多會互相壓字、也糊住蠟燭上的數字（要全画設 HSI_OVERLAY_LINE_MODE=all）；")
+    notes.append(f"底色帶＝該側張數前三的重貨帶（帶高約 {band_h} 點，該側最厚的一塊底色更深並有描邊）；")
+    if hidden:
+        notes.append("圖中因位置太近只画線未標字的档位："
+                     + "、".join(f"{('牛' if b in bull else '熊')} {b['band']}（{b['oi']:,.0f} 張）"
+                                 for b in hidden) + "；")
     ab, abe = st.get("attack_bull"), st.get("attack_bear")
     if ab:
         notes.append(f"牛證攻擊目標 {ab['band']}（{ab['oi']:,.0f} 張，距現貨 {ab['dist_pts']:+,.0f} 點，"
@@ -916,6 +981,60 @@ def _street_overlay_option(data: dict):
     notes.append(f"街貨張數為 T+1 披露（數據日 {cs.get('date') or '-'}），全场占比 "
                  f"{cs.get('ratio') or '—'}。位置描述只说明「哪边离得近」，不构成方向预测。")
     return option, " ".join(notes)
+
+
+# 静态图（Discord 附件）用的文件名；scripts/render_chart_png.cjs 读它。
+CHART_PNG_SPEC = "chart_overlay.json"
+
+
+def write_overlay_spec(data: dict, output_dir) -> Optional[Path]:
+    """v4.0：把叠加图**同一份** option 落成 JSON，交给 node 脚本渲成 PNG 发到 Discord。
+
+    为什么单独落一份 JSON：网页里的 option 是嵌在 JS 里的，让 node 去 html 里抓容易受模板改动影响；
+    直接落一份纯 JSON，渲染脚本只认这份数据，出问题时两边都能单独查。
+    静态图与网页版的差异只有三处（其余完全同源）：去掉 dataZoom 滑块（静态图拖不动，整年蜡烛全画）、
+    把省下的底部空间给绘图区、标题与「攻擊目標」那行短结论用 ECharts title 画在图内。
+    """
+    option, _full_note = _street_overlay_option(data)
+    if not option:
+        return None
+    fam = config.CHART_PNG_CJK_FAMILY
+    spec_opt = _sanitize_option(copy.deepcopy(option), "overlay_png")
+    spec_opt["dataZoom"] = []
+    spec_opt["grid"] = {"left": 78, "right": 96, "top": 78, "bottom": 34}
+    spec_opt["textStyle"] = {"fontFamily": fam}
+    # 短结论直接从 markLine 标签里取（同源，不再重算一遍，免得两边口径不一致）
+    atk: list[str] = []
+    for ser in spec_opt.get("series", []):
+        for m in ((ser.get("markLine") or {}).get("data") or []):
+            fmt = str(((m.get("label") or {}) or {}).get("formatter") or "")
+            if fmt.startswith("攻擊目標"):
+                atk.append(fmt.replace("攻擊目標 ", ""))
+    sub = "  ｜  ".join(atk) if atk else "攻擊目標＝離現貨最近的張數前三重貨帶（虛線加粗）"
+    spec_opt["title"] = {
+        "text": "恒指日 K（近一年）× 牛熊證街貨：重貨區與攻擊目標",
+        "subtext": ("只画該側張數前三的重貨檔＋攻擊目標（虛線加粗）；藍＝牛證、紅＝熊證；"
+                    "張數為 T+1 披露。" + sub)[:230],
+        "left": 10, "top": 8,
+        "textStyle": {"fontSize": 17, "fontWeight": "bold", "color": "#111827", "fontFamily": fam},
+        "subtextStyle": {"fontSize": 12, "color": "#4B5563", "fontFamily": fam},
+    }
+    spec_opt["title"] = _sanitize_option(spec_opt["title"], "overlay_png_title")
+    spec = {
+        "date": data.get("briefing_date"),
+        "width": config.CHART_PNG_WIDTH,
+        "height": config.CHART_PNG_HEIGHT,
+        "scale": config.CHART_PNG_SCALE,
+        "family": fam,
+        "option": spec_opt,
+    }
+    fp = Path(output_dir) / CHART_PNG_SPEC
+    try:
+        fp.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+    except Exception as e:  # noqa: BLE001
+        log.warning("寫 %s 失敗：%s", CHART_PNG_SPEC, e)
+        return None
+    return fp
 
 
 def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:

@@ -8,6 +8,7 @@ const path = require("path");
 
 const cands = [process.env.ECHARTS_UMD,
   path.join(__dirname, "..", "_echarts", "echarts.min.js"),
+  path.join(__dirname, "..", "..", "_echarts", "echarts.min.js"),
   path.join(__dirname, "..", "node_modules", "echarts", "dist", "echarts.min.js"),
   path.join(process.env.HOME || "", ".cache", "echarts.min.js")].filter(Boolean);
 const umd = cands.find(p => fs.existsSync(p));

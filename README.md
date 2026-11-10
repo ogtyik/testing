@@ -188,6 +188,9 @@ curl -X POST https://api.github.com/repos/OWNER/REPO/actions/workflows/daily-bri
 - 数据源开关：`USE_YF / USE_YF_AFTERHOURS / USE_STOCKANALYSIS_AH / USE_EM_INDEX / USE_YF_PRIMARY_ASIA`
 - 提示词与模块结构：`briefing/prompt.py`；程序表格：`briefing/render.build_tables()`
 - 图表配色：`briefing/config.py` 的 `CHART_STYLE`（保持牛蓝/熊红约定）
+- Discord 图片附件（叠加图 PNG）：`CHART_PNG_ENABLED=0` 可关掉；`CHART_PNG_WIDTH/HEIGHT/SCALE` 改尺寸；
+  字体族 `CHART_PNG_CJK_FAMILY`（Runner 上是 `Noto Sans CJK SC`，本机可设 `Microsoft YaHei`）；
+  `CHART_PNG_NODE` 换 node 路径；`CHART_PNG_FONT_FILES="a.ttf;b.ttf"` 直接喂字体文件（Runner 装不到字体时用）
 
 ## 八、已知限制
 
@@ -203,6 +206,7 @@ curl -X POST https://api.github.com/repos/OWNER/REPO/actions/workflows/daily-bri
 - **`gb_` 的 f[21..24] 不总是盘后**：美股盘前时段（ET 04:00–09:30）这组字段会被**盘前**报价占用（实测 19:36 北京触发时 `window_mix={pre_market:23}`）。程序按时间戳判定并自动改表头/标签（模块 1、模块 3、派生指标），ADR 也跟着改口径。
 - **交易日历只跳周末**：`timing.target_date` 不含港股/美股假期（靠行情源的数据日间接识别休市）。假期前后回填会出现「无该交易日 K 线 → 跳过」，不会算错，但少一条样本。
 - **整体断网**：`core_data_ok()` 会拦下空简报（`exit 3` + Discord 告警），不会发布一份全暫缺的简报；快照仍会落盘便于排查。
+- **图片附件（v4.0）**：靠 runner 上 `npm install`（echarts+resvg-js）与 `fonts-noto-cjk`，两步都是 `continue-on-error`。任一失败只会少图片、不缺文字，原因写在 `output/<日期>/chart_overlay.log`（exit 2＝数据不足、exit 3＝缺依赖该跑 npm install、exit 4＝渲染异常）。本机没装 node 依赖时想只看网页：`CHART_PNG_ENABLED=0`。
 - **思考链**：单次运行（含采集）通常 1~4 分钟；Actions 超时上限 30 分钟。
 
 ## 九、目录结构
@@ -216,13 +220,16 @@ curl -X POST https://api.github.com/repos/OWNER/REPO/actions/workflows/daily-bri
 │   ├── timing.py                          # 时窗判定：盘前/盘中/盘后、预测对应交易日、盘后口径 settled/live/stale
 │   ├── derived.py                         # 派生指标 + 反转线索 + 四条开盘路径证据骨架（模块 11 的判定输入）
 │   ├── prompt.py                          # 11 模块 + 四路径 + 结构化【預測】行（含 intraday/reversal_prob）
-│   ├── render.py                          # 程序生成 7 张表（含派生/路径表）+ 注入 + 6 张 ECharts
+│   ├── render.py                          # 程序生成 7 张表（含派生/路径表）+ 注入 + 6 张 ECharts + 叠加图 option 落 JSON
+│   ├── chart_image.py                     # v4.0：调 node 把叠加图渲成 PNG（Discord 图片附件），失败只降级不阻断
 │   ├── predict.py                         # 预测落库 / 回填（方向+跳空+路径+反转概率 Brier）/ 命中率统计
 │   ├── verify.py                          # 数字溯源（防幻觉，含数值字符串池）+ 数据时点串
-│   ├── llm.py / notify.py                 # 模型客户端 / Discord（推送时剥离表格，附件保留）
+│   ├── llm.py / notify.py                 # 模型客户端 / Discord（推送时剥离表格，附件保留；PNG 走 multipart 附件）
 ├── scripts/probe_sources.py               # 数据源字段探针（--now / --at / --ah-window）
+├── scripts/render_chart_png.cjs           # v4.0：echarts SSR 出 SVG → @resvg/resvg-js 转 PNG（不用浏览器）
+├── package.json                           # v4.0：只有 echarts + @resvg/resvg-js 两个依赖（node_modules 不入库）
 ├── tests/                                 # test_parsers / test_render / test_sources / test_offline / run_all
-├── output/<日期>/briefing.md|html|data.json|health.json|reasoning.md
+├── output/<日期>/briefing.md|html|data.json|health.json|reasoning.md|chart_overlay.json|chart_overlay.png|chart_overlay.log
 ├── state/state.json                       # 南向兜底、ccass_prev、predictions、source_streak
 └── requirements.txt                       # 已 pin 版本
 ```
@@ -245,6 +252,13 @@ python tests/run_all.py     # 4 个离线套件（解析/渲染/数据源 mock/�
 - **v3.8**：`【預測】` 行残缺（prob/reversal/osc/base 全空）→ 先由 `path_probs` 程序补齐，仍缺则**追问一次**只重发该行；`intraday` 键名统一（此前 Discord 路径行与自洽复核读不到）；`gap_range=+80~+220` 带正号解析；`data.json` 生成后回写；牛熊街货 T+1 未更新标注；CCASS 表带股票中文名（治 00939 被写成「中行」）。
 - **v3.8.1**：按用户要求 **FRED 不再默认调用**（Runner 上必超时），利率默认只走 yfinance；需要 2Y/2s10s 时打开 `RATES_USE_TREASURY=1`（财政部日频 CSV，同为百分点口径；连通性未在 Runner 验证，失败会自动退回 yfinance）。
 - **v3.8.2**：容量控制——workflow 上传前只保留最近 20 个交易日产物、artifact 保留 14 天（默认 90 天会让私有仓库的 500MB 存储配额在 2–3 个月内顶满）；`state` 的散户反指记录加裁剪；吸收仓库里自加的 `push2delay` 域名兜底，整包替换不再丢失。
+- **v3.9**：牛熊街货分布改为「恒指图上画横线」——每个收回價 100 点档位画一条线（线粗＝张数、张数标在线上）＋该侧张数前三的重货带底色＋**離現價最近的重货档＝攻擊目標**（牛证只看下方、熊证只看上方）。同时修 `bull_heavy`/`bear_heavy` 读的是 `count` 却按 `oi` 取（单带张数一直是 None）。
+- **v3.9.2**：按用户要求叠加图给**近 1 年**的阴阳烛（`HSI_HIST_BARS=260`，腾讯 fqkline）＋ `dataZoom` 滑块；走势对比图裁到最近 60 根避免 260 点挤成一团。
+- **v3.9.3**：11-09 线上整页图表空白，SSR 复现确认三条根因并全部修掉——① `markArea.data` 必须写成**成对两点** `[[{yAxis:lo},{yAxis:hi}], …]`（旧写法 `{"yAxis":[lo,hi]}` 在 ECharts 5 抛 `Cannot read properties of undefined (reading 'coord')`）；② 所有图表原先在同一段 script 里顺序 init，**一个 setOption 抛错后面全部空白** → 每图独立 IIFE＋try/catch，失败把错误写在框里；③ option 经 `json.dumps` 后 `"formatter": "function(...)"` 只是字符串，会被**当文字打印**（轴上出现 `function(v){…}`）→ `_sanitize_option` 递归清除＋测试断言整页无残留。新增离线体检脚本：`node scripts/check_charts.cjs output/<日期>/briefing.html`（用真实 ECharts 的 SSR 逐个 setOption，输出每个图表画出多少 path/text，有问题 exit 1；ECharts UMD 放在包外 `_echarts/echarts.min.js`，或用 `ECHARTS_UMD` 指定）。CDN 加三级回退（jsDelivr → npmmirror → cdnjs）。
+- **v3.9.4**：一年尺度下的可读性微调＋预测口径闭环。①叠加图**默认只显示最近 `HSI_OVERLAY_ZOOM_BARS=120` 根**（滑块/滚轮可拉回整年；260 根全画时每根只有 ~4px，街货线与重货带会被蜡烛压糊）；②重货带高度取 `max(100 点, 纵轴窗口的 2%)`，该侧最厚的一块底色更深（0.18）并加描边，其余 0.11；③街货线线宽 1.2–3.6（攻擊目標 3.6）。④**正文 `【預測】` 行与落库/附录口径统一**：线上实测（run 42780756927）模型第一次写的行残缺（`gap_range` 只剩 `~+200`、后面四个字段空），追问补齐后附录与 `data.json` 用的是完整值，正文却还留着残缺那行，两处数字打架 → `predict.render_line()` 重建规范行、`normalize_line_in_content()` 回写正文（程序推不出的字段明写「程式未能推得：…」，用 `;` 分隔以免污染字段解析）。
+  硬事实（SSR `convertToPixel` 实测，1100×520）：一年尺度纵轴区间 5,778 点 → **100 点的档位只有 7.5px 高**，重货带加高后 8.6px；默认窗口内每根蜡烛 ~8px（全览 3.9px）。也就是说一年尺度下街货档位**本质上不可能很厚**，要放大档位只能缩纵轴（近几月的局部图）或在浏览器里放大页面。
+- **v3.9.5**：按用户反馈「近的重货区虚线比较重要，但后面的实线太多、挡住字」→ 叠加图**默认只画重货区那几条线**：每侧张数前三的重货档＋兩侧攻擊目標（去重后），加現貨線，其余档位**不画线**，只在脚注逐档给出张数（要看全部档位设 `HSI_OVERLAY_LINE_MODE=all`）。另加**标签避让**：同侧两条标签的垂直距离 < `HSI_OVERLAY_LABEL_MIN_PX=15` 像素时，优先级低的那条只画线不写字（線和張數仍在，并在脚注点名是哪一档），并给每条标签加白底＋细边框（`HSI_OVERLAY_PLOT_PX=432` 用于把价位换算成像素做避让判断）。11-10 真实数据实测（SSR 1100×520）：横线 **21 条 → 7 条**（現貨線＋6 条重货/攻擊目標），带字标签 6 个，相邻线间距由 7.5px 变成 22~45px；`25000-25099`（640 張）因离攻擊目標只有 7.5px 被避让、改由脚注点名；`check_charts.cjs` 8 图 0 问题。
+- **v4.0**：回答用户「Discord 的文字讯息可以加上这张恒指连牛熊线的图吗？是什么格式的，截图吗？」——**Discord 文字消息不能内嵌 HTML/JS 图表，也不预览 SVG，图片只有作为附件（PNG）发出去才会在消息里显示**；不是人工截图，而是 runner 上程序渲染。链路：`render.write_overlay_spec()` 把网页里**同一份** option 落成 `output/<日期>/chart_overlay.json`（只改三处：去掉 `dataZoom` 滑块把 260 根全画、`grid` 上沿留白给标题、标题里写死两側攻擊目標结论，让图片离开网页也自解释）→ `scripts/render_chart_png.cjs` 用 **echarts SSR 出 SVG → @resvg/resvg-js 光栅化成 PNG**（1100×520 @2x＝2,200×1,040，83 KB，不下载 Chromium）→ `briefing/chart_image.py` 调用并把 **PNG 放 Discord 附件第一位**（md、html 跟在后面），artifact 里同时留一份。前提两条已写进 workflow（`continue-on-error`）：`actions/setup-node@v4` + `npm install`（新 `package.json` 只有 echarts 5.x 与 `@resvg/resvg-js`）、`sudo apt-get install fonts-noto-cjk`（**不装中文字体 PNG 里中文就是方块**；族名走 `CHART_PNG_CJK_FAMILY`，也可用 `CHART_PNG_FONT_FILES="a.ttf;b.ttf"` 直接喂字体）。实测踩到并修掉的坑：echarts SSR 的 SVG 只在根节点写 `style="background-color:#fff"`，resvg 不认 CSS 背景 → PNG 是**透明底**（实测 473,757/572,000 像素 alpha=0），Discord 深色模式下深灰文字会被糊没 → 脚本在 SVG 首位垫一层 `<rect fill="#FFFFFF">`。所有失败路径都降级为「只发文字＋md/html」，成品小于 `CHART_PNG_MIN_BYTES=20000` 当空白图丢掉。本机端到端实测（echarts 5 UMD + resvg-js + 微软雅黑）出图 83,167 B、中文正常、6 条重货线＋2 条攻擊目標虚线都在；离线测试增至 **250 项**（`tests/test_offline.py`，新增「spec 可解析且无滑块」「没有 node 时返回 None」「workflow 含 setup-node/字体」「`.png` 的 MIME 在附件表里」「图片排附件第一位」）。
 
 ## 十二、免责声明
 

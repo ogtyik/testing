@@ -53,6 +53,27 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      # v4.0：Discord 消息里要带那张「恒指一年 × 牛熊街货重货区」图。Discord 的文字消息不能内嵌
+      # HTML/JS 图表，也不预览 SVG —— 图片只能作为附件（PNG）发出去才会在消息里显示。
+      # 所以这里准备三样东西：node、中文字体（不装则 PNG 里的中文变方块）、npm 依赖
+      # （scripts/render_chart_png.cjs 用 echarts SSR 出 SVG → @resvg/resvg-js 转 PNG，不用浏览器）。
+      # 这几步失败都不影响简报本体：main.py 发现没有 PNG 就只发文字 + md/html 附件。
+      - name: Set up Node（渲染图片附件用）
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install CJK fonts（PNG 里中文要有字体，否则是方块）
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-cjk
+          fc-list :lang=zh | head -3 || true
+
+      - name: Install node deps（echarts + resvg-js）
+        continue-on-error: true
+        run: npm install --no-audit --no-fund --loglevel=error
+
       - name: Offline tests（不联网；失败只提示，不阻塞手动简报）
         continue-on-error: true
         run: python tests/run_all.py

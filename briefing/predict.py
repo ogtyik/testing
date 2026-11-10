@@ -158,6 +158,65 @@ def repair_prediction(pr: dict) -> list:
     return missing
 
 
+def _fmt(v: Any) -> str:
+    """数字格式化：整数不带小数点，概率保留 2 位小数（避免 0.30000000000000004）。"""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return str(v)
+    if abs(f - round(f)) < 1e-9:
+        return str(int(round(f)))
+    return ("%.2f" % f).rstrip("0").rstrip(".")
+
+
+def render_line(pr: dict) -> str:
+    """v3.9.4：把（程序补齐 + 追问合并后的）预测字典还原成**规范**的【預測】行。
+
+    线上实测（run 42780756927，11-10）：模型第一次写的行残缺
+    （`direction=高開; ~+200; intraday=…; path_probs=…; ; ; ; ; key_signal=…`），追问后
+    程序拿到完整值并落库，附录统计用的是完整值，但**正文里显示的还是那条残缺行** → 读者看到
+    「~+200 / 空字段」而附录写 +80~+150，两处口径打架。这里给出可回写正文的规范行。
+    """
+    pp = pr.get("path_probs") or {}
+    seg = ["direction=%s" % (pr.get("direction") or "")]
+    if pr.get("gap_low") is not None and pr.get("gap_high") is not None:
+        seg.append("gap_range=%s~%s" % (_fmt(pr["gap_low"]), _fmt(pr["gap_high"])))
+    elif pr.get("gap_low") is not None:
+        seg.append("gap_range=%s" % _fmt(pr["gap_low"]))
+    if pr.get("intraday"):
+        seg.append("intraday=%s" % pr["intraday"])
+    if pp:
+        seg.append("path_probs=" + ",".join("%s:%s" % (k, _fmt(v)) for k, v in pp.items()))
+    for k in ("reversal_prob", "osc_prob", "base_low", "base_high", "prob"):
+        if pr.get(k) is not None:
+            seg.append("%s=%s" % (k, _fmt(pr[k])))
+    if pr.get("key_signal"):
+        seg.append("key_signal=%s" % pr["key_signal"])
+    miss = pr.get("missing_required") or []
+    line = "【預測】" + "; ".join(seg)
+    if miss:
+        # 用 `;` 分隔而不是空格：解析器的字段正则是 `k=v[^;；]+`，
+        # 不带分号会把这段说明并进上一个字段值里（key_signal 就会带上尾巴）。
+        line += "; （程式未能推得：" + "、".join(miss) + "）"
+    return line
+
+
+def normalize_line_in_content(content: str, pr: dict) -> "tuple[str, bool]":
+    """把正文里的【預測】行替换成落库口径的规范行（找不到就在末尾补一行）。
+
+    返回 (新正文, 是否改动)。这样正文、附录统计、data.json 三处口径必然一致。
+    """
+    if not content:
+        return content, False
+    new = render_line(pr)
+    m = re.search(r"【預測】[^\n]*", content)
+    if not m:
+        return (content.rstrip() + "\n\n" + new + "\n"), True
+    if m.group(0).strip() == new.strip():
+        return content, False
+    return content[:m.start()] + new + content[m.end():], True
+
+
 def consistency_notes(p: dict) -> list[str]:
     """v3.3：模型给出的路径概率之间必须自洽（fix.txt #2/#3）。返回可直接写进校验提示的中文说明。"""
     notes: list[str] = []
