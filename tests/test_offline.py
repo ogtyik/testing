@@ -738,6 +738,17 @@ check("攻击目标：牛证＝现价下方、张数前三里离现价最近的�
 _opt99, _nt99 = render._street_overlay_option({**_d99, "derived": _der99})
 _ml99 = _opt99["series"][0]["markLine"]["data"]
 check("叠加图 option 能生成", isinstance(_opt99, dict) and bool(_opt99.get("series")))
+check("叠加图用阴阳烛（candlestick）且四价顺序为 [开,收,低,高]",
+      _opt99["series"][0]["type"] == "candlestick" and len(_opt99["series"][0]["data"][0]) == 4
+      and _opt99["series"][0]["data"][0][2] <= _opt99["series"][0]["data"][0][3])
+check("带缩放滑块（一年数据默认全览、可放大看最近每一根）",
+      any(z.get("type") == "slider" for z in _opt99.get("dataZoom", []))
+      and any(z.get("type") == "inside" for z in _opt99.get("dataZoom", [])))
+check("蜡烛用中性色，蓝/红留给牛/熊（不撞色）",
+      _opt99["series"][0]["itemStyle"]["color0"] == "#374151"
+      and render.config.CHART_STYLE["bull_color"] == "#2563EB")
+check("纵轴覆盖整段价格区间（不是只框住街货带）",
+      _opt99["yAxis"]["min"] <= 24050 and _opt99["yAxis"]["max"] >= 24450)
 check("每个街货档位都有一条横线（含现价线）", len(_ml99) >= 1 + 4 + 3)
 check("攻击目标线＝加粗虚线并带「攻擊目標」标签",
       any(m["lineStyle"]["type"] == "dashed" and m["lineStyle"]["width"] >= 3
@@ -749,6 +760,41 @@ check("重货带有区间底色", len(_opt99["series"][0]["markArea"]["data"]) >
 check("脚注含 T+1 口径与全部档位张数", "T+1" in _nt99 and "23,500/399" in _nt99)
 check("纵轴窗口把街货带纳入但不压扁价格线",
       _opt99["yAxis"]["min"] < 24000 and _opt99["yAxis"]["max"] > 25000)
+
+print("== v3.9.3：图表必须能在真实 ECharts 里渲染（11-09 线上把整页图表搞坏的三条教训）==")
+import json as _json93
+# 1) formatter 写成 "function(...)" 会被 JSON 变成字符串、被当文字打印 → 必须清掉
+_san = render._sanitize_option({"yAxis": {"axisLabel": {"formatter": "function(v){return v;}", "fontSize": 10}}})
+check("函数字符串 formatter 被移除（键删掉），其余保留",
+      "formatter" not in _san["yAxis"]["axisLabel"] and _san["yAxis"]["axisLabel"]["fontSize"] == 10)
+# 2) 每个图表独立 try/catch：一个 setOption 抛错不能带走后面所有图表
+_js93 = render._echarts_init("t1", {"series": []})
+check("init 包在 try/catch 里", "try{" in _js93 and "catch(e)" in _js93)
+payload = _js93.split(".setOption(", 1)[1].split(");CHARTS.push", 1)[0]
+check("setOption 的参数是纯 JSON", _json93.loads(payload) == {"series": []})
+check("出错时把错误写进图表框而不是静默空白", "此圖表渲染失敗" in _js93)
+# 3) markArea 必须是成对两点写法（旧写法在 ECharts 5 里抛 Cannot read 'coord'）
+_ar93 = _opt99["series"][0]["markArea"]["data"]
+check("markArea 是 [[{yAxis:下沿},{yAxis:上沿}], …] 的成对写法",
+      bool(_ar93) and all(isinstance(a, list) and len(a) == 2 and "yAxis" in a[0] and "yAxis" in a[1]
+                         for a in _ar93))
+check("叠加图不再有函数字符串（真实 ECharts 才会画出来）",
+      '"function(' not in _json93.dumps(_opt99, ensure_ascii=False))
+# 整页渲染后再扫一遍：所有 option 都必须是纯 JSON、都被 try/catch 包着
+import tempfile as _tf93
+from pathlib import Path as _P93
+_d93 = dict(sample_data())
+_d93["derived"] = _derived.compute(_d93)
+with _tf93.TemporaryDirectory() as _td93:
+    render.render_html(_d93, "## 1. 隔夜美股盤後要聞\n測試正文\n", _P93(_td93))
+    _h93 = (_P93(_td93) / "briefing.html").read_text(encoding="utf-8")
+check("整页 html 里没有函数字符串 formatter", '"function(' not in _h93)
+check("每个图表都有 try/catch 隔离",
+      _h93.count(".setOption(") >= 7 and _h93.count("此圖表渲染失敗") == _h93.count(".setOption("))
+check("页面里有 CHARTS 注册表 + resize（窗口变化重排）",
+      "var CHARTS = [];" in _h93 and "c.resize()" in _h93)
+check("CDN 三级回退都在（jsDelivr→npmmirror→cdnjs）",
+      _h93.count("echarts.min.js") >= 3 and "npmmirror.com" in _h93 and "cdnjs.cloudflare.com" in _h93)
 
 print()
 for p in (".tmp_out",):

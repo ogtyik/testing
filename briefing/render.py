@@ -9,14 +9,26 @@
 图表约定（与原豆包定时任务保持一致）：
 - 牛证：蓝色 #2563EB；熊证：红色 #DC2626
 - 收回价指数区间由高至低排列（高收回价在上方、低收回价在下方、现货价居中标注）
+
+图表两条硬规则（11-09 线上把整页图表搞坏之后写死，别再犯）：
+1. option 必须是**纯 JSON**：json.dumps 不会把 "function(...)" 变成 JS 函数，只会被当文字打印
+   （当时坐标轴上直接出现 `function(v){return v.toLocaleString();}`）。要格式化就用 ECharts
+   的字符串模板（{b}/{c}/{value}）或不填让默认生效；`_sanitize_option` 会把违规写法清掉并告警。
+2. 每个图表 init 必须独立 try/catch：所有 init 在同一段 script 里顺序跑，前一个 setOption 抛错
+   （当时 markArea 用了 `{"yAxis":[lo,hi]}` 这种不存在的写法 → Cannot read 'coord'）会让后面所有
+   图表都不再初始化，页面一片空白。现在坏一个只坏一个，错误文字显示在该框里。
+本地可用 `node scripts/check_charts.cjs output/<日期>/briefing.html` 以 SSR 方式真实跑一遍 ECharts。
 """
 from __future__ import annotations
 
 import json
+import logging
 import re
 from typing import Any, Optional
 
 from . import config
+
+log = logging.getLogger(__name__)
 
 ECHARTS_CDN = "https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"
 
@@ -408,12 +420,33 @@ def inject_tables(content: str, tables: dict[str, str]) -> tuple[str, list[str]]
     return "\n".join(out), missed
 
 
+_TODAY_MAP = (("今日開盤", "下一交易日開盤"), ("今日开盘", "下一交易日開盤"),
+              ("今日焦點", "下一交易日焦點"), ("今日焦点", "下一交易日焦點"),
+              ("今日重點觀察", "下一交易日重點觀察"), ("今日重點观察", "下一交易日重點觀察"),
+              ("今日面臨", "下一交易日面臨"), ("今日面临", "下一交易日面臨"))
+
+
+def _relabel_today(content: str, timing: dict) -> str:
+    """非盘前窗采集时，模型照样写「今日開盤/今日焦點」（11-09 那次 5 处，被校验点名也不改）。
+    校验只能提示、改不了正文，所以在渲染层做**定向替换**：只换这几个短语，
+    「今日已收市」「今日盤中」这类指采集日的正确说法不动。
+    """
+    tm = timing or {}
+    if tm.get("is_pre_open") or tm.get("hk_phase") == "pre_open":
+        return content
+    out = content
+    for a, b in _TODAY_MAP:
+        out = out.replace(a, b)
+    return out
+
+
 def render_markdown(content: str, reasoning: str, data: dict, output_dir) -> None:
     """輸出 briefing.md 與 reasoning.md（思考過程）。表格注入 + 缺数提示 + 溯源校验结果。"""
     date = data["briefing_date"]
     gap_lines = _collect_gaps(data)
     tables = build_tables(data)
-    content, missed = inject_tables(content.strip(), tables)
+    content = _relabel_today(content.strip(), data.get("timing") or {})
+    content, missed = inject_tables(content, tables)
 
     tm = data.get("timing") or {}
     phase_label = {"pre_open": "盤前窗", "intraday": "恒指盤中", "post_close": "恒指收市後",
@@ -512,13 +545,16 @@ def _collect_gaps(data: dict) -> list[str]:
 def render_html(data: dict, content: str, output_dir) -> None:
     date = data["briefing_date"]
     tables = build_tables(data)
-    content, missed = inject_tables(content.strip(), tables)
+    content = _relabel_today(content.strip(), data.get("timing") or {})
+    content, missed = inject_tables(content, tables)
     charts_js = _build_charts_js(data, tables)
     # v3.9：新增「恒指 × 牛熊街货档位」叠加图（放最前），原条形图保留在后面
     _ov_opt, _ov_note = _street_overlay_option(data)
     _ov_box = (
-        '<div class="chart-box"><h3>恒指收市 × 牛熊證街貨檔位（橫線＝收回價區間中點，粗虛線＝攻擊目標）</h3>'
-        '<div id="chart_overlay" class="chart"></div>'
+        '<div class="chart-box wide"><h3>恒指日 K（約一年，陰陽燭）× 牛熊證街貨檔位：'
+        '橫線＝收回價區間（線粗＝張數多），加粗虛線＝離現貨最近的張數前三重貨帶＝攻擊目標；'
+        '可拖動下方滑塊或滾輪放大看每一根</h3>'
+        '<div id="chart_overlay" class="chart tall"></div>'
         f'<p class="note">{_ov_note}</p></div>\n    '
         if _ov_opt else "")
     _tgt = ((data.get("timing") or {}).get("target_date") or date)
@@ -536,6 +572,8 @@ def render_html(data: dict, content: str, output_dir) -> None:
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>港股盤前簡報 {date}</title>
 <script src="{ECHARTS_CDN}"></script>
+<script>if(!window.echarts){{document.write('<scr'+'ipt src="https://registry.npmmirror.com/echarts/5/files/dist/echarts.min.js"><\/scr'+'ipt>');}}</script>
+<script>if(!window.echarts){{document.write('<scr'+'ipt src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.1/echarts.min.js"><\/scr'+'ipt>');}}</script>
 <style>
   body {{ font-family: -apple-system, "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif; margin: 0; background: #F9FAFB; color: #111827; }}
   .wrap {{ max-width: 1080px; margin: 0 auto; padding: 24px 16px 64px; }}
@@ -544,6 +582,8 @@ def render_html(data: dict, content: str, output_dir) -> None:
   .chart-box {{ background: #fff; border: 1px solid #E5E7EB; border-radius: 8px; padding: 8px; flex: 1 1 46%; min-width: 340px; }}
   .chart-box h3 {{ font-size: 14px; margin: 6px 10px; color: #374151; }}
   .chart {{ width: 100%; height: 420px; }}
+  .chart-box.wide {{ flex: 1 1 100%; }}
+  .chart.tall {{ height: 520px; }}
   .briefing {{ background: #fff; border: 1px solid #E5E7EB; border-radius: 8px; padding: 16px 24px; line-height: 1.75; }}
   .briefing h2 {{ font-size: 18px; margin: 20px 0 8px; border-left: 4px solid #2563EB; padding-left: 10px; }}
   .briefing h3 {{ font-size: 15px; }}
@@ -554,6 +594,7 @@ def render_html(data: dict, content: str, output_dir) -> None:
   .briefing th:first-child, .briefing td:first-child {{ text-align: left; }}
   .briefing blockquote {{ margin: 0; padding: 4px 14px; border-left: 4px solid #D1D5DB; color: #6B7280; }}
   .note {{ color: #6B7280; font-size: 13px; }}
+  .cerr {{ color: #B91C1C; font-size: 13px; padding: 16px; }}
 </style>
 </head>
 <body>
@@ -575,7 +616,19 @@ def render_html(data: dict, content: str, output_dir) -> None:
   <p class="note">本簡報由自動數據採集與模型生成，僅供研究參考，不構成投資建議。</p>
 </div>
 <script>
+(function() {{
+  if (!window.echarts) {{
+    document.querySelectorAll('.chart').forEach(function (el) {{
+      el.innerHTML = '<div style="padding:28px 16px;color:#6B7280;font-size:13px">'
+        + '圖表庫（ECharts）未能載入（三個 CDN 都連不到；內地下 jsDelivr/cdnjs 常被擋）。'
+        + '請連網後刷新本頁；或直接看正文與附件 briefing.md 裡的數據表（數字都在）。</div>';
+    }});
+    return;
+  }}
+  var CHARTS = [];
 {charts_js}
+  window.addEventListener('resize', function () {{ CHARTS.forEach(function (c) {{ c.resize(); }}); }});
+}})();
 </script>
 </body>
 </html>
@@ -738,19 +791,29 @@ def _street_overlay_option(data: dict):
         return None, ""
     dates = [r.get("date") for r in rows]
     closes = [float(_fnum(r.get("close"))) for r in rows]
+    # v3.9.2：改用阴阳烛（用户要求「起码近一年走势 + 牛熊分布线画在上面」）。
+    # ECharts candlestick 的数据顺序是 [开, 收, 低, 高]；缺 open/high/low 的行退化成四价同值
+    # （不会画错，只是那根看不出实体/影线）。
+    kline = []
+    for r in rows:
+        c = float(_fnum(r.get("close")))
+        o, hi_, lo_ = _fnum(r.get("open")), _fnum(r.get("high")), _fnum(r.get("low"))
+        kline.append([o if o is not None else c, c, lo_ if lo_ is not None else c,
+                      hi_ if hi_ is not None else c])
     fut = (data.get("futures") or {}).get("hsi_cash") or {}
     spot = _fnum(fut.get("last")) or closes[-1]
     bull_top = sorted(bull, key=lambda b: b["oi"], reverse=True)[:3]
     bear_top = sorted(bear, key=lambda b: b["oi"], reverse=True)[:3]
     heavy = bull_top + bear_top
-    pmin, pmax = min(closes + [float(spot)]), max(closes + [float(spot)])
-    # 纵轴窗口：尽量把重货带纳入，但离价格太远（>2200 点）的不硬拉，改由脚注列出，
-    # 否则价格线会被压成一条直线（图表空间预算原则：宁可少画，不缩字号）。
-    CAP = 2200.0
-    lo_want = min(pmin, *[b["band_low"] + 50 for b in bull_top]) if bull_top else pmin
-    hi_want = max(pmax, *[b["band_low"] + 50 for b in bear_top]) if bear_top else pmax
-    ymin = max(lo_want, pmin - CAP) - 120
-    ymax = min(hi_want, pmax + CAP) + 120
+    lows = [k[2] for k in kline]
+    highs = [k[3] for k in kline]
+    # 纵轴 = 「整段价格区间」与「所有街货档位」的并集：一年区间通常 5,000 点以上，档位都在现价附近，
+    # 并集基本等于一年区间；这样保证每一档街货都能画上线（用户要的就是「分布线画在走势图上」）。
+    band_mids = [b["band_low"] + 50 for b in (bull + bear)]
+    lo_all = min(lows + [float(spot)] + band_mids)
+    hi_all = max(highs + [float(spot)] + band_mids)
+    pad = max(120.0, (hi_all - lo_all) * 0.02)
+    ymin, ymax = lo_all - pad, hi_all + pad
     inside = [b for b in (bull + bear) if ymin <= b["band_low"] + 50 <= ymax]
     outside_heavy = [b for b in heavy if not (ymin <= b["band_low"] + 50 <= ymax)]
 
@@ -783,29 +846,39 @@ def _street_overlay_option(data: dict):
                               f"｜距現貨 {mid - spot:+,.0f}"),
             },
         })
-    # 重货带底色提示（该侧张数前三，且在窗口内）
-    ar = [{"itemStyle": {"color": (config.CHART_STYLE["bull_color"] if b in bull_top
-                                   else config.CHART_STYLE["bear_color"]), "opacity": 0.10},
-           "yAxis": [b["band_low"], b["band_low"] + 100]}
+    # 重货带底色提示（该侧张数前三，且在窗口内）。
+    # v3.9.3 修正：markArea 的 data 必须是**成对两点**的写法 [[{yAxis:下沿},{yAxis:上沿}], …]；
+    # 之前写成 [{"yAxis":[lo,hi]}] 会让 ECharts 5 抛 "Cannot read properties of undefined
+    # (reading 'coord')"，而且因为所有图表在同一段 script 里顺序 init，一个抛错 → 后面六个图表
+    # 全部空白（11-09 用户截图就是这样）。用 SSR 复现确认（scripts/check_charts.mjs）。
+    ar = [[{"yAxis": b["band_low"],
+            "itemStyle": {"color": (config.CHART_STYLE["bull_color"] if b in bull_top
+                                    else config.CHART_STYLE["bear_color"]), "opacity": 0.10}},
+           {"yAxis": b["band_low"] + 100}]
           for b in heavy if ymin <= b["band_low"] + 50 <= ymax]
 
     option: dict[str, Any] = {
         "title": {"text": "", "show": False},
-        "grid": {"left": 74, "right": 88, "top": 28, "bottom": 46},
-        "tooltip": {"trigger": "axis", "confine": True,
-                    "formatter": ("function(ps){var d=ps[0].axisValue+'：恒指收市 '+ps[0].value;"
-                                  "return d;}")},
-        "xAxis": {"type": "category", "data": dates, "boundaryGap": False,
+        "grid": {"left": 74, "right": 92, "top": 26, "bottom": 62},
+        # 不写 formatter：ECharts 对 candlestick 的默认 tooltip 就是 开/收/低/高；
+        # 写 "function(...)" 只会被 JSON 变成字符串、当成文字打印出来（见 _sanitize_option）。
+        "tooltip": {"trigger": "axis", "confine": True, "axisPointer": {"type": "cross"}},
+        "xAxis": {"type": "category", "data": dates, "boundaryGap": True,
+                  "axisLine": {"lineStyle": {"color": "#9CA3AF"}},
                   "axisLabel": {"fontSize": 10, "interval": "auto"}},
         "yAxis": {"type": "value", "min": round(ymin, 0), "max": round(ymax, 0),
-                  "scale": True, "axisLabel": {"fontSize": 10,
-                                               "formatter": "function(v){return v.toLocaleString();}"},
+                  "scale": True, "axisLabel": {"fontSize": 10},
                   "splitLine": {"lineStyle": {"color": "#EEEEEE"}}},
+        # 默认显示整段（近一年）；用滑块或滚轮放大就能看到每一根阴阳烛。
+        # filterMode:'none' 保证 x 轴缩放时不会把街货横线/底色这些 y 向元素过滤掉。
+        "dataZoom": [{"type": "inside", "start": 0, "end": 100},
+                     {"type": "slider", "height": 16, "bottom": 10, "start": 0, "end": 100,
+                      "filterMode": "none"}],
         "series": [{
-            "name": "恒指收市", "type": "line", "data": closes, "smooth": False,
-            "symbol": "circle", "symbolSize": 4,
-            "lineStyle": {"color": config.CHART_STYLE["spot_color"], "width": 1.6},
-            "itemStyle": {"color": config.CHART_STYLE["spot_color"]},
+            "name": "恒指日 K", "type": "candlestick", "data": kline,
+            # 中性色（涨＝空心、跌＝实心深灰）：蓝/红留给牛/熊街货线，避免撞色误读
+            "itemStyle": {"color": "#FFFFFF", "color0": "#374151",
+                          "borderColor": "#374151", "borderColor0": "#374151"},
             "markLine": {"silent": True, "symbol": "none",
                          "data": ([{"yAxis": float(spot),
                                     "lineStyle": {"color": "#111827", "width": 1, "type": "dotted"},
@@ -815,8 +888,10 @@ def _street_overlay_option(data: dict):
             "markArea": {"silent": True, "data": ar},
         }],
     }
-    notes = [f"線＝牛熊證收回價 100 點區間的中點（張數標在線旁，線粗＝張數多）；"
-             "底色＝該側張數前三的重貨帶；"]
+    notes = [f"蠟燭圖＝恒指日 K（{len(kline)} 根，約一年；漲＝空心、跌＝實心）；"
+             "下方滑塊或滾輪可縮放到最近的每一根；"]
+    notes.append("橫線＝牛熊證收回價 100 點區間的中點（線粗＝張數多，張數標在線上）；"
+                 "淺色底＝該側張數前三的重貨帶；")
     ab, abe = st.get("attack_bull"), st.get("attack_bear")
     if ab:
         notes.append(f"牛證攻擊目標 {ab['band']}（{ab['oi']:,.0f} 張，距現貨 {ab['dist_pts']:+,.0f} 點，"
@@ -876,12 +951,12 @@ def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
         bear_vals = [-bands.get(s, {"bear": 0.0})["bear"] for s in full]
         cat = [f"{s}-{s + 99}" for s in full]
         option: dict[str, Any] = {
-            "tooltip": {"trigger": "axis", "axisPointer": {"type": "shadow"},
-                        "formatter": "function(ps){var s='';ps.forEach(function(p){if(p.value!==0){s+=p.marker+p.seriesName+': '+Math.abs(p.value)+'<br>';}});return s||'該區間無街貨';}"},
+            # v3.9.3：不再写 formatter 函数（JSON 序列化后只是字符串，会被当文字打印）。
+            # 默认 tooltip 会列出两个系列，熊證一侧本来就是负值 → 轴名直接说明这一点。
+            "tooltip": {"trigger": "axis", "axisPointer": {"type": "shadow"}},
             "legend": {"data": ["牛證街貨", "熊證街貨"], "top": 0},
             "grid": {"left": 80, "right": 80, "top": 32, "bottom": 40},
-            "xAxis": {"type": "value", "name": "街貨量",
-                      "axisLabel": {"formatter": "function(v){return Math.abs(v);}"}},
+            "xAxis": {"type": "value", "name": "街貨量（熊證以負值畫在左側）"},
             "yAxis": {"type": "category", "data": cat, "name": "收回價區間", "inverse": True,
                       "axisLabel": {"interval": 0, "fontSize": 10}},
             "series": [
@@ -925,9 +1000,14 @@ def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
         js.append(_echarts_init("chart_overlay", _ov))
 
     # ---- 图2：恒指/恒生科技收盘走势（v3.3：日 K 已扩到 12 根；基差只有一个现值，不再挂进每日 tooltip） ----
-    dates = [r["date"] for r in hist.get("HSI", [])]
-    hsi_line = [r["close"] for r in hist.get("HSI", [])]
-    htech_line = [r["close"] for r in hist.get("HSTECH", [])]
+    # v3.9.2：日 K 现在是一年（260 根）。这张「恒指 vs 恒生科技」对比图裁到最近 60 根，
+    # 免得 260 个点在 46% 宽的小卡片里糊成一团；整年看盘请用上面的叠加图（可缩放）。
+    _tb = int(getattr(config, "HSI_TREND_CHART_BARS", 60))
+    _hrows = (hist.get("HSI") or [])[-_tb:]
+    _trows = (hist.get("HSTECH") or [])[-_tb:]
+    dates = [r.get("date") for r in _hrows]
+    hsi_line = [r.get("close") for r in _hrows]
+    htech_line = [r.get("close") for r in _trows]
     basis = fut.get("basis")
     basis_note = (f"最新一期期現基差 {basis:+.2f} 點（僅此一时点，非逐日序列）" if basis is not None
                   else "期現基差暫缺")
@@ -1049,17 +1129,22 @@ def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
     if dts:
         rev = sum(1 for g, v in zip(gaps, intra)
                   if abs(g) > 30 and abs(v) > 30 and (g > 0) != (v > 0))
+        # v3.9.2：日 K 成了一年 → 统计口径用全样本（反转到底常不常见），但柱子只画最近 40 天，
+        # 否则 260 组柱子在小卡片里完全看不出区别。
+        _N = 40
+        d_c, g_c, i_c = dts[-_N:], gaps[-_N:], intra[-_N:]
         js.append(_echarts_init("chart_path", {
             "tooltip": {"trigger": "axis"},
             "legend": {"data": ["開盤跳空", "收盤較開盤"], "top": 0},
-            "title": {"text": f"近 {len(dts)} 日出現反轉路徑 {rev} 次",
-                      "right": 10, "top": 26, "textStyle": {"fontSize": 12, "color": "#6B7280"}},
+            "title": {"text": (f"近 {len(dts)} 日出現反轉路徑 {rev} 次"
+                               f"（圖中為最近 {len(d_c)} 日）"),
+                       "right": 10, "top": 26, "textStyle": {"fontSize": 12, "color": "#6B7280"}},
             "grid": {"left": 60, "right": 30, "top": 52, "bottom": 40},
-            "xAxis": {"type": "category", "data": dts},
+            "xAxis": {"type": "category", "data": d_c},
             "yAxis": {"type": "value", "name": "點"},
             "series": [
-                {"name": "開盤跳空", "type": "bar", "data": gaps, "itemStyle": {"color": "#0EA5E9"}},
-                {"name": "收盤較開盤", "type": "bar", "data": intra, "itemStyle": {"color": "#F59E0B"}},
+                {"name": "開盤跳空", "type": "bar", "data": g_c, "itemStyle": {"color": "#0EA5E9"}},
+                {"name": "收盤較開盤", "type": "bar", "data": i_c, "itemStyle": {"color": "#F59E0B"}},
             ],
         }))
     else:
@@ -1077,6 +1162,39 @@ def _empty_chart(dom_id: str, text: str) -> str:
     })
 
 
+def _sanitize_option(option: dict, where: str = "") -> dict:
+    """递归清掉「被 JSON 序列化成字符串的 JS 函数」。
+
+    线上事故（11-09 用户截图）：`"formatter": "function(v){return v.toLocaleString();}"` 经过
+    json.dumps 之后在 JS 里只是**普通字符串**，ECharts 不会把它当函数，于是轴标签/tooltip 上
+    直接把整段 `function(...)` 当文字打印出来。option 必须是纯 JSON——要格式化就用 ECharts
+    的字符串模板（{b}/{c}/{value}）或者干脆不填（它自带默认格式）。这里发现就删掉该键并告警，
+    避免再出现"能生成但看不懂"的图。
+    """
+    if isinstance(option, dict):
+        out: dict = {}
+        for k, v in option.items():
+            if isinstance(v, str) and v.strip().startswith("function("):
+                log.warning("图表 %s 的 %s 写成了函数字符串（JSON 序列化后不会生效），已移除", where or "?", k)
+                continue
+            out[k] = _sanitize_option(v, where)
+        return out
+    if isinstance(option, list):
+        return [_sanitize_option(v, where) for v in option]
+    return option
+
+
 def _echarts_init(dom_id: str, option: dict) -> str:
-    """生成 ECharts 初始化代码（option 整体序列化，保证 JS 语法正确）。"""
-    return f"""echarts.init(document.getElementById('{dom_id}')).setOption({json.dumps(option, ensure_ascii=False)});"""
+    """生成一个图表的初始化代码：option 强制纯 JSON + **每个图表独立 try/catch**。
+
+    为什么必须 try/catch：所有 init 都在同一段 script 里顺序执行，前一个 setOption 抛错会让
+    后面的图表全部不再初始化（11-09 实测：叠加图 markArea 写法错误抛 'coord' → 趋势图、ADR、
+    七巨头、南向、六日趋势、路径图六个框全空白）。现在坏一个只坏一个，并把错误文字显示在框里。
+    """
+    opt = _sanitize_option(option, dom_id)
+    payload = json.dumps(opt, ensure_ascii=False)
+    return ("(function(){try{var el=document.getElementById('" + dom_id + "');"
+            "if(!el){return;}var ch=echarts.init(el);ch.setOption(" + payload + ");CHARTS.push(ch);}"
+            "catch(e){var el2=document.getElementById('" + dom_id + "');"
+            "if(el2){el2.innerHTML='<div class=\"cerr\">此圖表渲染失敗（不影響其他圖表）：'"
+            "+(e&&e.message?e.message:e)+'</div>';}}})();")

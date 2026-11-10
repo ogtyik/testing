@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """渲染层单元测试：_md_to_html（手写 Markdown→HTML）与 _strip_reasoning（推理链截断）。
 
 这两个纯函数改动最频繁、最易回归（尤其 code block 内 ** 不应被转成 <strong>）。
@@ -84,6 +84,18 @@ check("正文段落", "<p>重點股：<strong>蘋果</strong>" in html)
 check("html 标签数量平衡（粗略）", html.count("<table>") == html.count("</table>")
       and html.count("<ul>") == html.count("</ul>")
       and html.count("<pre><code>") == html.count("</code></pre>"))
+
+print("== v3.9.1：非盘前窗「今日」定向替换（模型不遵守也纠正）==")
+_c91 = ("## 11. 開盤預測總結\n今日開盤方向為低開；港股今日焦點在熊證重貨帶；今日重點觀察清單如下。"
+        "今日已收市，恒指跌 1.3%。\n")
+_o91 = render._relabel_today(_c91, {"is_pre_open": False, "hk_phase": "post_close",
+                                    "target_date": "2026-11-10"})
+check("今日開盤 → 下一交易日開盤", "下一交易日開盤方向" in _o91)
+check("今日焦點 → 下一交易日焦點", "下一交易日焦點" in _o91)
+check("今日重點觀察 → 下一交易日重點觀察", "下一交易日重點觀察清單" in _o91)
+check("「今日已收市」这类指采集日的正确说法保留", "今日已收市" in _o91)
+check("盘前窗不改（今日就是目标交易日）",
+      render._relabel_today(_c91, {"is_pre_open": True, "hk_phase": "pre_open"}) == _c91)
 
 print()
 if FAILED:

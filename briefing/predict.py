@@ -208,8 +208,8 @@ def consistency_notes(p: dict) -> list[str]:
                          f"oscillation_score={_os} → 结论与分数矛盾（不得自问自答式表述）")
     if p.get("run_phase") in ("non_session", "post_close") and re.search(r"今日開盤|今日焦点|今日焦點",
                                                                         str(p.get("_content") or "")):
-        notes.append(f"本轮为 {p.get('run_phase')} 采集，正文出现「今日開盤/今日焦點」→ 应统一写"
-                     f"「下一交易日（{p.get('date')}）」")
+        notes.append(f"本轮为 {p.get('run_phase')} 采集，正文出现「今日開盤/今日焦點」→ 已按口径改为"
+                     f"「下一交易日（{p.get('date')}）」（渲染层定向替换，模型不遵守也照样纠正）")
     _c = str(p.get("_content") or "")
     _st = (_dv.get("structure") or {})
     _bo, _so = _st.get("bull_heavy_oi"), _st.get("bear_heavy_oi")

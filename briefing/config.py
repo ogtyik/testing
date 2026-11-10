@@ -174,3 +174,10 @@ LI_ETF_ON = os.environ.get("LI_ETF_ON", "1") == "1"
 RATES_PRIMARY = os.environ.get("RATES_PRIMARY", "yfinance")
 RATES_USE_TREASURY = os.environ.get("RATES_USE_TREASURY", "0") == "1"
 RATES_USE_FRED = os.environ.get("RATES_USE_FRED", "0") == "1"
+
+# ---------- 恒指/恒生科技日 K 根数（v3.9.2）----------
+# 用户要求「起码有近 1 年的走势图，牛熊分布的线画在上面」。实测腾讯 fqkline 给 260 根＝
+# 2025-10-20 → 2026-11-09（约一年交易日），330 根也没问题。近5日/近6日类计算都按各自窗口取数，
+# 加长不影响；只有「恒指/恒生科技走勢」对比图会裁到最近 60 根，避免 260 点挤在一起。
+HSI_HIST_BARS = int(os.environ.get("HSI_HIST_BARS", "260"))
+HSI_TREND_CHART_BARS = int(os.environ.get("HSI_TREND_CHART_BARS", "60"))
