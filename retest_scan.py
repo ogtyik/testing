@@ -345,7 +345,13 @@ def ascending_channel(d: pd.DataFrame, i: int, atr: float, lookback: int = ASC_T
 
 
 def prior_break_exists(d: pd.DataFrame, base_: dict, ch, i: int):
-    """翻回之后是否已「打破前高和趋势线」：收盘升破通道 或 升破此前显著高点。"""
+    """翻回之后是否已「打破前高和趋势线」：**两条路任一成立即通过**（2026-11-10 用户确认保留此口径）。
+
+    ① 收盘升破下降通道线（有下降通道时先试这条，命中就返回该日 —— 不必碰过前高）；
+    ② 收盘升破「破底窗口内的最高点」win_hi（窗口 = 右脚前 LOOKBACK 根，容差 0.5%）。
+    所以「只破通道线、win_hi 从未收盘破」也会通过：2026-11-10 run 42790746586 榜上 20 只里
+    15 只属此类（ENVA win_hi 267.45、COF 228.14 均从未收盘破）。想收紧成只认②见 HANDOFF §5.12。
+    """
     closes = d['Close'].astype(float).to_numpy()
     highs = d['High'].astype(float).to_numpy()
     r = base_['reclaim_idx']
@@ -538,7 +544,7 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs):
         # 横向区上沿：回踩落在这里算命中，并参与「同时命中」共振
         levels['flat_top'] = flat['hi']
     levels['fib618'] = fib618
-    levels['prior_high'] = leg_high          # 破底前的前高，常是回踩位置
+    levels['prior_high'] = leg_high          # 注意：这是**本段见顶价**（=stage_top），不是破底前的真前高
     if asc:
         levels['asc_trendline'] = asc['line_now']
     HIGHW = d['High'].astype(float).to_numpy()
@@ -742,6 +748,7 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs):
             'flat_hi': None if not flat else round(flat['hi'], 4),
             'flat_height': None if not flat else round(flat['height'], 4),
             'flat_break_depth_pct': None if not flat else round((float(flat['lo']) - float(np.nanmin(d['Low'].iloc[bs['break_idx']:i + 1]))) / flat['height'] * 100, 1),
+            # 口径：今收 ≥ **破底日前一根的高点**（不是"收复真前高"，Excel 表头已按此写明）
             'reclaimed_prior_high': bool(float(d['Close'].iloc[i]) >= float(d['High'].iloc[max(0, int(pb) - 1)])),
             'stop': round(stop, 4),
             'target_618': round(float(d['Close'].iloc[i]) + 0.618 * rng, 4),

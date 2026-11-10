@@ -82,14 +82,14 @@ for sym, t in TRUE.items():
                                         ' '.join(dists[:6]), A.ZONE_ATR, A.NEAR_ZONE_ATR))
             print('  圈 %s  ❌ | %s' % (cd, ' || '.join(steps))); continue
         cnt['ci_ok'] += 1
-        print('  圈 %s  ✅ 触发=%s %s区=%.2f 距离=%.2fATR%s 见顶=%s 破前高=%s 翻回=%s 破底=%s 双底=%s/%s fib618=%s 趋势线=%s score=%s'
+        print('  圈 %s  ✅ 触发=%s %s区=%.2f 距离=%.2fATR%s 见顶=%s 破线=%s 翻回=%s 破底=%s 双底=%s/%s fib618=%s 趋势线=%s score=%s'
               % (cd, r['trigger_date'], r['zone_kind'], r['zone_level'], r['dist_atr'],
                  '' if r['tight'] else '(很近)', r['stage_top_date'], r['prior_break_date'],
                  r['reclaim_date'], r['break_date'], r['bottom_left'], r['bottom_right'],
                  r['fib618'], r['trendline_now'], r['score']))
         if cd == t['circles'][-1]:   # 事件比对只在最后一个圈做一次
             for role, key in (('双底左','bottom_left'), ('双底右','bottom_right'), ('破底','break_date'),
-                              ('翻回','reclaim_date'), ('破前高','prior_break_date'), ('见顶','stage_top_date')):
+                              ('翻回','reclaim_date'), ('破线','prior_break_date'), ('见顶','stage_top_date')):
                 tv = t.get(role)
                 if not tv:
                     continue

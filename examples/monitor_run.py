@@ -50,7 +50,7 @@ def main():
         w.writerows(rows)
     print('%d 条已写入 %s' % (len(rows), args.out))
     for r in rows:
-        print('  %-9s 见顶%s %d根前 | 今日低 %s 距fib深 %s / fib浅 %s / 线 %s | 双底 %s~%s 破底 %s 翻回 %s 破前高 %s | 长箱体=%s(%s根)'
+        print('  %-9s 见顶%s %d根前 | 今日低 %s 距fib深 %s / fib浅 %s / 线 %s | 双底 %s~%s 破底 %s 翻回 %s 破线(通道/前高) %s | 长箱体=%s(%s根)'
               % (r['symbol'], r['stage_top_date'], r['bars_since_top'], r['today_low'],
                  r['dist_fib_deep'], r['dist_fib_shallow'], r['dist_trendline'],
                  r['bottom_left_date'], r['bottom_right_date'], r['break_date'], r['reclaim_date'],
