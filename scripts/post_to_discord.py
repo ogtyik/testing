@@ -4,6 +4,7 @@ import os
 import sys
 from pathlib import Path
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 
 MAX_RETRIES = 3
 RETRY_DELAY = 2
@@ -52,26 +53,41 @@ def post_discord(webhook: str, payload: dict, files: list[tuple[str, str, bytes]
         try:
             with urlopen(req, timeout=30) as resp:
                 body = resp.read().decode('utf-8', errors='replace')
-                if resp.status == 429:
-                    # Rate limited - wait and retry
-                    retry_after = 2
-                    try:
-                        retry_after = int(json.loads(body).get('retry_after', RETRY_DELAY))
-                    except Exception:
-                        pass
-                    print(f"Rate limited (429), waiting {retry_after}s... (attempt {attempt}/{MAX_RETRIES})")
-                    time.sleep(retry_after)
-                    continue
-                elif resp.status >= 400:
-                    print(f"Discord webhook error: status={resp.status}, body={body}")
-                    if attempt < MAX_RETRIES:
-                        time.sleep(RETRY_DELAY * attempt)
-                        continue
-                    raise SystemExit(f"Discord webhook failed after {MAX_RETRIES} attempts")
                 print(f"Discord webhook status={resp.status}")
                 if body:
                     print(body)
                 return
+        except HTTPError as e:
+            # 修（2026-11-10 晚三）：urlopen 遇 4xx/5xx 会抛 HTTPError，原来写在 with 里的
+            # `if resp.status == 429` 与 `>= 400` 两段永远不会执行（死代码），
+            # 限流时只会掉进下面的 except Exception，用 RETRY_DELAY*attempt 盲等，
+            # 把 Discord 回的 retry_after（webhook 常见 5s+）整个浪费掉。
+            try:
+                body = e.read().decode('utf-8', errors='replace')
+            except Exception:
+                body = ''
+            if e.code == 429:
+                retry_after = float(RETRY_DELAY)
+                try:
+                    retry_after = float(json.loads(body).get('retry_after', retry_after))
+                except Exception:
+                    try:
+                        hdr = (e.headers.get('Retry-After') if e.headers else None)
+                        if hdr:
+                            retry_after = float(hdr)
+                    except Exception:
+                        pass
+                retry_after = max(1.0, min(retry_after, 60.0))
+                if attempt < MAX_RETRIES:
+                    print(f"Rate limited (429), waiting {retry_after}s... (attempt {attempt}/{MAX_RETRIES})")
+                    time.sleep(retry_after)
+                    continue
+                raise SystemExit(f"Discord webhook rate limited after {MAX_RETRIES} attempts: {body[:200]}")
+            print(f"Discord webhook error: status={e.code}, body={body[:300]}")
+            if attempt < MAX_RETRIES:
+                time.sleep(RETRY_DELAY * attempt)
+                continue
+            raise SystemExit(f"Discord webhook failed after {MAX_RETRIES} attempts: HTTP {e.code}")
         except Exception as e:
             if attempt < MAX_RETRIES:
                 print(f"Attempt {attempt} failed: {e}, retrying in {RETRY_DELAY * attempt}s...")

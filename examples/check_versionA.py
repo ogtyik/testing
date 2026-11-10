@@ -88,9 +88,12 @@ for sym, t in TRUE.items():
                  r['reclaim_date'], r['break_date'], r['bottom_left'], r['bottom_right'],
                  r['fib618'], r['trendline_now'], r['score']))
         if cd == t['circles'][-1]:   # 事件比对只在最后一个圈做一次
-            for role, key in (('双底左','bottom_left'), ('双底右','bottom_right'), ('破底','break_date'),
-                              ('翻回','reclaim_date'), ('破线','prior_break_date'), ('见顶','stage_top_date')):
-                tv = t.get(role)
+            # 修（2026-11-10 晚三）：原来写的是 t.get(role)，而 t 的 key 是 bl/br/break/reclaim/prior/top，
+            # 中文标签永远取不到值 → 每次都 continue → 事件对齐统计恒为 0/0（错但不报错）。
+            for role, tkey, key in (('双底左', 'bl', 'bottom_left'), ('双底右', 'br', 'bottom_right'),
+                                    ('破底', 'break', 'break_date'), ('翻回', 'reclaim', 'reclaim_date'),
+                                    ('破线', 'prior', 'prior_break_date'), ('见顶', 'top', 'stage_top_date')):
+                tv = t.get(tkey)
                 if not tv:
                     continue
                 cnt['ev_tot'] += 1

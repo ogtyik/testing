@@ -12,7 +12,23 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-FOLDER = Path(r'D:\Trading Course\P\screen shot')
+# 修（2026-11-10 晚三）：原来是硬编码的 Windows 桌面路径，在 Actions/Linux 上指向不存在的位置，
+# load_all_html() 恒返回 {}（CSV 优先所以现在被掩盖了）。
+# 口径：YAHOO_HTML_DIR 优先 → 仓库内 screen shot（如果存在）→ 本机老位置（那 7 张 HTML 还在 D:\Trading Course\P\screen shot）。
+_LEGACY_HTML_DIR = r'D:\Trading Course\P\screen shot'
+
+
+def _resolve_html_dir() -> Path:
+    raw = os.environ.get('YAHOO_HTML_DIR', '').strip()
+    if raw:
+        return Path(raw)
+    repo = Path(__file__).resolve().parent.parent / 'screen shot'
+    if repo.exists():
+        return repo
+    return Path(_LEGACY_HTML_DIR)
+
+
+FOLDER = _resolve_html_dir()
 HISTORY_DIR = Path(os.environ.get('HISTORY_DIR') or
                    (Path(__file__).resolve().parent.parent / 'data' / 'history'))
 
@@ -114,6 +130,9 @@ def load_all() -> dict[str, pd.DataFrame]:
 
 def load_all_html() -> dict[str, pd.DataFrame]:
     out = {}
+    if not FOLDER.exists():
+        print(f'!! HTML 目录不存在：{FOLDER}（可用环境变量 YAHOO_HTML_DIR 指定）→ 本次只读 CSV')
+        return out
     for path in sorted(FOLDER.glob('*.html')):
         m = re.search(r'\(([^()]+)\)\s*過往', path.name)
         sym = (m.group(1) if m else path.stem).upper()

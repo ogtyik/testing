@@ -1036,18 +1036,19 @@ def clone_row_for_liquidity_band(row, band_key):
 
 
 def list_sort_key(row):
-    """榜单排序键：**评分优先**。
+    """榜单排序键：**最近回调日优先**，同回调日再比评分。
 
-    2026-11-10 改：原来第一主键是回调日（_sort_pullback），分数只是次键，
-    结果同一分组里「11-09 的 62 分」会排在「11-06 的 115 分」前面，
-    榜单看着不像按分排（用户 2026-11-10 指出）。现改为分数降序为主键，
-    分数打平再按回调日 → 确认日 → 事件日倒序，方便看最新的。
-    注意：排序发生在「按 symbol 去重 + 切 top10」**之前**，所以主键一换，
-    同一只股票保留的是**分最高那条**（原先保留的是回调日最新那条），
-    **进榜成员随之改变**，不只是顺序变。2026-11-10 用 run 42790746586 的 worker
-    产物复跑聚合段实测：50M+ 组几乎整组换人（ENVA/COF 不再进前 10）。
+    2026-11-10 晚三定稿（用户）：主键 = 回调日倒序，第二键 = 分数降序，
+    再往下是确认日 → 事件日倒序。理由：榜单要"最新在发生的"排前面，
+    分数只用来在同一天里分高下。
+    中间一度改成"评分优先"（当晚 M 版），会把旧回调日的高分挤到前面，已按用户要求退回。
+
+    口径提醒（事实，不是判断）：排序发生在「按 symbol 去重 + 切 top10」**之前**，
+    所以主键决定同一只股票保留哪条记录 —— 现在的口径保留的是**回调日最新那条**；
+    用 run 42790746586 的 worker 产物复跑，50M+ 组会回到
+    PTCT 100 / CNC 100 / ENVA 88 / ES 87 / SBAC 84 / COF 82.4 …（全 11-09 回调日）。
     """
-    return (float(row.get('score') or 0.0), row.get('_sort_pullback'),
+    return (row.get('_sort_pullback'), float(row.get('score') or 0.0),
             row.get('_sort_event'), row.get('_sort_confirm'))
 
 
@@ -1114,8 +1115,12 @@ def scan_stage2_dataset(stage2, mapped, stderr_path):
             df = df.dropna(subset=['Open', 'High', 'Low', 'Close', 'Volume']).reset_index(drop=True)
             if len(df) < 120:
                 continue
-            long_r = scan_long(mapped[ys], df)
-            short_r = scan_short(mapped[ys], df)
+            # 修（2026-11-10 晚三）：原来写 mapped[ys]，映射表里没有这个 Yahoo 键时会 KeyError；
+            # 虽然被下面的 except 兜住不会中断整个 shard，但那条只会留一行 SCAN_ERROR，
+            # 等于这只股票被静默丢掉。与 retest_scan 的口径统一：取不到就用自己的 Yahoo 键。
+            sym = mapped.get(ys, ys) if mapped else ys
+            long_r = scan_long(sym, df)
+            short_r = scan_short(sym, df)
             if long_r:
                 results.append(long_r)
                 long_count += 1

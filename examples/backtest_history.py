@@ -41,7 +41,9 @@ def main():
         try:
             rows = R.scan_retest_history(sym, df)
         except Exception as exc:
-            errors.append('%s: %r' % (sym, exc)[:120]); continue
+            # 修（2026-11-10 晚三）：切片优先级 —— 'a' % (x, y)[:120] 解析成 'a' % ((x, y)[:120])，
+            # 长度 2 的元组切片等于它自己，所以 [:120] 完全没截到字符串，报错信息照旧全长入库。
+            errors.append(('%s: %r' % (sym, exc))[:120]); continue
         O = df['Open'].astype(float).to_numpy(); C = df['Close'].astype(float).to_numpy()
         H = df['High'].astype(float).to_numpy(); Lo = df['Low'].astype(float).to_numpy()
         n = len(df)

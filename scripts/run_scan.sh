@@ -167,6 +167,9 @@ yahoo_symbols = list(mapped.keys())
 stage1_period = os.environ['STAGE1_PERIOD']
 stage1_batch = int(os.environ['STAGE1_BATCH'])
 stage2_batch = int(os.environ['STAGE2_BATCH'])
+# 修（2026-11-10 晚三）：stage2 的周期原来在下面 download_bars 里硬编码 '1y'，
+# STAGE2_PERIOD 虽然 export 了但没人读 → workflow 的 stage2_period input 完全不生效。
+stage2_period = os.environ.get('STAGE2_PERIOD', '1y')
 per_worker_stage2_shards = max(1, int(os.environ['PER_WORKER_STAGE2_SHARDS']))
 open(stderr_path, 'w').close()
 scan.append_log(str(stderr_path), f"WORKER_START worker={worker_index}/{worker_total} universe={len(yahoo_symbols)} symbols_file={symbols_file.name}")
@@ -189,6 +192,7 @@ stage1_summary = {
     'liquid_symbols': liquid,
     'universe_source': 'local_cache',
     'stage1_period': stage1_period,
+    'stage2_period': stage2_period,
     'stage1_batch': stage1_batch,
     'stage2_batch': stage2_batch,
     'stage2_shards_per_worker': per_worker_stage2_shards,
@@ -204,7 +208,7 @@ miss2 = set()
 shard_summaries = []
 for local_shard_idx, shard_symbols in enumerate(scan.split_into_shards(liquid, per_worker_stage2_shards), start=1):
     scan.append_log(str(stderr_path), f"WORKER_STAGE2_SHARD_START worker={worker_index}/{worker_total} shard={local_shard_idx}/{per_worker_stage2_shards} symbols={len(shard_symbols)}")
-    stage2, shard_miss = scan.download_bars(shard_symbols, '1y', str(stderr_path), batch=stage2_batch, phase=f'WORKER_{worker_index:02d}_STAGE2_SHARD_{local_shard_idx:02d}')
+    stage2, shard_miss = scan.download_bars(shard_symbols, stage2_period, str(stderr_path), batch=stage2_batch, phase=f'WORKER_{worker_index:02d}_STAGE2_SHARD_{local_shard_idx:02d}')
 
     # ========== 新增：儲存 stage2 原始資料供視覺分析使用 ==========
     import pickle
@@ -291,12 +295,12 @@ scan = importlib.import_module(os.environ.get("SCANNER_MODULE", "us_pattern_scan
 
 
 def _list_sort_key(row):
-    """榜单排序键（评分优先）。判定器模块自带就用它的（us_pattern_scan.list_sort_key），
-    没有就用同口径的本地兜底，免得 SCANNER_MODULE 切走时这里直接 AttributeError。"""
+    """榜单排序键（**回调日倒序为主键，同回调日比分数**）。判定器模块自带就用它的
+    （us_pattern_scan.list_sort_key），没有就用同口径的本地兜底，免得 SCANNER_MODULE 切走时这里直接 AttributeError。"""
     fn = getattr(scan, 'list_sort_key', None)
     if fn:
         return fn(row)
-    return (float(row.get('score') or 0.0), row.get('_sort_pullback'),
+    return (row.get('_sort_pullback'), float(row.get('score') or 0.0),
             row.get('_sort_event'), row.get('_sort_confirm'))
 
 
@@ -346,7 +350,7 @@ for worker_dir in worker_dirs:
                     original_symbols.append(sym)
     stderr_path = worker_dir / 'pullback_scan.stderr.log'
     if stderr_path.exists():
-        stderr_chunks.append(f"===== {worker_dir.name} =====\\n" + stderr_path.read_text(encoding='utf-8'))
+        stderr_chunks.append(f"===== {worker_dir.name} =====\n" + stderr_path.read_text(encoding='utf-8'))
     worker_name = worker_dir.name
     worker_num = int(worker_name.split('_')[-1]) if '_' in worker_name and worker_name.split('_')[-1].isdigit() else None
     for path in sorted(worker_dir.glob('shard_*.json')):
@@ -402,10 +406,10 @@ stage1_summary = {
     ],
 }
 combined_stage1.write_text(json.dumps(stage1_summary, ensure_ascii=False, indent=2), encoding='utf-8')
-combined_stderr.write_text('\\n\\n'.join(stderr_chunks), encoding='utf-8')
+combined_stderr.write_text('\n\n'.join(stderr_chunks), encoding='utf-8')
 
-# 排序口径（2026-11-10 改）：评分优先，再按回调日/确认日/事件日倒序。
-# 原先主键是 _sort_pullback（回调日），会出现「11-09 的 62 分」排在「11-06 的 115 分」前面。
+# 排序口径（2026-11-10 晚三定稿）：**回调日倒序为主键，同回调日比分数**，再事件日/确认日倒序。
+# 当晚 M 版一度改成"评分优先"（11-06 的 115 分会排到 11-09 的 62 分前面），用户要求退回。
 results.sort(key=_list_sort_key, reverse=True)
 deduped = []
 seen_symbols = set()
