@@ -42,7 +42,9 @@ for sym, t in TRUE.items():
             import numpy as np, shelf_scan as v1
             dd = df.iloc[:pos + 1].reset_index(drop=True); ii = len(dd) - 1
             atr2 = v1.atr_of(dd, 20)
-            bs = A.find_base(dd, ii, atr2)
+            # 触发与否由 scan_retest_long 决定（它已按 hit-first 轮询所有达标结构）；
+            # 这里只是为了打印「卡在哪一环」，用单结构口径即可。
+            bs = A.find_base_first(dd, ii, atr2)
             steps = []
             if not bs: steps.append('找不到达标双底/破底/翻回')
             else:

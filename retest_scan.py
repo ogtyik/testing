@@ -29,7 +29,7 @@ PAIR_MAX_PCT = 0.045        # 原程序 3%，放宽到 4.5%（MRNA 多底价差�
 # 左脚（2026-11-07 改）：用 ATR 水平带 + 价差上限，并优先取**最早**能成立的那个
 LEFT_TOL_ATR = 2.0          # 左脚价与右脚价之差 <= N×ATR 即算同一水平带
 LEFT_MAX_PCT = 0.08         # 价差上限（网格实测 8% 最好：左脚±5根 2/7、圈 12）
-LEFT_MAX_GAP_BARS = 20      # 左脚最多往前 N 根（网格实测 20 最优；再大就拖到窗口边缘）
+LEFT_MAX_GAP_BARS = 0      # 0 = 不设上限（用户 2026-11-10：脚距长一点确定性更强；靠「两脚间无更低点」防错配）      # 左脚最多往前 N 根（网格实测 20 最优；再大就拖到窗口边缘）
 # 上升支撑线（长期相对低点连线，触点越多越准）
 ASC_TL_LOOKBACK = 300       # 连线窗口（要覆盖跨年度的相对低点）
 ASC_TL_PIVOT_NBR = 15       # 相对低点判定：±N 根内的最低
@@ -60,6 +60,7 @@ TOP_MIN_DROP_ATR = 0.4     # 见顶后至少回落 N 个 ATR（原先按 3%% 固
 # ---- 触发参数（区域 + overshoot）----
 RECENT_TRIGGER = 8          # 触发 bar 必须在最新 N 根内
 ZONE_ATR = 1.6              # 区域半宽（ATR 倍数）
+MAX_BASE_CANDIDATES = 10   # hit-first 最多试多少个达标结构（控时）
 NEAR_ZONE_ATR = 2.6         # 「很接近也提醒」：放宽档
 FIB = 0.618
 FOOT_NEIGHBOR_BACK = 8       # 脚候选邻域：往回看几根（补 local_extrema 漏掉的坡底右脚）
@@ -129,7 +130,7 @@ def pivot_lows(d: pd.DataFrame, i: int, lookback: int = LOOKBACK):
     return [int(j) + lo_start for j in idxs]
 
 
-def find_base(d: pd.DataFrame, i: int, atr: float):
+def find_base(d: pd.DataFrame, i: int, atr: float) -> list:
     """最近那次底部结构：枚举所有达标配对，按「右脚+破底+翻回 越新」排序取最优。
     返回 {'feet','zone_low','zone_high','break_idx','reclaim_idx'} 或 None。
 
@@ -166,7 +167,7 @@ def find_base(d: pd.DataFrame, i: int, atr: float):
         lefts = []
         for l in range(0, r):
             li = piv[l]
-            if lj - li > LEFT_MAX_GAP_BARS:             # 别一路拖到窗口边缘（实测会偏 +126 根）
+            if LEFT_MAX_GAP_BARS and lj - li > LEFT_MAX_GAP_BARS:   # 0 = 不限
                 continue
             p1 = float(lows[li])
             if abs(p1 - pl) > LEFT_TOL_ATR * atr:      # 水平带（ATR 口径，不用固定百分比）
@@ -202,10 +203,36 @@ def find_base(d: pd.DataFrame, i: int, atr: float):
             found.append({'feet': [(li, p1), (lj, pl)], 'zone_low': zl, 'zone_high': zh,
                           'break_idx': bidx, 'reclaim_idx': cidx})
     if not found:
-        return None
-    # 新鲜度：翻回点最近者优先，其次破底最近
-    found.sort(key=lambda x: (x['reclaim_idx'], x['break_idx'], x['feet'][1][0]), reverse=True)
-    return found[0]
+        return []
+    # hit-first 的尝试顺序（用户 2026-11-10）：
+    #   ① 脚对跨度最长的优先——跨度长 = 长时间底，确定性更强；
+    #   ② 两脚价格越贴近越好（同一水平测两次）；
+    #   ③ 其次才是翻回 / 破底 / 右脚更新。
+    def _key(x):
+        a, b = x['feet'][0][0], x['feet'][1][0]
+        pl_, pr_ = x['feet'][0][1], x['feet'][1][1]
+        ratio = abs(pl_ - pr_) / max(pl_, pr_)
+        return (-(b - a), ratio, -x['reclaim_idx'], -x['break_idx'], -b)
+    found.sort(key=_key)
+    uniq, seen = [], set()
+    for x in found:                      # pivot 邻域补候选会让同一对脚重复出现
+        k3 = (x['feet'][0][0], x['feet'][1][0], x['break_idx'])
+        if k3 in seen:
+            continue
+        seen.add(k3)
+        uniq.append(x)
+    return uniq
+
+
+def find_base_all(d, i, atr):
+    '''该日全部达标结构（已按 hit-first 顺序排好）。'''
+    return find_base(d, i, atr)
+
+
+def find_base_first(d, i, atr):
+    '''只取第一个（旧单结构口径，观察名单 watch_long 用它）。'''
+    c = find_base(d, i, atr)
+    return c[0] if c else None
 
 
 def stage_top(d: pd.DataFrame, after: int, i: int, atr: float, floor_idx: int = 0):
@@ -467,10 +494,23 @@ def scan_retest_long(symbol: str, df: pd.DataFrame) -> dict | None:
     atr = v1.atr_of(d, 20)
     if not atr or atr <= 0:
         return None
-    bs = find_base(d, i, atr)
-    if not bs:
-        return None
+    # 与「用哪一对脚」无关的量只算一次（否则每个候选都要重跑 300 根的上升线枚举）
     ch = descending_channel(d, i, atr)
+    asc = ascending_channel(d, i, atr)
+    zp = None
+    try:
+        zp = L2.volume_profile_zone(d, i)
+    except Exception:
+        zp = None
+    for bs in find_base(d, i, atr)[:MAX_BASE_CANDIDATES]:
+        r = _eval_base(symbol, d, i, atr, ch, asc, zp, bs)
+        if r:
+            return r
+    return None
+
+
+def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs):
+    '''在「给定这一对脚」的前提下走完整判定；不成立返回 None。'''
     pb = prior_break_exists(d, bs, ch, i)
     if pb is None:
         return None
@@ -489,12 +529,6 @@ def scan_retest_long(symbol: str, df: pd.DataFrame) -> dict | None:
     #   ③ 下降趋势线**不再当回踩支撑**（用户：支撑力弱；回测 trendline 触发 49% 胜率/平均 −0.6%），
     #      改为只看"是否已打破下降趋势线"加分（见 score 段）
     #   ④ 新增上升支撑线：连长期相对低点、触点跨月、越多越准（用户 PLUR 例子）
-    asc = ascending_channel(d, i, atr)
-    zp = None
-    try:
-        zp = L2.volume_profile_zone(d, i)
-    except Exception:
-        zp = None
     flat = flat_region_before(d, bs['break_idx'])
     levels = {}
     if zp:
@@ -917,7 +951,7 @@ def watch_long(symbol: str, df: pd.DataFrame) -> dict | None:
     atr = v1.atr_of(d, 20)
     if not atr or atr <= 0:
         return None
-    bs = find_base(d, i, atr)
+    bs = find_base_first(d, i, atr)
     if not bs:
         return None
     ch = descending_channel(d, i, atr)
