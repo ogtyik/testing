@@ -1,7 +1,7 @@
 {
  "briefing_date": "2026-11-10",
- "last_trade_date": "2026-11-09",
- "collected_at_utc": "2026-11-10 02:18 UTC",
+ "last_trade_date": "2026-11-10",
+ "collected_at_utc": "2026-11-10 08:14 UTC",
  "us_market": {
   "indices": {
    "dji": {
@@ -503,69 +503,69 @@
  "us_futures": {
   "futures": {
    "標普500期貨": {
-    "last": 7585.8,
-    "high": 7586.25,
-    "low": 7568.75,
-    "time": "10:17:26",
+    "last": 7592.743,
+    "high": 7598.75,
+    "low": 7567.25,
+    "time": "16:12:59",
     "date": "2026-11-10",
     "prev": 7574.25,
     "open": 7580.75,
     "volume": 0.0,
     "name": "标普500指数期货",
-    "change": 11.55,
-    "pct": 0.15
+    "change": 18.493,
+    "pct": 0.24
    },
    "納斯達克期貨": {
-    "last": 28042.85,
+    "last": 28033.4,
     "high": 28109.0,
-    "low": 27931.25,
-    "time": "10:17:26",
+    "low": 27869.0,
+    "time": "16:12:58",
     "date": "2026-11-10",
     "prev": 28014.5,
     "open": 28064.0,
     "volume": 0.0,
     "name": "纳斯达克指数期货",
-    "change": 28.35,
-    "pct": 0.1
+    "change": 18.9,
+    "pct": 0.07
    },
    "道瓊斯期貨": {
-    "last": 52634.34,
-    "high": 52658.0,
+    "last": 52760.64,
+    "high": 52782.0,
     "low": 52482.0,
-    "time": "10:17:24",
+    "time": "16:12:59",
     "date": "2026-11-10",
     "prev": 52498.0,
     "open": 52509.0,
     "volume": 0.0,
     "name": "道琼斯指数期货",
-    "change": 136.34,
-    "pct": 0.26
+    "change": 262.64,
+    "pct": 0.5
    },
    "VIX期貨": {
-    "last": 19.895,
+    "last": 19.923,
     "high": 20.25,
-    "low": 19.85,
-    "time": "10:17:16",
+    "low": 19.65,
+    "time": "16:12:52",
     "date": "2026-11-10",
     "prev": 20.01,
     "open": 20.15,
     "volume": 0.0,
     "name": "VIX恐慌指数期货",
-    "change": -0.115,
-    "pct": -0.57
+    "change": -0.087,
+    "pct": -0.43
    },
    "富時A50期貨": {
-    "last": 12925.57,
+    "last": 12908.81,
     "high": 13059.0,
-    "low": 12901.0,
-    "time": "10:17:27",
+    "low": 12883.0,
+    "time": "16:12:56",
     "date": "2026-11-10",
     "prev": 12906.0,
     "open": 12907.0,
     "volume": 1028578.0,
     "name": "富时中国A50期货",
-    "change": 19.57,
-    "pct": 0.15
+    "change": 2.81,
+    "pct": 0.02
    }
   },
   "note": "期指為近 24 小時連續報價（含美股盤後與亞洲時段），常規盤收盤後的方向延續以它為準",
@@ -1082,30 +1082,30 @@
   },
   "commodities": {
    "WTI原油": {
-    "last": 86.393,
+    "last": 85.067,
     "high": 86.93,
-    "low": 85.7,
-    "time": "10:17:24",
+    "low": 84.83,
+    "time": "16:13:00",
     "date": "2026-11-10",
     "prev": 86.85,
     "open": 86.43,
     "volume": 0.0,
     "name": "纽约原油",
-    "change": -0.457,
-    "pct": -0.53
+    "change": -1.783,
+    "pct": -2.05
    },
    "COMEX黃金": {
-    "last": 4131.436,
+    "last": 4125.572,
     "high": 4156.2,
-    "low": 4129.3,
-    "time": "10:17:11",
+    "low": 4117.2,
+    "time": "16:13:00",
     "date": "2026-11-10",
     "prev": 4114.5,
     "open": 4149.0,
     "volume": 0.0,
     "name": "纽约黄金",
-    "change": 16.936,
-    "pct": 0.41
+    "change": 11.072,
+    "pct": 0.27
    }
   },
   "vix": {
@@ -1119,12 +1119,14 @@
    "note": "單日漲跌幅 -22.31% 超出合理範圍（>12.0%），數據異常僅供參考"
   },
   "dxy": {
-   "last": 101.68199920654297,
-   "pct": -0.6,
+   "last": 101.6500015258789,
+   "pct": -0.64,
    "prev_close": 102.30000305175781,
    "as_of": "2026-11-09",
    "ticker": "DX-Y.NYB",
-   "source": "yfinance_batch"
+   "source": "yfinance_batch",
+   "dropped_partial": "2026-11-10",
+   "note": "已剔除未收盤的當日 partial bar（2026-11-10），取上一收盤"
   },
   "source": {
    "yields": "yfinance",
@@ -1163,27 +1165,27 @@
      "open": 423.0,
      "prev_close": 418.4,
      "high": 424.4,
-     "low": 415.8,
-     "last": 416.0,
-     "change": -2.4,
-     "pct": -0.574,
-     "turnover": 1871790209.98,
-     "volume": 4459368.0,
+     "low": 415.4,
+     "last": 417.8,
+     "change": -0.6,
+     "pct": -0.143,
+     "turnover": 6323338755.242,
+     "volume": 15109760.0,
      "high52w": 654.376,
      "low52w": 375.2,
      "as_of_date": "2026-11-10",
-     "as_of_time": "10:17:27"
+     "as_of_time": "16:08:41"
     },
-    "hk_ref_close": 418.4,
-    "hk_ref_source": "tencent_daily_k[2026-11-09]",
-    "hk_ref_date": "2026-11-09",
+    "hk_ref_close": 417.8,
+    "hk_ref_source": "tencent_daily_k[2026-11-10]",
+    "hk_ref_date": "2026-11-10",
     "regular": {
      "adr_usd": 53.01,
-     "implied_hkd": 415.75,
-     "discount_pct": -0.63
+     "implied_hkd": 415.81,
+     "discount_pct": -0.48
     },
-    "implied_hkd": 415.75,
-    "discount_pct": -0.63,
+    "implied_hkd": 415.81,
+    "discount_pct": -0.48,
     "adr_close": 53.01,
     "ah_note": "OTC ADR，無正式盤後時段，故僅有正式盤折溢價"
    },
@@ -1224,38 +1226,38 @@
      "open": 104.1,
      "prev_close": 104.6,
      "high": 104.7,
-     "low": 100.9,
-     "last": 100.9,
-     "change": -3.7,
-     "pct": -3.537,
-     "turnover": 2776171413.94,
-     "volume": 27162187.0,
+     "low": 100.5,
+     "last": 101.6,
+     "change": -3.0,
+     "pct": -2.868,
+     "turnover": 10710906063.76,
+     "volume": 105417627.0,
      "high52w": 172.671,
      "low52w": 88.65,
      "as_of_date": "2026-11-10",
-     "as_of_time": "10:17:27"
+     "as_of_time": "16:08:41"
     },
-    "hk_ref_close": 104.6,
-    "hk_ref_source": "tencent_daily_k[2026-11-09]",
-    "hk_ref_date": "2026-11-09",
+    "hk_ref_close": 101.6,
+    "hk_ref_source": "tencent_daily_k[2026-11-10]",
+    "hk_ref_date": "2026-11-10",
     "regular": {
      "adr_usd": 105.38,
-     "implied_hkd": 103.31,
-     "discount_pct": -1.23
+     "implied_hkd": 103.33,
+     "discount_pct": 1.7
     },
-    "implied_hkd": 103.31,
-    "discount_pct": -1.23,
+    "implied_hkd": 103.33,
+    "discount_pct": 1.7,
     "adr_close": 105.38,
     "after_hours": {
      "adr_usd": 105.6,
-     "implied_hkd": 103.53,
-     "discount_pct": -1.03,
+     "implied_hkd": 103.54,
+     "discount_pct": 1.91,
      "as_of_et": "Nov 09 07:59PM EST",
      "as_of_et_date": "2026-11-09",
      "window": "after_hours",
      "ah_pct": 0.21
     },
-    "discount_pct_ah": -1.03
+    "discount_pct_ah": 1.91
    },
    {
     "name": "美團-W",
@@ -1284,28 +1286,28 @@
      "name": "美团－Ｗ",
      "open": 75.6,
      "prev_close": 75.15,
-     "high": 77.15,
-     "low": 75.6,
-     "last": 76.4,
-     "change": 1.25,
-     "pct": 1.663,
-     "turnover": 710021535.9,
-     "volume": 9286891.0,
+     "high": 77.4,
+     "low": 75.4,
+     "last": 75.5,
+     "change": 0.35,
+     "pct": 0.466,
+     "turnover": 2009272820.25,
+     "volume": 26375796.0,
      "high52w": 108.0,
      "low52w": 63.65,
      "as_of_date": "2026-11-10",
-     "as_of_time": "10:17:28"
+     "as_of_time": "16:08:41"
     },
-    "hk_ref_close": 75.15,
-    "hk_ref_source": "tencent_daily_k[2026-11-09]",
-    "hk_ref_date": "2026-11-09",
+    "hk_ref_close": 75.5,
+    "hk_ref_source": "tencent_daily_k[2026-11-10]",
+    "hk_ref_date": "2026-11-10",
     "regular": {
      "adr_usd": 19.13,
-     "implied_hkd": 75.02,
-     "discount_pct": -0.18
+     "implied_hkd": 75.03,
+     "discount_pct": -0.63
     },
-    "implied_hkd": 75.02,
-    "discount_pct": -0.18,
+    "implied_hkd": 75.03,
+    "discount_pct": -0.63,
     "adr_close": 19.13,
     "ah_note": "OTC ADR，無正式盤後時段，故僅有正式盤折溢價"
    },
@@ -1345,39 +1347,39 @@
      "name": "京东集团－ＳＷ",
      "open": 111.5,
      "prev_close": 112.3,
-     "high": 112.1,
+     "high": 112.3,
      "low": 109.6,
-     "last": 109.8,
-     "change": -2.5,
-     "pct": -2.226,
-     "turnover": 246715650.45,
-     "volume": 2235932.0,
+     "last": 112.1,
+     "change": -0.2,
+     "pct": -0.178,
+     "turnover": 937930788.0,
+     "volume": 8433702.0,
      "high52w": 132.5,
      "low52w": 92.55,
      "as_of_date": "2026-11-10",
-     "as_of_time": "10:17:25"
+     "as_of_time": "16:08:41"
     },
-    "hk_ref_close": 112.3,
-    "hk_ref_source": "tencent_daily_k[2026-11-09]",
-    "hk_ref_date": "2026-11-09",
+    "hk_ref_close": 112.1,
+    "hk_ref_source": "tencent_daily_k[2026-11-10]",
+    "hk_ref_date": "2026-11-10",
     "regular": {
      "adr_usd": 28.38,
-     "implied_hkd": 111.29,
-     "discount_pct": -0.9
+     "implied_hkd": 111.31,
+     "discount_pct": -0.71
     },
-    "implied_hkd": 111.29,
-    "discount_pct": -0.9,
+    "implied_hkd": 111.31,
+    "discount_pct": -0.71,
     "adr_close": 28.38,
     "after_hours": {
      "adr_usd": 28.3747,
-     "implied_hkd": 111.27,
-     "discount_pct": -0.92,
+     "implied_hkd": 111.29,
+     "discount_pct": -0.73,
      "as_of_et": "Nov 09 07:56PM EST",
      "as_of_et_date": "2026-11-09",
      "window": "after_hours",
      "ah_pct": -0.02
     },
-    "discount_pct_ah": -0.92
+    "discount_pct_ah": -0.73
    },
    {
     "name": "百度集團-SW",
@@ -1415,39 +1417,39 @@
      "name": "百度集团－Ｗ",
      "open": 80.0,
      "prev_close": 78.5,
-     "high": 80.35,
+     "high": 80.4,
      "low": 78.95,
-     "last": 79.85,
-     "change": 1.35,
-     "pct": 1.72,
-     "turnover": 143215341.09,
-     "volume": 1795220.0,
+     "last": 79.7,
+     "change": 1.2,
+     "pct": 1.529,
+     "turnover": 609000121.09,
+     "volume": 7633275.0,
      "high52w": 161.2,
      "low52w": 73.5,
      "as_of_date": "2026-11-10",
-     "as_of_time": "10:17:26"
+     "as_of_time": "16:08:41"
     },
-    "hk_ref_close": 78.5,
-    "hk_ref_source": "tencent_daily_k[2026-11-09]",
-    "hk_ref_date": "2026-11-09",
+    "hk_ref_close": 79.7,
+    "hk_ref_source": "tencent_daily_k[2026-11-10]",
+    "hk_ref_date": "2026-11-10",
     "regular": {
      "adr_usd": 81.03,
-     "implied_hkd": 79.44,
-     "discount_pct": 1.2
+     "implied_hkd": 79.45,
+     "discount_pct": -0.31
     },
-    "implied_hkd": 79.44,
-    "discount_pct": 1.2,
+    "implied_hkd": 79.45,
+    "discount_pct": -0.31,
     "adr_close": 81.03,
     "after_hours": {
      "adr_usd": 80.9771,
-     "implied_hkd": 79.39,
-     "discount_pct": 1.13,
+     "implied_hkd": 79.4,
+     "discount_pct": -0.38,
      "as_of_et": "Nov 09 07:51PM EST",
      "as_of_et_date": "2026-11-09",
      "window": "after_hours",
      "ah_pct": -0.07
     },
-    "discount_pct_ah": 1.13
+    "discount_pct_ah": -0.38
    },
    {
     "name": "網易-S",
@@ -1487,37 +1489,37 @@
      "prev_close": 202.8,
      "high": 205.4,
      "low": 200.8,
-     "last": 201.2,
-     "change": -1.6,
-     "pct": -0.789,
-     "turnover": 291140569.3,
-     "volume": 1437821.0,
+     "last": 203.8,
+     "change": 1.0,
+     "pct": 0.493,
+     "turnover": 1340320494.82,
+     "volume": 6593456.0,
      "high52w": 228.054,
      "low52w": 167.155,
      "as_of_date": "2026-11-10",
-     "as_of_time": "10:17:10"
+     "as_of_time": "16:08:41"
     },
-    "hk_ref_close": 202.8,
-    "hk_ref_source": "tencent_daily_k[2026-11-09]",
-    "hk_ref_date": "2026-11-09",
+    "hk_ref_close": 203.8,
+    "hk_ref_source": "tencent_daily_k[2026-11-10]",
+    "hk_ref_date": "2026-11-10",
     "regular": {
      "adr_usd": 129.65,
-     "implied_hkd": 203.37,
-     "discount_pct": 0.28
+     "implied_hkd": 203.39,
+     "discount_pct": -0.2
     },
-    "implied_hkd": 203.37,
-    "discount_pct": 0.28,
+    "implied_hkd": 203.39,
+    "discount_pct": -0.2,
     "adr_close": 129.65,
     "after_hours": {
      "adr_usd": 130.0,
-     "implied_hkd": 203.92,
-     "discount_pct": 0.55,
+     "implied_hkd": 203.94,
+     "discount_pct": 0.07,
      "as_of_et": "Nov 09 07:42PM EST",
      "as_of_et_date": "2026-11-09",
      "window": "after_hours",
      "ah_pct": 0.27
     },
-    "discount_pct_ah": 0.55
+    "discount_pct_ah": 0.07
    },
    {
     "name": "拼多多",
@@ -1557,10 +1559,10 @@
    }
   ],
   "usdhkd": {
-   "time": "10:17:03",
-   "last": 7.8429,
-   "bid": 7.8429,
-   "ask": 7.843,
+   "time": "16:12:51",
+   "last": 7.844,
+   "bid": 7.844,
+   "ask": 7.8442,
    "prev_close": 7.8418,
    "name": "美元兑港元即期汇率"
   },
@@ -1570,17 +1572,17 @@
  },
  "futures": {
   "futures": {
-   "last": 24477.96,
+   "last": 24584.04,
    "high": 24688.0,
    "low": 24420.0,
-   "time": "10:16:50",
+   "time": "16:09:29",
    "date": "2026-11-10",
    "prev": 24494.0,
    "open": 24519.0,
    "volume": 16975.0,
    "name": "恒生指数期货",
-   "change": -16.04,
-   "pct": -0.07
+   "change": 90.04,
+   "pct": 0.37
   },
   "hsi_cash": {
    "en_name": "HSI",
@@ -1589,22 +1591,22 @@
    "prev_close": 24448.951,
    "high": 24675.53,
    "low": 24471.5,
-   "last": 24479.811,
-   "change": 30.86,
-   "pct": 0.13,
-   "turnover": 56946726.245,
-   "volume": 2577016767.0,
+   "last": 24557.039,
+   "change": 108.09,
+   "pct": 0.44,
+   "turnover": 178174800.443,
+   "volume": 10377587417.0,
    "high52w": 28056.1,
    "low52w": 22518.0,
    "as_of_date": "2026-11-10",
-   "as_of_time": "10:17:33"
+   "as_of_time": "16:09:34"
   },
-  "basis": -1.85,
+  "basis": 27.0,
   "basis_suspect": true,
   "cash_as_of": "2026-11-10",
-  "futures_as_of": "2026-11-10 10:16:50",
+  "futures_as_of": "2026-11-10 16:09:29",
   "oi_note": "恒指期貨未平倉合約(OI)無確認的免費字段，本期暫缺",
-  "note": "期貨時點 10:16:50 疑為日盤收盤價，基差僅供參考",
+  "note": "期貨時點 16:09:29 疑為日盤收盤價，基差僅供參考",
   "status": "ok"
  },
  "southbound": {
@@ -1721,7 +1723,7 @@
     "deal": 648.83
    }
   ],
-  "realtime_source": null,
+  "realtime_source": "eastmoney_kamt_realtime",
   "unit": "億元人民幣（東財 datacenter 淨買入口徑，百萬元÷100）",
   "source": "eastmoney_datacenter_RPT_MUTUAL_DEAL_HISTORY",
   "status": "ok",
@@ -1730,50 +1732,48 @@
  "global": {
   "asia": {
    "日經225": {
-    "last": 60516.76,
-    "change": 1741.26,
-    "pct": 2.96,
+    "last": 60459.58,
+    "change": 1684.08,
+    "pct": 2.87,
     "prev_close": 58775.5,
-    "as_of": "2026-11-10 02:16 UTC",
+    "as_of": "2026-11-10 06:30 UTC",
     "ticker": "100.N225",
     "source": "eastmoney_push2",
-    "session_state": "盘中未收盘"
+    "session_state": "已收盘"
    },
    "韓國KOSPI": {
-    "last": 5246.2,
-    "change": 227.35,
-    "pct": 4.53,
+    "last": 5239.13,
+    "change": 220.28,
+    "pct": 4.39,
     "prev_close": 5018.85,
-    "as_of": "2026-11-10 02:17 UTC",
+    "as_of": "2026-11-10 06:29 UTC",
     "ticker": "100.KS11",
     "source": "eastmoney_push2",
-    "session_state": "盘中未收盘"
+    "session_state": "已收盘"
    },
    "台灣加權": {
-    "last": 39701.640625,
-    "pct": -4.51,
-    "prev_close": 41574.71875,
-    "as_of": "2026-11-06",
+    "last": 42711.921875,
+    "pct": 2.52,
+    "prev_close": 41661.69921875,
+    "as_of": "2026-11-10",
     "ticker": "^TWII",
     "source": "yfinance_batch",
-    "dropped_partial": "2026-11-10",
-    "note": "已剔除未收盤的當日 partial bar（2026-11-10），取上一收盤",
     "session_state": "已收盘"
    }
   },
   "a_share": {
    "上證指數": {
-    "last": 3668.0883,
-    "pct": 0.2,
+    "last": 3663.7235,
+    "pct": 0.08,
     "prev_close": 3660.7917,
     "open": 3682.0369,
     "high": 3683.7262,
-    "low": 3665.9183,
+    "low": 3660.7167,
     "name": "上证指数"
    },
    "深證成指": {
-    "last": 11235.732,
-    "pct": 0.81,
+    "last": 11241.536,
+    "pct": 0.86,
     "prev_close": 11145.49,
     "open": 11313.319,
     "high": 11315.529,
@@ -1781,12 +1781,12 @@
     "name": "深证成指"
    },
    "創業板指": {
-    "last": 2497.154,
-    "pct": 1.57,
+    "last": 2494.397,
+    "pct": 1.46,
     "prev_close": 2458.562,
     "open": 2518.439,
     "high": 2520.014,
-    "low": 2490.508,
+    "low": 2487.563,
     "name": "创业板指"
    }
   },
@@ -1797,122 +1797,122 @@
   "stocks": {
    "00700": {
     "name": "騰訊控股",
-    "last": 416.2,
-    "pct": -0.526,
+    "last": 417.8,
+    "pct": -0.143,
     "prev_close": 418.4,
     "high": 424.4,
-    "low": 415.8,
-    "turnover_hkd": 1875203176.18,
-    "turnover_yi_hkd": 18.75,
-    "volume_share": 4467569.0,
+    "low": 415.4,
+    "turnover_hkd": 6323338755.242,
+    "turnover_yi_hkd": 63.23,
+    "volume_share": 15109760.0,
     "as_of_date": "2026-11-10"
    },
    "09988": {
     "name": "阿里巴巴-W",
-    "last": 101.0,
-    "pct": -3.442,
+    "last": 101.6,
+    "pct": -2.868,
     "prev_close": 104.6,
     "high": 104.7,
-    "low": 100.9,
-    "turnover_hkd": 2791919021.94,
-    "turnover_yi_hkd": 27.92,
-    "volume_share": 27318189.0,
+    "low": 100.5,
+    "turnover_hkd": 10710906063.76,
+    "turnover_yi_hkd": 107.11,
+    "volume_share": 105417627.0,
     "as_of_date": "2026-11-10"
    },
    "03690": {
     "name": "美團-W",
-    "last": 76.4,
-    "pct": 1.663,
+    "last": 75.5,
+    "pct": 0.466,
     "prev_close": 75.15,
-    "high": 77.15,
-    "low": 75.6,
-    "turnover_hkd": 718570158.5,
-    "turnover_yi_hkd": 7.19,
-    "volume_share": 9398791.0,
+    "high": 77.4,
+    "low": 75.4,
+    "turnover_hkd": 2009272820.25,
+    "turnover_yi_hkd": 20.09,
+    "volume_share": 26375796.0,
     "as_of_date": "2026-11-10"
    },
    "09618": {
     "name": "京東集團-SW",
-    "last": 109.8,
-    "pct": -2.226,
+    "last": 112.1,
+    "pct": -0.178,
     "prev_close": 112.3,
-    "high": 112.1,
+    "high": 112.3,
     "low": 109.6,
-    "turnover_hkd": 246940775.45,
-    "turnover_yi_hkd": 2.47,
-    "volume_share": 2237982.0,
+    "turnover_hkd": 937930788.0,
+    "turnover_yi_hkd": 9.38,
+    "volume_share": 8433702.0,
     "as_of_date": "2026-11-10"
    },
    "09888": {
     "name": "百度集團-SW",
-    "last": 79.85,
-    "pct": 1.72,
+    "last": 79.7,
+    "pct": 1.529,
     "prev_close": 78.5,
-    "high": 80.35,
+    "high": 80.4,
     "low": 78.95,
-    "turnover_hkd": 143243288.59,
-    "turnover_yi_hkd": 1.43,
-    "volume_share": 1795570.0,
+    "turnover_hkd": 609000121.09,
+    "turnover_yi_hkd": 6.09,
+    "volume_share": 7633275.0,
     "as_of_date": "2026-11-10"
    },
    "01810": {
     "name": "小米集團-W",
-    "last": 30.4,
-    "pct": 0.997,
+    "last": 30.6,
+    "pct": 1.661,
     "prev_close": 30.1,
-    "high": 30.52,
+    "high": 31.04,
     "low": 29.68,
-    "turnover_hkd": 897042101.0,
-    "turnover_yi_hkd": 8.97,
-    "volume_share": 29762586.0,
+    "turnover_hkd": 3154512579.96,
+    "turnover_yi_hkd": 31.55,
+    "volume_share": 103359489.0,
     "as_of_date": "2026-11-10"
    },
    "00005": {
     "name": "滙豐控股",
-    "last": 141.3,
-    "pct": 2.913,
+    "last": 143.3,
+    "pct": 4.37,
     "prev_close": 137.3,
-    "high": 141.7,
+    "high": 143.3,
     "low": 140.5,
-    "turnover_hkd": 439553126.88,
-    "turnover_yi_hkd": 4.4,
-    "volume_share": 3113283.0,
+    "turnover_hkd": 2244313484.28,
+    "turnover_yi_hkd": 22.44,
+    "volume_share": 15788761.0,
     "as_of_date": "2026-11-10"
    },
    "00939": {
     "name": "建設銀行",
-    "last": 10.63,
-    "pct": 0.378,
+    "last": 10.64,
+    "pct": 0.472,
     "prev_close": 10.59,
-    "high": 10.68,
+    "high": 10.73,
     "low": 10.6,
-    "turnover_hkd": 399046494.24,
-    "turnover_yi_hkd": 3.99,
-    "volume_share": 37528124.0,
+    "turnover_hkd": 1752873159.48,
+    "turnover_yi_hkd": 17.53,
+    "volume_share": 164395065.0,
     "as_of_date": "2026-11-10"
    },
    "01398": {
     "name": "工商銀行",
-    "last": 7.955,
-    "pct": -0.376,
+    "last": 7.99,
+    "pct": 0.063,
     "prev_close": 7.985,
-    "high": 8.015,
+    "high": 8.02,
     "low": 7.945,
-    "turnover_hkd": 342539750.015,
-    "turnover_yi_hkd": 3.43,
-    "volume_share": 42957187.0,
+    "turnover_hkd": 1674404251.96,
+    "turnover_yi_hkd": 16.74,
+    "volume_share": 209677939.0,
     "as_of_date": "2026-11-10"
    },
    "03988": {
     "name": "中國銀行",
-    "last": 6.24,
-    "pct": -0.16,
+    "last": 6.255,
+    "pct": 0.08,
     "prev_close": 6.25,
-    "high": 6.285,
+    "high": 6.295,
     "low": 6.21,
-    "turnover_hkd": 171930890.235,
-    "turnover_yi_hkd": 1.72,
-    "volume_share": 27489673.0,
+    "turnover_hkd": 1064691673.865,
+    "turnover_yi_hkd": 10.65,
+    "volume_share": 170071498.0,
     "as_of_date": "2026-11-10"
    },
    "00941": {
@@ -1922,93 +1922,93 @@
     "prev_close": 81.25,
     "high": 81.55,
     "low": 80.9,
-    "turnover_hkd": 155026359.55,
-    "turnover_yi_hkd": 1.55,
-    "volume_share": 1911328.0,
+    "turnover_hkd": 799438425.65,
+    "turnover_yi_hkd": 7.99,
+    "volume_share": 9859896.0,
     "as_of_date": "2026-11-10"
    },
    "02318": {
     "name": "中國平安",
-    "last": 52.85,
-    "pct": 0.0,
+    "last": 52.9,
+    "pct": 0.095,
     "prev_close": 52.85,
     "high": 53.4,
-    "low": 52.8,
-    "turnover_hkd": 280439425.85,
-    "turnover_yi_hkd": 2.8,
-    "volume_share": 5282349.0,
+    "low": 52.75,
+    "turnover_hkd": 1213914902.05,
+    "turnover_yi_hkd": 12.14,
+    "volume_share": 22916568.0,
     "as_of_date": "2026-11-10"
    },
    "00883": {
     "name": "中國海洋石油",
-    "last": 22.88,
-    "pct": -2.055,
+    "last": 22.76,
+    "pct": -2.568,
     "prev_close": 23.36,
     "high": 23.08,
-    "low": 22.62,
-    "turnover_hkd": 742178385.66,
-    "turnover_yi_hkd": 7.42,
-    "volume_share": 32517541.0,
+    "low": 22.54,
+    "turnover_hkd": 2555703364.72,
+    "turnover_yi_hkd": 25.56,
+    "volume_share": 112325793.0,
     "as_of_date": "2026-11-10"
    },
    "01299": {
     "name": "友邦保險",
-    "last": 78.7,
-    "pct": 0.191,
+    "last": 79.35,
+    "pct": 1.018,
     "prev_close": 78.55,
     "high": 80.0,
     "low": 78.65,
-    "turnover_hkd": 393303168.35,
-    "turnover_yi_hkd": 3.93,
-    "volume_share": 4944802.0,
+    "turnover_hkd": 1586908288.66,
+    "turnover_yi_hkd": 15.87,
+    "volume_share": 20013478.0,
     "as_of_date": "2026-11-10"
    },
    "00388": {
     "name": "香港交易所",
-    "last": 385.0,
-    "pct": 0.156,
+    "last": 386.4,
+    "pct": 0.52,
     "prev_close": 384.4,
     "high": 390.4,
-    "low": 385.0,
-    "turnover_hkd": 205905353.692,
-    "turnover_yi_hkd": 2.06,
-    "volume_share": 531841.0,
+    "low": 384.4,
+    "turnover_hkd": 1049777330.892,
+    "turnover_yi_hkd": 10.5,
+    "volume_share": 2717718.0,
     "as_of_date": "2026-11-10"
    },
    "00669": {
     "name": "創科實業",
-    "last": 144.0,
-    "pct": 1.623,
+    "last": 144.3,
+    "pct": 1.835,
     "prev_close": 141.7,
     "high": 146.0,
     "low": 143.1,
-    "turnover_hkd": 187303421.5,
-    "turnover_yi_hkd": 1.87,
-    "volume_share": 1299365.0,
+    "turnover_hkd": 723076708.3,
+    "turnover_yi_hkd": 7.23,
+    "volume_share": 5017268.0,
     "as_of_date": "2026-11-10"
    },
    "01024": {
     "name": "快手-W",
-    "last": 28.7,
-    "pct": -0.416,
+    "last": 28.98,
+    "pct": 0.555,
     "prev_close": 28.82,
     "high": 29.36,
     "low": 28.62,
-    "turnover_hkd": 180237670.98,
-    "turnover_yi_hkd": 1.8,
-    "volume_share": 6250989.0,
+    "turnover_hkd": 580294292.86,
+    "turnover_yi_hkd": 5.8,
+    "volume_share": 20037669.0,
     "as_of_date": "2026-11-10"
    },
    "02020": {
     "name": "安踏體育",
-    "last": 78.35,
-    "pct": -0.886,
+    "last": 79.4,
+    "pct": 0.443,
     "prev_close": 79.05,
     "high": 79.8,
-    "low": 78.15,
-    "turnover_hkd": 118635741.55,
-    "turnover_yi_hkd": 1.19,
-    "volume_share": 1505324.0,
+    "low": 78.1,
+    "turnover_hkd": 523679132.15,
+    "turnover_yi_hkd": 5.24,
+    "volume_share": 6615313.0,
     "as_of_date": "2026-11-10"
    }
   },
@@ -2018,6 +2018,2076 @@
  },
  "hsi_history": {
   "HSI": [
+   {
+    "date": "2025-10-21",
+    "close": 26027.55,
+    "open": 26160.24,
+    "high": 26367.35,
+    "low": 26017.72,
+    "amount_hkd": 264656947629.0,
+    "amount_yi_hkd": 2646.57
+   },
+   {
+    "date": "2025-10-22",
+    "close": 25781.77,
+    "open": 25897.62,
+    "high": 25947.88,
+    "low": 25653.75,
+    "amount_hkd": 227536449392.0,
+    "amount_yi_hkd": 2275.36
+   },
+   {
+    "date": "2025-10-23",
+    "close": 25967.98,
+    "open": 25718.53,
+    "high": 26080.84,
+    "low": 25591.66,
+    "amount_hkd": 245255670666.0,
+    "amount_yi_hkd": 2452.56
+   },
+   {
+    "date": "2025-10-24",
+    "close": 26160.15,
+    "open": 26177.11,
+    "high": 26239.96,
+    "low": 26063.99,
+    "amount_hkd": 226613804901.0,
+    "amount_yi_hkd": 2266.14
+   },
+   {
+    "date": "2025-10-27",
+    "close": 26433.7,
+    "open": 26495.97,
+    "high": 26495.97,
+    "low": 26319.22,
+    "amount_hkd": 267077170881.0,
+    "amount_yi_hkd": 2670.77
+   },
+   {
+    "date": "2025-10-28",
+    "close": 26346.14,
+    "open": 26508.75,
+    "high": 26519.24,
+    "low": 26245.33,
+    "amount_hkd": 242699835898.0,
+    "amount_yi_hkd": 2427.0
+   },
+   {
+    "date": "2025-10-30",
+    "close": 26282.69,
+    "open": 26545.92,
+    "high": 26588.89,
+    "low": 26138.79,
+    "amount_hkd": 353804446790.0,
+    "amount_yi_hkd": 3538.04
+   },
+   {
+    "date": "2025-10-31",
+    "close": 25906.65,
+    "open": 26263.01,
+    "high": 26283.96,
+    "low": 25906.65,
+    "amount_hkd": 257612084201.0,
+    "amount_yi_hkd": 2576.12
+   },
+   {
+    "date": "2025-11-03",
+    "close": 26158.36,
+    "open": 25999.17,
+    "high": 26217.12,
+    "low": 25920.27,
+    "amount_hkd": 228675522140.0,
+    "amount_yi_hkd": 2286.76
+   },
+   {
+    "date": "2025-11-04",
+    "close": 25952.4,
+    "open": 26148.07,
+    "high": 26291.65,
+    "low": 25911.79,
+    "amount_hkd": 239986430021.0,
+    "amount_yi_hkd": 2399.86
+   },
+   {
+    "date": "2025-11-05",
+    "close": 25935.41,
+    "open": 25701.63,
+    "high": 25980.9,
+    "low": 25496.13,
+    "amount_hkd": 238824619621.0,
+    "amount_yi_hkd": 2388.25
+   },
+   {
+    "date": "2025-11-06",
+    "close": 26485.9,
+    "open": 26061.58,
+    "high": 26490.71,
+    "low": 26061.58,
+    "amount_hkd": 234653084614.0,
+    "amount_yi_hkd": 2346.53
+   },
+   {
+    "date": "2025-11-07",
+    "close": 26241.83,
+    "open": 26350.74,
+    "high": 26371.46,
+    "low": 26167.23,
+    "amount_hkd": 209644285738.0,
+    "amount_yi_hkd": 2096.44
+   },
+   {
+    "date": "2025-11-10",
+    "close": 26649.06,
+    "open": 26319.4,
+    "high": 26668.89,
+    "low": 26302.93,
+    "amount_hkd": 214787845707.0,
+    "amount_yi_hkd": 2147.88
+   },
+   {
+    "date": "2025-11-11",
+    "close": 26696.41,
+    "open": 26748.09,
+    "high": 26788.43,
+    "low": 26511.25,
+    "amount_hkd": 210231454943.0,
+    "amount_yi_hkd": 2102.31
+   },
+   {
+    "date": "2025-11-12",
+    "close": 26922.73,
+    "open": 26754.93,
+    "high": 27016.4,
+    "low": 26739.09,
+    "amount_hkd": 236395162629.0,
+    "amount_yi_hkd": 2363.95
+   },
+   {
+    "date": "2025-11-13",
+    "close": 27073.03,
+    "open": 26779.48,
+    "high": 27188.81,
+    "low": 26733.21,
+    "amount_hkd": 270673066163.0,
+    "amount_yi_hkd": 2706.73
+   },
+   {
+    "date": "2025-11-14",
+    "close": 26572.46,
+    "open": 26660.31,
+    "high": 26881.88,
+    "low": 26535.42,
+    "amount_hkd": 232788089130.0,
+    "amount_yi_hkd": 2327.88
+   },
+   {
+    "date": "2025-11-17",
+    "close": 26384.28,
+    "open": 26441.7,
+    "high": 26531.8,
+    "low": 26252.36,
+    "amount_hkd": 217612724417.0,
+    "amount_yi_hkd": 2176.13
+   },
+   {
+    "date": "2025-11-18",
+    "close": 25930.03,
+    "open": 26172.27,
+    "high": 26188.82,
+    "low": 25821.84,
+    "amount_hkd": 242111639876.0,
+    "amount_yi_hkd": 2421.12
+   },
+   {
+    "date": "2025-11-19",
+    "close": 25830.65,
+    "open": 25954.23,
+    "high": 26045.37,
+    "low": 25742.07,
+    "amount_hkd": 211426433839.0,
+    "amount_yi_hkd": 2114.26
+   },
+   {
+    "date": "2025-11-20",
+    "close": 25835.57,
+    "open": 25999.78,
+    "high": 26046.76,
+    "low": 25692.13,
+    "amount_hkd": 245135668797.0,
+    "amount_yi_hkd": 2451.36
+   },
+   {
+    "date": "2025-11-21",
+    "close": 25220.02,
+    "open": 25460.42,
+    "high": 25483.67,
+    "low": 25178.63,
+    "amount_hkd": 285702283008.0,
+    "amount_yi_hkd": 2857.02
+   },
+   {
+    "date": "2025-11-24",
+    "close": 25716.5,
+    "open": 25452.87,
+    "high": 25770.45,
+    "low": 25369.29,
+    "amount_hkd": 302641831242.0,
+    "amount_yi_hkd": 3026.42
+   },
+   {
+    "date": "2025-11-25",
+    "close": 25894.55,
+    "open": 25948.9,
+    "high": 26069.22,
+    "low": 25740.54,
+    "amount_hkd": 231148531529.0,
+    "amount_yi_hkd": 2311.49
+   },
+   {
+    "date": "2025-11-26",
+    "close": 25928.08,
+    "open": 26046.74,
+    "high": 26136.27,
+    "low": 25907.06,
+    "amount_hkd": 207077513478.0,
+    "amount_yi_hkd": 2070.78
+   },
+   {
+    "date": "2025-11-27",
+    "close": 25945.93,
+    "open": 25945.54,
+    "high": 26123.69,
+    "low": 25822.66,
+    "amount_hkd": 204728068298.0,
+    "amount_yi_hkd": 2047.28
+   },
+   {
+    "date": "2025-11-28",
+    "close": 25858.89,
+    "open": 26011.06,
+    "high": 26011.06,
+    "low": 25807.55,
+    "amount_hkd": 146204011983.0,
+    "amount_yi_hkd": 1462.04
+   },
+   {
+    "date": "2025-12-01",
+    "close": 26033.26,
+    "open": 25945.87,
+    "high": 26179.72,
+    "low": 25913.98,
+    "amount_hkd": 200884232194.0,
+    "amount_yi_hkd": 2008.84
+   },
+   {
+    "date": "2025-12-02",
+    "close": 26095.05,
+    "open": 26188.55,
+    "high": 26264.13,
+    "low": 25989.45,
+    "amount_hkd": 178246774195.0,
+    "amount_yi_hkd": 1782.47
+   },
+   {
+    "date": "2025-12-03",
+    "close": 25760.73,
+    "open": 25980.89,
+    "high": 25996.88,
+    "low": 25724.82,
+    "amount_hkd": 164360670118.0,
+    "amount_yi_hkd": 1643.61
+   },
+   {
+    "date": "2025-12-04",
+    "close": 25935.9,
+    "open": 25804.01,
+    "high": 25990.73,
+    "low": 25649.3,
+    "amount_hkd": 179305874092.0,
+    "amount_yi_hkd": 1793.06
+   },
+   {
+    "date": "2025-12-05",
+    "close": 26085.08,
+    "open": 25833.11,
+    "high": 26131.61,
+    "low": 25758.17,
+    "amount_hkd": 210472620146.0,
+    "amount_yi_hkd": 2104.73
+   },
+   {
+    "date": "2025-12-08",
+    "close": 25765.36,
+    "open": 26067.86,
+    "high": 26151.46,
+    "low": 25755.01,
+    "amount_hkd": 206230253465.0,
+    "amount_yi_hkd": 2062.3
+   },
+   {
+    "date": "2025-12-09",
+    "close": 25434.23,
+    "open": 25780.97,
+    "high": 25820.31,
+    "low": 25386.58,
+    "amount_hkd": 210235876843.0,
+    "amount_yi_hkd": 2102.36
+   },
+   {
+    "date": "2025-12-10",
+    "close": 25540.78,
+    "open": 25435.49,
+    "high": 25540.78,
+    "low": 25257.61,
+    "amount_hkd": 193391858894.0,
+    "amount_yi_hkd": 1933.92
+   },
+   {
+    "date": "2025-12-11",
+    "close": 25530.51,
+    "open": 25710.61,
+    "high": 25801.34,
+    "low": 25471.5,
+    "amount_hkd": 182477057541.0,
+    "amount_yi_hkd": 1824.77
+   },
+   {
+    "date": "2025-12-12",
+    "close": 25976.79,
+    "open": 25761.41,
+    "high": 26006.47,
+    "low": 25697.43,
+    "amount_hkd": 242656945340.0,
+    "amount_yi_hkd": 2426.57
+   },
+   {
+    "date": "2025-12-15",
+    "close": 25628.88,
+    "open": 25718.14,
+    "high": 25824.44,
+    "low": 25609.28,
+    "amount_hkd": 204288665220.0,
+    "amount_yi_hkd": 2042.89
+   },
+   {
+    "date": "2025-12-16",
+    "close": 25235.41,
+    "open": 25547.92,
+    "high": 25547.92,
+    "low": 25086.54,
+    "amount_hkd": 201527765645.0,
+    "amount_yi_hkd": 2015.28
+   },
+   {
+    "date": "2025-12-17",
+    "close": 25468.78,
+    "open": 25243.59,
+    "high": 25494.94,
+    "low": 25168.19,
+    "amount_hkd": 183140540079.0,
+    "amount_yi_hkd": 1831.41
+   },
+   {
+    "date": "2025-12-18",
+    "close": 25498.13,
+    "open": 25330.83,
+    "high": 25511.84,
+    "low": 25261.38,
+    "amount_hkd": 162377451432.0,
+    "amount_yi_hkd": 1623.77
+   },
+   {
+    "date": "2025-12-19",
+    "close": 25690.53,
+    "open": 25634.22,
+    "high": 25747.01,
+    "low": 25545.92,
+    "amount_hkd": 221186355343.0,
+    "amount_yi_hkd": 2211.86
+   },
+   {
+    "date": "2025-12-22",
+    "close": 25801.77,
+    "open": 25795.94,
+    "high": 25859.61,
+    "low": 25671.33,
+    "amount_hkd": 169777036627.0,
+    "amount_yi_hkd": 1697.77
+   },
+   {
+    "date": "2025-12-23",
+    "close": 25774.14,
+    "open": 25875.85,
+    "high": 25927.66,
+    "low": 25726.45,
+    "amount_hkd": 157131425683.0,
+    "amount_yi_hkd": 1571.31
+   },
+   {
+    "date": "2025-12-24",
+    "close": 25818.93,
+    "open": 25780.09,
+    "high": 25890.87,
+    "low": 25772.87,
+    "amount_hkd": 92524183099.0,
+    "amount_yi_hkd": 925.24
+   },
+   {
+    "date": "2025-12-29",
+    "close": 25635.23,
+    "open": 25928.89,
+    "high": 26082.94,
+    "low": 25630.75,
+    "amount_hkd": 224508358383.0,
+    "amount_yi_hkd": 2245.08
+   },
+   {
+    "date": "2025-12-30",
+    "close": 25854.6,
+    "open": 25636.4,
+    "high": 25930.22,
+    "low": 25611.23,
+    "amount_hkd": 199769065175.0,
+    "amount_yi_hkd": 1997.69
+   },
+   {
+    "date": "2025-12-31",
+    "close": 25630.54,
+    "open": 25801.49,
+    "high": 25808.52,
+    "low": 25554.31,
+    "amount_hkd": 118965851132.0,
+    "amount_yi_hkd": 1189.66
+   },
+   {
+    "date": "2026-01-02",
+    "close": 26338.47,
+    "open": 25717.42,
+    "high": 26345.63,
+    "low": 25717.42,
+    "amount_hkd": 140863936026.0,
+    "amount_yi_hkd": 1408.64
+   },
+   {
+    "date": "2026-01-05",
+    "close": 26347.24,
+    "open": 26361.44,
+    "high": 26445.5,
+    "low": 26256.0,
+    "amount_hkd": 283462308937.0,
+    "amount_yi_hkd": 2834.62
+   },
+   {
+    "date": "2026-01-06",
+    "close": 26710.45,
+    "open": 26502.4,
+    "high": 26858.13,
+    "low": 26498.36,
+    "amount_hkd": 291758187653.0,
+    "amount_yi_hkd": 2917.58
+   },
+   {
+    "date": "2026-01-07",
+    "close": 26458.95,
+    "open": 26601.83,
+    "high": 26616.94,
+    "low": 26313.51,
+    "amount_hkd": 276133714363.0,
+    "amount_yi_hkd": 2761.34
+   },
+   {
+    "date": "2026-01-08",
+    "close": 26149.31,
+    "open": 26302.78,
+    "high": 26305.69,
+    "low": 25960.34,
+    "amount_hkd": 268274751780.0,
+    "amount_yi_hkd": 2682.75
+   },
+   {
+    "date": "2026-01-09",
+    "close": 26231.79,
+    "open": 26272.54,
+    "high": 26299.32,
+    "low": 26114.41,
+    "amount_hkd": 245129966729.0,
+    "amount_yi_hkd": 2451.3
+   },
+   {
+    "date": "2026-01-12",
+    "close": 26608.48,
+    "open": 26376.84,
+    "high": 26608.48,
+    "low": 26187.76,
+    "amount_hkd": 306223398889.0,
+    "amount_yi_hkd": 3062.23
+   },
+   {
+    "date": "2026-01-13",
+    "close": 26848.47,
+    "open": 26958.52,
+    "high": 27143.66,
+    "low": 26729.54,
+    "amount_hkd": 315192466971.0,
+    "amount_yi_hkd": 3151.92
+   },
+   {
+    "date": "2026-01-14",
+    "close": 26999.81,
+    "open": 26971.97,
+    "high": 27097.72,
+    "low": 26780.27,
+    "amount_hkd": 340393440645.0,
+    "amount_yi_hkd": 3403.93
+   },
+   {
+    "date": "2026-01-15",
+    "close": 26923.62,
+    "open": 26972.36,
+    "high": 27206.84,
+    "low": 26808.35,
+    "amount_hkd": 290455330183.0,
+    "amount_yi_hkd": 2904.55
+   },
+   {
+    "date": "2026-01-16",
+    "close": 26844.96,
+    "open": 27094.85,
+    "high": 27176.31,
+    "low": 26741.54,
+    "amount_hkd": 255078624879.0,
+    "amount_yi_hkd": 2550.79
+   },
+   {
+    "date": "2026-01-19",
+    "close": 26563.9,
+    "open": 26641.6,
+    "high": 26715.58,
+    "low": 26533.67,
+    "amount_hkd": 225688504812.0,
+    "amount_yi_hkd": 2256.89
+   },
+   {
+    "date": "2026-01-20",
+    "close": 26487.51,
+    "open": 26544.9,
+    "high": 26638.55,
+    "low": 26363.86,
+    "amount_hkd": 237765786869.0,
+    "amount_yi_hkd": 2377.66
+   },
+   {
+    "date": "2026-01-21",
+    "close": 26585.06,
+    "open": 26397.04,
+    "high": 26692.78,
+    "low": 26397.04,
+    "amount_hkd": 250451419799.0,
+    "amount_yi_hkd": 2504.51
+   },
+   {
+    "date": "2026-01-22",
+    "close": 26629.96,
+    "open": 26750.51,
+    "high": 26779.22,
+    "low": 26499.14,
+    "amount_hkd": 234860062905.0,
+    "amount_yi_hkd": 2348.6
+   },
+   {
+    "date": "2026-01-23",
+    "close": 26749.51,
+    "open": 26861.36,
+    "high": 26895.94,
+    "low": 26689.73,
+    "amount_hkd": 240872174034.0,
+    "amount_yi_hkd": 2408.72
+   },
+   {
+    "date": "2026-01-26",
+    "close": 26765.52,
+    "open": 26844.04,
+    "high": 26911.44,
+    "low": 26619.83,
+    "amount_hkd": 261698846191.0,
+    "amount_yi_hkd": 2616.99
+   },
+   {
+    "date": "2026-01-27",
+    "close": 27126.95,
+    "open": 26863.15,
+    "high": 27188.9,
+    "low": 26829.71,
+    "amount_hkd": 254372617923.0,
+    "amount_yi_hkd": 2543.73
+   },
+   {
+    "date": "2026-01-28",
+    "close": 27826.91,
+    "open": 27325.89,
+    "high": 27826.91,
+    "low": 27258.1,
+    "amount_hkd": 361523100192.0,
+    "amount_yi_hkd": 3615.23
+   },
+   {
+    "date": "2026-01-29",
+    "close": 27968.09,
+    "open": 27627.11,
+    "high": 28056.1,
+    "low": 27611.9,
+    "amount_hkd": 331994167277.0,
+    "amount_yi_hkd": 3319.94
+   },
+   {
+    "date": "2026-01-30",
+    "close": 27387.11,
+    "open": 27785.98,
+    "high": 27887.24,
+    "low": 27384.02,
+    "amount_hkd": 301612398983.0,
+    "amount_yi_hkd": 3016.12
+   },
+   {
+    "date": "2026-02-02",
+    "close": 26775.57,
+    "open": 27097.34,
+    "high": 27100.09,
+    "low": 26507.62,
+    "amount_hkd": 347885741255.0,
+    "amount_yi_hkd": 3478.86
+   },
+   {
+    "date": "2026-02-03",
+    "close": 26834.77,
+    "open": 26995.76,
+    "high": 27126.48,
+    "low": 26431.8,
+    "amount_hkd": 335152488425.0,
+    "amount_yi_hkd": 3351.52
+   },
+   {
+    "date": "2026-02-04",
+    "close": 26847.32,
+    "open": 26797.05,
+    "high": 27004.22,
+    "low": 26593.18,
+    "amount_hkd": 285432803936.0,
+    "amount_yi_hkd": 2854.33
+   },
+   {
+    "date": "2026-02-05",
+    "close": 26885.24,
+    "open": 26627.95,
+    "high": 26919.39,
+    "low": 26410.77,
+    "amount_hkd": 315112240338.0,
+    "amount_yi_hkd": 3151.12
+   },
+   {
+    "date": "2026-02-06",
+    "close": 26559.95,
+    "open": 26354.34,
+    "high": 26710.34,
+    "low": 26295.03,
+    "amount_hkd": 247865325139.0,
+    "amount_yi_hkd": 2478.65
+   },
+   {
+    "date": "2026-02-09",
+    "close": 27027.16,
+    "open": 26982.49,
+    "high": 27111.54,
+    "low": 26879.1,
+    "amount_hkd": 255141608011.0,
+    "amount_yi_hkd": 2551.42
+   },
+   {
+    "date": "2026-02-10",
+    "close": 27183.15,
+    "open": 27202.96,
+    "high": 27397.65,
+    "low": 27104.82,
+    "amount_hkd": 234039585144.0,
+    "amount_yi_hkd": 2340.4
+   },
+   {
+    "date": "2026-02-11",
+    "close": 27266.38,
+    "open": 27246.18,
+    "high": 27325.98,
+    "low": 27133.77,
+    "amount_hkd": 217217515456.0,
+    "amount_yi_hkd": 2172.18
+   },
+   {
+    "date": "2026-02-12",
+    "close": 27032.54,
+    "open": 27210.56,
+    "high": 27215.63,
+    "low": 26932.56,
+    "amount_hkd": 238705043722.0,
+    "amount_yi_hkd": 2387.05
+   },
+   {
+    "date": "2026-02-13",
+    "close": 26567.12,
+    "open": 26640.16,
+    "high": 26774.44,
+    "low": 26444.46,
+    "amount_hkd": 257577592525.0,
+    "amount_yi_hkd": 2575.78
+   },
+   {
+    "date": "2026-02-16",
+    "close": 26705.94,
+    "open": 26501.2,
+    "high": 26734.41,
+    "low": 26382.41,
+    "amount_hkd": 84996586230.0,
+    "amount_yi_hkd": 849.97
+   },
+   {
+    "date": "2026-02-20",
+    "close": 26413.35,
+    "open": 26657.84,
+    "high": 26694.34,
+    "low": 26356.96,
+    "amount_hkd": 165372681288.0,
+    "amount_yi_hkd": 1653.73
+   },
+   {
+    "date": "2026-02-23",
+    "close": 27081.91,
+    "open": 26798.97,
+    "high": 27156.28,
+    "low": 26798.97,
+    "amount_hkd": 172963345616.0,
+    "amount_yi_hkd": 1729.63
+   },
+   {
+    "date": "2026-02-24",
+    "close": 26590.32,
+    "open": 26913.68,
+    "high": 26913.68,
+    "low": 26480.86,
+    "amount_hkd": 250992144844.0,
+    "amount_yi_hkd": 2509.92
+   },
+   {
+    "date": "2026-02-25",
+    "close": 26765.72,
+    "open": 26745.2,
+    "high": 26870.03,
+    "low": 26632.53,
+    "amount_hkd": 236765139478.0,
+    "amount_yi_hkd": 2367.65
+   },
+   {
+    "date": "2026-02-26",
+    "close": 26381.02,
+    "open": 27019.74,
+    "high": 27024.07,
+    "low": 26373.01,
+    "amount_hkd": 259276862714.0,
+    "amount_yi_hkd": 2592.77
+   },
+   {
+    "date": "2026-02-27",
+    "close": 26630.54,
+    "open": 26447.05,
+    "high": 26701.5,
+    "low": 26375.7,
+    "amount_hkd": 288420375170.0,
+    "amount_yi_hkd": 2884.2
+   },
+   {
+    "date": "2026-03-02",
+    "close": 26059.85,
+    "open": 26305.58,
+    "high": 26403.85,
+    "low": 25882.95,
+    "amount_hkd": 357678664200.0,
+    "amount_yi_hkd": 3576.79
+   },
+   {
+    "date": "2026-03-03",
+    "close": 25768.08,
+    "open": 26190.24,
+    "high": 26218.93,
+    "low": 25727.0,
+    "amount_hkd": 370545422624.0,
+    "amount_yi_hkd": 3705.45
+   },
+   {
+    "date": "2026-03-04",
+    "close": 25249.48,
+    "open": 25469.34,
+    "high": 25470.05,
+    "low": 24958.43,
+    "amount_hkd": 364303855050.0,
+    "amount_yi_hkd": 3643.04
+   },
+   {
+    "date": "2026-03-05",
+    "close": 25321.34,
+    "open": 25583.65,
+    "high": 25736.6,
+    "low": 25236.68,
+    "amount_hkd": 321872065059.0,
+    "amount_yi_hkd": 3218.72
+   },
+   {
+    "date": "2026-03-06",
+    "close": 25757.29,
+    "open": 25358.56,
+    "high": 25806.72,
+    "low": 25267.63,
+    "amount_hkd": 292766015238.0,
+    "amount_yi_hkd": 2927.66
+   },
+   {
+    "date": "2026-03-09",
+    "close": 25408.46,
+    "open": 25075.74,
+    "high": 25442.62,
+    "low": 24906.0,
+    "amount_hkd": 392330379145.0,
+    "amount_yi_hkd": 3923.3
+   },
+   {
+    "date": "2026-03-10",
+    "close": 25959.9,
+    "open": 25740.29,
+    "high": 25959.9,
+    "low": 25611.79,
+    "amount_hkd": 330928749702.0,
+    "amount_yi_hkd": 3309.29
+   },
+   {
+    "date": "2026-03-11",
+    "close": 25898.76,
+    "open": 26112.08,
+    "high": 26149.64,
+    "low": 25819.1,
+    "amount_hkd": 254481335544.0,
+    "amount_yi_hkd": 2544.81
+   },
+   {
+    "date": "2026-03-12",
+    "close": 25716.76,
+    "open": 25719.47,
+    "high": 25932.58,
+    "low": 25521.15,
+    "amount_hkd": 242180288169.0,
+    "amount_yi_hkd": 2421.8
+   },
+   {
+    "date": "2026-03-13",
+    "close": 25465.6,
+    "open": 25583.55,
+    "high": 25697.17,
+    "low": 25419.87,
+    "amount_hkd": 246542129342.0,
+    "amount_yi_hkd": 2465.42
+   },
+   {
+    "date": "2026-03-16",
+    "close": 25834.02,
+    "open": 25436.27,
+    "high": 25856.73,
+    "low": 25317.81,
+    "amount_hkd": 264453396002.0,
+    "amount_yi_hkd": 2644.53
+   },
+   {
+    "date": "2026-03-17",
+    "close": 25868.54,
+    "open": 25938.43,
+    "high": 26250.14,
+    "low": 25844.95,
+    "amount_hkd": 268258756961.0,
+    "amount_yi_hkd": 2682.59
+   },
+   {
+    "date": "2026-03-18",
+    "close": 26025.42,
+    "open": 25923.03,
+    "high": 26117.95,
+    "low": 25791.82,
+    "amount_hkd": 240373872827.0,
+    "amount_yi_hkd": 2403.74
+   },
+   {
+    "date": "2026-03-19",
+    "close": 25500.58,
+    "open": 25550.56,
+    "high": 25737.83,
+    "low": 25449.06,
+    "amount_hkd": 306213502845.0,
+    "amount_yi_hkd": 3062.14
+   },
+   {
+    "date": "2026-03-20",
+    "close": 25277.32,
+    "open": 25337.28,
+    "high": 25563.88,
+    "low": 25121.46,
+    "amount_hkd": 342517507758.0,
+    "amount_yi_hkd": 3425.18
+   },
+   {
+    "date": "2026-03-23",
+    "close": 24382.47,
+    "open": 24789.14,
+    "high": 24789.14,
+    "low": 24203.54,
+    "amount_hkd": 368677379544.0,
+    "amount_yi_hkd": 3686.77
+   },
+   {
+    "date": "2026-03-24",
+    "close": 25063.71,
+    "open": 24759.82,
+    "high": 25077.09,
+    "low": 24555.5,
+    "amount_hkd": 303073359907.0,
+    "amount_yi_hkd": 3030.73
+   },
+   {
+    "date": "2026-03-25",
+    "close": 25335.95,
+    "open": 25280.52,
+    "high": 25390.3,
+    "low": 25015.2,
+    "amount_hkd": 350932898059.0,
+    "amount_yi_hkd": 3509.33
+   },
+   {
+    "date": "2026-03-26",
+    "close": 24856.43,
+    "open": 25267.16,
+    "high": 25278.03,
+    "low": 24793.1,
+    "amount_hkd": 261662366425.0,
+    "amount_yi_hkd": 2616.62
+   },
+   {
+    "date": "2026-03-27",
+    "close": 24951.88,
+    "open": 24768.66,
+    "high": 25095.57,
+    "low": 24712.92,
+    "amount_hkd": 263080823220.0,
+    "amount_yi_hkd": 2630.81
+   },
+   {
+    "date": "2026-03-30",
+    "close": 24750.79,
+    "open": 24532.85,
+    "high": 24811.86,
+    "low": 24409.57,
+    "amount_hkd": 285434883705.0,
+    "amount_yi_hkd": 2854.35
+   },
+   {
+    "date": "2026-03-31",
+    "close": 24788.14,
+    "open": 24818.2,
+    "high": 24988.53,
+    "low": 24559.57,
+    "amount_hkd": 255759570871.0,
+    "amount_yi_hkd": 2557.6
+   },
+   {
+    "date": "2026-04-01",
+    "close": 25294.03,
+    "open": 25357.23,
+    "high": 25429.76,
+    "low": 25203.69,
+    "amount_hkd": 291421115093.0,
+    "amount_yi_hkd": 2914.21
+   },
+   {
+    "date": "2026-04-02",
+    "close": 25116.53,
+    "open": 25254.49,
+    "high": 25254.49,
+    "low": 24901.77,
+    "amount_hkd": 243627538737.0,
+    "amount_yi_hkd": 2436.28
+   },
+   {
+    "date": "2026-04-08",
+    "close": 25893.02,
+    "open": 25772.56,
+    "high": 25934.18,
+    "low": 25668.67,
+    "amount_hkd": 372437019317.0,
+    "amount_yi_hkd": 3724.37
+   },
+   {
+    "date": "2026-04-09",
+    "close": 25752.4,
+    "open": 25756.41,
+    "high": 25854.8,
+    "low": 25653.63,
+    "amount_hkd": 244977182471.0,
+    "amount_yi_hkd": 2449.77
+   },
+   {
+    "date": "2026-04-10",
+    "close": 25893.54,
+    "open": 25891.88,
+    "high": 26073.97,
+    "low": 25843.65,
+    "amount_hkd": 246316510217.0,
+    "amount_yi_hkd": 2463.17
+   },
+   {
+    "date": "2026-04-13",
+    "close": 25660.85,
+    "open": 25708.64,
+    "high": 25717.38,
+    "low": 25508.53,
+    "amount_hkd": 207908967478.0,
+    "amount_yi_hkd": 2079.09
+   },
+   {
+    "date": "2026-04-14",
+    "close": 25872.32,
+    "open": 25929.4,
+    "high": 25995.09,
+    "low": 25668.53,
+    "amount_hkd": 236775978479.0,
+    "amount_yi_hkd": 2367.76
+   },
+   {
+    "date": "2026-04-15",
+    "close": 25947.32,
+    "open": 26168.25,
+    "high": 26216.58,
+    "low": 25947.32,
+    "amount_hkd": 245587755924.0,
+    "amount_yi_hkd": 2455.88
+   },
+   {
+    "date": "2026-04-16",
+    "close": 26394.26,
+    "open": 26122.8,
+    "high": 26403.07,
+    "low": 26122.8,
+    "amount_hkd": 256227932806.0,
+    "amount_yi_hkd": 2562.28
+   },
+   {
+    "date": "2026-04-17",
+    "close": 26160.33,
+    "open": 26210.97,
+    "high": 26280.96,
+    "low": 26015.44,
+    "amount_hkd": 238042048139.0,
+    "amount_yi_hkd": 2380.42
+   },
+   {
+    "date": "2026-04-20",
+    "close": 26361.07,
+    "open": 26204.61,
+    "high": 26411.69,
+    "low": 26094.64,
+    "amount_hkd": 241462799535.0,
+    "amount_yi_hkd": 2414.63
+   },
+   {
+    "date": "2026-04-21",
+    "close": 26487.48,
+    "open": 26442.29,
+    "high": 26529.49,
+    "low": 26342.02,
+    "amount_hkd": 205177368274.0,
+    "amount_yi_hkd": 2051.77
+   },
+   {
+    "date": "2026-04-22",
+    "close": 26163.24,
+    "open": 26303.6,
+    "high": 26303.6,
+    "low": 26073.45,
+    "amount_hkd": 228302621593.0,
+    "amount_yi_hkd": 2283.03
+   },
+   {
+    "date": "2026-04-23",
+    "close": 25915.2,
+    "open": 26098.81,
+    "high": 26115.07,
+    "low": 25840.55,
+    "amount_hkd": 255379332095.0,
+    "amount_yi_hkd": 2553.79
+   },
+   {
+    "date": "2026-04-24",
+    "close": 25978.07,
+    "open": 25733.61,
+    "high": 26004.59,
+    "low": 25639.26,
+    "amount_hkd": 236722576877.0,
+    "amount_yi_hkd": 2367.23
+   },
+   {
+    "date": "2026-04-27",
+    "close": 25925.65,
+    "open": 25976.97,
+    "high": 26086.02,
+    "low": 25858.24,
+    "amount_hkd": 251634240439.0,
+    "amount_yi_hkd": 2516.34
+   },
+   {
+    "date": "2026-04-28",
+    "close": 25679.78,
+    "open": 25814.37,
+    "high": 25896.66,
+    "low": 25609.61,
+    "amount_hkd": 262333399874.0,
+    "amount_yi_hkd": 2623.33
+   },
+   {
+    "date": "2026-04-29",
+    "close": 26111.84,
+    "open": 25842.63,
+    "high": 26132.94,
+    "low": 25811.46,
+    "amount_hkd": 258280787707.0,
+    "amount_yi_hkd": 2582.81
+   },
+   {
+    "date": "2026-04-30",
+    "close": 25776.53,
+    "open": 26008.32,
+    "high": 26072.24,
+    "low": 25734.16,
+    "amount_hkd": 291552653621.0,
+    "amount_yi_hkd": 2915.53
+   },
+   {
+    "date": "2026-05-04",
+    "close": 26095.88,
+    "open": 26138.34,
+    "high": 26326.44,
+    "low": 26091.86,
+    "amount_hkd": 176979142168.0,
+    "amount_yi_hkd": 1769.79
+   },
+   {
+    "date": "2026-05-05",
+    "close": 25898.61,
+    "open": 25945.75,
+    "high": 25945.75,
+    "low": 25690.36,
+    "amount_hkd": 122234723047.0,
+    "amount_yi_hkd": 1222.35
+   },
+   {
+    "date": "2026-05-06",
+    "close": 26213.78,
+    "open": 26029.65,
+    "high": 26213.78,
+    "low": 25877.82,
+    "amount_hkd": 304737060296.0,
+    "amount_yi_hkd": 3047.37
+   },
+   {
+    "date": "2026-05-07",
+    "close": 26626.28,
+    "open": 26531.35,
+    "high": 26669.26,
+    "low": 26518.79,
+    "amount_hkd": 312489067872.0,
+    "amount_yi_hkd": 3124.89
+   },
+   {
+    "date": "2026-05-08",
+    "close": 26393.71,
+    "open": 26359.79,
+    "high": 26470.49,
+    "low": 26274.8,
+    "amount_hkd": 279754465567.0,
+    "amount_yi_hkd": 2797.54
+   },
+   {
+    "date": "2026-05-11",
+    "close": 26406.84,
+    "open": 26310.87,
+    "high": 26427.14,
+    "low": 26219.26,
+    "amount_hkd": 288491377302.0,
+    "amount_yi_hkd": 2884.91
+   },
+   {
+    "date": "2026-05-12",
+    "close": 26347.91,
+    "open": 26497.03,
+    "high": 26592.37,
+    "low": 26328.84,
+    "amount_hkd": 262647121559.0,
+    "amount_yi_hkd": 2626.47
+   },
+   {
+    "date": "2026-05-13",
+    "close": 26388.44,
+    "open": 26369.99,
+    "high": 26458.9,
+    "low": 26220.12,
+    "amount_hkd": 277770704455.0,
+    "amount_yi_hkd": 2777.71
+   },
+   {
+    "date": "2026-05-14",
+    "close": 26389.04,
+    "open": 26836.66,
+    "high": 26844.8,
+    "low": 26366.86,
+    "amount_hkd": 306701926280.0,
+    "amount_yi_hkd": 3067.02
+   },
+   {
+    "date": "2026-05-15",
+    "close": 25962.73,
+    "open": 26391.02,
+    "high": 26391.02,
+    "low": 25847.15,
+    "amount_hkd": 325385515870.0,
+    "amount_yi_hkd": 3253.86
+   },
+   {
+    "date": "2026-05-18",
+    "close": 25675.18,
+    "open": 25838.96,
+    "high": 25838.96,
+    "low": 25505.71,
+    "amount_hkd": 292712398554.0,
+    "amount_yi_hkd": 2927.12
+   },
+   {
+    "date": "2026-05-19",
+    "close": 25797.85,
+    "open": 25693.37,
+    "high": 25845.46,
+    "low": 25671.12,
+    "amount_hkd": 272165877552.0,
+    "amount_yi_hkd": 2721.66
+   },
+   {
+    "date": "2026-05-20",
+    "close": 25651.12,
+    "open": 25709.62,
+    "high": 25713.53,
+    "low": 25555.06,
+    "amount_hkd": 262097785875.0,
+    "amount_yi_hkd": 2620.98
+   },
+   {
+    "date": "2026-05-21",
+    "close": 25386.52,
+    "open": 25833.24,
+    "high": 25833.71,
+    "low": 25341.73,
+    "amount_hkd": 298552383558.0,
+    "amount_yi_hkd": 2985.52
+   },
+   {
+    "date": "2026-05-22",
+    "close": 25606.03,
+    "open": 25641.8,
+    "high": 25732.36,
+    "low": 25483.24,
+    "amount_hkd": 281298176821.0,
+    "amount_yi_hkd": 2812.98
+   },
+   {
+    "date": "2026-05-26",
+    "close": 25599.45,
+    "open": 25622.36,
+    "high": 25768.38,
+    "low": 25431.17,
+    "amount_hkd": 359475745516.0,
+    "amount_yi_hkd": 3594.76
+   },
+   {
+    "date": "2026-05-27",
+    "close": 25328.23,
+    "open": 25608.78,
+    "high": 25638.41,
+    "low": 25258.03,
+    "amount_hkd": 320758194309.0,
+    "amount_yi_hkd": 3207.58
+   },
+   {
+    "date": "2026-05-28",
+    "close": 25006.16,
+    "open": 25230.58,
+    "high": 25230.58,
+    "low": 24727.26,
+    "amount_hkd": 356344603298.0,
+    "amount_yi_hkd": 3563.45
+   },
+   {
+    "date": "2026-05-29",
+    "close": 25182.39,
+    "open": 25161.52,
+    "high": 25313.33,
+    "low": 25055.8,
+    "amount_hkd": 462070141280.0,
+    "amount_yi_hkd": 4620.7
+   },
+   {
+    "date": "2026-06-01",
+    "close": 25398.18,
+    "open": 25180.05,
+    "high": 25486.76,
+    "low": 25174.3,
+    "amount_hkd": 330936798422.0,
+    "amount_yi_hkd": 3309.37
+   },
+   {
+    "date": "2026-06-02",
+    "close": 26038.32,
+    "open": 25395.07,
+    "high": 26045.07,
+    "low": 25394.64,
+    "amount_hkd": 373780074809.0,
+    "amount_yi_hkd": 3737.8
+   },
+   {
+    "date": "2026-06-03",
+    "close": 25633.21,
+    "open": 25953.01,
+    "high": 25953.01,
+    "low": 25569.45,
+    "amount_hkd": 322921049290.0,
+    "amount_yi_hkd": 3229.21
+   },
+   {
+    "date": "2026-06-04",
+    "close": 25253.4,
+    "open": 25465.3,
+    "high": 25499.09,
+    "low": 25188.02,
+    "amount_hkd": 270230405510.0,
+    "amount_yi_hkd": 2702.3
+   },
+   {
+    "date": "2026-06-05",
+    "close": 24961.95,
+    "open": 25186.12,
+    "high": 25216.18,
+    "low": 24928.14,
+    "amount_hkd": 342805366102.0,
+    "amount_yi_hkd": 3428.05
+   },
+   {
+    "date": "2026-06-08",
+    "close": 24657.06,
+    "open": 24582.91,
+    "high": 24837.98,
+    "low": 24458.54,
+    "amount_hkd": 363974709712.0,
+    "amount_yi_hkd": 3639.75
+   },
+   {
+    "date": "2026-06-09",
+    "close": 24565.9,
+    "open": 24551.93,
+    "high": 24740.65,
+    "low": 24486.39,
+    "amount_hkd": 308916051395.0,
+    "amount_yi_hkd": 3089.16
+   },
+   {
+    "date": "2026-06-10",
+    "close": 24407.96,
+    "open": 24442.52,
+    "high": 24505.96,
+    "low": 24207.03,
+    "amount_hkd": 320553876726.0,
+    "amount_yi_hkd": 3205.54
+   },
+   {
+    "date": "2026-06-11",
+    "close": 24249.29,
+    "open": 24380.02,
+    "high": 24492.71,
+    "low": 23999.67,
+    "amount_hkd": 288573744236.0,
+    "amount_yi_hkd": 2885.74
+   },
+   {
+    "date": "2026-06-12",
+    "close": 24718.1,
+    "open": 24501.5,
+    "high": 24771.61,
+    "low": 24445.51,
+    "amount_hkd": 316438308281.0,
+    "amount_yi_hkd": 3164.38
+   },
+   {
+    "date": "2026-06-15",
+    "close": 24842.67,
+    "open": 25001.42,
+    "high": 25047.9,
+    "low": 24796.3,
+    "amount_hkd": 283353409700.0,
+    "amount_yi_hkd": 2833.53
+   },
+   {
+    "date": "2026-06-16",
+    "close": 24493.95,
+    "open": 24826.19,
+    "high": 24844.98,
+    "low": 24378.69,
+    "amount_hkd": 249884957668.0,
+    "amount_yi_hkd": 2498.85
+   },
+   {
+    "date": "2026-06-17",
+    "close": 24312.16,
+    "open": 24495.85,
+    "high": 24560.19,
+    "low": 24254.07,
+    "amount_hkd": 270412058257.0,
+    "amount_yi_hkd": 2704.12
+   },
+   {
+    "date": "2026-06-18",
+    "close": 23924.81,
+    "open": 24145.19,
+    "high": 24163.25,
+    "low": 23749.99,
+    "amount_hkd": 358714541610.0,
+    "amount_yi_hkd": 3587.15
+   },
+   {
+    "date": "2026-06-22",
+    "close": 23768.52,
+    "open": 23811.76,
+    "high": 23863.71,
+    "low": 23444.86,
+    "amount_hkd": 348616492428.0,
+    "amount_yi_hkd": 3486.16
+   },
+   {
+    "date": "2026-06-23",
+    "close": 23336.28,
+    "open": 23800.02,
+    "high": 23825.81,
+    "low": 23252.13,
+    "amount_hkd": 334361217366.0,
+    "amount_yi_hkd": 3343.61
+   },
+   {
+    "date": "2026-06-24",
+    "close": 23412.18,
+    "open": 23420.7,
+    "high": 23565.65,
+    "low": 23248.87,
+    "amount_hkd": 322918155916.0,
+    "amount_yi_hkd": 3229.18
+   },
+   {
+    "date": "2026-06-25",
+    "close": 23076.91,
+    "open": 23388.5,
+    "high": 23388.5,
+    "low": 22978.59,
+    "amount_hkd": 325784690822.0,
+    "amount_yi_hkd": 3257.85
+   },
+   {
+    "date": "2026-06-26",
+    "close": 22671.86,
+    "open": 22952.09,
+    "high": 22962.46,
+    "low": 22518.0,
+    "amount_hkd": 342100755868.0,
+    "amount_yi_hkd": 3421.01
+   },
+   {
+    "date": "2026-06-29",
+    "close": 23026.68,
+    "open": 22827.65,
+    "high": 23183.17,
+    "low": 22783.64,
+    "amount_hkd": 315378606476.0,
+    "amount_yi_hkd": 3153.79
+   },
+   {
+    "date": "2026-06-30",
+    "close": 22881.02,
+    "open": 23007.87,
+    "high": 23086.85,
+    "low": 22685.14,
+    "amount_hkd": 308049565240.0,
+    "amount_yi_hkd": 3080.5
+   },
+   {
+    "date": "2026-07-02",
+    "close": 23055.03,
+    "open": 23071.43,
+    "high": 23335.92,
+    "low": 22953.7,
+    "amount_hkd": 369633022352.0,
+    "amount_yi_hkd": 3696.33
+   },
+   {
+    "date": "2026-07-03",
+    "close": 23350.03,
+    "open": 23240.85,
+    "high": 23516.7,
+    "low": 23226.2,
+    "amount_hkd": 304953842786.0,
+    "amount_yi_hkd": 3049.54
+   },
+   {
+    "date": "2026-07-06",
+    "close": 23616.32,
+    "open": 23404.61,
+    "high": 23686.56,
+    "low": 23229.38,
+    "amount_hkd": 314717412513.0,
+    "amount_yi_hkd": 3147.17
+   },
+   {
+    "date": "2026-07-07",
+    "close": 23496.89,
+    "open": 23568.49,
+    "high": 23820.92,
+    "low": 23398.27,
+    "amount_hkd": 319711064238.0,
+    "amount_yi_hkd": 3197.11
+   },
+   {
+    "date": "2026-07-08",
+    "close": 24199.46,
+    "open": 23541.22,
+    "high": 24310.92,
+    "low": 23541.22,
+    "amount_hkd": 375835056875.0,
+    "amount_yi_hkd": 3758.35
+   },
+   {
+    "date": "2026-07-09",
+    "close": 24030.18,
+    "open": 24181.34,
+    "high": 24353.76,
+    "low": 23917.32,
+    "amount_hkd": 377247540250.0,
+    "amount_yi_hkd": 3772.48
+   },
+   {
+    "date": "2026-07-10",
+    "close": 24175.12,
+    "open": 24213.44,
+    "high": 24499.63,
+    "low": 24064.62,
+    "amount_hkd": 339592388282.0,
+    "amount_yi_hkd": 3395.92
+   },
+   {
+    "date": "2026-07-13",
+    "close": 24213.72,
+    "open": 24157.65,
+    "high": 24449.77,
+    "low": 24095.73,
+    "amount_hkd": 309514612752.0,
+    "amount_yi_hkd": 3095.15
+   },
+   {
+    "date": "2026-07-14",
+    "close": 24340.73,
+    "open": 24181.52,
+    "high": 24436.58,
+    "low": 23902.05,
+    "amount_hkd": 312915541773.0,
+    "amount_yi_hkd": 3129.16
+   },
+   {
+    "date": "2026-07-15",
+    "close": 24681.1,
+    "open": 24551.34,
+    "high": 24774.84,
+    "low": 24449.53,
+    "amount_hkd": 304297167603.0,
+    "amount_yi_hkd": 3042.97
+   },
+   {
+    "date": "2026-07-16",
+    "close": 25008.6,
+    "open": 24825.02,
+    "high": 25221.44,
+    "low": 24825.02,
+    "amount_hkd": 322892417705.0,
+    "amount_yi_hkd": 3228.92
+   },
+   {
+    "date": "2026-07-17",
+    "close": 24562.24,
+    "open": 25022.54,
+    "high": 25166.56,
+    "low": 24332.51,
+    "amount_hkd": 347325308302.0,
+    "amount_yi_hkd": 3473.25
+   },
+   {
+    "date": "2026-07-20",
+    "close": 25143.05,
+    "open": 24835.03,
+    "high": 25155.55,
+    "low": 24756.36,
+    "amount_hkd": 306413327345.0,
+    "amount_yi_hkd": 3064.13
+   },
+   {
+    "date": "2026-07-21",
+    "close": 25132.29,
+    "open": 25150.54,
+    "high": 25253.65,
+    "low": 24991.39,
+    "amount_hkd": 289942659972.0,
+    "amount_yi_hkd": 2899.43
+   },
+   {
+    "date": "2026-07-22",
+    "close": 24892.66,
+    "open": 24978.9,
+    "high": 25040.27,
+    "low": 24802.06,
+    "amount_hkd": 312763058957.0,
+    "amount_yi_hkd": 3127.63
+   },
+   {
+    "date": "2026-07-23",
+    "close": 25210.81,
+    "open": 24966.53,
+    "high": 25267.39,
+    "low": 24876.83,
+    "amount_hkd": 233480363901.0,
+    "amount_yi_hkd": 2334.8
+   },
+   {
+    "date": "2026-07-24",
+    "close": 24963.23,
+    "open": 24932.5,
+    "high": 25031.34,
+    "low": 24812.5,
+    "amount_hkd": 209876832851.0,
+    "amount_yi_hkd": 2098.77
+   },
+   {
+    "date": "2026-07-27",
+    "close": 25207.18,
+    "open": 24993.77,
+    "high": 25276.96,
+    "low": 24938.34,
+    "amount_hkd": 210499941000.0,
+    "amount_yi_hkd": 2105.0
+   },
+   {
+    "date": "2026-07-28",
+    "close": 25310.85,
+    "open": 25271.95,
+    "high": 25440.68,
+    "low": 25069.85,
+    "amount_hkd": 250632527482.0,
+    "amount_yi_hkd": 2506.33
+   },
+   {
+    "date": "2026-07-29",
+    "close": 25807.92,
+    "open": 25487.16,
+    "high": 25808.93,
+    "low": 25487.16,
+    "amount_hkd": 312233275667.0,
+    "amount_yi_hkd": 3122.33
+   },
+   {
+    "date": "2026-07-30",
+    "close": 25858.88,
+    "open": 25875.83,
+    "high": 25971.63,
+    "low": 25657.33,
+    "amount_hkd": 304894260851.0,
+    "amount_yi_hkd": 3048.94
+   },
+   {
+    "date": "2026-07-31",
+    "close": 25884.43,
+    "open": 25837.72,
+    "high": 25917.2,
+    "low": 25622.92,
+    "amount_hkd": 328177691003.0,
+    "amount_yi_hkd": 3281.78
+   },
+   {
+    "date": "2026-08-03",
+    "close": 26009.4,
+    "open": 25987.31,
+    "high": 26133.88,
+    "low": 25811.74,
+    "amount_hkd": 255178953156.0,
+    "amount_yi_hkd": 2551.79
+   },
+   {
+    "date": "2026-08-04",
+    "close": 25852.92,
+    "open": 26090.98,
+    "high": 26187.57,
+    "low": 25768.04,
+    "amount_hkd": 257819451492.0,
+    "amount_yi_hkd": 2578.19
+   },
+   {
+    "date": "2026-08-05",
+    "close": 25915.82,
+    "open": 25890.99,
+    "high": 25973.94,
+    "low": 25729.86,
+    "amount_hkd": 278042688687.0,
+    "amount_yi_hkd": 2780.43
+   },
+   {
+    "date": "2026-08-06",
+    "close": 25530.28,
+    "open": 25667.14,
+    "high": 25667.14,
+    "low": 25389.42,
+    "amount_hkd": 255226758588.0,
+    "amount_yi_hkd": 2552.27
+   },
+   {
+    "date": "2026-08-07",
+    "close": 25668.03,
+    "open": 25526.65,
+    "high": 25669.52,
+    "low": 25393.13,
+    "amount_hkd": 259685732142.0,
+    "amount_yi_hkd": 2596.86
+   },
+   {
+    "date": "2026-08-10",
+    "close": 25937.49,
+    "open": 25805.18,
+    "high": 25957.75,
+    "low": 25720.46,
+    "amount_hkd": 240279657390.0,
+    "amount_yi_hkd": 2402.8
+   },
+   {
+    "date": "2026-08-11",
+    "close": 25652.82,
+    "open": 25998.59,
+    "high": 26060.32,
+    "low": 25647.66,
+    "amount_hkd": 210942449349.0,
+    "amount_yi_hkd": 2109.42
+   },
+   {
+    "date": "2026-08-12",
+    "close": 25440.17,
+    "open": 25498.39,
+    "high": 25498.39,
+    "low": 25323.33,
+    "amount_hkd": 216779070946.0,
+    "amount_yi_hkd": 2167.79
+   },
+   {
+    "date": "2026-08-13",
+    "close": 25396.51,
+    "open": 25288.07,
+    "high": 25519.39,
+    "low": 25288.07,
+    "amount_hkd": 263710072490.0,
+    "amount_yi_hkd": 2637.1
+   },
+   {
+    "date": "2026-08-14",
+    "close": 25116.85,
+    "open": 25219.15,
+    "high": 25311.86,
+    "low": 25089.14,
+    "amount_hkd": 254179239620.0,
+    "amount_yi_hkd": 2541.79
+   },
+   {
+    "date": "2026-08-17",
+    "close": 25453.23,
+    "open": 25303.41,
+    "high": 25578.27,
+    "low": 25303.41,
+    "amount_hkd": 210770397255.0,
+    "amount_yi_hkd": 2107.7
+   },
+   {
+    "date": "2026-08-18",
+    "close": 25471.15,
+    "open": 25368.87,
+    "high": 25518.03,
+    "low": 25240.62,
+    "amount_hkd": 255540862522.0,
+    "amount_yi_hkd": 2555.41
+   },
+   {
+    "date": "2026-08-19",
+    "close": 25495.07,
+    "open": 25346.9,
+    "high": 25537.19,
+    "low": 25315.32,
+    "amount_hkd": 253174985368.0,
+    "amount_yi_hkd": 2531.75
+   },
+   {
+    "date": "2026-08-20",
+    "close": 25698.49,
+    "open": 25779.08,
+    "high": 25842.91,
+    "low": 25632.39,
+    "amount_hkd": 269118535371.0,
+    "amount_yi_hkd": 2691.19
+   },
+   {
+    "date": "2026-08-21",
+    "close": 26009.46,
+    "open": 25807.61,
+    "high": 26009.46,
+    "low": 25807.61,
+    "amount_hkd": 257277433846.0,
+    "amount_yi_hkd": 2572.77
+   },
+   {
+    "date": "2026-08-24",
+    "close": 25517.33,
+    "open": 25780.12,
+    "high": 25780.12,
+    "low": 25430.94,
+    "amount_hkd": 291151406077.0,
+    "amount_yi_hkd": 2911.51
+   },
+   {
+    "date": "2026-08-25",
+    "close": 25511.1,
+    "open": 25634.22,
+    "high": 25676.77,
+    "low": 25403.44,
+    "amount_hkd": 254079243864.0,
+    "amount_yi_hkd": 2540.79
+   },
+   {
+    "date": "2026-08-26",
+    "close": 25652.97,
+    "open": 25635.24,
+    "high": 25800.22,
+    "low": 25615.94,
+    "amount_hkd": 254823556432.0,
+    "amount_yi_hkd": 2548.24
+   },
+   {
+    "date": "2026-08-27",
+    "close": 25565.74,
+    "open": 25774.87,
+    "high": 25792.01,
+    "low": 25500.96,
+    "amount_hkd": 233514818711.0,
+    "amount_yi_hkd": 2335.15
+   },
+   {
+    "date": "2026-08-28",
+    "close": 25584.79,
+    "open": 25410.46,
+    "high": 25699.09,
+    "low": 25410.46,
+    "amount_hkd": 231209331210.0,
+    "amount_yi_hkd": 2312.09
+   },
+   {
+    "date": "2026-08-31",
+    "close": 25566.99,
+    "open": 25420.63,
+    "high": 25566.99,
+    "low": 25290.69,
+    "amount_hkd": 314819382313.0,
+    "amount_yi_hkd": 3148.19
+   },
+   {
+    "date": "2026-09-01",
+    "close": 25329.73,
+    "open": 25415.72,
+    "high": 25478.98,
+    "low": 25240.2,
+    "amount_hkd": 238735426637.0,
+    "amount_yi_hkd": 2387.35
+   },
+   {
+    "date": "2026-09-02",
+    "close": 25311.21,
+    "open": 25280.82,
+    "high": 25311.21,
+    "low": 25008.87,
+    "amount_hkd": 216690722380.0,
+    "amount_yi_hkd": 2166.91
+   },
+   {
+    "date": "2026-09-03",
+    "close": 25213.31,
+    "open": 25482.56,
+    "high": 25538.15,
+    "low": 25160.38,
+    "amount_hkd": 199382376348.0,
+    "amount_yi_hkd": 1993.82
+   },
+   {
+    "date": "2026-09-04",
+    "close": 25650.87,
+    "open": 25515.74,
+    "high": 25791.38,
+    "low": 25515.74,
+    "amount_hkd": 276856881141.0,
+    "amount_yi_hkd": 2768.57
+   },
+   {
+    "date": "2026-09-07",
+    "close": 25413.12,
+    "open": 25652.97,
+    "high": 25664.98,
+    "low": 25362.98,
+    "amount_hkd": 209672778727.0,
+    "amount_yi_hkd": 2096.73
+   },
+   {
+    "date": "2026-09-08",
+    "close": 25317.18,
+    "open": 25252.07,
+    "high": 25394.6,
+    "low": 25225.69,
+    "amount_hkd": 206170466744.0,
+    "amount_yi_hkd": 2061.7
+   },
+   {
+    "date": "2026-09-09",
+    "close": 25274.96,
+    "open": 25328.13,
+    "high": 25335.52,
+    "low": 25161.67,
+    "amount_hkd": 204944647234.0,
+    "amount_yi_hkd": 2049.45
+   },
+   {
+    "date": "2026-09-10",
+    "close": 24954.47,
+    "open": 24985.18,
+    "high": 25021.81,
+    "low": 24889.64,
+    "amount_hkd": 198865114861.0,
+    "amount_yi_hkd": 1988.65
+   },
+   {
+    "date": "2026-09-11",
+    "close": 24805.63,
+    "open": 24718.15,
+    "high": 24851.18,
+    "low": 24570.24,
+    "amount_hkd": 228430558745.0,
+    "amount_yi_hkd": 2284.31
+   },
+   {
+    "date": "2026-09-14",
+    "close": 24917.6,
+    "open": 24701.18,
+    "high": 24926.24,
+    "low": 24662.11,
+    "amount_hkd": 192625473163.0,
+    "amount_yi_hkd": 1926.25
+   },
+   {
+    "date": "2026-09-15",
+    "close": 24667.24,
+    "open": 24934.06,
+    "high": 24934.06,
+    "low": 24657.01,
+    "amount_hkd": 187201120808.0,
+    "amount_yi_hkd": 1872.01
+   },
+   {
+    "date": "2026-09-16",
+    "close": 24713.78,
+    "open": 24789.91,
+    "high": 24789.91,
+    "low": 24574.75,
+    "amount_hkd": 181085482646.0,
+    "amount_yi_hkd": 1810.85
+   },
+   {
+    "date": "2026-09-17",
+    "close": 24604.29,
+    "open": 24480.57,
+    "high": 24606.15,
+    "low": 24357.69,
+    "amount_hkd": 185585664856.0,
+    "amount_yi_hkd": 1855.86
+   },
+   {
+    "date": "2026-09-18",
+    "close": 24750.78,
+    "open": 24723.85,
+    "high": 24862.98,
+    "low": 24703.92,
+    "amount_hkd": 266512528155.0,
+    "amount_yi_hkd": 2665.13
+   },
+   {
+    "date": "2026-09-21",
+    "close": 25042.71,
+    "open": 24748.45,
+    "high": 25042.71,
+    "low": 24736.92,
+    "amount_hkd": 202730667047.0,
+    "amount_yi_hkd": 2027.31
+   },
+   {
+    "date": "2026-09-22",
+    "close": 25087.75,
+    "open": 25170.8,
+    "high": 25254.11,
+    "low": 25043.64,
+    "amount_hkd": 249214259581.0,
+    "amount_yi_hkd": 2492.14
+   },
+   {
+    "date": "2026-09-23",
+    "close": 24834.12,
+    "open": 25064.84,
+    "high": 25072.25,
+    "low": 24811.85,
+    "amount_hkd": 184306982943.0,
+    "amount_yi_hkd": 1843.07
+   },
+   {
+    "date": "2026-09-24",
+    "close": 24761.13,
+    "open": 24649.45,
+    "high": 24791.2,
+    "low": 24648.29,
+    "amount_hkd": 159551820015.0,
+    "amount_yi_hkd": 1595.52
+   },
+   {
+    "date": "2026-09-25",
+    "close": 24510.09,
+    "open": 24523.5,
+    "high": 24537.14,
+    "low": 24275.56,
+    "amount_hkd": 102202959184.0,
+    "amount_yi_hkd": 1022.03
+   },
    {
     "date": "2026-09-28",
     "close": 24642.51,
@@ -2278,9 +4348,2088 @@
     "low": 24421.11,
     "amount_hkd": 173706542411.0,
     "amount_yi_hkd": 1737.07
+   },
+   {
+    "date": "2026-11-10",
+    "close": 24557.04,
+    "open": 24621.13,
+    "high": 24675.53,
+    "low": 24471.5,
+    "amount_hkd": 178174800443.0,
+    "amount_yi_hkd": 1781.75
    }
   ],
   "HSTECH": [
+   {
+    "date": "2025-10-21",
+    "close": 6007.94,
+    "open": 6042.07,
+    "high": 6115.0,
+    "low": 5999.0,
+    "amount_hkd": 75525056848.0,
+    "amount_yi_hkd": 755.25
+   },
+   {
+    "date": "2025-10-22",
+    "close": 5923.09,
+    "open": 5958.63,
+    "high": 5979.51,
+    "low": 5867.12,
+    "amount_hkd": 51485606826.0,
+    "amount_yi_hkd": 514.86
+   },
+   {
+    "date": "2025-10-23",
+    "close": 5951.45,
+    "open": 5882.92,
+    "high": 5992.66,
+    "low": 5818.47,
+    "amount_hkd": 65076524538.0,
+    "amount_yi_hkd": 650.77
+   },
+   {
+    "date": "2025-10-24",
+    "close": 6059.89,
+    "open": 6032.41,
+    "high": 6066.36,
+    "low": 5994.59,
+    "amount_hkd": 72394615289.0,
+    "amount_yi_hkd": 723.95
+   },
+   {
+    "date": "2025-10-27",
+    "close": 6171.08,
+    "open": 6184.65,
+    "high": 6184.74,
+    "low": 6098.81,
+    "amount_hkd": 86510453319.0,
+    "amount_yi_hkd": 865.1
+   },
+   {
+    "date": "2025-10-28",
+    "close": 6093.44,
+    "open": 6198.68,
+    "high": 6198.68,
+    "low": 6070.05,
+    "amount_hkd": 72825377108.0,
+    "amount_yi_hkd": 728.25
+   },
+   {
+    "date": "2025-10-30",
+    "close": 6051.76,
+    "open": 6125.63,
+    "high": 6162.47,
+    "low": 5991.08,
+    "amount_hkd": 103914009894.0,
+    "amount_yi_hkd": 1039.14
+   },
+   {
+    "date": "2025-10-31",
+    "close": 5908.08,
+    "open": 6012.57,
+    "high": 6014.49,
+    "low": 5908.08,
+    "amount_hkd": 74140516699.0,
+    "amount_yi_hkd": 741.41
+   },
+   {
+    "date": "2025-11-03",
+    "close": 5922.48,
+    "open": 5936.28,
+    "high": 5948.84,
+    "low": 5855.16,
+    "amount_hkd": 60961416865.0,
+    "amount_yi_hkd": 609.61
+   },
+   {
+    "date": "2025-11-04",
+    "close": 5818.29,
+    "open": 5911.07,
+    "high": 5961.02,
+    "low": 5798.75,
+    "amount_hkd": 66260699515.0,
+    "amount_yi_hkd": 662.61
+   },
+   {
+    "date": "2025-11-05",
+    "close": 5785.85,
+    "open": 5716.54,
+    "high": 5805.55,
+    "low": 5651.15,
+    "amount_hkd": 64759117249.0,
+    "amount_yi_hkd": 647.59
+   },
+   {
+    "date": "2025-11-06",
+    "close": 5944.22,
+    "open": 5822.19,
+    "high": 5955.13,
+    "low": 5792.95,
+    "amount_hkd": 66676491939.0,
+    "amount_yi_hkd": 666.76
+   },
+   {
+    "date": "2025-11-07",
+    "close": 5837.36,
+    "open": 5894.98,
+    "high": 5899.5,
+    "low": 5817.64,
+    "amount_hkd": 58914080546.0,
+    "amount_yi_hkd": 589.14
+   },
+   {
+    "date": "2025-11-10",
+    "close": 5915.56,
+    "open": 5858.41,
+    "high": 5924.48,
+    "low": 5803.22,
+    "amount_hkd": 55927121510.0,
+    "amount_yi_hkd": 559.27
+   },
+   {
+    "date": "2025-11-11",
+    "close": 5924.39,
+    "open": 5962.02,
+    "high": 5970.68,
+    "low": 5856.72,
+    "amount_hkd": 62342946830.0,
+    "amount_yi_hkd": 623.43
+   },
+   {
+    "date": "2025-11-12",
+    "close": 5933.99,
+    "open": 5939.69,
+    "high": 5973.6,
+    "low": 5876.72,
+    "amount_hkd": 65229937797.0,
+    "amount_yi_hkd": 652.3
+   },
+   {
+    "date": "2025-11-13",
+    "close": 5981.3,
+    "open": 5885.22,
+    "high": 6025.53,
+    "low": 5869.96,
+    "amount_hkd": 76021235108.0,
+    "amount_yi_hkd": 760.21
+   },
+   {
+    "date": "2025-11-14",
+    "close": 5812.8,
+    "open": 5848.48,
+    "high": 5907.94,
+    "low": 5795.8,
+    "amount_hkd": 72024524535.0,
+    "amount_yi_hkd": 720.25
+   },
+   {
+    "date": "2025-11-17",
+    "close": 5756.88,
+    "open": 5771.51,
+    "high": 5834.38,
+    "low": 5721.83,
+    "amount_hkd": 64438227843.0,
+    "amount_yi_hkd": 644.38
+   },
+   {
+    "date": "2025-11-18",
+    "close": 5645.73,
+    "open": 5684.81,
+    "high": 5739.13,
+    "low": 5613.99,
+    "amount_hkd": 76307390315.0,
+    "amount_yi_hkd": 763.07
+   },
+   {
+    "date": "2025-11-19",
+    "close": 5606.9,
+    "open": 5666.89,
+    "high": 5688.05,
+    "low": 5579.31,
+    "amount_hkd": 67980862041.0,
+    "amount_yi_hkd": 679.81
+   },
+   {
+    "date": "2025-11-20",
+    "close": 5574.59,
+    "open": 5646.28,
+    "high": 5660.53,
+    "low": 5510.11,
+    "amount_hkd": 67271514545.0,
+    "amount_yi_hkd": 672.72
+   },
+   {
+    "date": "2025-11-21",
+    "close": 5395.49,
+    "open": 5451.51,
+    "high": 5475.45,
+    "low": 5361.74,
+    "amount_hkd": 93835646895.0,
+    "amount_yi_hkd": 938.36
+   },
+   {
+    "date": "2025-11-24",
+    "close": 5545.56,
+    "open": 5456.61,
+    "high": 5565.53,
+    "low": 5410.07,
+    "amount_hkd": 105370547105.0,
+    "amount_yi_hkd": 1053.71
+   },
+   {
+    "date": "2025-11-25",
+    "close": 5612.03,
+    "open": 5624.61,
+    "high": 5671.55,
+    "low": 5559.13,
+    "amount_hkd": 79410314786.0,
+    "amount_yi_hkd": 794.1
+   },
+   {
+    "date": "2025-11-26",
+    "close": 5618.36,
+    "open": 5649.77,
+    "high": 5669.58,
+    "low": 5609.86,
+    "amount_hkd": 71699093908.0,
+    "amount_yi_hkd": 716.99
+   },
+   {
+    "date": "2025-11-27",
+    "close": 5598.05,
+    "open": 5613.0,
+    "high": 5679.45,
+    "low": 5587.74,
+    "amount_hkd": 62995289808.0,
+    "amount_yi_hkd": 629.95
+   },
+   {
+    "date": "2025-11-28",
+    "close": 5599.11,
+    "open": 5622.36,
+    "high": 5631.27,
+    "low": 5571.31,
+    "amount_hkd": 43084062289.0,
+    "amount_yi_hkd": 430.84
+   },
+   {
+    "date": "2025-12-01",
+    "close": 5644.76,
+    "open": 5611.02,
+    "high": 5666.28,
+    "low": 5584.96,
+    "amount_hkd": 57413653852.0,
+    "amount_yi_hkd": 574.14
+   },
+   {
+    "date": "2025-12-02",
+    "close": 5624.04,
+    "open": 5687.49,
+    "high": 5689.06,
+    "low": 5596.5,
+    "amount_hkd": 55248319734.0,
+    "amount_yi_hkd": 552.48
+   },
+   {
+    "date": "2025-12-03",
+    "close": 5534.92,
+    "open": 5595.53,
+    "high": 5600.88,
+    "low": 5524.25,
+    "amount_hkd": 43793724411.0,
+    "amount_yi_hkd": 437.94
+   },
+   {
+    "date": "2025-12-04",
+    "close": 5615.43,
+    "open": 5546.3,
+    "high": 5643.23,
+    "low": 5501.88,
+    "amount_hkd": 54923335459.0,
+    "amount_yi_hkd": 549.23
+   },
+   {
+    "date": "2025-12-05",
+    "close": 5662.46,
+    "open": 5592.19,
+    "high": 5686.01,
+    "low": 5552.03,
+    "amount_hkd": 66308069713.0,
+    "amount_yi_hkd": 663.08
+   },
+   {
+    "date": "2025-12-08",
+    "close": 5662.55,
+    "open": 5666.99,
+    "high": 5706.54,
+    "low": 5644.67,
+    "amount_hkd": 58172733585.0,
+    "amount_yi_hkd": 581.73
+   },
+   {
+    "date": "2025-12-09",
+    "close": 5554.68,
+    "open": 5656.07,
+    "high": 5668.24,
+    "low": 5543.83,
+    "amount_hkd": 55124211903.0,
+    "amount_yi_hkd": 551.24
+   },
+   {
+    "date": "2025-12-10",
+    "close": 5581.1,
+    "open": 5552.35,
+    "high": 5582.96,
+    "low": 5502.17,
+    "amount_hkd": 50222939744.0,
+    "amount_yi_hkd": 502.23
+   },
+   {
+    "date": "2025-12-11",
+    "close": 5534.59,
+    "open": 5611.93,
+    "high": 5626.77,
+    "low": 5516.21,
+    "amount_hkd": 46454565390.0,
+    "amount_yi_hkd": 464.55
+   },
+   {
+    "date": "2025-12-12",
+    "close": 5638.05,
+    "open": 5591.15,
+    "high": 5649.28,
+    "low": 5549.64,
+    "amount_hkd": 76466809328.0,
+    "amount_yi_hkd": 764.67
+   },
+   {
+    "date": "2025-12-15",
+    "close": 5498.42,
+    "open": 5562.67,
+    "high": 5582.46,
+    "low": 5494.31,
+    "amount_hkd": 56964428498.0,
+    "amount_yi_hkd": 569.64
+   },
+   {
+    "date": "2025-12-16",
+    "close": 5402.51,
+    "open": 5467.76,
+    "high": 5480.59,
+    "low": 5348.31,
+    "amount_hkd": 60849568063.0,
+    "amount_yi_hkd": 608.5
+   },
+   {
+    "date": "2025-12-17",
+    "close": 5457.95,
+    "open": 5407.36,
+    "high": 5479.99,
+    "low": 5381.73,
+    "amount_hkd": 46661775254.0,
+    "amount_yi_hkd": 466.62
+   },
+   {
+    "date": "2025-12-18",
+    "close": 5418.29,
+    "open": 5397.34,
+    "high": 5432.9,
+    "low": 5367.13,
+    "amount_hkd": 38857690156.0,
+    "amount_yi_hkd": 388.58
+   },
+   {
+    "date": "2025-12-19",
+    "close": 5479.04,
+    "open": 5461.92,
+    "high": 5505.14,
+    "low": 5432.41,
+    "amount_hkd": 58802978937.0,
+    "amount_yi_hkd": 588.03
+   },
+   {
+    "date": "2025-12-22",
+    "close": 5526.83,
+    "open": 5512.54,
+    "high": 5552.72,
+    "low": 5498.85,
+    "amount_hkd": 50260953683.0,
+    "amount_yi_hkd": 502.61
+   },
+   {
+    "date": "2025-12-23",
+    "close": 5488.89,
+    "open": 5534.54,
+    "high": 5534.54,
+    "low": 5466.63,
+    "amount_hkd": 42566288447.0,
+    "amount_yi_hkd": 425.66
+   },
+   {
+    "date": "2025-12-24",
+    "close": 5499.3,
+    "open": 5492.83,
+    "high": 5523.28,
+    "low": 5484.11,
+    "amount_hkd": 24945366320.0,
+    "amount_yi_hkd": 249.45
+   },
+   {
+    "date": "2025-12-29",
+    "close": 5483.01,
+    "open": 5547.79,
+    "high": 5619.63,
+    "low": 5483.01,
+    "amount_hkd": 60028279354.0,
+    "amount_yi_hkd": 600.28
+   },
+   {
+    "date": "2025-12-30",
+    "close": 5578.38,
+    "open": 5503.61,
+    "high": 5597.87,
+    "low": 5503.61,
+    "amount_hkd": 50666770387.0,
+    "amount_yi_hkd": 506.67
+   },
+   {
+    "date": "2025-12-31",
+    "close": 5515.98,
+    "open": 5566.24,
+    "high": 5581.97,
+    "low": 5493.15,
+    "amount_hkd": 30355295889.0,
+    "amount_yi_hkd": 303.55
+   },
+   {
+    "date": "2026-01-02",
+    "close": 5736.44,
+    "open": 5547.85,
+    "high": 5753.28,
+    "low": 5530.99,
+    "amount_hkd": 43962060098.0,
+    "amount_yi_hkd": 439.62
+   },
+   {
+    "date": "2026-01-05",
+    "close": 5741.63,
+    "open": 5755.28,
+    "high": 5786.6,
+    "low": 5707.73,
+    "amount_hkd": 82634626954.0,
+    "amount_yi_hkd": 826.35
+   },
+   {
+    "date": "2026-01-06",
+    "close": 5825.26,
+    "open": 5787.01,
+    "high": 5875.32,
+    "low": 5784.54,
+    "amount_hkd": 84328127771.0,
+    "amount_yi_hkd": 843.28
+   },
+   {
+    "date": "2026-01-07",
+    "close": 5738.52,
+    "open": 5809.01,
+    "high": 5810.83,
+    "low": 5687.01,
+    "amount_hkd": 83189034149.0,
+    "amount_yi_hkd": 831.89
+   },
+   {
+    "date": "2026-01-08",
+    "close": 5678.34,
+    "open": 5713.53,
+    "high": 5713.53,
+    "low": 5614.59,
+    "amount_hkd": 75426914724.0,
+    "amount_yi_hkd": 754.27
+   },
+   {
+    "date": "2026-01-09",
+    "close": 5687.14,
+    "open": 5699.97,
+    "high": 5737.22,
+    "low": 5661.28,
+    "amount_hkd": 69318209451.0,
+    "amount_yi_hkd": 693.18
+   },
+   {
+    "date": "2026-01-12",
+    "close": 5863.2,
+    "open": 5737.43,
+    "high": 5863.61,
+    "low": 5698.16,
+    "amount_hkd": 103760083785.0,
+    "amount_yi_hkd": 1037.6
+   },
+   {
+    "date": "2026-01-13",
+    "close": 5869.79,
+    "open": 5976.22,
+    "high": 6001.02,
+    "low": 5827.58,
+    "amount_hkd": 94924117833.0,
+    "amount_yi_hkd": 949.24
+   },
+   {
+    "date": "2026-01-14",
+    "close": 5908.26,
+    "open": 5894.63,
+    "high": 5965.61,
+    "low": 5837.53,
+    "amount_hkd": 122315499462.0,
+    "amount_yi_hkd": 1223.15
+   },
+   {
+    "date": "2026-01-15",
+    "close": 5828.35,
+    "open": 5875.78,
+    "high": 5903.23,
+    "low": 5788.09,
+    "amount_hkd": 96913582207.0,
+    "amount_yi_hkd": 969.14
+   },
+   {
+    "date": "2026-01-16",
+    "close": 5822.18,
+    "open": 5883.37,
+    "high": 5894.76,
+    "low": 5791.76,
+    "amount_hkd": 74580099209.0,
+    "amount_yi_hkd": 745.8
+   },
+   {
+    "date": "2026-01-19",
+    "close": 5749.98,
+    "open": 5777.07,
+    "high": 5803.51,
+    "low": 5741.51,
+    "amount_hkd": 56486544730.0,
+    "amount_yi_hkd": 564.87
+   },
+   {
+    "date": "2026-01-20",
+    "close": 5683.44,
+    "open": 5737.11,
+    "high": 5762.89,
+    "low": 5662.19,
+    "amount_hkd": 66323035250.0,
+    "amount_yi_hkd": 663.23
+   },
+   {
+    "date": "2026-01-21",
+    "close": 5746.3,
+    "open": 5643.62,
+    "high": 5783.73,
+    "low": 5641.33,
+    "amount_hkd": 66229982115.0,
+    "amount_yi_hkd": 662.3
+   },
+   {
+    "date": "2026-01-22",
+    "close": 5762.44,
+    "open": 5795.0,
+    "high": 5807.16,
+    "low": 5712.75,
+    "amount_hkd": 63998439594.0,
+    "amount_yi_hkd": 639.98
+   },
+   {
+    "date": "2026-01-23",
+    "close": 5798.01,
+    "open": 5817.51,
+    "high": 5822.78,
+    "low": 5757.29,
+    "amount_hkd": 61428498984.0,
+    "amount_yi_hkd": 614.28
+   },
+   {
+    "date": "2026-01-26",
+    "close": 5725.99,
+    "open": 5801.15,
+    "high": 5801.15,
+    "low": 5686.47,
+    "amount_hkd": 57207119791.0,
+    "amount_yi_hkd": 572.07
+   },
+   {
+    "date": "2026-01-27",
+    "close": 5754.72,
+    "open": 5734.9,
+    "high": 5769.03,
+    "low": 5682.78,
+    "amount_hkd": 59064648644.0,
+    "amount_yi_hkd": 590.65
+   },
+   {
+    "date": "2026-01-28",
+    "close": 5900.16,
+    "open": 5786.66,
+    "high": 5901.32,
+    "low": 5772.67,
+    "amount_hkd": 81991126514.0,
+    "amount_yi_hkd": 819.91
+   },
+   {
+    "date": "2026-01-29",
+    "close": 5841.1,
+    "open": 5853.59,
+    "high": 5898.72,
+    "low": 5805.6,
+    "amount_hkd": 71317328763.0,
+    "amount_yi_hkd": 713.17
+   },
+   {
+    "date": "2026-01-30",
+    "close": 5718.18,
+    "open": 5789.49,
+    "high": 5801.1,
+    "low": 5716.52,
+    "amount_hkd": 63064291305.0,
+    "amount_yi_hkd": 630.64
+   },
+   {
+    "date": "2026-02-02",
+    "close": 5526.31,
+    "open": 5644.38,
+    "high": 5644.38,
+    "low": 5470.01,
+    "amount_hkd": 87093258351.0,
+    "amount_yi_hkd": 870.93
+   },
+   {
+    "date": "2026-02-03",
+    "close": 5467.26,
+    "open": 5563.79,
+    "high": 5579.3,
+    "low": 5338.5,
+    "amount_hkd": 103256195478.0,
+    "amount_yi_hkd": 1032.56
+   },
+   {
+    "date": "2026-02-04",
+    "close": 5366.44,
+    "open": 5419.93,
+    "high": 5432.47,
+    "low": 5320.72,
+    "amount_hkd": 90066932280.0,
+    "amount_yi_hkd": 900.67
+   },
+   {
+    "date": "2026-02-05",
+    "close": 5406.13,
+    "open": 5295.89,
+    "high": 5421.74,
+    "low": 5267.63,
+    "amount_hkd": 103464696577.0,
+    "amount_yi_hkd": 1034.65
+   },
+   {
+    "date": "2026-02-06",
+    "close": 5346.2,
+    "open": 5275.12,
+    "high": 5397.32,
+    "low": 5275.12,
+    "amount_hkd": 67456931307.0,
+    "amount_yi_hkd": 674.57
+   },
+   {
+    "date": "2026-02-09",
+    "close": 5417.6,
+    "open": 5447.63,
+    "high": 5459.9,
+    "low": 5392.32,
+    "amount_hkd": 60121464311.0,
+    "amount_yi_hkd": 601.21
+   },
+   {
+    "date": "2026-02-10",
+    "close": 5451.03,
+    "open": 5461.96,
+    "high": 5522.5,
+    "low": 5441.48,
+    "amount_hkd": 60028435622.0,
+    "amount_yi_hkd": 600.28
+   },
+   {
+    "date": "2026-02-11",
+    "close": 5499.99,
+    "open": 5462.7,
+    "high": 5521.81,
+    "low": 5450.21,
+    "amount_hkd": 57788068020.0,
+    "amount_yi_hkd": 577.88
+   },
+   {
+    "date": "2026-02-12",
+    "close": 5408.98,
+    "open": 5474.25,
+    "high": 5476.48,
+    "low": 5393.12,
+    "amount_hkd": 71230296006.0,
+    "amount_yi_hkd": 712.3
+   },
+   {
+    "date": "2026-02-13",
+    "close": 5360.42,
+    "open": 5323.14,
+    "high": 5381.69,
+    "low": 5310.84,
+    "amount_hkd": 66609338920.0,
+    "amount_yi_hkd": 666.09
+   },
+   {
+    "date": "2026-02-16",
+    "close": 5367.52,
+    "open": 5350.25,
+    "high": 5368.23,
+    "low": 5253.64,
+    "amount_hkd": 21227798494.0,
+    "amount_yi_hkd": 212.28
+   },
+   {
+    "date": "2026-02-20",
+    "close": 5211.5,
+    "open": 5330.61,
+    "high": 5341.72,
+    "low": 5211.5,
+    "amount_hkd": 45370866847.0,
+    "amount_yi_hkd": 453.71
+   },
+   {
+    "date": "2026-02-23",
+    "close": 5385.35,
+    "open": 5303.5,
+    "high": 5420.96,
+    "low": 5303.5,
+    "amount_hkd": 46831547360.0,
+    "amount_yi_hkd": 468.32
+   },
+   {
+    "date": "2026-02-24",
+    "close": 5270.7,
+    "open": 5330.26,
+    "high": 5330.26,
+    "low": 5239.69,
+    "amount_hkd": 68862265949.0,
+    "amount_yi_hkd": 688.62
+   },
+   {
+    "date": "2026-02-25",
+    "close": 5260.5,
+    "open": 5316.09,
+    "high": 5325.58,
+    "low": 5252.2,
+    "amount_hkd": 51907682122.0,
+    "amount_yi_hkd": 519.08
+   },
+   {
+    "date": "2026-02-26",
+    "close": 5109.33,
+    "open": 5284.51,
+    "high": 5284.51,
+    "low": 5109.33,
+    "amount_hkd": 67351913146.0,
+    "amount_yi_hkd": 673.52
+   },
+   {
+    "date": "2026-02-27",
+    "close": 5137.84,
+    "open": 5117.24,
+    "high": 5185.26,
+    "low": 5100.17,
+    "amount_hkd": 71456587571.0,
+    "amount_yi_hkd": 714.57
+   },
+   {
+    "date": "2026-03-02",
+    "close": 4989.37,
+    "open": 5046.4,
+    "high": 5088.25,
+    "low": 4966.85,
+    "amount_hkd": 84837790320.0,
+    "amount_yi_hkd": 848.38
+   },
+   {
+    "date": "2026-03-03",
+    "close": 4876.53,
+    "open": 5018.4,
+    "high": 5031.42,
+    "low": 4859.54,
+    "amount_hkd": 71908918172.0,
+    "amount_yi_hkd": 719.09
+   },
+   {
+    "date": "2026-03-04",
+    "close": 4829.5,
+    "open": 4816.2,
+    "high": 4881.69,
+    "low": 4750.18,
+    "amount_hkd": 80209600800.0,
+    "amount_yi_hkd": 802.1
+   },
+   {
+    "date": "2026-03-05",
+    "close": 4796.33,
+    "open": 4907.05,
+    "high": 4916.24,
+    "low": 4769.92,
+    "amount_hkd": 63925307400.0,
+    "amount_yi_hkd": 639.25
+   },
+   {
+    "date": "2026-03-06",
+    "close": 4947.5,
+    "open": 4818.81,
+    "high": 4977.08,
+    "low": 4798.23,
+    "amount_hkd": 84330606221.0,
+    "amount_yi_hkd": 843.31
+   },
+   {
+    "date": "2026-03-09",
+    "close": 4941.73,
+    "open": 4760.16,
+    "high": 4947.49,
+    "low": 4760.16,
+    "amount_hkd": 74213814521.0,
+    "amount_yi_hkd": 742.14
+   },
+   {
+    "date": "2026-03-10",
+    "close": 5060.53,
+    "open": 5040.8,
+    "high": 5060.53,
+    "low": 4960.79,
+    "amount_hkd": 77433794445.0,
+    "amount_yi_hkd": 774.34
+   },
+   {
+    "date": "2026-03-11",
+    "close": 5054.85,
+    "open": 5104.58,
+    "high": 5124.55,
+    "low": 5035.9,
+    "amount_hkd": 65540663493.0,
+    "amount_yi_hkd": 655.41
+   },
+   {
+    "date": "2026-03-12",
+    "close": 5027.64,
+    "open": 5024.53,
+    "high": 5088.59,
+    "low": 4973.32,
+    "amount_hkd": 46553641057.0,
+    "amount_yi_hkd": 465.54
+   },
+   {
+    "date": "2026-03-13",
+    "close": 4978.08,
+    "open": 5006.29,
+    "high": 5046.29,
+    "low": 4963.02,
+    "amount_hkd": 43982217361.0,
+    "amount_yi_hkd": 439.82
+   },
+   {
+    "date": "2026-03-16",
+    "close": 5111.78,
+    "open": 4988.47,
+    "high": 5127.25,
+    "low": 4935.85,
+    "amount_hkd": 59203280837.0,
+    "amount_yi_hkd": 592.03
+   },
+   {
+    "date": "2026-03-17",
+    "close": 5107.64,
+    "open": 5137.33,
+    "high": 5232.33,
+    "low": 5094.32,
+    "amount_hkd": 59397989404.0,
+    "amount_yi_hkd": 593.98
+   },
+   {
+    "date": "2026-03-18",
+    "close": 5108.3,
+    "open": 5112.97,
+    "high": 5136.02,
+    "low": 5053.74,
+    "amount_hkd": 56697428065.0,
+    "amount_yi_hkd": 566.97
+   },
+   {
+    "date": "2026-03-19",
+    "close": 4996.28,
+    "open": 5000.99,
+    "high": 5069.24,
+    "low": 4981.92,
+    "amount_hkd": 88265899369.0,
+    "amount_yi_hkd": 882.66
+   },
+   {
+    "date": "2026-03-20",
+    "close": 4872.38,
+    "open": 4948.04,
+    "high": 4997.7,
+    "low": 4835.87,
+    "amount_hkd": 86915949276.0,
+    "amount_yi_hkd": 869.16
+   },
+   {
+    "date": "2026-03-23",
+    "close": 4712.48,
+    "open": 4780.04,
+    "high": 4806.61,
+    "low": 4657.55,
+    "amount_hkd": 82887354903.0,
+    "amount_yi_hkd": 828.87
+   },
+   {
+    "date": "2026-03-24",
+    "close": 4830.89,
+    "open": 4773.58,
+    "high": 4840.61,
+    "low": 4693.49,
+    "amount_hkd": 60000377336.0,
+    "amount_yi_hkd": 600.0
+   },
+   {
+    "date": "2026-03-25",
+    "close": 4922.94,
+    "open": 4878.64,
+    "high": 4955.47,
+    "low": 4806.72,
+    "amount_hkd": 95584643243.0,
+    "amount_yi_hkd": 955.85
+   },
+   {
+    "date": "2026-03-26",
+    "close": 4761.54,
+    "open": 4889.55,
+    "high": 4902.42,
+    "low": 4745.55,
+    "amount_hkd": 68379997392.0,
+    "amount_yi_hkd": 683.8
+   },
+   {
+    "date": "2026-03-27",
+    "close": 4778.01,
+    "open": 4740.78,
+    "high": 4836.78,
+    "low": 4722.5,
+    "amount_hkd": 53142656600.0,
+    "amount_yi_hkd": 531.43
+   },
+   {
+    "date": "2026-03-30",
+    "close": 4690.08,
+    "open": 4645.26,
+    "high": 4727.42,
+    "low": 4619.67,
+    "amount_hkd": 61094921799.0,
+    "amount_yi_hkd": 610.95
+   },
+   {
+    "date": "2026-03-31",
+    "close": 4649.82,
+    "open": 4693.61,
+    "high": 4742.04,
+    "low": 4623.65,
+    "amount_hkd": 52205758956.0,
+    "amount_yi_hkd": 522.06
+   },
+   {
+    "date": "2026-04-01",
+    "close": 4756.45,
+    "open": 4777.67,
+    "high": 4792.65,
+    "low": 4708.89,
+    "amount_hkd": 55289430605.0,
+    "amount_yi_hkd": 552.89
+   },
+   {
+    "date": "2026-04-02",
+    "close": 4679.1,
+    "open": 4732.95,
+    "high": 4742.78,
+    "low": 4629.15,
+    "amount_hkd": 52899535356.0,
+    "amount_yi_hkd": 529.0
+   },
+   {
+    "date": "2026-04-08",
+    "close": 4923.25,
+    "open": 4817.01,
+    "high": 4930.67,
+    "low": 4809.8,
+    "amount_hkd": 96068510823.0,
+    "amount_yi_hkd": 960.69
+   },
+   {
+    "date": "2026-04-09",
+    "close": 4821.67,
+    "open": 4868.39,
+    "high": 4889.89,
+    "low": 4809.96,
+    "amount_hkd": 52618598176.0,
+    "amount_yi_hkd": 526.19
+   },
+   {
+    "date": "2026-04-10",
+    "close": 4860.26,
+    "open": 4844.15,
+    "high": 4935.97,
+    "low": 4844.14,
+    "amount_hkd": 55192503783.0,
+    "amount_yi_hkd": 551.93
+   },
+   {
+    "date": "2026-04-13",
+    "close": 4822.01,
+    "open": 4826.86,
+    "high": 4843.99,
+    "low": 4791.86,
+    "amount_hkd": 43252800463.0,
+    "amount_yi_hkd": 432.53
+   },
+   {
+    "date": "2026-04-14",
+    "close": 4851.96,
+    "open": 4888.22,
+    "high": 4900.49,
+    "low": 4801.9,
+    "amount_hkd": 42580140232.0,
+    "amount_yi_hkd": 425.8
+   },
+   {
+    "date": "2026-04-15",
+    "close": 4911.79,
+    "open": 4961.5,
+    "high": 4973.43,
+    "low": 4905.58,
+    "amount_hkd": 53189706913.0,
+    "amount_yi_hkd": 531.9
+   },
+   {
+    "date": "2026-04-16",
+    "close": 5092.08,
+    "open": 4976.17,
+    "high": 5095.76,
+    "low": 4976.17,
+    "amount_hkd": 66005946886.0,
+    "amount_yi_hkd": 660.06
+   },
+   {
+    "date": "2026-04-17",
+    "close": 5042.68,
+    "open": 5055.58,
+    "high": 5072.38,
+    "low": 5000.84,
+    "amount_hkd": 45328665676.0,
+    "amount_yi_hkd": 453.29
+   },
+   {
+    "date": "2026-04-20",
+    "close": 5065.63,
+    "open": 5059.58,
+    "high": 5103.03,
+    "low": 5020.2,
+    "amount_hkd": 52707205537.0,
+    "amount_yi_hkd": 527.07
+   },
+   {
+    "date": "2026-04-21",
+    "close": 5061.5,
+    "open": 5092.53,
+    "high": 5092.53,
+    "low": 5017.39,
+    "amount_hkd": 33431105440.0,
+    "amount_yi_hkd": 334.31
+   },
+   {
+    "date": "2026-04-22",
+    "close": 4963.94,
+    "open": 5009.76,
+    "high": 5009.76,
+    "low": 4940.09,
+    "amount_hkd": 47650884440.0,
+    "amount_yi_hkd": 476.51
+   },
+   {
+    "date": "2026-04-23",
+    "close": 4865.52,
+    "open": 4962.08,
+    "high": 4962.08,
+    "low": 4846.09,
+    "amount_hkd": 49837762113.0,
+    "amount_yi_hkd": 498.38
+   },
+   {
+    "date": "2026-04-24",
+    "close": 4902.2,
+    "open": 4826.62,
+    "high": 4911.68,
+    "low": 4775.59,
+    "amount_hkd": 61939137604.0,
+    "amount_yi_hkd": 619.39
+   },
+   {
+    "date": "2026-04-27",
+    "close": 4939.84,
+    "open": 4929.58,
+    "high": 4975.23,
+    "low": 4900.52,
+    "amount_hkd": 69893512340.0,
+    "amount_yi_hkd": 698.94
+   },
+   {
+    "date": "2026-04-28",
+    "close": 4827.19,
+    "open": 4923.78,
+    "high": 4934.76,
+    "low": 4813.56,
+    "amount_hkd": 58607410510.0,
+    "amount_yi_hkd": 586.07
+   },
+   {
+    "date": "2026-04-29",
+    "close": 4910.02,
+    "open": 4878.97,
+    "high": 4918.7,
+    "low": 4851.53,
+    "amount_hkd": 55163953450.0,
+    "amount_yi_hkd": 551.64
+   },
+   {
+    "date": "2026-04-30",
+    "close": 4871.32,
+    "open": 4876.72,
+    "high": 4897.39,
+    "low": 4823.75,
+    "amount_hkd": 77837351405.0,
+    "amount_yi_hkd": 778.37
+   },
+   {
+    "date": "2026-05-04",
+    "close": 4976.7,
+    "open": 4948.43,
+    "high": 5053.48,
+    "low": 4948.43,
+    "amount_hkd": 45770829862.0,
+    "amount_yi_hkd": 457.71
+   },
+   {
+    "date": "2026-05-05",
+    "close": 4929.68,
+    "open": 4949.12,
+    "high": 4949.12,
+    "low": 4859.44,
+    "amount_hkd": 26307572464.0,
+    "amount_yi_hkd": 263.08
+   },
+   {
+    "date": "2026-05-06",
+    "close": 4969.2,
+    "open": 4971.69,
+    "high": 5026.76,
+    "low": 4924.43,
+    "amount_hkd": 89818529191.0,
+    "amount_yi_hkd": 898.19
+   },
+   {
+    "date": "2026-05-07",
+    "close": 5121.1,
+    "open": 5089.11,
+    "high": 5137.85,
+    "low": 5070.3,
+    "amount_hkd": 87561934641.0,
+    "amount_yi_hkd": 875.62
+   },
+   {
+    "date": "2026-05-08",
+    "close": 5102.79,
+    "open": 5079.77,
+    "high": 5122.91,
+    "low": 5047.17,
+    "amount_hkd": 66705369448.0,
+    "amount_yi_hkd": 667.05
+   },
+   {
+    "date": "2026-05-11",
+    "close": 5106.4,
+    "open": 5078.36,
+    "high": 5119.33,
+    "low": 5055.72,
+    "amount_hkd": 72080880288.0,
+    "amount_yi_hkd": 720.81
+   },
+   {
+    "date": "2026-05-12",
+    "close": 5070.61,
+    "open": 5129.54,
+    "high": 5141.49,
+    "low": 5059.58,
+    "amount_hkd": 63019317466.0,
+    "amount_yi_hkd": 630.19
+   },
+   {
+    "date": "2026-05-13",
+    "close": 5093.85,
+    "open": 5055.41,
+    "high": 5122.26,
+    "low": 5017.71,
+    "amount_hkd": 65842200035.0,
+    "amount_yi_hkd": 658.42
+   },
+   {
+    "date": "2026-05-14",
+    "close": 5076.2,
+    "open": 5258.56,
+    "high": 5258.56,
+    "low": 5074.02,
+    "amount_hkd": 90184986607.0,
+    "amount_yi_hkd": 901.85
+   },
+   {
+    "date": "2026-05-15",
+    "close": 4941.14,
+    "open": 5069.46,
+    "high": 5069.46,
+    "low": 4910.76,
+    "amount_hkd": 74128005113.0,
+    "amount_yi_hkd": 741.28
+   },
+   {
+    "date": "2026-05-18",
+    "close": 4844.94,
+    "open": 4897.71,
+    "high": 4897.71,
+    "low": 4804.87,
+    "amount_hkd": 67268316743.0,
+    "amount_yi_hkd": 672.68
+   },
+   {
+    "date": "2026-05-19",
+    "close": 4857.46,
+    "open": 4838.36,
+    "high": 4880.53,
+    "low": 4812.67,
+    "amount_hkd": 61698848404.0,
+    "amount_yi_hkd": 616.99
+   },
+   {
+    "date": "2026-05-20",
+    "close": 4873.82,
+    "open": 4840.61,
+    "high": 4892.19,
+    "low": 4819.85,
+    "amount_hkd": 68310323611.0,
+    "amount_yi_hkd": 683.1
+   },
+   {
+    "date": "2026-05-21",
+    "close": 4768.9,
+    "open": 4924.69,
+    "high": 4936.31,
+    "low": 4756.15,
+    "amount_hkd": 86779019720.0,
+    "amount_yi_hkd": 867.79
+   },
+   {
+    "date": "2026-05-22",
+    "close": 4869.57,
+    "open": 4843.95,
+    "high": 4882.23,
+    "low": 4797.92,
+    "amount_hkd": 77595697284.0,
+    "amount_yi_hkd": 775.96
+   },
+   {
+    "date": "2026-05-26",
+    "close": 4946.88,
+    "open": 4962.22,
+    "high": 4986.84,
+    "low": 4874.2,
+    "amount_hkd": 114927455197.0,
+    "amount_yi_hkd": 1149.27
+   },
+   {
+    "date": "2026-05-27",
+    "close": 4907.57,
+    "open": 4979.63,
+    "high": 5009.0,
+    "low": 4888.21,
+    "amount_hkd": 84889740614.0,
+    "amount_yi_hkd": 848.9
+   },
+   {
+    "date": "2026-05-28",
+    "close": 4888.58,
+    "open": 4895.28,
+    "high": 4910.26,
+    "low": 4814.98,
+    "amount_hkd": 106549763602.0,
+    "amount_yi_hkd": 1065.5
+   },
+   {
+    "date": "2026-05-29",
+    "close": 4884.23,
+    "open": 4939.91,
+    "high": 4980.78,
+    "low": 4867.56,
+    "amount_hkd": 133086622365.0,
+    "amount_yi_hkd": 1330.87
+   },
+   {
+    "date": "2026-06-01",
+    "close": 4964.92,
+    "open": 4894.94,
+    "high": 5015.94,
+    "low": 4894.94,
+    "amount_hkd": 85812833664.0,
+    "amount_yi_hkd": 858.13
+   },
+   {
+    "date": "2026-06-02",
+    "close": 5199.28,
+    "open": 4995.83,
+    "high": 5203.11,
+    "low": 4995.83,
+    "amount_hkd": 134825714461.0,
+    "amount_yi_hkd": 1348.26
+   },
+   {
+    "date": "2026-06-03",
+    "close": 5056.97,
+    "open": 5162.81,
+    "high": 5162.81,
+    "low": 5042.33,
+    "amount_hkd": 90899167291.0,
+    "amount_yi_hkd": 908.99
+   },
+   {
+    "date": "2026-06-04",
+    "close": 4975.36,
+    "open": 4994.94,
+    "high": 5014.48,
+    "low": 4962.91,
+    "amount_hkd": 64433774460.0,
+    "amount_yi_hkd": 644.34
+   },
+   {
+    "date": "2026-06-05",
+    "close": 4888.39,
+    "open": 4959.93,
+    "high": 4969.03,
+    "low": 4872.39,
+    "amount_hkd": 83864228109.0,
+    "amount_yi_hkd": 838.64
+   },
+   {
+    "date": "2026-06-08",
+    "close": 4755.91,
+    "open": 4769.69,
+    "high": 4821.14,
+    "low": 4709.44,
+    "amount_hkd": 82124102025.0,
+    "amount_yi_hkd": 821.24
+   },
+   {
+    "date": "2026-06-09",
+    "close": 4769.61,
+    "open": 4743.52,
+    "high": 4828.79,
+    "low": 4738.26,
+    "amount_hkd": 66781584094.0,
+    "amount_yi_hkd": 667.82
+   },
+   {
+    "date": "2026-06-10",
+    "close": 4724.79,
+    "open": 4751.5,
+    "high": 4773.36,
+    "low": 4660.87,
+    "amount_hkd": 83224012540.0,
+    "amount_yi_hkd": 832.24
+   },
+   {
+    "date": "2026-06-11",
+    "close": 4655.74,
+    "open": 4715.42,
+    "high": 4734.19,
+    "low": 4590.9,
+    "amount_hkd": 69447302309.0,
+    "amount_yi_hkd": 694.47
+   },
+   {
+    "date": "2026-06-12",
+    "close": 4705.2,
+    "open": 4713.29,
+    "high": 4750.6,
+    "low": 4677.13,
+    "amount_hkd": 65436688760.0,
+    "amount_yi_hkd": 654.37
+   },
+   {
+    "date": "2026-06-15",
+    "close": 4765.58,
+    "open": 4788.83,
+    "high": 4794.67,
+    "low": 4737.97,
+    "amount_hkd": 63480357994.0,
+    "amount_yi_hkd": 634.8
+   },
+   {
+    "date": "2026-06-16",
+    "close": 4658.65,
+    "open": 4765.49,
+    "high": 4765.49,
+    "low": 4639.81,
+    "amount_hkd": 55634864531.0,
+    "amount_yi_hkd": 556.35
+   },
+   {
+    "date": "2026-06-17",
+    "close": 4669.07,
+    "open": 4636.78,
+    "high": 4681.19,
+    "low": 4617.49,
+    "amount_hkd": 58327254831.0,
+    "amount_yi_hkd": 583.27
+   },
+   {
+    "date": "2026-06-18",
+    "close": 4604.35,
+    "open": 4628.07,
+    "high": 4639.36,
+    "low": 4567.28,
+    "amount_hkd": 99416651845.0,
+    "amount_yi_hkd": 994.17
+   },
+   {
+    "date": "2026-06-22",
+    "close": 4549.41,
+    "open": 4595.07,
+    "high": 4595.07,
+    "low": 4513.97,
+    "amount_hkd": 89825552972.0,
+    "amount_yi_hkd": 898.26
+   },
+   {
+    "date": "2026-06-23",
+    "close": 4399.22,
+    "open": 4551.45,
+    "high": 4559.59,
+    "low": 4380.76,
+    "amount_hkd": 86494458593.0,
+    "amount_yi_hkd": 864.94
+   },
+   {
+    "date": "2026-06-24",
+    "close": 4479.02,
+    "open": 4420.41,
+    "high": 4543.67,
+    "low": 4411.91,
+    "amount_hkd": 91966165840.0,
+    "amount_yi_hkd": 919.66
+   },
+   {
+    "date": "2026-06-25",
+    "close": 4405.92,
+    "open": 4497.27,
+    "high": 4497.27,
+    "low": 4353.16,
+    "amount_hkd": 80254125765.0,
+    "amount_yi_hkd": 802.54
+   },
+   {
+    "date": "2026-06-26",
+    "close": 4255.59,
+    "open": 4371.54,
+    "high": 4371.54,
+    "low": 4229.94,
+    "amount_hkd": 84678475505.0,
+    "amount_yi_hkd": 846.78
+   },
+   {
+    "date": "2026-06-29",
+    "close": 4393.01,
+    "open": 4323.56,
+    "high": 4431.39,
+    "low": 4320.85,
+    "amount_hkd": 83501031533.0,
+    "amount_yi_hkd": 835.01
+   },
+   {
+    "date": "2026-06-30",
+    "close": 4472.23,
+    "open": 4416.68,
+    "high": 4495.05,
+    "low": 4401.68,
+    "amount_hkd": 84965332723.0,
+    "amount_yi_hkd": 849.65
+   },
+   {
+    "date": "2026-07-02",
+    "close": 4454.28,
+    "open": 4528.24,
+    "high": 4583.1,
+    "low": 4434.25,
+    "amount_hkd": 93337282058.0,
+    "amount_yi_hkd": 933.37
+   },
+   {
+    "date": "2026-07-03",
+    "close": 4499.0,
+    "open": 4487.98,
+    "high": 4558.09,
+    "low": 4480.58,
+    "amount_hkd": 73020464953.0,
+    "amount_yi_hkd": 730.2
+   },
+   {
+    "date": "2026-07-06",
+    "close": 4541.23,
+    "open": 4523.93,
+    "high": 4565.98,
+    "low": 4456.14,
+    "amount_hkd": 81462429544.0,
+    "amount_yi_hkd": 814.62
+   },
+   {
+    "date": "2026-07-07",
+    "close": 4507.04,
+    "open": 4524.42,
+    "high": 4651.79,
+    "low": 4486.91,
+    "amount_hkd": 110103530195.0,
+    "amount_yi_hkd": 1101.04
+   },
+   {
+    "date": "2026-07-08",
+    "close": 4731.02,
+    "open": 4525.77,
+    "high": 4774.2,
+    "low": 4525.77,
+    "amount_hkd": 140456880834.0,
+    "amount_yi_hkd": 1404.57
+   },
+   {
+    "date": "2026-07-09",
+    "close": 4731.56,
+    "open": 4744.97,
+    "high": 4832.0,
+    "low": 4678.8,
+    "amount_hkd": 133855376226.0,
+    "amount_yi_hkd": 1338.55
+   },
+   {
+    "date": "2026-07-10",
+    "close": 4721.66,
+    "open": 4790.51,
+    "high": 4862.22,
+    "low": 4705.37,
+    "amount_hkd": 104802934970.0,
+    "amount_yi_hkd": 1048.03
+   },
+   {
+    "date": "2026-07-13",
+    "close": 4676.43,
+    "open": 4719.68,
+    "high": 4798.85,
+    "low": 4651.99,
+    "amount_hkd": 89817266711.0,
+    "amount_yi_hkd": 898.17
+   },
+   {
+    "date": "2026-07-14",
+    "close": 4679.46,
+    "open": 4664.61,
+    "high": 4706.84,
+    "low": 4573.1,
+    "amount_hkd": 90973180701.0,
+    "amount_yi_hkd": 909.73
+   },
+   {
+    "date": "2026-07-15",
+    "close": 4740.49,
+    "open": 4716.18,
+    "high": 4776.56,
+    "low": 4665.98,
+    "amount_hkd": 83360401935.0,
+    "amount_yi_hkd": 833.6
+   },
+   {
+    "date": "2026-07-16",
+    "close": 4834.44,
+    "open": 4747.51,
+    "high": 4911.48,
+    "low": 4747.51,
+    "amount_hkd": 108768049336.0,
+    "amount_yi_hkd": 1087.68
+   },
+   {
+    "date": "2026-07-17",
+    "close": 4623.17,
+    "open": 4832.07,
+    "high": 4846.95,
+    "low": 4570.39,
+    "amount_hkd": 115509379524.0,
+    "amount_yi_hkd": 1155.09
+   },
+   {
+    "date": "2026-07-20",
+    "close": 4752.15,
+    "open": 4724.79,
+    "high": 4790.7,
+    "low": 4702.72,
+    "amount_hkd": 85644554433.0,
+    "amount_yi_hkd": 856.45
+   },
+   {
+    "date": "2026-07-21",
+    "close": 4814.83,
+    "open": 4755.66,
+    "high": 4844.1,
+    "low": 4730.15,
+    "amount_hkd": 88254057397.0,
+    "amount_yi_hkd": 882.54
+   },
+   {
+    "date": "2026-07-22",
+    "close": 4668.23,
+    "open": 4780.49,
+    "high": 4780.49,
+    "low": 4644.33,
+    "amount_hkd": 99869566296.0,
+    "amount_yi_hkd": 998.7
+   },
+   {
+    "date": "2026-07-23",
+    "close": 4698.48,
+    "open": 4677.68,
+    "high": 4723.85,
+    "low": 4623.2,
+    "amount_hkd": 58348975117.0,
+    "amount_yi_hkd": 583.49
+   },
+   {
+    "date": "2026-07-24",
+    "close": 4629.51,
+    "open": 4611.13,
+    "high": 4653.92,
+    "low": 4596.51,
+    "amount_hkd": 57982355135.0,
+    "amount_yi_hkd": 579.82
+   },
+   {
+    "date": "2026-07-27",
+    "close": 4702.05,
+    "open": 4647.3,
+    "high": 4726.3,
+    "low": 4623.51,
+    "amount_hkd": 57165950632.0,
+    "amount_yi_hkd": 571.66
+   },
+   {
+    "date": "2026-07-28",
+    "close": 4730.61,
+    "open": 4731.94,
+    "high": 4787.68,
+    "low": 4679.15,
+    "amount_hkd": 71075553722.0,
+    "amount_yi_hkd": 710.76
+   },
+   {
+    "date": "2026-07-29",
+    "close": 4864.73,
+    "open": 4778.63,
+    "high": 4876.38,
+    "low": 4776.2,
+    "amount_hkd": 101217723716.0,
+    "amount_yi_hkd": 1012.18
+   },
+   {
+    "date": "2026-07-30",
+    "close": 4803.77,
+    "open": 4885.76,
+    "high": 4914.61,
+    "low": 4775.71,
+    "amount_hkd": 82179405034.0,
+    "amount_yi_hkd": 821.79
+   },
+   {
+    "date": "2026-07-31",
+    "close": 4829.22,
+    "open": 4818.01,
+    "high": 4871.52,
+    "low": 4763.84,
+    "amount_hkd": 101294519714.0,
+    "amount_yi_hkd": 1012.95
+   },
+   {
+    "date": "2026-08-03",
+    "close": 4875.61,
+    "open": 4861.92,
+    "high": 4896.77,
+    "low": 4837.23,
+    "amount_hkd": 86027105651.0,
+    "amount_yi_hkd": 860.27
+   },
+   {
+    "date": "2026-08-04",
+    "close": 4885.61,
+    "open": 4890.34,
+    "high": 4918.52,
+    "low": 4828.9,
+    "amount_hkd": 69506735906.0,
+    "amount_yi_hkd": 695.07
+   },
+   {
+    "date": "2026-08-05",
+    "close": 4933.07,
+    "open": 4901.74,
+    "high": 4948.5,
+    "low": 4885.51,
+    "amount_hkd": 68694528346.0,
+    "amount_yi_hkd": 686.95
+   },
+   {
+    "date": "2026-08-06",
+    "close": 4820.78,
+    "open": 4884.08,
+    "high": 4890.78,
+    "low": 4808.63,
+    "amount_hkd": 65115565643.0,
+    "amount_yi_hkd": 651.16
+   },
+   {
+    "date": "2026-08-07",
+    "close": 4858.29,
+    "open": 4833.44,
+    "high": 4858.5,
+    "low": 4777.94,
+    "amount_hkd": 66552498022.0,
+    "amount_yi_hkd": 665.52
+   },
+   {
+    "date": "2026-08-10",
+    "close": 4919.46,
+    "open": 4899.51,
+    "high": 4926.19,
+    "low": 4858.49,
+    "amount_hkd": 51565151576.0,
+    "amount_yi_hkd": 515.65
+   },
+   {
+    "date": "2026-08-11",
+    "close": 4824.42,
+    "open": 4932.81,
+    "high": 4936.02,
+    "low": 4822.74,
+    "amount_hkd": 51226837068.0,
+    "amount_yi_hkd": 512.27
+   },
+   {
+    "date": "2026-08-12",
+    "close": 4776.44,
+    "open": 4785.75,
+    "high": 4789.45,
+    "low": 4755.66,
+    "amount_hkd": 62153599189.0,
+    "amount_yi_hkd": 621.54
+   },
+   {
+    "date": "2026-08-13",
+    "close": 4792.39,
+    "open": 4762.46,
+    "high": 4839.66,
+    "low": 4762.46,
+    "amount_hkd": 92760453408.0,
+    "amount_yi_hkd": 927.6
+   },
+   {
+    "date": "2026-08-14",
+    "close": 4707.62,
+    "open": 4763.76,
+    "high": 4774.48,
+    "low": 4695.99,
+    "amount_hkd": 103365094890.0,
+    "amount_yi_hkd": 1033.65
+   },
+   {
+    "date": "2026-08-17",
+    "close": 4782.03,
+    "open": 4761.2,
+    "high": 4818.29,
+    "low": 4755.74,
+    "amount_hkd": 64548401169.0,
+    "amount_yi_hkd": 645.48
+   },
+   {
+    "date": "2026-08-18",
+    "close": 4739.18,
+    "open": 4768.81,
+    "high": 4797.02,
+    "low": 4674.08,
+    "amount_hkd": 85280358597.0,
+    "amount_yi_hkd": 852.8
+   },
+   {
+    "date": "2026-08-19",
+    "close": 4682.05,
+    "open": 4678.8,
+    "high": 4702.45,
+    "low": 4658.32,
+    "amount_hkd": 75595675642.0,
+    "amount_yi_hkd": 755.96
+   },
+   {
+    "date": "2026-08-20",
+    "close": 4700.53,
+    "open": 4761.17,
+    "high": 4761.69,
+    "low": 4700.53,
+    "amount_hkd": 66793011713.0,
+    "amount_yi_hkd": 667.93
+   },
+   {
+    "date": "2026-08-21",
+    "close": 4766.16,
+    "open": 4710.41,
+    "high": 4767.79,
+    "low": 4697.6,
+    "amount_hkd": 75189571304.0,
+    "amount_yi_hkd": 751.9
+   },
+   {
+    "date": "2026-08-24",
+    "close": 4594.04,
+    "open": 4713.16,
+    "high": 4713.16,
+    "low": 4575.35,
+    "amount_hkd": 99527143356.0,
+    "amount_yi_hkd": 995.27
+   },
+   {
+    "date": "2026-08-25",
+    "close": 4588.54,
+    "open": 4602.3,
+    "high": 4604.44,
+    "low": 4545.44,
+    "amount_hkd": 64952757700.0,
+    "amount_yi_hkd": 649.53
+   },
+   {
+    "date": "2026-08-26",
+    "close": 4626.15,
+    "open": 4622.98,
+    "high": 4667.34,
+    "low": 4619.03,
+    "amount_hkd": 57172304851.0,
+    "amount_yi_hkd": 571.72
+   },
+   {
+    "date": "2026-08-27",
+    "close": 4620.29,
+    "open": 4665.28,
+    "high": 4669.43,
+    "low": 4612.25,
+    "amount_hkd": 55625439670.0,
+    "amount_yi_hkd": 556.25
+   },
+   {
+    "date": "2026-08-28",
+    "close": 4605.15,
+    "open": 4580.98,
+    "high": 4649.15,
+    "low": 4580.98,
+    "amount_hkd": 52757564701.0,
+    "amount_yi_hkd": 527.58
+   },
+   {
+    "date": "2026-08-31",
+    "close": 4619.87,
+    "open": 4585.61,
+    "high": 4630.7,
+    "low": 4531.22,
+    "amount_hkd": 81023205206.0,
+    "amount_yi_hkd": 810.23
+   },
+   {
+    "date": "2026-09-01",
+    "close": 4550.88,
+    "open": 4591.12,
+    "high": 4628.82,
+    "low": 4550.88,
+    "amount_hkd": 68172601556.0,
+    "amount_yi_hkd": 681.73
+   },
+   {
+    "date": "2026-09-02",
+    "close": 4517.16,
+    "open": 4532.22,
+    "high": 4532.22,
+    "low": 4460.13,
+    "amount_hkd": 52397098422.0,
+    "amount_yi_hkd": 523.97
+   },
+   {
+    "date": "2026-09-03",
+    "close": 4468.48,
+    "open": 4549.36,
+    "high": 4566.63,
+    "low": 4451.56,
+    "amount_hkd": 48523965187.0,
+    "amount_yi_hkd": 485.24
+   },
+   {
+    "date": "2026-09-04",
+    "close": 4569.8,
+    "open": 4533.82,
+    "high": 4608.37,
+    "low": 4533.82,
+    "amount_hkd": 82748635085.0,
+    "amount_yi_hkd": 827.49
+   },
+   {
+    "date": "2026-09-07",
+    "close": 4527.71,
+    "open": 4558.07,
+    "high": 4567.17,
+    "low": 4509.38,
+    "amount_hkd": 58569597011.0,
+    "amount_yi_hkd": 585.7
+   },
+   {
+    "date": "2026-09-08",
+    "close": 4454.85,
+    "open": 4502.53,
+    "high": 4514.75,
+    "low": 4447.43,
+    "amount_hkd": 52135954100.0,
+    "amount_yi_hkd": 521.36
+   },
+   {
+    "date": "2026-09-09",
+    "close": 4420.79,
+    "open": 4459.27,
+    "high": 4459.27,
+    "low": 4398.28,
+    "amount_hkd": 49615473379.0,
+    "amount_yi_hkd": 496.15
+   },
+   {
+    "date": "2026-09-10",
+    "close": 4330.49,
+    "open": 4359.41,
+    "high": 4359.55,
+    "low": 4311.94,
+    "amount_hkd": 54518214071.0,
+    "amount_yi_hkd": 545.18
+   },
+   {
+    "date": "2026-09-11",
+    "close": 4320.57,
+    "open": 4271.73,
+    "high": 4339.02,
+    "low": 4250.84,
+    "amount_hkd": 47485767532.0,
+    "amount_yi_hkd": 474.86
+   },
+   {
+    "date": "2026-09-14",
+    "close": 4317.94,
+    "open": 4290.58,
+    "high": 4337.68,
+    "low": 4290.58,
+    "amount_hkd": 42690847470.0,
+    "amount_yi_hkd": 426.91
+   },
+   {
+    "date": "2026-09-15",
+    "close": 4291.34,
+    "open": 4338.45,
+    "high": 4367.37,
+    "low": 4290.26,
+    "amount_hkd": 44514355054.0,
+    "amount_yi_hkd": 445.14
+   },
+   {
+    "date": "2026-09-16",
+    "close": 4325.45,
+    "open": 4311.7,
+    "high": 4337.24,
+    "low": 4259.27,
+    "amount_hkd": 49616541802.0,
+    "amount_yi_hkd": 496.17
+   },
+   {
+    "date": "2026-09-17",
+    "close": 4310.74,
+    "open": 4281.03,
+    "high": 4313.95,
+    "low": 4254.46,
+    "amount_hkd": 43688736863.0,
+    "amount_yi_hkd": 436.89
+   },
+   {
+    "date": "2026-09-18",
+    "close": 4405.5,
+    "open": 4328.41,
+    "high": 4413.11,
+    "low": 4328.41,
+    "amount_hkd": 76111846308.0,
+    "amount_yi_hkd": 761.12
+   },
+   {
+    "date": "2026-09-21",
+    "close": 4423.29,
+    "open": 4401.82,
+    "high": 4436.9,
+    "low": 4376.4,
+    "amount_hkd": 51123195098.0,
+    "amount_yi_hkd": 511.23
+   },
+   {
+    "date": "2026-09-22",
+    "close": 4438.21,
+    "open": 4467.9,
+    "high": 4510.06,
+    "low": 4422.69,
+    "amount_hkd": 80528085176.0,
+    "amount_yi_hkd": 805.28
+   },
+   {
+    "date": "2026-09-23",
+    "close": 4379.07,
+    "open": 4438.86,
+    "high": 4443.27,
+    "low": 4366.37,
+    "amount_hkd": 50722889278.0,
+    "amount_yi_hkd": 507.23
+   },
+   {
+    "date": "2026-09-24",
+    "close": 4361.13,
+    "open": 4344.85,
+    "high": 4366.84,
+    "low": 4330.02,
+    "amount_hkd": 35802308879.0,
+    "amount_yi_hkd": 358.02
+   },
+   {
+    "date": "2026-09-25",
+    "close": 4311.78,
+    "open": 4318.17,
+    "high": 4318.17,
+    "low": 4246.12,
+    "amount_hkd": 21103090821.0,
+    "amount_yi_hkd": 211.03
+   },
    {
     "date": "2026-09-28",
     "close": 4296.0,
@@ -2541,6 +6690,15 @@
     "low": 4033.87,
     "amount_hkd": 42126393537.0,
     "amount_yi_hkd": 421.26
+   },
+   {
+    "date": "2026-11-10",
+    "close": 4084.45,
+    "open": 4072.44,
+    "high": 4109.03,
+    "low": 4055.1,
+    "amount_hkd": 4750920.2869,
+    "amount_yi_hkd": 0.05
    }
   ]
  },
@@ -2712,535 +6870,15 @@
   "note": "牛證 53.5% : 熊證 46.5%（數據日期 2026-11-09 收市後）"
  },
  "ccass": {
-  "status": "ok",
-  "date": "2026-11-09",
-  "data": {
-   "00700": {
-    "top": [
-     {
-      "participant": "THE HONGKONG AND SHANGHAI BANKING",
-      "id": "C00019",
-      "shares": "2934967594",
-      "pct": "32.27%"
-     },
-     {
-      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
-      "id": "A00003",
-      "shares": "616366186",
-      "pct": "6.77%"
-     },
-     {
-      "participant": "CITIBANK N.A.",
-      "id": "C00010",
-      "shares": "600715120",
-      "pct": "6.60%"
-     },
-     {
-      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
-      "id": "A00004",
-      "shares": "471503927",
-      "pct": "5.18%"
-     },
-     {
-      "participant": "GOLDMAN SACHS (ASIA) SECURITIES LTD",
-      "id": "B01451",
-      "shares": "374024839",
-      "pct": "4.11%"
-     },
-     {
-      "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
-      "id": "C00039",
-      "shares": "365531519",
-      "pct": "4.02%"
-     },
-     {
-      "participant": "MORGAN STANLEY HONG KONG SECURITIES LTD",
-      "id": "B01274",
-      "shares": "322921586",
-      "pct": "3.55%"
-     },
-     {
-      "participant": "UBS SECURITIES HONG KONG LTD",
-      "id": "B01161",
-      "shares": "317036539",
-      "pct": "3.48%"
-     },
-     {
-      "participant": "BOCI SECURITIES LTD",
-      "id": "B01130",
-      "shares": "220186784",
-      "pct": "2.42%"
-     },
-     {
-      "participant": "INDUSTRIAL AND COMMERCIAL BANK OF CHINA",
-      "id": "C00040",
-      "shares": "102678749",
-      "pct": "1.12%"
-     }
-    ],
-    "total_rows": 424
-   },
-   "09988": {
-    "top": [
-     {
-      "participant": "THE HONGKONG AND SHANGHAI BANKING",
-      "id": "C00019",
-      "shares": "6585829616",
-      "pct": "33.09%"
-     },
-     {
-      "participant": "CITIBANK N.A.",
-      "id": "C00010",
-      "shares": "2688335363",
-      "pct": "13.50%"
-     },
-     {
-      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
-      "id": "A00004",
-      "shares": "967412444",
-      "pct": "4.86%"
-     },
-     {
-      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
-      "id": "A00003",
-      "shares": "953780634",
-      "pct": "4.79%"
-     },
-     {
-      "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
-      "id": "C00039",
-      "shares": "666808680",
-      "pct": "3.35%"
-     },
-     {
-      "participant": "UBS SECURITIES HONG KONG LTD",
-      "id": "B01161",
-      "shares": "587284727",
-      "pct": "2.95%"
-     },
-     {
-      "participant": "BANK OF CHINA (HONG KONG) LTD",
-      "id": "C00033",
-      "shares": "368291566",
-      "pct": "1.85%"
-     },
-     {
-      "participant": "INDUSTRIAL AND COMMERCIAL BANK OF CHINA",
-      "id": "C00040",
-      "shares": "301842229",
-      "pct": "1.51%"
-     },
-     {
-      "participant": "BNP PARIBAS",
-      "id": "C00093",
-      "shares": "194734452",
-      "pct": "0.97%"
-     },
-     {
-      "participant": "GOLDMAN SACHS (ASIA) SECURITIES LTD",
-      "id": "B01451",
-      "shares": "135689756",
-      "pct": "0.68%"
-     }
-    ],
-    "total_rows": 437
-   },
-   "03690": {
-    "top": [
-     {
-      "participant": "THE HONGKONG AND SHANGHAI BANKING",
-      "id": "C00019",
-      "shares": "2059580331",
-      "pct": "33.35%"
-     },
-     {
-      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
-      "id": "A00004",
-      "shares": "696819902",
-      "pct": "11.28%"
-     },
-     {
-      "participant": "CITIBANK N.A.",
-      "id": "C00010",
-      "shares": "549858034",
-      "pct": "8.90%"
-     },
-     {
-      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
-      "id": "A00003",
-      "shares": "451079133",
-      "pct": "7.30%"
-     },
-     {
-      "participant": "GOLDMAN SACHS (ASIA) SECURITIES LTD",
-      "id": "B01451",
-      "shares": "289279470",
-      "pct": "4.68%"
-     },
-     {
-      "participant": "THE CORE SECURITIES COMPANY LTD",
-      "id": "B01912",
-      "shares": "190274783",
-      "pct": "3.08%"
-     },
-     {
-      "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
-      "id": "C00039",
-      "shares": "189138405",
-      "pct": "3.06%"
-     },
-     {
-      "participant": "UBS SECURITIES HONG KONG LTD",
-      "id": "B01161",
-      "shares": "125231953",
-      "pct": "2.02%"
-     },
-     {
-      "participant": "BANK OF CHINA (HONG KONG) LTD",
-      "id": "C00033",
-      "shares": "116133157",
-      "pct": "1.88%"
-     },
-     {
-      "participant": "INDUSTRIAL AND COMMERCIAL BANK OF CHINA",
-      "id": "C00040",
-      "shares": "101073286",
-      "pct": "1.63%"
-     }
-    ],
-    "total_rows": 419
-   },
-   "00005": {
-    "top": [
-     {
-      "participant": "THE HONGKONG AND SHANGHAI BANKING",
-      "id": "C00019",
-      "shares": "1654052801",
-      "pct": "9.65%"
-     },
-     {
-      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
-      "id": "A00003",
-      "shares": "1434727903",
-      "pct": "8.37%"
-     },
-     {
-      "participant": "HANG SENG BANK LTD",
-      "id": "C00018",
-      "shares": "503949953",
-      "pct": "2.94%"
-     },
-     {
-      "participant": "BANK OF CHINA (HONG KONG) LTD",
-      "id": "C00033",
-      "shares": "440130600",
-      "pct": "2.56%"
-     },
-     {
-      "participant": "CITIBANK N.A.",
-      "id": "C00010",
-      "shares": "369182127",
-      "pct": "2.15%"
-     },
-     {
-      "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
-      "id": "C00039",
-      "shares": "238893046",
-      "pct": "1.39%"
-     },
-     {
-      "participant": "UBS SECURITIES HONG KONG LTD",
-      "id": "B01161",
-      "shares": "204543765",
-      "pct": "1.19%"
-     },
-     {
-      "participant": "BNP PARIBAS",
-      "id": "C00093",
-      "shares": "113421728",
-      "pct": "0.66%"
-     },
-     {
-      "participant": "DBS BANK (HONG KONG) LTD",
-      "id": "C00015",
-      "shares": "102420004",
-      "pct": "0.59%"
-     },
-     {
-      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
-      "id": "A00004",
-      "shares": "96610409",
-      "pct": "0.56%"
-     }
-    ],
-    "total_rows": 446
-   },
-   "00939": {
-    "top": [
-     {
-      "participant": "THE HONGKONG AND SHANGHAI BANKING",
-      "id": "C00019",
-      "shares": "34193985394",
-      "pct": "14.22%"
-     },
-     {
-      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
-      "id": "A00003",
-      "shares": "31145082638",
-      "pct": "12.95%"
-     },
-     {
-      "participant": "CITIBANK N.A.",
-      "id": "C00010",
-      "shares": "8154789782",
-      "pct": "3.39%"
-     },
-     {
-      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
-      "id": "A00004",
-      "shares": "5016818994",
-      "pct": "2.08%"
-     },
-     {
-      "participant": "BANK OF CHINA (HONG KONG) LTD",
-      "id": "C00033",
-      "shares": "2723995030",
-      "pct": "1.13%"
-     },
-     {
-      "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
-      "id": "C00039",
-      "shares": "2703559307",
-      "pct": "1.12%"
-     },
-     {
-      "participant": "INDUSTRIAL AND COMMERCIAL BANK OF CHINA",
-      "id": "C00040",
-      "shares": "1854112066",
-      "pct": "0.77%"
-     },
-     {
-      "participant": "CHINA MERCHANTS SECURITIES (HK) CO LTD",
-      "id": "B01148",
-      "shares": "1335849118",
-      "pct": "0.55%"
-     },
-     {
-      "participant": "HANG SENG BANK LTD",
-      "id": "C00018",
-      "shares": "1226070205",
-      "pct": "0.50%"
-     },
-     {
-      "participant": "UBS SECURITIES HONG KONG LTD",
-      "id": "B01161",
-      "shares": "1161339911",
-      "pct": "0.48%"
-     }
-    ],
-    "total_rows": 391
-   },
-   "01398": {
-    "top": [
-     {
-      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
-      "id": "A00003",
-      "shares": "29040313577",
-      "pct": "33.45%"
-     },
-     {
-      "participant": "THE HONGKONG AND SHANGHAI BANKING",
-      "id": "C00019",
-      "shares": "24706644288",
-      "pct": "28.46%"
-     },
-     {
-      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
-      "id": "A00004",
-      "shares": "6389149521",
-      "pct": "7.36%"
-     },
-     {
-      "participant": "CITIBANK N.A.",
-      "id": "C00010",
-      "shares": "6258077702",
-      "pct": "7.21%"
-     },
-     {
-      "participant": "BANK OF CHINA (HONG KONG) LTD",
-      "id": "C00033",
-      "shares": "1920876429",
-      "pct": "2.21%"
-     },
-     {
-      "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
-      "id": "C00039",
-      "shares": "1772694635",
-      "pct": "2.04%"
-     },
-     {
-      "participant": "INDUSTRIAL AND COMMERCIAL BANK OF CHINA",
-      "id": "C00040",
-      "shares": "1327293548",
-      "pct": "1.52%"
-     },
-     {
-      "participant": "UBS SECURITIES HONG KONG LTD",
-      "id": "B01161",
-      "shares": "952250341",
-      "pct": "1.09%"
-     },
-     {
-      "participant": "HANG SENG BANK LTD",
-      "id": "C00018",
-      "shares": "913318065",
-      "pct": "1.05%"
-     },
-     {
-      "participant": "GOLDMAN SACHS (ASIA) SECURITIES LTD",
-      "id": "B01451",
-      "shares": "786371428",
-      "pct": "0.90%"
-     }
-    ],
-    "total_rows": 402
-   },
-   "00941": {
-    "top": [
-     {
-      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
-      "id": "A00003",
-      "shares": "2016236256",
-      "pct": "9.29%"
-     },
-     {
-      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
-      "id": "A00004",
-      "shares": "863923409",
-      "pct": "3.98%"
-     },
-     {
-      "participant": "THE HONGKONG AND SHANGHAI BANKING",
-      "id": "C00019",
-      "shares": "767226198",
-      "pct": "3.53%"
-     },
-     {
-      "participant": "BANK OF CHINA (HONG KONG) LTD",
-      "id": "C00033",
-      "shares": "316070936",
-      "pct": "1.45%"
-     },
-     {
-      "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
-      "id": "C00039",
-      "shares": "223977701",
-      "pct": "1.03%"
-     },
-     {
-      "participant": "CITIBANK N.A.",
-      "id": "C00010",
-      "shares": "179214504",
-      "pct": "0.82%"
-     },
-     {
-      "participant": "UBS SECURITIES HONG KONG LTD",
-      "id": "B01161",
-      "shares": "122297174",
-      "pct": "0.56%"
-     },
-     {
-      "participant": "HANG SENG SECURITIES LTD",
-      "id": "B01284",
-      "shares": "111115164",
-      "pct": "0.51%"
-     },
-     {
-      "participant": "HANG SENG BANK LTD",
-      "id": "C00018",
-      "shares": "74095802",
-      "pct": "0.34%"
-     },
-     {
-      "participant": "BNP PARIBAS",
-      "id": "C00093",
-      "shares": "72825774",
-      "pct": "0.33%"
-     }
-    ],
-    "total_rows": 389
-   },
-   "02318": {
-    "top": [
-     {
-      "participant": "THE HONGKONG AND SHANGHAI BANKING",
-      "id": "C00019",
-      "shares": "2987804327",
-      "pct": "40.11%"
-     },
-     {
-      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
-      "id": "A00003",
-      "shares": "735988492",
-      "pct": "9.88%"
-     },
-     {
-      "participant": "CITIBANK N.A.",
-      "id": "C00010",
-      "shares": "632973893",
-      "pct": "8.49%"
-     },
-     {
-      "participant": "BANK OF CHINA (HONG KONG) LTD",
-      "id": "C00033",
-      "shares": "459133487",
-      "pct": "6.16%"
-     },
-     {
-      "participant": "UBS SECURITIES HONG KONG LTD",
-      "id": "B01161",
-      "shares": "416901533",
-      "pct": "5.59%"
-     },
-     {
-      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
-      "id": "A00004",
-      "shares": "289942775",
-      "pct": "3.89%"
-     },
-     {
-      "participant": "BNP PARIBAS",
-      "id": "C00093",
-      "shares": "249441683",
-      "pct": "3.34%"
-     },
-     {
-      "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
-      "id": "C00039",
-      "shares": "223649616",
-      "pct": "3.00%"
-     },
-     {
-      "participant": "ABCI SECURITIES CO LTD",
-      "id": "B01564",
-      "shares": "152571000",
-      "pct": "2.04%"
-     },
-     {
-      "participant": "MORGAN STANLEY HONG KONG SECURITIES LTD",
-      "id": "B01274",
-      "shares": "150440846",
-      "pct": "2.01%"
-     }
-    ],
-    "total_rows": 356
-   }
-  }
+  "status": "missing",
+  "date": "2026-11-10",
+  "note": "CCASS 搜索未返回結果（可能被網絡攔截），本期暫缺",
+  "data": {}
  },
  "ccass_diff": {
   "status": "missing",
   "moved": {},
-  "note": "無上一交易日 CCASS 快照，本期僅為靜態快照（下次運行起可做增減倉差分）"
+  "note": "本期 CCASS 未取到，無法差分"
  },
  "li_etf": {
   "status": "ok",
@@ -3249,58 +6887,49 @@
     "code": "07552",
     "name": "ＸＩ二南方恒科 \"XI2CSOPHSTECH",
     "side": "short",
-    "last": 2.126,
-    "pct": -1.3,
-    "turnover_hkd": 175815379.2,
-    "turnover_yi_hkd": 1.76,
-    "avg_turnover_5d_yi_hkd": 5.29,
-    "turnover_ratio_vs_5d": 0.33,
+    "last": 2.112,
+    "pct": -1.95,
+    "turnover_hkd": 457620741.2,
+    "turnover_yi_hkd": 4.58,
+    "avg_turnover_5d_yi_hkd": 5.56,
+    "turnover_ratio_vs_5d": 0.82,
     "as_of_date": "2026-11-10",
     "units": 959400000.0,
-    "nav": 2.11,
-    "prem_disc_pct": 0.76,
-    "units_prev": 898200000.0,
-    "units_prev_date": "2026-11-09",
-    "units_chg_pct": 6.814
+    "nav": 2.107,
+    "prem_disc_pct": 0.24
    },
    {
     "code": "07500",
     "name": "ＦＩ二南方恒指 \"FI2 CSOP HSI",
     "side": "short",
-    "last": 1.756,
-    "pct": -0.227,
-    "turnover_hkd": 42444304.6,
-    "turnover_yi_hkd": 0.42,
-    "avg_turnover_5d_yi_hkd": 1.64,
-    "turnover_ratio_vs_5d": 0.26,
+    "last": 1.744,
+    "pct": -0.909,
+    "turnover_hkd": 117466765.2,
+    "turnover_yi_hkd": 1.17,
+    "avg_turnover_5d_yi_hkd": 1.72,
+    "turnover_ratio_vs_5d": 0.68,
     "as_of_date": "2026-11-10",
     "units": 1524800000.0,
-    "nav": 1.74,
-    "prem_disc_pct": 0.92,
-    "units_prev": 1365600000.0,
-    "units_prev_date": "2026-11-09",
-    "units_chg_pct": 11.658
+    "nav": 1.744,
+    "prem_disc_pct": 0.0
    },
    {
     "code": "07200",
     "name": "ＦＬ二南方恒指 \"FL2 CSOP HSI",
     "side": "long",
-    "last": 5.28,
-    "pct": 0.476,
-    "turnover_hkd": 39757599.0,
-    "turnover_yi_hkd": 0.4,
-    "avg_turnover_5d_yi_hkd": 0.56,
-    "turnover_ratio_vs_5d": 0.71,
+    "last": 5.305,
+    "pct": 0.951,
+    "turnover_hkd": 104846921.0,
+    "turnover_yi_hkd": 1.05,
+    "avg_turnover_5d_yi_hkd": 0.59,
+    "turnover_ratio_vs_5d": 1.79,
     "as_of_date": "2026-11-10",
     "units": 478400000.0,
-    "nav": 5.326,
-    "prem_disc_pct": -0.86,
-    "units_prev": 511200000.0,
-    "units_prev_date": "2026-11-09",
-    "units_chg_pct": -6.416
+    "nav": 5.311,
+    "prem_disc_pct": -0.11
    }
   ],
-  "note": "",
+  "note": "份額差分要等下一次运行（需兩個不同數據日的快照；上次快照日=2026-11-10）→ 本期先用成交額放量代理",
   "unit_note": "turnover 單位=港元；units=已發行單位（個）；units_chg_pct=相對上一次快照",
   "snapshot": {
    "date": "2026-11-10",
@@ -3320,10 +6949,10 @@
   }
  },
  "timing": {
-  "collected_utc": "2026-11-10 02:18 UTC",
-  "collected_local": "2026-11-10 10:18（北京/港時間）",
-  "hk_phase": "intraday",
-  "us_et_now": "2026-11-09 21:18 ET",
+  "collected_utc": "2026-11-10 08:14 UTC",
+  "collected_local": "2026-11-10 16:14（北京/港時間）",
+  "hk_phase": "post_close",
+  "us_et_now": "2026-11-10 03:14 ET",
   "us_phase": "us_closed",
   "us_phase_note": "美股休市（非交易時段）：所見為最近一交易日的收盤/盤後最終值",
   "cash_as_of": "2026-11-10",
@@ -3333,18 +6962,18 @@
   "us_ah_date": "2026-11-09",
   "ah_status": "settled",
   "ah_note": "美股盤後已收市（2026-11-09 16:00–20:00 ET），本表為該交易日盤後最終值",
-  "note": "採集時恒指在盤中：今日漲跌幅為「進行中」口徑，預測與回填對應下一交易日開盤"
+  "note": "採集時今日已收市：預測與回填對應下一交易日開盤"
  },
  "derived": {
   "open_bias": {
    "us_megacap_close_pct_mean": 2.241,
    "us_megacap_ah_pct_mean": 0.209,
-   "es_pct": 0.15,
-   "nq_pct": 0.1,
-   "a50_pct": 0.15,
-   "vix_fut_pct": -0.57,
-   "adr_discount_mean": -0.243,
-   "adr_discount_ah_mean": -0.068,
+   "es_pct": 0.24,
+   "nq_pct": 0.07,
+   "a50_pct": 0.02,
+   "vix_fut_pct": -0.43,
+   "adr_discount_mean": -0.105,
+   "adr_discount_ah_mean": 0.217,
    "adr_ah_coverage": 4,
    "kweb_ah_pct": 0.21,
    "fxi_ah_pct": 0.06,
@@ -3352,43 +6981,43 @@
     "after_hours": 23
    },
    "adr_common_n": 4,
-   "adr_discount_mean_common": -0.162,
-   "adr_common_delta": 0.094,
+   "adr_discount_mean_common": 0.12,
+   "adr_common_delta": 0.097,
    "implied_gap_pts": null,
-   "implied_gap_note": "非盤前窗口（intraday）：期貨與現貨同為當日數據，兩者之差只是期現基差，不能當作開盤指向",
-   "hk_reference_close": 24448.95
+   "implied_gap_note": "非盤前窗口（post_close）：期貨與現貨同為當日數據，兩者之差只是期現基差，不能當作開盤指向",
+   "hk_reference_close": 24557.04
   },
   "ext_label": "盤後",
-  "last_day_close_position": 0.09,
+  "last_day_close_position": 0.42,
   "last_day_path": {
-   "gap_pts": 143.8,
-   "close_minus_open_pts": -176.8,
+   "gap_pts": 172.2,
+   "close_minus_open_pts": -64.1,
    "path": "高開低走",
-   "date": "2026-11-09"
+   "date": "2026-11-10"
   },
   "box": {
-   "avg_range_5d_pts": 407.1,
-   "last_range_pts": 317.8,
-   "range_vs_avg5_pct": -21.9,
+   "avg_range_5d_pts": 407.4,
+   "last_range_pts": 204.0,
+   "range_vs_avg5_pct": -49.9,
    "range_shrinking": true,
-   "avg_turnover_5d_yi_hkd": 2502.2,
-   "last_turnover_yi_hkd": 1737.1,
-   "turnover_ratio_vs_5d": 0.69,
+   "avg_turnover_5d_yi_hkd": 2385.7,
+   "last_turnover_yi_hkd": 1781.8,
+   "turnover_ratio_vs_5d": 0.75,
    "turnover_shrinking": true,
    "open_votes": {
-    "up": 5,
-    "down": 1,
-    "balance": 4
+    "up": 6,
+    "down": 0,
+    "balance": 6
    },
    "oscillation_score": 2,
    "oscillation_clues": [
-    "昨日振幅 318 點 < 近5日均值 407 點（波動收縮）→ 容易走出區間震盪，突破後才谈趋势",
-    "恒指成交 1737.1 億港元，為近5日均量的 0.69 倍（縮量）→ 承接与抛压都有限，倾向拉锯"
+    "昨日振幅 204 點 < 近5日均值 407 點（波動收縮）→ 容易走出區間震盪，突破後才谈趋势",
+    "恒指成交 1781.8 億港元，為近5日均量的 0.75 倍（縮量）→ 承接与抛压都有限，倾向拉锯"
    ],
-   "ref_close": 24448.95,
-   "box_low": 24245,
-   "box_high": 24652,
-   "box_note": "開盤箱体＝参考收盤 24,449 ± 0.5×近5日平均振幅（204 點）＝24,245–24,652（不是全日区間，別與 base_low/base_high 混用）"
+   "ref_close": 24557.04,
+   "box_low": 24353,
+   "box_high": 24761,
+   "box_note": "開盤箱体＝参考收盤 24,557 ± 0.5×近5日平均振幅（204 點）＝24,353–24,761（不是全日区間，別與 base_low/base_high 混用）"
   },
   "oscillation_score": 2,
   "structure": {
@@ -3396,8 +7025,8 @@
    "bear_heavy_band": "24900-24999",
    "bull_heavy_mid": 23549.5,
    "bear_heavy_mid": 24949.5,
-   "spot": 24479.811,
-   "basis": -1.85,
+   "spot": 24557.039,
+   "basis": 27.0,
    "bull_heavy_oi": 735.7,
    "bear_heavy_oi": 874.7,
    "bull_total_oi": 2610.6,
@@ -3513,21 +7142,21 @@
     "band": "24900-24999",
     "oi": 874.7,
     "mid": 24950,
-    "dist_pts": 470.2,
+    "dist_pts": 393.0,
     "side": "bear",
-    "why": "熊證張數前三的檔位中距現貨最近（470 點）→ 上破至此易殺熊"
+    "why": "熊證張數前三的檔位中距現貨最近（393 點）→ 上破至此易殺熊"
    },
    "attack_bull": {
     "band": "23900-23999",
     "oi": 688.0,
     "mid": 23950,
-    "dist_pts": -529.8,
+    "dist_pts": -607.0,
     "side": "bull",
-    "why": "牛證張數前三的檔位中距現貨最近（530 點）→ 回落至此易殺牛"
+    "why": "牛證張數前三的檔位中距現貨最近（607 點）→ 回落至此易殺牛"
    },
    "band_oi_note": "單帶街貨：牛 23500-23599＝735.7 < 熊 24900-24999＝874.7；總街貨：牛 2,610.6 < 熊 3,691.7。「單帶不稀疏」與「總量较少」是两件事，措辞不要混用",
-   "dist_to_bull_heavy_pts": 930.3,
-   "dist_to_bear_heavy_pts": 469.7,
+   "dist_to_bull_heavy_pts": 1007.5,
+   "dist_to_bear_heavy_pts": 392.5,
    "bull_6d_trend": "整體增加（中間有回落，+10.6%）",
    "bear_6d_trend": "整體減少（中間有反彈，-20.6%）",
    "bull_6d_net_pct": 10.6,
@@ -3553,51 +7182,50 @@
    "south_streak_capped": false
   },
   "technicals": {
-   "hsi_5d_change_pct": 4.51,
-   "ma5": 24234.65,
-   "ma10": 23695.58,
+   "hsi_5d_change_pct": 4.38,
+   "ma5": 24440.87,
+   "ma10": 23847.15,
    "recent_high_5d": 24871.92,
-   "recent_low_5d": 23347.03,
-   "window_bars": 29,
-   "recent_high": 24871.92,
-   "recent_low": 22803.77,
-   "spot_vs_ma5_pct": 1.01
+   "recent_low_5d": 23385.29,
+   "window_bars": 260,
+   "recent_high": 28056.1,
+   "recent_low": 22518.0,
+   "spot_vs_ma5_pct": 0.48
   },
   "retail_proxies": {
    "votes": {
     "cbbc": "偏多",
-    "south": "偏多",
-    "li_etf": "偏空"
+    "south": "偏多"
    },
-   "watch": {},
+   "watch": {
+    "li_etf": "偏多"
+   },
    "detail": [
     "① 牛熊證街貨占比（與模塊 9 同口径）：牛 53.5% vs 熊 46.5% → 散户偏多（附 bands 求和口径：牛 2,610.6 vs 熊 3,691.7；两个口径定义不同，不是结论翻转）；含发行商对冲、T+1 披露，纯度有限",
     "② 南向（港股通）最新 +18.56 億、連續 2 日流入 → 散户方向偏多（此为方向票；反向操作方向见表内「反向方向」列）。研报口径提示：南向的反向价值集中在**买端**（大幅流入后表现差），卖端更接近顺向 → 这一票纯度中等，最终胜率以我们自己的样本为准",
-    "③ 杠反 ETF **份額變化**：多方工具 -6.42% vs 空方工具 +9.24%（1 多 / 2 空）→ 散户偏空（正式票）"
+    "③ 杠反 ETF（**观察，不计入正式票**）：成交額放量 多方 1.79× vs 空方 0.75×（1 多 / 2 空，样本偏少）→ 方向提示偏多；份額差分就绪后才转为正式票（样本与口径都还在建立中，不说「纯度最高」这种话）"
    ],
    "crowd": "偏多",
    "contrarian_side": "偏空（反指：做空/避高开）",
    "li_detail": {
-    "long_mean": -6.416,
-    "short_mean": 9.236,
-    "basis": "units_chg_pct",
+    "long_mean": 1.79,
+    "short_mean": 0.75,
+    "basis": "turnover_ratio_vs_5d",
     "n_long": 1,
     "n_short": 2,
-    "formal": true,
-    "note": ""
+    "formal": false,
+    "note": "份額差分要等下一次运行（需兩個不同數據日的快照；上次快照日=2026-11-10）→ 本期先用成交額放量代理"
    },
-   "n_votes": 3,
+   "n_votes": 2,
    "agree": 2,
    "vote_detail": {
     "cbbc": "偏多",
-    "south": "偏多",
-    "li_etf": "偏空"
+    "south": "偏多"
    },
    "counts": {
-    "偏多": 2,
-    "偏空": 1
+    "偏多": 2
    },
-   "label": "偏多（正式票 3 票 = {'偏多': 2, '偏空': 1}，最大同向 2 票，达到 ≥2 票门槛）"
+   "label": "偏多（正式票 2 票 = {'偏多': 2}，最大同向 2 票，达到 ≥2 票门槛）"
   },
   "rates_curve": {
    "y10": 4.863999843597412,
@@ -3613,90 +7241,111 @@
   "ladder": {
    "resistances": [
     {
-     "level": 24652.0,
+     "level": 24761.0,
      "label": "開盤箱体上沿",
-     "dist_pts": 172.2,
-     "dist_pct": 0.7
+     "dist_pts": 204.0,
+     "dist_pct": 0.83
     },
     {
      "level": 24871.92,
      "label": "近5日最高",
-     "dist_pts": 392.1,
-     "dist_pct": 1.6
+     "dist_pts": 314.9,
+     "dist_pct": 1.28
     },
     {
      "level": 24949.5,
      "label": "熊證重貨帶(24900-24999)",
-     "dist_pts": 469.7,
-     "dist_pct": 1.92
+     "dist_pts": 392.5,
+     "dist_pct": 1.6
     },
     {
      "level": 24950.0,
      "label": "熊證攻擊目標(24900-24999)",
-     "dist_pts": 470.2,
-     "dist_pct": 1.92
+     "dist_pts": 393.0,
+     "dist_pct": 1.6
     }
    ],
    "supports": [
     {
-     "level": 24245.0,
-     "label": "開盤箱体下沿",
-     "dist_pts": -234.8,
-     "dist_pct": -0.96
+     "level": 24440.87,
+     "label": "MA5",
+     "dist_pts": -116.2,
+     "dist_pct": -0.47
     },
     {
-     "level": 24234.65,
-     "label": "MA5",
-     "dist_pts": -245.2,
-     "dist_pct": -1.0
+     "level": 24353.0,
+     "label": "開盤箱体下沿",
+     "dist_pts": -204.0,
+     "dist_pct": -0.83
     },
     {
      "level": 23950.0,
      "label": "牛證攻擊目標(23900-23999)",
-     "dist_pts": -529.8,
-     "dist_pct": -2.16
+     "dist_pts": -607.0,
+     "dist_pct": -2.47
     },
     {
-     "level": 23695.58,
+     "level": 23847.15,
      "label": "MA10",
-     "dist_pts": -784.2,
-     "dist_pct": -3.2
+     "dist_pts": -709.9,
+     "dist_pct": -2.89
     }
    ],
-   "spot": 24479.81
+   "spot": 24557.04
   },
-  "reversal_risk_score": 3,
+  "reversal_risk_score": 2,
   "reversal_clues": [
-   "ADR 同口径比較（4 只同時有常規盤與延展報價）：常規盤均值 -0.16% vs 延展均值 -0.07% → 基本持平（变化不足 0.15pp），**不得寫「明顯偏負/折價擴大」**；（全樣本 7 只的常規盤均值 -0.24% 口径不同，不可直接對比）",
+   "ADR 同口径比較（4 只同時有常規盤與延展報價）：常規盤均值 +0.12% vs 延展均值 +0.22% → 基本持平（变化不足 0.15pp），**不得寫「明顯偏負/折價擴大」**；（全樣本 7 只的常規盤均值 -0.10% 口径不同，不可直接對比）",
    "美股常規盤與盤後同向 → 开盘方向延续性较强",
-   "納指期貨 +0.10% 與 ADR 盤後均值折溢價 -0.07% 方向相反 → 大市与中概/科网权重背离，指数容易被权重股带偏",
    "基差為盤中口徑（basis_suspect=true），本期不用它判斷隔夜指向",
-   "上一交易日（2026-11-09）本身即為「高開低走」（跳空 +144 點、收盤較開盤 -177 點）→ 反轉形態剛在盤中演練過，今日重復同一形态的概率上升",
-   "昨日振幅 318 點 < 近5日均值 407 點（波動收縮）→ 容易走出區間震盪，突破後才谈趋势",
-   "恒指成交 1737.1 億港元，為近5日均量的 0.69 倍（縮量）→ 承接与抛压都有限，倾向拉锯",
+   "上一交易日（2026-11-10）本身即為「高開低走」（跳空 +172 點、收盤較開盤 -64 點）→ 反轉形態剛在盤中演練過，今日重復同一形态的概率上升",
+   "昨日振幅 204 點 < 近5日均值 407 點（波動收縮）→ 容易走出區間震盪，突破後才谈趋势",
+   "恒指成交 1781.8 億港元，為近5日均量的 0.75 倍（縮量）→ 承接与抛压都有限，倾向拉锯",
    "六日街貨：牛證增加、熊證減少 → 乐观拥挤，回落至牛證重貨帶易觸發多頭踩踏（高開低走催化）",
    "利率曲線：10Y-3M +82.9bp 為正 → 無「倒挂」一说（2Y 暫缺，2s10s 不判）"
   ]
  },
  "validation": {
   "notes": [
-   "採集時刻不在盤前窗（採集時恒指在盤中：今日漲跌幅為「進行中」口徑，預測與回填對應下一交易日開盤）"
+   "ADR 所屬美股交易日 ['2026-11-09'] 與本期基準日 2026-11-10 不一致（可能美股休市或行情陈旧，請複核隔夜口徑）",
+   "採集時刻不在盤前窗（採集時今日已收市：預測與回填對應下一交易日開盤）",
+   "本轮为 post_close 采集，正文出现「今日開盤/今日焦點」→ 已按口径改为「下一交易日（2026-11-11）」（渲染层定向替换，模型不遵守也照样纠正）"
   ]
  },
  "prediction_review": {
-  "markdown": "## 附錄：開盤預測回填\n\n目前尚無可回填的歷史預測（首次運行，或日 K 還未覆蓋預測日）。\n\n\n## 附錄：散戶反指勝率（与散户拥挤方向相反）\n\n已評估 **0 條**散户单边拥挤信号（另有 2 條待评估、0 條因方向分歧记为中性不下注），暂无可评估样本（需要跑过若干交易日后才有意义）。\n\n分方向看（样本小时仅记录）：\n\n> 口徑：散户方向由**代理投票**得出——① 牛熊證街貨占比（与模块 9 同口径；含发行商对冲、T+1）② 南向港股通（纯度中等，研报称反向价值集中在买端）③ 杠反 ETF 份額變化（份额差分就绪后才计入正式票，在此之前只用成交额放量做观察提示）。**≥2 张正式票同向**才记一个方向，否则中性、不下注、不进胜率样本。命中 = 目标交易日恒指收盘相对前收朝**散户方向的反面**变动。样本量小时只能当记录，不能当策略。\n> ⚠️ 出现连续两期牛熊街貨 as_of 相同的情况：T+1 披露滞后，该期的①号票沿用的是上期数值，统计里要按「未更新」看待。\n\n| 信号日 | 目标交易日 | 散户方向（票源） | 反向操作方向 | 牛證街貨 | 熊證街貨 | 牛/熊 | 南向最新(億) | 恒指当日涨跌% | 反指是否命中 |\n|---|---|---|---|---|---|---|---|---|---|\n| 2026-11-09 | 2026-11-10 | 偏多（2 票同向） {'cbbc': '偏多', 'south': '偏多'}｜街貨數據日 2026-11-09 | 偏空（反指做空/回避追高） | 2610.6 | 3691.7 | 0.707 | 18.56 | 待评估 | — |\n| 2026-11-10 | 2026-11-11 | 偏多（3 票同向） {'cbbc': '偏多', 'south': '偏多', 'li_etf': '偏空'}｜街貨數據日 2026-11-09（與上期相同＝未更新） | 偏空（反指做空/回避追高） | 2610.6 | 3691.7 | 0.707 | 18.56 | 待评估 | — |",
+  "markdown": "## 附錄：開盤預測回填（程式自動統計，非模型推演）\n\n**累計統計（n=1）**：方向命中率 100.0%（1/1）；路徑命中率 100.0%（1/1）；跳空區間命中率 0.0%（0/1）；全日區間命中率 100.0%（1/1）；跳空預測平均絕對誤差 57.2 點；實際出現反轉（高開低走/低開高走）的比例 100.0%；反轉概率 Brier 0.3025（判定正確 0/1）；實際出現區間震盪的比例 0.0%；震盪概率 Brier 0.0625（判定正確 1/1）\n\n| 預測日 | 預測方向 | 預測跳空(點) | 實際跳空(點) | 預測路徑 | 實際路徑 | 路徑 | 反轉概率 | 實際反轉 | 反轉Brier | 震盪概率 | 實際震盪 | 震盪Brier |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|\n| 2026-11-10 | 高開 | +80~+150 | +172 | 高開低走 | 高開低走 | ✓ | 0.45 | 是 | 0.302 | 0.25 | 否 | 0.062 |\n\n> 口徑：實際跳空 = 預測日恒指開盤 − 上一交易日收盤（點）。平開判定 |gap|≤30 點，區間震盪判定 |gap|≤120 點。路徑判定：先按跳空定「高開/低開/平開」，再按「收盤 vs 開盤」定「高走/低走」，兩者組合為四條路徑；|收盤−開盤|≤30 點記為區間震盪。反轉 = 高開低走 或 低開高走；Brier 為反轉概率的均方误差（0 完美，越小越好）。\n\n## 附錄：散戶反指勝率（与散户拥挤方向相反）\n\n已評估 **1 條**散户单边拥挤信号（另有 2 條待评估、0 條因方向分歧记为中性不下注）：**与散户反向**胜率 0/1 = 0.0%；顺散户方向胜率 1/1 = 100.0%（两者互补，若反指胜率明显>50%，说明散户拥挤方向是反向指标）\n\n分方向看（样本小时仅记录）：散户偏多：反指命中 0/1（0.0%）\n\n> 口徑：散户方向由**代理投票**得出——① 牛熊證街貨占比（与模块 9 同口径；含发行商对冲、T+1）② 南向港股通（纯度中等，研报称反向价值集中在买端）③ 杠反 ETF 份額變化（份额差分就绪后才计入正式票，在此之前只用成交额放量做观察提示）。**≥2 张正式票同向**才记一个方向，否则中性、不下注、不进胜率样本。命中 = 目标交易日恒指收盘相对前收朝**散户方向的反面**变动。样本量小时只能当记录，不能当策略。\n> ⚠️ 出现连续两期牛熊街貨 as_of 相同的情况：T+1 披露滞后，该期的①号票沿用的是上期数值，统计里要按「未更新」看待。\n\n| 信号日 | 目标交易日 | 散户方向（票源） | 反向操作方向 | 牛證街貨 | 熊證街貨 | 牛/熊 | 南向最新(億) | 恒指当日涨跌% | 反指是否命中 |\n|---|---|---|---|---|---|---|---|---|---|\n| 2026-11-09 | 2026-11-10 | 偏多（2 票同向） {'cbbc': '偏多', 'south': '偏多'}｜街貨數據日 2026-11-09 | 偏空（反指做空/回避追高） | 2610.6 | 3691.7 | 0.707 | 18.56 | +0.44 | ✗ |\n| 2026-11-10 | 2026-11-11 | 偏多（3 票同向） {'cbbc': '偏多', 'south': '偏多', 'li_etf': '偏空'}｜街貨數據日 2026-11-09（與上期相同＝未更新） | 偏空（反指做空/回避追高） | 2610.6 | 3691.7 | 0.707 | 18.56 | 待评估 | — |\n| 2026-11-10 | 2026-11-11 | 偏多（2 票同向） {'cbbc': '偏多', 'south': '偏多'}｜街貨數據日 2026-11-09（與上期相同＝未更新） | 偏空（反指做空/回避追高） | 2610.6 | 3691.7 | 0.707 | 18.56 | 待评估 | — |",
   "stats": {
-   "n": 0
+   "n": 1,
+   "direction_hit": 1,
+   "direction_rate": 100.0,
+   "gap_range_hit": 0,
+   "gap_range_n": 1,
+   "gap_range_rate": 0.0,
+   "day_range_hit": 1,
+   "day_range_n": 1,
+   "day_range_rate": 100.0,
+   "gap_mae": 57.2,
+   "path_hit": 1,
+   "path_n": 1,
+   "path_rate": 100.0,
+   "reversal_actual_rate": 100.0,
+   "reversal_brier": 0.3025,
+   "reversal_call_hit": 0,
+   "reversal_call_n": 1,
+   "osc_actual_rate": 0.0,
+   "osc_brier": 0.0625,
+   "osc_call_hit": 1,
+   "osc_call_n": 1
   },
   "retail_stats": {
-   "n": 0,
+   "n": 1,
    "contrarian_wins": 0,
-   "contrarian_rate": null,
+   "contrarian_rate": 0.0,
    "by_crowd": {
     "偏多": {
-     "n": 0,
+     "n": 1,
      "wins": 0,
-     "rate": null
+     "rate": 0.0
     },
     "偏空": {
      "n": 0,
@@ -3704,8 +7353,8 @@
      "rate": null
     }
    },
-   "follow_wins": 0,
-   "follow_rate": null,
+   "follow_wins": 1,
+   "follow_rate": 100.0,
    "pending": 2,
    "neutral": 0
   }
@@ -3713,28 +7362,31 @@
  "prediction_today": {
   "date": "2026-11-11",
   "direction": "高開",
-  "intraday": "高開低走",
-  "intraday_path": "高開低走",
-  "reversal_prob": 0.45,
-  "osc_prob": 0.25,
-  "gap_low": -80.0,
-  "gap_high": 20.0,
-  "base_low": 24040.0,
-  "base_high": 24860.0,
+  "intraday": "區間震盪",
+  "intraday_path": "區間震盪",
+  "reversal_prob": 0.4,
+  "osc_prob": 0.4,
+  "gap_low": -200.0,
+  "gap_high": 200.0,
+  "base_low": 24353.0,
+  "base_high": 24761.0,
   "path_probs": {
    "高開高走": 0.1,
    "高開低走": 0.3,
-   "低開高走": 0.15,
-   "低開低走": 0.2,
-   "區間震盪": 0.25
+   "低開高走": 0.1,
+   "低開低走": 0.1,
+   "區間震盪": 0.4
   },
-  "prob": 0.3,
-  "key_signal": "nq_futures",
-  "ref_close": 24448.95,
+  "prob": 0.4,
+  "key_signal": "es_futures",
+  "ref_close": 24557.04,
   "evaluated": false,
-  "run_phase": "intraday",
+  "run_phase": "post_close",
   "run_target_date": "2026-11-11",
   "filled_by_program": [],
-  "missing_required": []
+  "missing_required": [],
+  "consistency_notes": [
+   "本轮为 post_close 采集，正文出现「今日開盤/今日焦點」→ 已按口径改为「下一交易日（2026-11-11）」（渲染层定向替换，模型不遵守也照样纠正）"
+  ]
  }
 }
