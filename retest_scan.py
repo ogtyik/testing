@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import io
 import json
+import sys
 import numpy as np
 import pandas as pd
 
@@ -131,8 +132,11 @@ def pivot_lows(d: pd.DataFrame, i: int, lookback: int = LOOKBACK):
 
 
 def find_base(d: pd.DataFrame, i: int, atr: float) -> list:
-    """最近那次底部结构：枚举所有达标配对，按「右脚+破底+翻回 越新」排序取最优。
-    返回 {'feet','zone_low','zone_high','break_idx','reclaim_idx'} 或 None。
+    """最近那次底部结构：枚举所有达标配对，按「跨度长 → 两脚贴近 → 翻回/破底/右脚越新」排序。
+    返回达标结构的 **list**（可能为空），每个元素是
+    {'feet','zone_low','zone_high','break_idx','reclaim_idx'}。
+    2026-11-11：候选不足时也返回 []，不再返回 None——调用方一律
+    `find_base(...)[:MAX_BASE_CANDIDATES]`，返回 None 会在切片处 TypeError。
 
     注意：之前写成「最近的摆动低点必须当右脚，不行就返回 None」，结果 0/13 ——
     因为右脚不一定是最后一个分形低点（反弹后常出现略高的次要低点）。
@@ -152,7 +156,7 @@ def find_base(d: pd.DataFrame, i: int, atr: float) -> list:
         extra.add(int(lo0 + int(np.nanargmin(lows[lo0:hi0 + 1]))))
     piv = sorted(set(piv) | extra)
     if len(piv) < 2:
-        return None
+        return []          # 与「没找到」同一口径：空 list，不是 None
     found = []
     # 2026-11-07 修正：实测「右脚」偏差中位仅 +2 根、「破底日」+1 根，错的几乎全是**左脚**
     #（范围 −141~+55）。原因：左脚容差用固定 4.5% 价差，且在多个达标左脚里选了较近的。
@@ -461,12 +465,28 @@ def scan_retest_history(symbol: str, df: pd.DataFrame, min_bars: int = 120,
     """
     out = []
     n = len(df)
+    # 2026-11-11 补（同一类「会出错但不报错」，review 没点出但实测到了）：
+    #   调用方若忘记 parse_dates(['Date'])，D.iloc[k] 拿到的是 str，
+    #   下游 D.iloc[k].date() 会抛 AttributeError，而下面的 except 把它吞掉，
+    #   结果整只股票一条信号都没有、也不报错（SIRI 实测 359 根里 171 根这样被吞）。
+    #   ① 这里把 Date 统一成 datetime（本来就是 datetime 时是 no-op，不影响结果）；
+    #   ② 被吞掉的异常计数写一行 stderr，不再静默。
+    if 'Date' in df.columns and not pd.api.types.is_datetime64_any_dtype(df['Date']):
+        df = df.copy()
+        df['Date'] = pd.to_datetime(df['Date'], errors='coerce')
+    nerr, first_err = 0, None
     seen_sig = set()      # 按「结构签名」去重：同一段破底翻只留第一次触发
     last_k, last_kind = -10**9, None
     for i in range(min_bars, n):
         try:
-            r = scan_retest_long(symbol, df.iloc[:i + 1].reset_index(drop=True))
-        except Exception:
+            # 2026-11-11：去掉多余的 reset_index —— scan_retest_long 内部第一件事就是
+            # dropna(subset=[OHLC]).reset_index(drop=True)，外面这次 reset 等于每根 bar
+            # 多复制一份整表（n 根历史 → 白做多 n-min_bars 次全表拷贝）。
+            r = scan_retest_long(symbol, df.iloc[:i + 1])
+        except Exception as exc:
+            nerr += 1
+            if first_err is None:
+                first_err = '%r' % (exc,)
             continue
         if not r:
             continue
@@ -488,6 +508,10 @@ def scan_retest_history(symbol: str, df: pd.DataFrame, min_bars: int = 120,
         r['bars_to_last'] = n - 1 - k
         r['structure_sig'] = sig
         out.append(r)
+    if nerr:
+        # 不改变返回值（仍只返回成立的结构），但把「静默跳过」这件事说出来。
+        sys.stderr.write('[scan_retest_history] %s：%d/%d 根 bar 抛异常被跳过；首例 %s\n'
+                         % (symbol, nerr, max(1, n - min_bars), (first_err or '')[:120]))
     return out
 
 

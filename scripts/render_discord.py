@@ -21,6 +21,13 @@ COLOR_LONG = 0x00FF7F   # Spring Green
 COLOR_SHORT = 0xFF4444  # Red
 COLOR_NEUTRAL = 0xFFAA00  # Orange (for main embed)
 
+# Discord 硬限制：单个 embed field value <= 1024 字符、整条 embed <= 6000 字符。
+# 这里取 1000（留 24 余量，避免以后加表头又顶到上限）。
+FIELD_VALUE_LIMIT = 1000
+FENCE_OPEN = "```text\n"
+FENCE_CLOSE = "```"
+TRUNC_NOTE = "…（超出顯示上限，以下條目未顯示）\n"
+
 
 def fmt_mmdd(date_str: str) -> str:
     """Format YYYY-MM-DD to MM-DD."""
@@ -86,9 +93,33 @@ def build_group_lines(rows: List[Dict], direction: str, max_show: int = 10, with
 
 
 def build_field_value(rows: List[Dict], direction: str, with_detail: bool = False) -> str:
-    """Build Discord embed field value with code block."""
+    """Build Discord embed field value with code block.
+
+    2026-11-11：不再由调用方 `[:1000]` 硬切——硬切可能把结尾的 ``` 砍掉，
+    Discord 会显示成未闭合代码块（整条 embed 排版崩）。改成按行截断：
+    只保留能装下的整行，末尾加截断标记，代码块一定闭合。
+    """
     content = build_group_lines(rows, direction, with_detail=with_detail)
-    return f"```text\n{content}```"
+    return wrap_code_block(content)
+
+
+def wrap_code_block(content: str) -> str:
+    """包成 ```text 代码块，保证总长 <= FIELD_VALUE_LIMIT 且闭合。"""
+    body = FENCE_OPEN + content + FENCE_CLOSE
+    if len(body) <= FIELD_VALUE_LIMIT:
+        return body
+    # 按行截断：先给截断标记留位置，再逐行累加，取能装下的前缀行。
+    budget = FIELD_VALUE_LIMIT - len(FENCE_OPEN) - len(FENCE_CLOSE) - len(TRUNC_NOTE)
+    kept, used = [], 0
+    for ln in content.split('\n'):
+        add = len(ln) + 1                      # +1 是行尾换行
+        if used + add > budget:
+            break
+        kept.append(ln)
+        used += add
+    if not kept:                               # 极端情况：连一行都装不下
+        return FENCE_OPEN + TRUNC_NOTE.strip('\n') + FENCE_CLOSE
+    return FENCE_OPEN + '\n'.join(kept) + '\n' + TRUNC_NOTE + FENCE_CLOSE
 
 
 def create_discord_payload(scan_result: Dict[str, Any]) -> Dict[str, Any]:
@@ -165,7 +196,8 @@ def create_discord_payload(scan_result: Dict[str, Any]) -> Dict[str, Any]:
         field_value = build_field_value(rows, direction, with_detail=is_shelf)
         embed["fields"].append({
             "name": f"{title} ({len(rows)}檔)",
-            "value": field_value[:1000],
+            # build_field_value 已保证 <= FIELD_VALUE_LIMIT 且代码块闭合，这里不再硬切。
+            "value": field_value,
             "inline": False
         })
 

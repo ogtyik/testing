@@ -1511,6 +1511,10 @@ def main():
     parser.add_argument('--stage1-period', default=os.environ.get('HERMES_SCAN_STAGE1_PERIOD', '1mo'), help='Short lookback window used for liquidity screening')
     parser.add_argument('--stage1-batch', type=int, default=int(os.environ.get('HERMES_SCAN_STAGE1_BATCH', '90')), help='Batch size for stage1 liquidity download')
     parser.add_argument('--stage2-batch', type=int, default=int(os.environ.get('HERMES_SCAN_STAGE2_BATCH', '120')), help='Batch size for stage2 deep-history download')
+    # 2026-11-11：补 --stage2-period。之前本模块自己的 CLI 入口把周期硬编码成 '1y'，
+    # 本地直接跑 `python us_pattern_scan.py` 时 stage2_period 静默不生效，
+    # 与 run_scan.sh worker（读 STAGE2_PERIOD，值来自 HERMES_SCAN_STAGE2_PERIOD）口径不一致。
+    parser.add_argument('--stage2-period', default=os.environ.get('HERMES_SCAN_STAGE2_PERIOD') or os.environ.get('STAGE2_PERIOD', '1y'), help='Lookback window used for stage2 deep-history download')
     args = parser.parse_args()
 
     stderr_path = args.stderr_path
@@ -1566,7 +1570,7 @@ def main():
 
     for shard_idx, shard_symbols in enumerate(shard_lists, start=1):
         append_log(stderr_path, f"STAGE2_SHARD_START shard={shard_idx}/{len(shard_lists)} symbols={len(shard_symbols)}")
-        stage2, shard_miss = download_bars(shard_symbols, '1y', stderr_path, batch=args.stage2_batch, phase=f'STAGE2_SHARD_{shard_idx:02d}')
+        stage2, shard_miss = download_bars(shard_symbols, args.stage2_period, stderr_path, batch=args.stage2_batch, phase=f'STAGE2_SHARD_{shard_idx:02d}')
         shard_results, shard_long, shard_short = scan_stage2_dataset(stage2, mapped, stderr_path)
         deep_scan_count += len(stage2)
         miss2.update(shard_miss)
