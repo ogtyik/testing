@@ -70,7 +70,13 @@ def main():
                    'long_box_before_flip': r.get('long_box_before_flip'),
                    'bottom_left': r.get('bottom_left'), 'bottom_right': r.get('bottom_right'),
                    'break_date': r.get('break_date'), 'stage_top_date': r.get('stage_top_date'),
-                   'fib618': r.get('fib618'), 'zone_level': r.get('zone_level')}
+                   'fib618': r.get('fib618'), 'zone_level': r.get('zone_level'),
+                   # 底部时长/位置（2026-11-11 加分实验的特征口径，生产代码已同口径输出）
+                   'base_span_bars': r.get('base_span_bars'),
+                   'base_pos_in_range': r.get('base_pos_in_range'),
+                   'ref_bars': r.get('ref_bars'),
+                   'bump_span': r.get('bump_span'), 'bump_pos': r.get('bump_pos'),
+                   'bump_combo': r.get('bump_combo')}
             for mode, entry in (('close', C[k]), ('nextopen', O[k + 1] if k + 1 < n else np.nan)):
                 if not np.isfinite(entry) or entry <= 0:
                     continue

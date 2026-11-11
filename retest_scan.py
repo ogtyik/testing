@@ -71,6 +71,40 @@ BOX_MIN_OCCUPANCY = 0.34
 BOX_MIN_WIDTH_PCT = 2.0
 BOX_MAX_WIDTH_PCT = 13.0
 
+# ---- 底部时长 / 位置 / 组合加分（2026-11-11 用户定案：加进分数，但**不进共振计数**）----
+#   用户原话：「时长有加多一些的分，位置低也加分，但少一点，时长多位置又低的时候，
+#   有额外加分，但这些不算入之前的共振里」→ hit_levels / hit_confluence 一律不动。
+#   口径：span = 双底两脚之间的根数；
+#         pos = (两脚之间的最低 Low − 参考区间最低) / (参考区间最高 − 参考区间最低)，
+#         0 = 双底踩在区间最低点、1 = 双底顶在区间最高点；参考区间 = **触发那根 bar**
+#         往前 POS_REF_BARS 根（含当日）。
+#   实测依据（57 只历史 CSV / 826 条触发 / 可评 744 条（nextopen+20 日），
+#   2022-06-05 ~ 2026-11-04，复权价口径，examples/backtest_history.py）：
+#     时长档  <22 根 n=141 胜率 44% 均 −1.72% 大亏(<−10%) 13% | 22-36 56%/+1.13%
+#             37-56 64%/+3.41% | 57-87 59%/+1.95% | ≥88 63%/+4.92%
+#     位置档  0-0.105 n=185 54%/+0.50% 大亏 17% | 0.105-0.217 57%/+2.65%
+#             0.217-0.412 n=185 69%/+4.52% 大亏 3% | 0.412-0.65 56%/+0.70%
+#             >0.65 n=40 32%/−1.21%
+#     组合    横 ≥88 根 且 pos ≤0.35：n=143 64%/+5.18%；横 ≥88 根 且 pos 0.35-0.65：只有 7 条；
+#             横 ≥88 根 且 pos >0.65：样本 0 条 → 「长横盘能救高位」这条无法验证。
+#   加分前后（同 744 条，按分数取前 200 条）：胜率 62%→68%、平均 +2.92%→+4.74%；
+#   分数与 20 日前景的 Spearman +0.104→+0.142。换入 53 条里换入组 66%/+6.19%、换出组 43%/−0.67%。
+#   ⚠ 档位是在这 744 条里挑的（样本内），只按 2024-07-01 切两半粗查过：改善几乎全在后半 727 条
+#     （前半只有 17 条可评，四方案全 35%/−3.06% 无差别）→ **没有真正的样本外验证**。
+#   ⚠ 分数会整体抬高（加分中位 +10、最大 +26）→ 原来按「分数 ≥85」划的口径会变松
+#     （同样本里 ≥85 从 154 条变 321 条），要维持原规模得把门槛挪到 ≈105。
+POS_REF_BARS = 250            # 位置参考窗口：触发日往前 N 根 bar（含当日）的高低区间
+POS_REF_MIN_BARS = 120        # 参考窗口不足 N 根 → 位置不可信，不加不扣（744 条里只有 1 条）
+SPAN_TIER_BARS = (22, 37, 57, 88)      # 时长档位（根），越高档给越多
+SPAN_TIER_PTS = (3.0, 6.0, 9.0, 12.0)
+POS_TIER_PTS = ((0.105, 6.0), (0.217, 5.0), (0.412, 4.0), (0.65, 1.0))   # 越低越多（用户口径）
+POS_HIGH_PTS = -4.0           # 双底低点在区间上沿（pos > 0.65）：更像见顶后的反弹，扣分
+COMBO_SPAN_BARS = 88          # 组合加分：横得够久 且 位置够低 → 额外加
+COMBO_POS_LOW = 0.35
+COMBO_LOW_PTS = 8.0
+COMBO_POS_MID = 0.65
+COMBO_MID_PTS = 3.0           # 这一档样本只有 7 条，证据最弱
+
 
 def _roundv(x, nd=2):
     """安全四舍五入：None / 非有限值（含 0.0）一律按原值处理，不用 `x or nan` 那种假值写法。"""
@@ -79,6 +113,70 @@ def _roundv(x, nd=2):
     except (TypeError, ValueError):
         return None
     return round(v, nd) if np.isfinite(v) else None
+
+
+def base_span_pos(d: pd.DataFrame, feet, i_touch: int,
+                  ref_bars: int = POS_REF_BARS, min_ref: int = POS_REF_MIN_BARS):
+    """双底「横向时长」与「在参考区间里的位置」。
+    返回 (span_bars, pos_in_range 或 None, n_ref_bars)。
+    与 2026-11-11 加分实验（feat_position.py）逐格同口径：区间以**触发那根 bar**收尾并含当日。"""
+    li, lj = int(feet[0][0]), int(feet[1][0])
+    span = lj - li
+    k = int(i_touch)
+    lo0 = max(0, k - int(ref_bars))
+    n_ref = k - lo0 + 1
+    if lj < li or n_ref < int(min_ref):
+        return span, None, n_ref
+    ref_hi = float(np.nanmax(d['High'].iloc[lo0:k + 1].to_numpy()))
+    ref_lo = float(np.nanmin(d['Low'].iloc[lo0:k + 1].to_numpy()))
+    base_low = float(np.nanmin(d['Low'].iloc[li:lj + 1].to_numpy()))
+    if not (np.isfinite(ref_hi) and np.isfinite(ref_lo) and np.isfinite(base_low)) or ref_hi <= ref_lo:
+        return span, None, n_ref
+    return span, (base_low - ref_lo) / (ref_hi - ref_lo), n_ref
+
+
+def span_bump(span_bars) -> float:
+    """双底横向时长加分：横得越久给分越多（档位见 SPAN_TIER_BARS 注释的实测表）。"""
+    try:
+        s = float(span_bars)
+    except (TypeError, ValueError):
+        return 0.0
+    if not np.isfinite(s):
+        return 0.0
+    pts = 0.0
+    for th, p in zip(SPAN_TIER_BARS, SPAN_TIER_PTS):
+        if s >= th:
+            pts = p
+    return pts
+
+
+def pos_bump(pos) -> float:
+    """双底位置加分：离区间低点越近给越多，贴区间高点扣分；位置算不出来 → 不加不扣。"""
+    try:
+        p = float(pos)
+    except (TypeError, ValueError):
+        return 0.0
+    if not np.isfinite(p):
+        return 0.0
+    for th, pts in POS_TIER_PTS:
+        if p <= th:
+            return pts
+    return POS_HIGH_PTS
+
+
+def combo_bump(span_bars, pos) -> float:
+    """组合加分：横得久 ∧ 位置低 → 额外加（用户：大底部出现后后期上涨空间大）。"""
+    try:
+        s, p = float(span_bars), float(pos)
+    except (TypeError, ValueError):
+        return 0.0
+    if not (np.isfinite(s) and np.isfinite(p)) or s < COMBO_SPAN_BARS:
+        return 0.0
+    if p <= COMBO_POS_LOW:
+        return COMBO_LOW_PTS
+    if p <= COMBO_POS_MID:
+        return COMBO_MID_PTS
+    return 0.0
 
 
 def box_before_break(d: pd.DataFrame, brk_idx: int, lookback: int = 120):
@@ -677,6 +775,13 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs):
     age = i - int(hit['k'])
     score += (6.0 if age <= 5 else 3.0 if age <= 15 else 0.0 if age <= 30
               else -8.0 if age <= 60 else -14.0)   # 到位但很旧的信号要扣分
+    # ---- 底部时长 / 位置 / 组合加分（2026-11-11 用户定案：只加到分数，**不进 conf**）----
+    #      conf 与 CONF_BONUS 在这之后不再改动 → hit_levels / hit_confluence 保持原口径。
+    base_span, base_pos, n_ref_bars = base_span_pos(d, bs['feet'], int(hit['k']))
+    bump_s = span_bump(base_span)
+    bump_p = pos_bump(base_pos)
+    bump_x = combo_bump(base_span, base_pos)
+    score += bump_s + bump_p + bump_x
     # ---- 回调段速度 vs 前面上涨段速度、回调段量能（2026-11-07 新增，**先不进分数**）
     #      用户假设：回调慢=有减速迹象=好；回调缩量=好。先当独立特征跑回测，验证后再决定权重。
     closes_all = d['Close'].astype(float).to_numpy()
@@ -753,6 +858,10 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs):
             'trendline_top_date': None if not ch else str(D.iloc[ch['top_i']].date()),
             'atr': round(atr, 4),
             'hit_levels': '+'.join(conf), 'hit_confluence': len(conf),
+            # 底部时长/位置（加分依据；不进共振，所以 conf 计数不变）
+            'base_span_bars': int(base_span), 'base_pos_in_range': _roundv(base_pos, 3),
+            'ref_bars': int(n_ref_bars),
+            'bump_span': bump_s, 'bump_pos': bump_p, 'bump_combo': bump_x,
             'touch_kind': hit['kind'],
             'bars_since_touch': int(i - hit['k']), 'flat_pen_pct': flat_pen_pct,
             'all_bear_pullback': bool(flag_vals.get('all_bear_pullback')),

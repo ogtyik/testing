@@ -242,7 +242,7 @@ def download_bars(symbols, period, stderr_path, batch=200, phase='DOWNLOAD'):
                         tickers=tickers,
                         period=period,
                         interval='1d',
-                        auto_adjust=False,
+                        auto_adjust=True,   # 2026-11-11：线上扫描改前复权（与 fetch_history.py / 回测同口径）
                         group_by='ticker',
                         progress=False,
                         threads=False,
