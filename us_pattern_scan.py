@@ -1128,7 +1128,13 @@ def scan_stage2_dataset(stage2, mapped, stderr_path):
                 results.append(short_r)
                 short_count += 1
         except Exception as e:
-            append_log(stderr_path, f"SCAN_ERROR {ys} {e}\\n{traceback.format_exc()}")
+            # 修（2026-11-11 第三轮 review）：原来写的是两个反斜杠 + n，f-string 不会把它变成换行，
+            # 于是日志里留下一个看得见的 "\n"，SCAN_ERROR 那一行和 traceback 的第一行
+            # "Traceback (most recent call last):" 粘在同一行上（traceback 自己带的换行还是换行，
+            # 但条目切分就废了：按行 grep SCAN_ERROR / ^Traceback、按条目解析都会错行）。
+            # 改成真换行：第一行只剩 "[时间] SCAN_ERROR …"，traceback 从下一行开始；
+            # rstrip() 去掉 traceback 自带的结尾换行，免得每条错误后面多一行空条目。
+            append_log(stderr_path, f"SCAN_ERROR {ys} {e}\n{traceback.format_exc().rstrip()}")
     return results, long_count, short_count
 
 

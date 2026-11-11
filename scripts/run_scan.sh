@@ -284,7 +284,6 @@ export WORKER_DIRS_JOINED FAILURES
 import json
 import os
 import sys
-import pickle
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -419,14 +418,13 @@ for row in results:
     deduped.append(row)
     seen_symbols.add(row['symbol'])
 
-# ========== 新增：載入所有 stage2 pickle ==========
-stage2_data = {}
-for worker_dir in worker_dirs:
-    for pkl_path in worker_dir.glob('shard_*_data.pkl'):
-        with open(pkl_path, 'rb') as f:
-            shard_data = pickle.load(f)
-            stage2_data.update(shard_data)
-# ================================================
+# 修（2026-11-11 第三轮 review）：这里原来把每个 worker 写的 shard_*_data.pkl 全部
+# pickle.load 进 stage2_data，但**整个文件后面再没有任何一处用到 stage2_data** ——
+# 视觉分析（nvidia_vision_analyzer）2026-11-07 已从流程移除，它是这份数据的唯一消费者。
+# 于是每次运行都白把全市场 stage2（每只一根 DataFrame，最多 ~2500 只 × 170 根 OHLCV）
+# 读进聚合进程的内存，峰值白涨一截，还拖慢聚合步。删掉这段读。
+# 注：worker 侧仍然写 shard_*_data.pkl（那是 artifact 里的离线回放素材，
+# shelf_scan.py --local-data 能直接吃这份 pickle），只是聚合步不再把它读回来。
 
 # 视觉分析（nvidia_vision_analyzer）已按用户 2026-11-07 要求从流程移除：
 #   该模块不在纯净包内，之前每次运行都会 print「Visual analysis error: No module named ...」，

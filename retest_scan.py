@@ -550,6 +550,20 @@ def risk_flags_at(d: pd.DataFrame, i: int, bs: dict, top: int, atr: float, hit_k
     return len(hit_names), hit_names, vals
 
 
+def _raw_row_of(df: pd.DataFrame, date_str: str, fallback: int) -> int:
+    """把 trigger_date 反查回**调用方那份 df** 的行位置（日期重复时取最后一次；查不到退回 fallback）。"""
+    if 'Date' not in df.columns:
+        return fallback
+    try:
+        target = pd.Timestamp(str(date_str)).normalize()
+    except (ValueError, TypeError):
+        return fallback
+    col = pd.to_datetime(df['Date'], errors='coerce')
+    mask = (col.dt.normalize() == target).to_numpy()
+    pos = np.flatnonzero(mask)
+    return int(pos[-1]) if len(pos) else fallback
+
+
 def scan_retest_history(symbol: str, df: pd.DataFrame, min_bars: int = 120,
                         dedup_within: int = 15) -> list:
     """走完整段历史，把**每一个**成立过的触发日都列出来（供回测/复盘）。
@@ -558,7 +572,8 @@ def scan_retest_history(symbol: str, df: pd.DataFrame, min_bars: int = 120,
     同一段结构里连续几天都会触发，故用 dedup_within（N 根内同一 zone_kind 只留第一次
     = 最早触发那天，也就是价格第一次碰到水平的那天）。
     返回按触发日升序的 list[dict]，每条多两个字段：
-      trigger_index       触发日在 df 里的行号
+      trigger_index       触发日在**传进来的这份 df** 里的行位置（回测按这个位置去 df 的
+                          Open/Close 数组取前向收益，所以必须是原始那份的行位置）
       bars_to_last        距数据末端还有几根（回测时用来判断前向数据够不够）
     """
     out = []
@@ -602,8 +617,17 @@ def scan_retest_history(symbol: str, df: pd.DataFrame, min_bars: int = 120,
             continue
         seen_sig.add(sig)
         last_k, last_kind = k, kind
-        r['trigger_index'] = k
-        r['bars_to_last'] = n - 1 - k
+        # 修（2026-11-11 第三轮 review · 潜在错位）：上面的 k = r['trigger_idx'] 是
+        # scan_retest_long 内部 **dropna(OHLC).reset_index 之后那份表** 的行号（去重用它在
+        # 清洗口径下前后一致，没问题）；但原来把它直接写进 trigger_index/bars_to_last，
+        # 而 trigger_index 的下游（examples/backtest_history.py）拿它去**调用方那份原始 df**
+        # 的 Open/Close 数组按位置取前向收益。两份表只在「没有任何一根 bar 的 OHLC 缺失」
+        # 时才等价 —— 只要有一份 NaN，整段索引就前移一位以上，取到的是别的日期的收益，
+        # 且不报错（现有 57 只 history CSV 实测无 NaN，所以历史上没受影响；这是保险）。
+        # 现在用 trigger_date 反查原始那份 df 的行位置，查不到才退回清洗口径的 k。
+        k_raw = _raw_row_of(df, r['trigger_date'], k)
+        r['trigger_index'] = k_raw
+        r['bars_to_last'] = n - 1 - k_raw
         r['structure_sig'] = sig
         out.append(r)
     if nerr:
@@ -840,7 +864,14 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs):
             'pullback_date': pullback_dt.strftime('%Y-%m-%d'),
             'price': round(float(d['Close'].iloc[i]), 2),
             'volume_feature': '缩量整理' if hit['tight'] else '量平/放量',
-            'slowdown_feature': ('踩线未破' if hit['kind'] == 'trendline' else '破线收回') + ('+假摔' if deep else ''),
+            # 修（2026-11-11 第三轮 review · 死代码）：条件原来写 hit['kind'] == 'trendline'，
+            # 但 levels 里的键只有 chip_mid / chip_top / flat_top / fib618 / prior_high /
+            # asc_trendline —— 2026-11-07 把「下降趋势线当支撑」撤掉后 'trendline' 这个取值
+            # 就不存在了，条件恒 False，这个字段永远等于「破线收回」。
+            # 后半 '+假摔' 同样是死的：too_deep 为真时在上面已经 return None，
+            # 能走到这一行的 deep 必为假。
+            # 现按现存键判定：踩的是上升通道下轨且没破（SUPPORT_BROKEN 已排除破线）→ 踩线未破。
+            'slowdown_feature': '踩线未破' if hit['kind'] == 'asc_trendline' else '破线收回',
             'recent_windows': windows,
             '_sort_pullback': pullback_dt, '_sort_event': event_dt, '_sort_confirm': confirm_dt,
             'trigger_date': str(D.iloc[hit['k']].date()), 'trigger_idx': int(hit['k']),
@@ -1062,7 +1093,11 @@ def render_shelf_chart(rows_or_df, row, png_path):
                 ax.axhline(v, color=color, ls='--', lw=1.0, label=label)
             hline(row.get('fib618'), '#e07b00', 'fib 0.618')
             hline(row.get('trendline_now'), '#7b0000', 'trendline(now)')
-            hline(row.get('zone'), '#00703c', 'retest zone')
+            # 修（2026-11-11 第三轮 review）：原来传的是 row['zone']，那是文本
+            # 「当日低-当日高」（形如 '12.34-56.78'，给 md 表格显示用的），float() 必抛
+            # ValueError，被 hline 里的 except 吞掉 —— 这条线在图上从来没出现过。
+            # 改传浮点的触发水平 zone_level（Excel 里也有这列：触发水平）。
+            hline(row.get('zone_level'), '#00703c', 'retest level')
             hline(row.get('zone_low'), '#0050a0', 'base zone low')
             hline(row.get('zone_high'), '#0050a0', 'base zone high')
             hline(row.get('stop'), '#666666', 'stop')

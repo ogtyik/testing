@@ -17,6 +17,7 @@ HTML 解析对 TSLA(2024)/棉花(2023-2024) 完全对不上）。
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import pickle
 import sys
@@ -129,9 +130,13 @@ def main(argv=None) -> int:
 
     man = pd.DataFrame(summary)
     man.to_csv(out_dir / 'manifest.csv', index=False)
-    (out_dir / 'manifest.json').write_bytes(pickle.dumps({
+    # 修（2026-11-11 第三轮 review）：文件名叫 manifest.json，内容原来是 pickle 二进制 ——
+    # 任何 json.load / jq / Actions 上直接看都会炸，等于这份 artifact 的清单不可读。
+    # 改成真 JSON（同名 .pkl 那份仍按 pickle 写，那才是给离线回放用的二进制）。
+    (out_dir / 'manifest.json').write_text(json.dumps({
         'generated_at_utc': pd.Timestamp.utcnow().isoformat(),
-        'targets': [list(t) for t in targets], 'summary': summary}))
+        'targets': [list(t) for t in targets], 'summary': summary},
+        ensure_ascii=False, indent=2), encoding='utf-8')
     print('\nSUMMARY')
     print(man.to_string(index=False))
     ok = sum(1 for s in summary if s['status'] == 'OK')
