@@ -42,6 +42,10 @@ on:
         options:
           - 'retest_scan'
           - 'us_pattern_scan'
+      short_mirror:
+        description: '做空镜像：同一标的在上下翻转的 K 线上再跑一遍（1=开，0=关；阈值与权重沿用多头原值）'
+        required: false
+        default: '1'
       shelf_scan_charts:
         description: 'shelf_scan: 是否渲染标注 PNG（1=是）'
         required: false
@@ -63,6 +67,9 @@ jobs:
       HERMES_SCAN_WORKER_STAGGER: ${{ github.event.inputs.worker_stagger || '0.5' }}
       HERMES_SCAN_STAGE2_SHARDS_PER_WORKER: '1'
       SHELF_SCAN_MODULE: ${{ github.event.inputs.scanner_module || 'retest_scan' }}
+      # 做空镜像开关：retest_scan 在 import 时读它（缺省=开）。run_scan.sh 不重新赋值，
+      # 所以 workflow 的 env 会一路继承给 worker 的 python 进程，不必在 shell 里 export。
+      HERMES_SCAN_SHORT_MIRROR: ${{ github.event.inputs.short_mirror || '1' }}
       SHELF_SCAN_CHARTS: ${{ github.event.inputs.shelf_scan_charts || '1' }}
       NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
     steps:

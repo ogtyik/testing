@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import sys
 import numpy as np
 import pandas as pd
@@ -397,7 +398,8 @@ def descending_channel(d: pd.DataFrame, i: int, atr: float):
     return best
 
 
-def ascending_channel(d: pd.DataFrame, i: int, atr: float, lookback: int = ASC_TL_LOOKBACK):
+def ascending_channel(d: pd.DataFrame, i: int, atr: float, lookback: int = ASC_TL_LOOKBACK,
+                      flip: bool = False):
     """上升支撑线（用户 2026-11-07）：**不看最近的上升低点，看长时间跨度的相对低点**，
     连线的触点越多越准。做法：取窗口内的长期相对低点（±ASC_TL_PIVOT_NBR 根内最低），
     枚举点对定正斜率直线，要求在**不同月份簇**里至少 ASC_TL_MIN_TOUCHES 个触点，
@@ -425,7 +427,13 @@ def ascending_channel(d: pd.DataFrame, i: int, atr: float, lookback: int = ASC_T
                 continue
             line_now = pa + m * (i - ja)
             price_now = float(d['Low'].iloc[i])
-            if line_now <= 0 or line_now > price_now * 1.05:
+            if flip:
+                # 做空镜像：这条线在翻转帧上找的是「下降压力线」（真实口径），要在现价**上方**
+                # 附近。守卫与 5% 容忍都跟着翻边：负价格下 line_now<=0 会把它整条判死（= 做空侧
+                # 直接丢掉权重最高的 13 分水平），price*1.05 要写成 price*0.95 才是精确镜像。
+                if line_now >= 0 or line_now > price_now * 0.95:
+                    continue                 # 压力线应在价格上方（略允许刺穿）
+            elif line_now <= 0 or line_now > price_now * 1.05:
                 continue                     # 支撑线应在价格下方（略允许刺穿）
             if abs(line_now - price_now) / atr > ASC_TL_NEAR_ATR:
                 continue
@@ -446,13 +454,16 @@ def ascending_channel(d: pd.DataFrame, i: int, atr: float, lookback: int = ASC_T
     return best
 
 
-def prior_break_exists(d: pd.DataFrame, base_: dict, ch, i: int):
+def prior_break_exists(d: pd.DataFrame, base_: dict, ch, i: int, flip: bool = False):
     """翻回之后是否已「打破前高和趋势线」：**两条路任一成立即通过**（2026-11-10 用户确认保留此口径）。
 
     ① 收盘升破下降通道线（有下降通道时先试这条，命中就返回该日 —— 不必碰过前高）；
     ② 收盘升破「破底窗口内的最高点」win_hi（窗口 = 右脚前 LOOKBACK 根，容差 0.5%）。
     所以「只破通道线、win_hi 从未收盘破」也会通过：2026-11-10 run 42790746586 榜上 20 只里
     15 只属此类（ENVA win_hi 267.45、COF 228.14 均从未收盘破）。想收紧成只认②见 HANDOFF §5.12。
+
+    flip=True（做空镜像）：在翻转帧上跑，win_hi 变成「窗口内最低点」，0.5% 容差要跟着翻边成
+    *(1+0.005)，否则做空侧会比多头的镜像更严。
     """
     closes = d['Close'].astype(float).to_numpy()
     highs = d['High'].astype(float).to_numpy()
@@ -462,22 +473,52 @@ def prior_break_exists(d: pd.DataFrame, base_: dict, ch, i: int):
         if above:
             return above[0]
     win_hi = float(np.nanmax(highs[max(0, base_['feet'][-1][0] - LOOKBACK):base_['feet'][-1][0] + 1]))
-    above = [j for j in range(r + 1, i + 1) if closes[j] > win_hi * (1 - 0.005)]
+    tol = (1 + 0.005) if flip else (1 - 0.005)
+    above = [j for j in range(r + 1, i + 1) if closes[j] > win_hi * tol]
     return above[0] if above else None
 
 
-def risk_flags_at(d: pd.DataFrame, i: int, bs: dict, top: int, atr: float, hit_k: int):
+# 做空镜像专用的风险标记**显示名**映射（判定逻辑在 risk_flags_at 里已 flip-aware，
+# 这里只把名字换成镜像的那一面；R1/R3/R4/R8 四条本身对称，不改名）。
+FLIP_FLAG_NAME = {
+    'R2_均线过陡': 'R2_均线过陡(向下)',
+    'R5_离52周高太远': 'R5_离52周低太远',
+    'R6_前段涨幅过大': 'R6_前段跌幅过大',
+    'R7_RSI偏高': 'R7_RSI偏低',
+    'R9_近两月已大涨': 'R9_近两月已大跌',
+    'R10_回调阴线实体偏大': 'R10_回调阳线实体偏大',
+}
+
+
+def risk_flags_at(d: pd.DataFrame, i: int, bs: dict, top: int, atr: float, hit_k: int,
+                  flip: bool = False):
     """触发日当时的「质量风险标记」（只用触发日及之前的数据，不看未来）。
 
     2026-11-07 由 1,615 条历史信号回测得出：标记越少越好，0 个的组 69% 胜率 / 大亏 1%，
     4 个以上的组大亏率 20%。检验做了两重互验（按时间切、按标的切一半）方向都一致。
     返回 (命中标记数, 标记名列表, 各特征值 dict)。
+
+    flip=True（做空镜像）：**阈值原值不动**，把方向敏感的读数按真实价格口径重算后取反，
+    使「同一形态在两个方向上得到同一组标记」。具体做法见下面 flip 分支里的逐条注释。
     """
     C = d['Close'].astype(float).to_numpy()
     H = d['High'].astype(float).to_numpy()
     L = d['Low'].astype(float).to_numpy()
     V = d['Volume'].astype(float).to_numpy() if 'Volume' in d.columns else np.zeros(len(d))
     O = d['Open'].astype(float).to_numpy()
+    if flip:
+        # 本函数里 hi52/lo52、MA50、成交量、ATR 这些「绝对量」在翻转帧上不可比（价格在翻转帧
+        # 里是负数）。先把价格列还原成真实正值（Volume/Date 不受影响），再只把**方向敏感**的
+        # 读数取反（_sv）。多头路径不进这个分支 → 数值逐字节不变。
+        C = -C
+        H = -H
+        L = -L
+        O = -O
+
+    def _sv(x):
+        """方向敏感读数的镜像：多头原样返回；做空取反（阈值仍写多头原值 → 语义对称）。"""
+        return x if not flip else -x
+
     c = float(C[i])
     look = min(i + 1, 252)
     hi52 = float(np.nanmax(H[i - look + 1:i + 1]))
@@ -491,28 +532,42 @@ def risk_flags_at(d: pd.DataFrame, i: int, bs: dict, top: int, atr: float, hit_k
         d14 = np.diff(C[i - 14:i + 1])
         g = np.clip(d14, 0, None).mean(); ls = -np.clip(d14, None, 0).mean()
         rsi = 100.0 - 100.0 / (1.0 + g / max(ls, 1e-9))
-    leg_top = float(np.nanmax(H[bs['break_idx']:top + 1])) if top >= bs['break_idx'] else np.nan
-    leg_gain = (leg_top / max(float(L[bs['break_idx']]), 1e-9) - 1) * 100 if np.isfinite(leg_top) else np.nan
+    if flip:
+        # R7：做空的「超买」= 真实超卖 → 镜像读数 = 100 − 真实 RSI（在翻转帧上直接算也是这个值）。
+        rsi = (100.0 - rsi) if np.isfinite(rsi) else np.nan
+    # R6：多头看「破底点到阶段顶这段涨了多少」；做空镜像 = 这段跌了多少（取反后为正）。
+    if top >= bs['break_idx']:
+        leg_top = (float(np.nanmin(L[bs['break_idx']:top + 1])) if flip
+                   else float(np.nanmax(H[bs['break_idx']:top + 1])))
+    else:
+        leg_top = np.nan
+    leg_base = float(H[bs['break_idx']] if flip else L[bs['break_idx']])
+    leg_gain = _sv((leg_top / max(leg_base, 1e-9) - 1) * 100) if np.isfinite(leg_top) else np.nan
     bb = np.nan
     all_bear = False
     if top < hit_k:
         body = np.abs(C - O)[top + 1:hit_k + 1]
         sgn = np.sign(C[top + 1:hit_k + 1] - O[top + 1:hit_k + 1])
+        if flip:
+            # R10 / 全阴线：做空的「不利实体」= 回调段里的真实阳线 → 阴阳两桶对调。
+            sgn = -sgn
         bear = body[sgn < 0]; bull = body[sgn > 0]
         if len(bear) and len(bull) and float(np.nanmean(bull)) > 0:
             bb = float(np.nanmean(bear) / np.nanmean(bull))
         elif len(bear) and not len(bull):
             all_bear = True                   # 回调段一根阳线都没有 → 后续按惩罚处理
+    # R5：多头比「离 52 周高多远」；做空镜像比「离 52 周低多远」（取反后仍写成 < -20）。
+    anchor52 = lo52 if flip else hi52
     vals = {
         'range52_pct': (hi52 / lo52 - 1) * 100 if lo52 else np.nan,
-        'ma50_slope60_pct': (m50 / m50_prev - 1) * 100 if np.isfinite(m50) and m50_prev else np.nan,
+        'ma50_slope60_pct': _sv((m50 / m50_prev - 1) * 100) if np.isfinite(m50) and m50_prev else np.nan,
         'vol_trend': (v20 / v60) if np.isfinite(v20) and np.isfinite(v60) and v60 > 0 else np.nan,
         'atr_pct': atr / c * 100 if c else np.nan,
-        'dist_hi52_pct': (c / hi52 - 1) * 100 if hi52 else np.nan,
+        'dist_hi52_pct': _sv((c / anchor52 - 1) * 100) if anchor52 else np.nan,
         'leg_gain_pct': leg_gain,
         'rsi14': rsi,
         'adv20m': float(np.nansum(V[i - 19:i + 1] * C[i - 19:i + 1])) / 20 / 1e6 if i >= 19 else np.nan,
-        'ret60_pct': (c / float(C[i - 60]) - 1) * 100 if i >= 60 else np.nan,
+        'ret60_pct': _sv((c / float(C[i - 60]) - 1) * 100) if i >= 60 else np.nan,
         'bear_bull_body': bb,
         'all_bear_pullback': all_bear,
     }
@@ -546,6 +601,12 @@ def risk_flags_at(d: pd.DataFrame, i: int, bs: dict, top: int, atr: float, hit_k
               'R10_回调阴线实体偏大')
     hit_names = [k for k in ACTIVE if names_all.get(k)]
     shown = [k for k, v in names_all.items() if v]
+    if flip:
+        # 做空镜像下这六条的**判定语义**已经翻过来了（均线向下、离 52 周低点太远、
+        # 前段是跌、近两月已大跌、回调里是阳线、RSI 偏低）。键名不改（ACTIVE 仍按原键取），
+        # 只把写进结果的显示名换成对应的那一面，免得报告里挂着一个反着的名字。
+        hit_names = [FLIP_FLAG_NAME.get(k, k) for k in hit_names]
+        shown = [FLIP_FLAG_NAME.get(k, k) for k in shown]
     vals['_flags_all'] = shown
     return len(hit_names), hit_names, vals
 
@@ -637,10 +698,67 @@ def scan_retest_history(symbol: str, df: pd.DataFrame, min_bars: int = 120,
     return out
 
 
-def scan_retest_long(symbol: str, df: pd.DataFrame) -> dict | None:
-    d = df.dropna(subset=['Open', 'High', 'Low', 'Close']).reset_index(drop=True)
-    if len(d) < 120:
-        return None
+# ===================== 做空镜像（2026-11-11 用户：「把做空的镜像也做出来」）=====================
+# 做法：把 OHLC 上下翻转（Open/Close 取负、High=-Low、Low=-High；Date/Volume 原样），
+#       在翻转帧上跑**同一套多头判定**，最后把输出里的价格取负还原成真实口径。
+# 这样阈值、权重、共振、S1 加分全部沿用多头原值，不存在第二套逻辑；实测逐函数核对后，
+# 只有四处「乘以价格的容差 / 判正负价的守卫」在负价帧上会走偏，已在这四个函数里加
+# flip 分支改成对称写法：ascending_channel、flat_region_before、prior_break_exists、
+# _eval_base 的 MAX_DROP_FROM_TOP；外加 risk_flags_at 的方向敏感读数。
+# 其余（ATR、find_base、stage_top、too_deep、prior_up_leg、通道几何、fib、base_span_pos
+# 的 pos→1-pos、RSI→100-RSI、阴阳实体比）在纯取负下自动等价于镜像，已逐个验证。
+SHORT_MIRROR = os.environ.get('HERMES_SCAN_SHORT_MIRROR', '1').strip().lower() not in ('0', 'off', 'no', 'false', '')
+# 输出里「是价格」的字段：做空行取负。注意 atr / flat_height / flat_pen_pct 是幅度或百分比，不取负。
+MIRROR_PRICE_KEYS = ('price', 'zone_level', 'stage_top', 'fib618', 'trendline_now',
+                     'zone_low', 'zone_high', 'stop', 'target_618', 'target_full', 'last_close',
+                     'prior_high_level', 'chip_mid', 'chip_top', 'chip_lo', 'flat_lo', 'flat_hi')
+# 取负之后上下沿要对调（镜像把上下沿互换）：
+MIRROR_SWAP_KEYS = (('zone_low', 'zone_high'), ('chip_top', 'chip_lo'), ('flat_lo', 'flat_hi'))
+# 水平名在镜像帧上是反着叫的，报告里按真实方向改名（**分数与共振计数不变**）：
+MIRROR_LEVEL_NAME = {'prior_high': 'prior_low', 'chip_top': 'chip_bottom', 'flat_top': 'flat_bottom',
+                     'asc_trendline': 'desc_trendline'}
+
+
+def mirror_bars(d: pd.DataFrame) -> pd.DataFrame:
+    """上下翻转：收/开取负，高低互换后取负。Date/Volume 不动（成交量与方向无关）。"""
+    m = d.copy()
+    hi = m['High'].astype(float).to_numpy()
+    lo = m['Low'].astype(float).to_numpy()
+    m['Open'] = -m['Open'].astype(float)
+    m['Close'] = -m['Close'].astype(float)
+    m['High'] = -lo
+    m['Low'] = -hi
+    return m
+
+
+def _unmirror_row(row: dict) -> dict:
+    """把镜像帧上的结果还原成真实（未翻转）价格口径，并把水平名改成做空读法。"""
+    r = dict(row)
+    for k in MIRROR_PRICE_KEYS:
+        v = r.get(k)
+        if v is not None:
+            r[k] = -float(v)
+    for a, b in MIRROR_SWAP_KEYS:
+        va, vb = r.get(a), r.get(b)
+        if va is not None and vb is not None:
+            r[a], r[b] = vb, va            # 都已取负 → 对调才是「真实下沿 / 真实上沿」
+    for k in ('zone_kind', 'touch_kind'):
+        if r.get(k) in MIRROR_LEVEL_NAME:
+            r[k] = MIRROR_LEVEL_NAME[r[k]]
+    if r.get('hit_levels'):
+        r['hit_levels'] = '+'.join(MIRROR_LEVEL_NAME.get(x, x) for x in str(r['hit_levels']).split('+'))
+    ws = []
+    for w in (r.get('recent_windows') or []):
+        nw = dict(w)
+        if nw.get('representative_price') is not None:
+            nw['representative_price'] = -float(nw['representative_price'])
+        ws.append(nw)
+    r['recent_windows'] = ws
+    return r
+
+
+def _scan_on_clean(symbol: str, d: pd.DataFrame, flip: bool = False, liq_df=None) -> dict | None:
+    """d 已 dropna/reset_index。flip=True 表示 d 是镜像帧。"""
     d = d.copy()
     n = len(d); i = n - 1
     atr = v1.atr_of(d, 20)
@@ -648,22 +766,46 @@ def scan_retest_long(symbol: str, df: pd.DataFrame) -> dict | None:
         return None
     # 与「用哪一对脚」无关的量只算一次（否则每个候选都要重跑 300 根的上升线枚举）
     ch = descending_channel(d, i, atr)
-    asc = ascending_channel(d, i, atr)
+    asc = ascending_channel(d, i, atr, flip=flip)
     zp = None
     try:
         zp = L2.volume_profile_zone(d, i)
     except Exception:
         zp = None
     for bs in find_base(d, i, atr)[:MAX_BASE_CANDIDATES]:
-        r = _eval_base(symbol, d, i, atr, ch, asc, zp, bs)
+        r = _eval_base(symbol, d, i, atr, ch, asc, zp, bs, flip=flip, liq_df=liq_df)
         if r:
             return r
     return None
 
 
-def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs):
-    '''在「给定这一对脚」的前提下走完整判定；不成立返回 None。'''
-    pb = prior_break_exists(d, bs, ch, i)
+def scan_retest_long(symbol: str, df: pd.DataFrame) -> dict | None:
+    d = df.dropna(subset=['Open', 'High', 'Low', 'Close']).reset_index(drop=True)
+    if len(d) < 120:
+        return None
+    return _scan_on_clean(symbol, d)
+
+
+def scan_retest_short(symbol: str, df: pd.DataFrame) -> dict | None:
+    """做空镜像：同一套判定在上下翻转的 K 线上跑，结果取负还原。阈值与权重不改。"""
+    d = df.dropna(subset=['Open', 'High', 'Low', 'Close']).reset_index(drop=True)
+    if len(d) < 120:
+        return None
+    return _scan_on_clean(symbol, mirror_bars(d), flip=True, liq_df=d)
+
+
+def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_df=None):
+    '''在「给定这一对脚」的前提下走完整判定；不成立返回 None。
+
+    flip=True（做空镜像）：此时 d 是**翻转帧**（Open/Close 取负、High=-Low、Low=-High，
+    Date/Volume 原样）。判定流程、阈值与打分权重**全部沿用多头原值**，只在符号敏感的地方
+    改成对称写法：prior_break_exists / flat_region_before / ascending_channel 三处调用点
+    传 flip，加上下面的 MAX_DROP_FROM_TOP 乘数；返回前经 _unmirror_row 还原成真实价格口径。
+    liq_df：真实帧，只给 add_liquidity_band_to_windows 用（流动性带按成交额分档，
+    翻转帧上 Close 是负数 → 金额会算成负数，带位判错、两带榜单会把做空行全丢掉）。
+    多头路径 flip 恒为 False → 行为与改动前逐字节一致。
+    '''
+    pb = prior_break_exists(d, bs, ch, i, flip=flip)
     if pb is None:
         return None
     top = stage_top(d, max(pb, bs['reclaim_idx']), i, atr)
@@ -681,7 +823,7 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs):
     #   ③ 下降趋势线**不再当回踩支撑**（用户：支撑力弱；回测 trendline 触发 49% 胜率/平均 −0.6%），
     #      改为只看"是否已打破下降趋势线"加分（见 score 段）
     #   ④ 新增上升支撑线：连长期相对低点、触点跨月、越多越准（用户 PLUR 例子）
-    flat = flat_region_before(d, bs['break_idx'])
+    flat = flat_region_before(d, bs['break_idx'], flip=flip)
     levels = {}
     if zp:
         levels['chip_mid'] = zp['mid']
@@ -704,7 +846,11 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs):
         # 用户 2026-11-09：名单里一批「翻回其实已经失守、还在下跌」的（AAON/EQT/DOCN/PL/SNDK/AXON/
         # AAOI/AMAT/POWL/SANM/ONTO/ORCL/NFG/SNX/PTEN…）不该进。判据：今天收盘离翻回位（底区高沿）太远。
         return None
-    if top is not None and _px_now < leg_high * (1.0 - MAX_DROP_FROM_TOP):
+    # 镜像：这条是「现价离阶段顶不能超过 MAX_DROP_FROM_TOP」的比例判据，负价格帧上乘数必须
+    # 从 (1-0.25) 翻成 (1+0.25)：F 帧 leg_high = −(真实阶段底)，条件等价于「真实现价高于
+    # 阶段底 25% 以上就剔除」——与多头「低于阶段顶 25% 以上就剔除」逐格对称。
+    _drop_mult = (1.0 + MAX_DROP_FROM_TOP) if flip else (1.0 - MAX_DROP_FROM_TOP)
+    if top is not None and _px_now < leg_high * _drop_mult:
         # 用户 2026-11-09：名单里一批「见顶后已经跌掉一大截、还在下跌」的（PTGX/AAON/EQT/DOCN/PL/SNDK/
         # AXON/SPXC/AMAT/POWL/SANM/ORCL…）不该进。判据：现价比阶段性见顶价低超过 MAX_DROP_FROM_TOP。
         return None
@@ -748,7 +894,8 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs):
     # ---- 质量预筛（用户 2026-11-07 采纳）：10 条风险标记，只留 nflag <= NFLAG_MAX ----
     #      回测（1,615 条，按时间切与按标的切两重互验）：nflag<=1 胜率 60% / 大亏 5%，
     #      nflag>=4 大亏率 20%。标记一律在**触发那根**上算，与回测口径一致。
-    nflag, flag_names, flag_vals = risk_flags_at(d, int(hit['k']), bs, top, atr, int(hit['k']))
+    nflag, flag_names, flag_vals = risk_flags_at(d, int(hit['k']), bs, top, atr, int(hit['k']),
+                                                 flip=flip)
     if nflag > NFLAG_MAX:
         return None
     D = d['Date']
@@ -851,13 +998,22 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs):
                 pts.append({'idx': int(kk), 'price_level': lvk})
         if pts:
             windows = base.build_recent_windows(d, pts, bullish=True)
-            windows = base.add_liquidity_band_to_windows(d, windows) or windows
+            # 流动性带按「近 20 日平均成交额」分档：公式是 Close×Volume，必须用**真实**价格。
+            # 镜像帧上 Close 为负 → 成交额算成负数 → 带位判错 → 两带榜单会把做空行全部丢掉，
+            # 所以这里传真实帧 liq_df（两帧的行位置与日期完全一致，只有价格符号不同）。
+            windows = base.add_liquidity_band_to_windows(
+                liq_df if liq_df is not None else d, windows) or windows
     except Exception:
         windows = []
     pullback_dt = pd.Timestamp(windows[-1]['representative_date']) if windows else trig_dt
-    zone_text = '%.2f-%.2f' % (float(d['Low'].iloc[hit['k']]), float(d['High'].iloc[hit['k']]))
-    return {'symbol': symbol, 'pattern': '破底翻回踩提醒',
-            'direction': '做多',
+    if flip:
+        # 触发那根的区间：镜像帧 High = −真实Low、Low = −真实High → 取负并对调才是真实区间。
+        zone_text = '%.2f-%.2f' % (-float(d['High'].iloc[hit['k']]), -float(d['Low'].iloc[hit['k']]))
+    else:
+        zone_text = '%.2f-%.2f' % (float(d['Low'].iloc[hit['k']]), float(d['High'].iloc[hit['k']]))
+    row = {'symbol': symbol,
+            'pattern': '破底翻回踩提醒' if not flip else '破顶翻回抽提醒（做空镜像）',
+            'direction': '做多' if not flip else '做空',
             'zone': zone_text,
             'event_date': event_dt.strftime('%Y-%m-%d'),
             'confirm_date': confirm_dt.strftime('%Y-%m-%d'),
@@ -918,6 +1074,10 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs):
             'target_618': round(float(d['Close'].iloc[i]) + 0.618 * rng, 4),
             'target_full': round(float(d['Close'].iloc[i]) + rng, 4),
             'last_close': round(float(d['Close'].iloc[i]), 4), 'score': round(score, 1)}
+    if flip:
+        # 判定与打分都在镜像帧上算完后，把输出还原成真实价格口径（见 _unmirror_row）。
+        return _unmirror_row(row)
+    return row
 
 
 # ---- 与现有 run_scan.sh / Actions 管线对接的接口（与 shelf_scan 同名）----
@@ -942,11 +1102,19 @@ FLAT_MAX_WIDTH_PCT = 13.0    # 横向区最大带宽（%）
 A_PIV = None   # 指向本模块 pivot_lows（见文件末尾赋值）
 
 
-def flat_region_before(d: pd.DataFrame, brk_idx: int, lookback: int = 0):
+def flat_region_before(d: pd.DataFrame, brk_idx: int, lookback: int = 0, flip: bool = False):
     """横向区（用户 2026-11-06 口径）= 跌破位之前 FLAT_LOOKBACK 个交易日的高低范围。
        不搜最密带、不设百分比带宽上限——区就是「跌破之前价格待的那段范围」。
        lookback 参数保留但忽略（兼容旧调用）。返回 lo/hi/height/run_bars/tail_run_bars/
-       in_band_bars/width_pct/window_bars。"""
+       in_band_bars/width_pct/window_bars。
+
+       flip=True（做空镜像）：本函数在**翻转帧**上跑（价格全为负），lo/hi/height 保持翻转帧
+       口径（调用方要在同一帧上比价格）。只有两处跟符号有关，必须翻：
+         ① 守卫 `lo_ <= 0` 判的是「非正价格不是有效区」——负价帧下永远成立，做空侧横向区
+            会**永远判不出**（连带 too_deep 空转、flat_top 水平与破横向区加分全丢），
+            镜像写法是判 `hi_ >= 0`；
+         ② width_pct 的分母是区下沿；翻转把上下沿对调，真实下沿 = |hi_| → 除以 abs(hi_)。
+    """
     import numpy as _np
     # 区必须**不含破底那根**：破底日通常就是 30 天里的最低点，含进来会让 lo == 破底价，
     # 于是「下方距离」恒为 0，条件2 永不触发（实测 6/6 全部 0%%，等于空转）。
@@ -958,7 +1126,7 @@ def flat_region_before(d: pd.DataFrame, brk_idx: int, lookback: int = 0):
     hi_ = float(_np.nanmax(d['High'].astype(float).to_numpy()[s0:end + 1]))
     lo_ = float(_np.nanmin(d['Low'].astype(float).to_numpy()[s0:end + 1]))
     # 用户口径：区高 = 高低价差（不是收盘带宽）
-    if hi_ <= lo_ or lo_ <= 0:
+    if hi_ <= lo_ or (hi_ >= 0 if flip else lo_ <= 0):
         return None
     closes = d['Close'].astype(float).to_numpy()[s0:end + 1]
     mask = (closes >= lo_) & (closes <= hi_)          # 30 根内当然全在内，留作口径透明
@@ -968,9 +1136,10 @@ def flat_region_before(d: pd.DataFrame, brk_idx: int, lookback: int = 0):
             tail += 1
         else:
             break
+    denom = abs(hi_) if flip else lo_
     return {'lo': lo_, 'hi': hi_, 'height': hi_ - lo_, 'occupancy': float(mask.mean()),
             'run_bars': int(mask.sum()), 'tail_run_bars': tail, 'in_band_bars': int(mask.sum()),
-            'width_pct': (hi_ - lo_) / lo_ * 100, 'window_bars': n}
+            'width_pct': (hi_ - lo_) / denom * 100, 'window_bars': n}
 
 
 def prior_up_leg(d: pd.DataFrame, brk_idx: int, i: int, atr: float):
@@ -1036,6 +1205,11 @@ def scan_shelf_dataset(stage2: dict, mapped: dict, stderr_path: str):
         sym = mapped.get(key, key) if mapped else key
         try:
             df = pd.DataFrame(rows)
+        except Exception as exc:
+            with io.open(stderr_path, 'a', encoding='utf-8') as f:
+                f.write('%s: %s\n%s\n' % (sym, exc, traceback.format_exc()))
+            continue
+        try:
             r = scan_retest_long(sym, df)
             if r:
                 r.setdefault('direction', '做多')
@@ -1045,6 +1219,19 @@ def scan_shelf_dataset(stage2: dict, mapped: dict, stderr_path: str):
         except Exception as exc:
             with io.open(stderr_path, 'a', encoding='utf-8') as f:
                 f.write('%s: %s\n%s\n' % (sym, exc, traceback.format_exc()))
+        if SHORT_MIRROR:
+            # 做空镜像：同一只标的在翻转 K 线上再跑一遍（耗时翻倍，事实见 PROGRESS_LOG）。
+            # 独立 try：做多行已经落地，做空报错不能把它带下水。
+            try:
+                r2 = scan_retest_short(sym, df)
+                if r2:
+                    r2.setdefault('direction', '做空')
+                    r2['symbol'] = sym
+                    results.append(r2)
+                    short_n += 1
+            except Exception as exc:
+                with io.open(stderr_path, 'a', encoding='utf-8') as f:
+                    f.write('%s short: %s\n%s\n' % (sym, exc, traceback.format_exc()))
     return results, long_n, short_n
 
 
