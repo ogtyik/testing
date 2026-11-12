@@ -165,6 +165,10 @@ _HEALTH_KEYS = {
     "hsi_history": lambda d: "ok" if (d.get("hsi_history") or {}).get("HSI") else "missing",
     "ccass": lambda d: (d.get("ccass") or {}).get("status"),
     "cbbc": lambda d: (d.get("cbbc_street") or {}).get("status"),
+    # v4.1：恒指技术分析（依赖 hsi_history 日K≥20 根）。缺数连续 3 期会进 streak 告警，
+    # 用来发现 K 线接口悄悄挂了——技术分析整节会全空但简报不会报错。
+    "ta": lambda d: ("ok" if ((d.get("derived") or {}).get("technicals_ta") or {}).get("status") == "ok"
+                     else "missing"),
 }
 
 
@@ -202,7 +206,9 @@ MODULE_TITLE_KEYS = [
     ("港股今日焦點", ["焦點"]),
     ("CCASS 持倉變動", ["CCASS"]),
     ("牛熊證街貨分布", ["牛熊"]),
-    ("關鍵支持/阻力位", ["支持", "阻力"]),
+    # v4.1：模块 10 改名「恒指技術分析與關鍵支持/阻力位」；关键词仍是 支持+阻力，
+    # 模型写成「關鍵支撐與阻力位」等变体也能命中（不新增关键词，免得标题写法一变就误报缺模块）。
+    ("恒指技術分析與關鍵支持/阻力位", ["支持", "阻力"]),
     ("開盤預測總結", ["預測總結", "開盤預測"]),
 ]
 

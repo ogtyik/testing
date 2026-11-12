@@ -17,8 +17,14 @@
 """
 from __future__ import annotations
 
+import datetime as dt
 import re
 from typing import Any, Optional
+
+try:  # v4.1：技术指标周期从 config 读（可用环境变量覆盖）；取不到时用 _TA_DEF 兜底
+    from . import config  # type: ignore
+except Exception:  # pragma: no cover - 单测桩/旧配置下也不崩
+    config = None  # type: ignore
 
 # 与 predict.py 保持同口径：|点数| 小于该值视为「平开/横盘」，不认定为反转路径
 DIR_FLAT = 30.0
@@ -589,7 +595,13 @@ def compute(data: dict) -> dict:
         cur["spread_2y10y_bp"] = round((y10 - y2) * 100, 1)
     out["rates_curve"] = cur
 
-    # ---------- 6) 支持/阻力阶梯（v3.4，fix.txt 一.5/六）：按距离排序，模块 10 必须照这个顺序写 ----------
+    # ---------- 5b) 恒指技术分析（v4.1）：程序一次算好均线/MACD/RSI/KDJ/布林/波段/缺口/周线 ----------
+    # 用户要求「简报里也提供恒指的技术分析」。沿用 v2 起的硬规则：指标由程序从日K（前复权）
+    # 计算并给出结论，模型只能引用，不得自算。日K只有 260 根 → 预热不足的指标明写「數據不足」。
+    ta = _ta_block(hist, struct.get("spot"))
+    out["technicals_ta"] = ta
+
+    # ---------- 6) 支持/阻力阶梯（v3.4，fix.txt 一.5/六；v4.1 并入技术指标位）：按距离排序 ----------
     _spot = struct.get("spot") or (closes[-1] if closes else None)
     _tech = out.get("technicals") or {}          # 数据不足时 technicals 可能不存在，别 KeyError
     cands: list[tuple[float, str]] = []
@@ -612,6 +624,27 @@ def compute(data: dict) -> dict:
             cands.append((_hi, "近5日最高"))
         if _lo:
             cands.append((_lo, "近5日最低"))
+    # v4.1：技术指标位也进同一张阶梯表——同一条支持/阻力表里既有结构位（牛熊街货）也有
+    # 技术位（均线/布林/52周/波段共振），全部按离现价距离排序，杜绝模型另起一套价位。
+    _ta_cand: list[tuple[float, str]] = []
+    for _p, _v in ((ta.get("mas") or {}).items()):
+        _v = _num(_v)
+        if _v:
+            _ta_cand.append((_v, f"TA MA{_p}"))
+    for _k, _lab in (("boll_mid", "布林中軌(MA20)"), ("boll_up", "布林上軌"), ("boll_low", "布林下軌"),
+                     ("week52_high", "52週最高"), ("week52_low", "52週最低")):
+        _v = _num(ta.get(_k))
+        if _v:
+            _ta_cand.append((_v, _lab))
+    for _c in ((ta.get("clusters") or {}).get("top") or []) + ((ta.get("clusters") or {}).get("bottom") or []):
+        _v = _num(_c.get("level"))
+        if _v:
+            _ta_cand.append((_v, _c.get("label") or "波段高低"))
+    # 同一条 MA 可能与旧 technicals 里的 MA5/MA10 数值重复：先去重（先到先得，保留短标签）。
+    _pre = {round(l, 2) for l, _ in cands}
+    for _v, _lab in _ta_cand:
+        if round(_v, 2) not in _pre:
+            cands.append((_v, _lab))
     ladder: dict[str, Any] = {"resistances": [], "supports": []}
     if _spot and cands:
         seen: set[float] = set()
@@ -622,13 +655,673 @@ def compute(data: dict) -> dict:
             row = {"level": round(lvl, 2), "label": lab, "dist_pts": round(lvl - _spot, 1),
                    "dist_pct": round((lvl / _spot - 1) * 100, 2)}
             (ladder["resistances"] if lvl >= _spot else ladder["supports"]).append(row)
-        ladder["resistances"] = sorted(ladder["resistances"], key=lambda r: r["level"])[:4]
-        ladder["supports"] = sorted(ladder["supports"], key=lambda r: -r["level"])[:4]
+        # v4.1：4 → 6 档：并入均线/布林/52周/波段共振后，只留 4 条会把「開盤箱体上下沿」挤掉。
+        ladder["resistances"] = sorted(ladder["resistances"], key=lambda r: r["level"])[:6]
+        ladder["supports"] = sorted(ladder["supports"], key=lambda r: -r["level"])[:6]
         ladder["spot"] = round(_spot, 2)
     out["ladder"] = ladder
+    # 阶梯表出来后回填「离现价最近的技术位」：与模块 10 用同一批价位，不会两套附近。
+    if ta.get("status") == "ok":
+        _na, _nb = _ta_near_levels(ta, ladder)
+        ta["near_above"] = [{"level": _na[0], "label": _na[1]}] if _na else []
+        ta["near_below"] = [{"level": _nb[0], "label": _nb[1]}] if _nb else []
 
     out["reversal_risk_score"] = risk          # 0-4：背离/结构/资金共振程度
     out["reversal_clues"] = clues
+    return out
+
+
+# ================= v4.1：恒指技术分析（纯程序，无第三方 TA 库） =================
+# 口径全部写进表格下方「可复核」脚注与派生表口径区：
+#   - 前复权日K收盘序列（腾讯 fqkline，与走势图同源；复权只影响绝对价位、不影响形态）；
+#   - MA=SMA；EMA 递推 α=2/(N+1)，首值=首日收盘（预热偏差随样本衰减）；MACD=EMA12-EMA26、DEA=EMA9(DIF)；
+#   - RSI=Wilder(14)；KDJ(9,3,3)：RSV=(C-LL9)/(HH9-LL9)*100，K=(2K'+RSV)/3、D=(2D'+K)/3，K、D 初值 50；
+#   - BOLL=MA20±2·σ20（总体标准差 ddof=0）；
+#   - 波段高低＝分形法：某根 high 严格高于左右各 TA_PIVOT_LEN(2) 根即为波段高点（low 反之）；
+#   - 週線由日K按 ISO 周聚合（当周可能不完整）；
+#   - 260 根上限：EMA26≈180 根后可用，RSI14≈90 根，MA250 只剩 11 个数据点 → 只给最新值不给交叉。
+_TA_DEF = {"ma": [5, 10, 20, 60, 120, 250], "rsi": 14, "kdj": 9, "boll": 20, "mult": 2.0,
+           "pivot": 2, "swing": 60, "tol": 150.0, "gap": 20}
+
+
+def _cfg(name: str, default):
+    """config 里缺该键（旧配置/单测桩）时回退到 _TA_DEF，保证派生层不因此崩。"""
+    v = getattr(config, name, None) if config else None
+    return default if v is None else v
+
+
+def _avg(vals: list) -> Optional[float]:
+    vals = [_num(v) for v in vals if _num(v) is not None]
+    return sum(vals) / len(vals) if vals else None
+
+
+def _std(vals: list) -> Optional[float]:
+    vals = [_num(v) for v in vals if _num(v) is not None]
+    if not vals:
+        return None
+    m = sum(vals) / len(vals)
+    return (sum((x - m) ** 2 for x in vals) / len(vals)) ** 0.5
+
+
+def _ema_series(vals: list[float], n: int) -> list[float]:
+    if not vals:
+        return []
+    a = 2.0 / (n + 1.0)
+    out = [vals[0]]
+    for v in vals[1:]:
+        out.append(a * v + (1 - a) * out[-1])
+    return out
+
+
+def _sma_at(vals: list[float], i: int, n: int) -> Optional[float]:
+    if i + 1 < n:
+        return None
+    return sum(vals[i - n + 1:i + 1]) / n
+
+
+def _cross_signal(a: list[Optional[float]], b: list[Optional[float]], lookback: int = 5) -> Optional[dict]:
+    """最近 lookback 根内 a/b 是否刚交叉。bars_ago=0 即最后一根当日发生。"""
+    for back in range(lookback):
+        i = len(a) - 1 - back
+        if i < 1 or i >= len(b):
+            break
+        a1, a0, b1, b0 = _num(a[i]), _num(a[i - 1]), _num(b[i]), _num(b[i - 1])
+        if None in (a1, a0, b1, b0):
+            continue
+        if a0 <= b0 and a1 > b1:
+            return {"state": "金叉", "bars_ago": back}
+        if a0 >= b0 and a1 < b1:
+            return {"state": "死叉", "bars_ago": back}
+    return None
+
+
+def _rsi_series(cl: list[float], n: int) -> list[Optional[float]]:
+    """Wilder RSI：前 n 段涨跌幅的均值起算，其后 avg=(prev*(n-1)+x)/n。"""
+    if len(cl) < n + 1:
+        return [None] * len(cl)
+    d = [cl[i] - cl[i - 1] for i in range(1, len(cl))]
+    up = _avg([x for x in d[:n] if x > 0]) or 0.0
+    dn = _avg([-x for x in d[:n] if x < 0]) or 0.0
+
+    def _r(u: float, v: float) -> float:
+        if v == 0:
+            return 100.0 if u > 0 else 50.0
+        return round(100.0 - 100.0 / (1.0 + u / v), 2)
+
+    rs = [None] * n + [_r(up, dn)]
+    for x in d[n:]:
+        up = (up * (n - 1) + (x if x > 0 else 0.0)) / n
+        dn = (dn * (n - 1) + (-x if x < 0 else 0.0)) / n
+        rs.append(_r(up, dn))
+    return rs
+
+
+def _kdj_series(hs: list[float], ls: list[float], cs: list[float], n: int) -> tuple[list, list, list]:
+    """KDJ(9,3,3)：RSV=(C-LLn)/(HHn-LLn)*100，K=(2K'+RSV)/3，D=(2D'+K)/3，J=3K-2D；K、D 初值 50。"""
+    ks: list[float] = []
+    ds: list[float] = []
+    kp = dp = 50.0
+    for i in range(len(cs)):
+        if i + 1 < n:
+            ks.append(None)
+            ds.append(None)
+            continue
+        hh = max(hs[i - n + 1:i + 1])
+        ll = min(ls[i - n + 1:i + 1])
+        rsv = 50.0 if hh == ll else (cs[i] - ll) / (hh - ll) * 100.0
+        kp = (2.0 * kp + rsv) / 3.0
+        dp = (2.0 * dp + kp) / 3.0
+        ks.append(kp)
+        ds.append(dp)
+    js = [round(3 * k - 2 * d, 2) if k is not None and d is not None else None
+          for k, d in zip(ks, ds)]
+    return ks, ds, js
+
+
+def _swings(hs: list[float], ls: list[float], k: int) -> tuple[list, list]:
+    """分形波段：high 严格高于左右各 k 根＝波段高点（low 反之）。返回 [(下标,价位), ...]。"""
+    tops, bots = [], []
+    for i in range(k, len(hs) - k):
+        if all(hs[i] > hs[i - j] and hs[i] > hs[i + j] for j in range(1, k + 1)):
+            tops.append((i, hs[i]))
+        if all(ls[i] < ls[i - j] and ls[i] < ls[i + j] for j in range(1, k + 1)):
+            bots.append((i, ls[i]))
+    return tops, bots
+
+
+def _gaps_info(os_: list[float], hs: list[float], ls: list[float], lookback: int,
+               dates: Optional[list] = None, ref: Optional[float] = None) -> dict:
+    """近 lookback 根内的跳空缺口及是否已被回补（向上缺口：之后任意一根 low 跌回前日 high 之下＝回补）。
+
+    nearest_above / nearest_below 一律**相对参考价（现价，缺省取最后一根收盘）**说方向，
+    不是按缺口形成方向：向上跳空的缺口带通常挂在现价**下方**（回补＝跌回来），
+    向下跳空的缺口带挂在现价**上方**。按形成方向命名会把「上方/下方」写反，读者照做就反了。
+    """
+    out = {"detected": 0, "unfilled": 0, "nearest_above": None, "nearest_below": None, "items": []}
+    n = len(hs)
+    for i in range(max(1, n - lookback), n):
+        if hs[i - 1] is None or ls[i] is None or hs[i] is None or ls[i - 1] is None:
+            continue
+        if ls[i] > hs[i - 1]:          # 向上跳空：缺口带 = 前日high ~ 当日low，回补位＝前日 high
+            g, b_lo, b_hi, typ = hs[i - 1], hs[i - 1], ls[i], "up"
+        elif hs[i] < ls[i - 1]:        # 向下跳空：缺口带 = 当日high ~ 前日low，回补位＝前日 low
+            g, b_lo, b_hi, typ = ls[i - 1], hs[i], ls[i - 1], "down"
+        else:
+            continue
+        unfilled = all((ls[j] is not None and ls[j] > g) if typ == "up"
+                       else (hs[j] is not None and hs[j] < g) for j in range(i + 1, n))
+        out["detected"] += 1
+        if unfilled:
+            out["unfilled"] += 1
+            out["items"].append({"date": (dates[i] if dates and i < len(dates) else None),
+                                 "band_lo": round(b_lo, 2), "band_hi": round(b_hi, 2),
+                                 "fill_level": round(g, 2), "gap_level": round(g, 2),
+                                 "type": typ, "gap_bars_ago": n - 1 - i})
+    ref = ref if ref is not None else (hs[-1] if hs and hs[-1] is not None else None)
+    if ref is not None:
+        _ab = [it["fill_level"] for it in out["items"] if it["fill_level"] > ref]
+        _bl = [it["fill_level"] for it in out["items"] if it["fill_level"] < ref]
+        out["nearest_above"] = min(_ab) if _ab else None    # 现价上方、离现价最近的回补位
+        out["nearest_below"] = max(_bl) if _bl else None    # 现价下方、离现价最近的回补位
+    return out
+
+
+def _cluster_levels(levels: list[float], tol: float) -> list[dict]:
+    """把相距 ≤tol 的波段位并成一条（按高→低），返回 [{level, n}]（n=共振的波段个数）。"""
+    lv = sorted(levels, reverse=True)
+    out: list[dict] = []
+    for v in lv:
+        if out and abs(out[-1]["level"] - v) <= tol:
+            out[-1]["sum"] += v
+            out[-1]["n"] += 1
+            out[-1]["level"] = round(out[-1]["sum"] / out[-1]["n"], 1)
+        else:
+            out.append({"level": round(v, 1), "n": 1, "sum": v})
+    for c in out:
+        c.pop("sum", None)
+    return out
+
+
+def _ta_block(hist: list[dict], spot: Optional[float]) -> dict:
+    """恒指技术分析总入口：输入按时间升序的前复权日K，输出指标＋程序结论（全部可复核）。"""
+    src = "恒指日K（前復權·騰訊 fqkline，與走勢圖同源）"
+    note = "日K不足 20 根 → 本節暫缺"
+    if not hist or len(hist) < 20:
+        return {"status": "insufficient", "source": src, "note": note}
+    cs = [_num(b.get("close")) for b in hist]
+    os_ = [_num(b.get("open")) for b in hist]
+    hs = [_num(b.get("high")) for b in hist]
+    ls = [_num(b.get("low")) for b in hist]
+    qs = [_num(b.get("amount_yi_hkd")) for b in hist]      # 成交额（亿港元），源缺时整行暂缺
+    if None in cs:
+        return {"status": "insufficient", "source": src,
+                "note": "日K收盤序列有缺口 → 本節暫缺"}
+    spot = _num(spot) or cs[-1]
+    P = _cfg("TA_MA_PERIODS", _TA_DEF["ma"]) or _TA_DEF["ma"]
+    P = sorted({int(x) for x in P if int(x) > 0})
+    n_rsi = int(_cfg("TA_RSI_PERIOD", _TA_DEF["rsi"]))
+    n_kdj = int(_cfg("TA_KDJ_PERIOD", _TA_DEF["kdj"]))
+    n_boll = int(_cfg("TA_BOLL_PERIOD", _TA_DEF["boll"]))
+    mult = float(_cfg("TA_BOLL_MULT", _TA_DEF["mult"]))
+    pk = max(1, int(_cfg("TA_PIVOT_LEN", _TA_DEF["pivot"])))
+    swing_w = max(2 * pk + 1, int(_cfg("TA_SWING_BARS", _TA_DEF["swing"])))
+    tol = float(_cfg("TA_CLUSTER_TOL", _TA_DEF["tol"]))
+    gap_n = max(1, int(_cfg("TA_GAP_LOOKBACK", _TA_DEF["gap"])))
+    n = len(cs)
+
+    res: dict[str, Any] = {"status": "ok", "bars": n, "source": src, "spot": round(spot, 2),
+                           "as_of": hist[-1].get("date"),
+                           "mas": {}, "ma_valid_periods": [], "trend_pattern": None,
+                           "ma_cross": [], "macd": {}, "rsi": {}, "kdj": {}, "boll": {},
+                           "vol": {}, "week52": {}, "swings": {}, "clusters": {},
+                           "gaps": {}, "weekly": {}, "trend_score": 0,
+                           "trend_summary": "", "clues": [], "notes": []}
+
+    # ---- 均线族与多头/空头排列 ----
+    mas: dict[int, Optional[float]] = {}
+    for p in P:
+        v = _sma_at(cs, n - 1, p)
+        mas[int(p)] = None if v is None else round(v, 2)
+        if v is not None:
+            res["mas"][int(p)] = round(v, 2)
+            res["ma_valid_periods"].append(int(p))
+    res["mas"] = {int(p): mas[int(p)] for p in P}
+    valid = res["ma_valid_periods"]
+    seq = [mas[p] for p in valid]                     # 按周期升序
+    if len(valid) >= 3:
+        # 周期升序后：短均线在长均线「上方」才是多頭排列（先前写反过一次，务必按此口径核对）
+        if all(seq[i] > seq[i + 1] for i in range(len(seq) - 1)):
+            res["trend_pattern"] = "多頭排列"
+        elif all(seq[i] < seq[i + 1] for i in range(len(seq) - 1)):
+            res["trend_pattern"] = "空頭排列"
+        else:
+            res["trend_pattern"] = "纠缠（無明確多空排列）"
+    for i in range(len(valid) - 1):
+        pa, pb = valid[i], valid[i + 1]           # pa=短周期、pb=长周期
+        # 长周期均线在本序列里有效点太少（MA250 仅 11 点）→ 交叉没有统计意义，跳过
+        if (n - pb + 1) < 30:
+            continue
+        sig = _cross_signal([_sma_at(cs, j, pb) for j in range(n)],
+                            [_sma_at(cs, j, pa) for j in range(n)], 5)
+        if sig:
+            res["ma_cross"].append(f"MA{pb} 於 {sig['bars_ago']} 根前{sig['state']} MA{pa}（日線級）")
+
+    # ---- MACD（EMA 首值=首日收盘，属递推口径，非官方「前复权指标」值） ----
+    need_macd = 12 + 26 + 9
+    if n >= need_macd:
+        e12 = _ema_series(cs, 12)
+        e26 = _ema_series(cs, 26)
+        dif = [a - b for a, b in zip(e12, e26)]
+        dea = _ema_series(dif, 9)
+        h = [a - b for a, b in zip(dif, dea)]
+        hist5 = [round(2 * x, 2) for x in h[-5:]]
+        dif5 = [round(x, 2) for x in dif[-5:]]
+        sig = _cross_signal(dif, dea, 5)
+        res["macd"] = {"dif": round(dif[-1], 2), "dea": round(dea[-1], 2),
+                       "hist": round(2 * h[-1], 2), "hist_prev": round(2 * h[-2], 2),
+                       "hist_recent5": hist5, "dif_recent5": dif5,
+                       "cross": (sig or {}).get("state"), "cross_bars_ago": (sig or {}).get("bars_ago"),
+                       "note": f"預熱需 {need_macd} 根，现有 {n} 根，可用"}
+        m = res["macd"]
+        if m["hist"] > 0:
+            res["clues"].append(f"MACD：DIF {m['dif']:+.1f} 在零軸上方、柱體在零上（近5根柱 {hist5}）")
+        elif m["hist"] < 0:
+            res["clues"].append(f"MACD：DIF {m['dif']:+.1f} 在零軸下方、柱體在零下（近5根柱 {hist5}）")
+        if m["cross"]:
+            res["clues"].append(f"MACD {m['cross']}（{m['cross_bars_ago']} 根前，日線級，僅為背景）")
+    else:
+        res["macd"] = {"note": f"樣本不足：MACD(12,26,9) 預熱約需 {need_macd} 根，現有 {n} 根 → 暫缺"}
+
+    # ---- RSI（Wilder） ----
+    rs = _rsi_series(cs, n_rsi)
+    rv = [x for x in rs[-6:] if x is not None]
+    if len(rv) >= 2:
+        state = ("超買區（>70）" if rv[-1] > 70 else "超賣區（<30）" if rv[-1] < 30 else "中性（30~70）")
+        res["rsi"] = {"period": n_rsi, "value": round(rv[-1], 2), "recent6": [round(x, 2) for x in rv],
+                      "state": state, "bars": len(rv)}
+        if rv[-1] > 70:
+            res["clues"].append(f"RSI{n_rsi}={rv[-1]:.1f} 進入超買區（>70）")
+        elif rv[-1] < 30:
+            res["clues"].append(f"RSI{n_rsi}={rv[-1]:.1f} 進入超賣區（<30）")
+    else:
+        res["rsi"] = {"note": f"樣本不足：RSI{n_rsi}（Wilder）預熱約需 {n_rsi * 7} 根，現有 {n} 根 → 暫缺"}
+
+    # ---- KDJ(9,3,3) ----
+    ks, ds, js = _kdj_series(hs, ls, cs, n_kdj)
+    if n >= n_kdj + 40:              # K、D 是从 50 递推的，给足预热再下结论
+        sig = _cross_signal(ks, ds, 5)
+        res["kdj"] = {"k": round(ks[-1], 2), "d": round(ds[-1], 2), "j": js[-1],
+                      "cross": (sig or {}).get("state"), "cross_bars_ago": (sig or {}).get("bars_ago"),
+                      "state": ("高位（K>80）" if ks[-1] > 80 else "低位（K<20）" if ks[-1] < 20 else "中性")}
+        if sig:
+            res["clues"].append(
+                f"KDJ：K={ks[-1]:.1f} {'上穿' if sig['state'] == '金叉' else '下穿'}"
+                f" D={ds[-1]:.1f}（{sig['bars_ago']} 根前，日線級）")
+    else:
+        res["kdj"] = {"note": "樣本不足：KDJ 遞推預熱不夠 → 暫缺"}
+
+    # ---- 布林带（MA20±2σ，总体标准差） ----
+    if n >= n_boll:
+        mid = _avg(cs[-n_boll:])
+        sd = _std(cs[-n_boll:])
+        up, low = mid + mult * sd, mid - mult * sd
+        bw = (up - low) / mid * 100 if mid else None
+        pctb = (spot - low) / (up - low) if up > low else None
+        bw52 = [b for b in (
+            (lambda mm, ss: ((mm + mult * ss) - (mm - mult * ss)) / mm * 100 if mm else None)(
+                _avg(cs[i - n_boll + 1:i + 1]), _std(cs[i - n_boll + 1:i + 1]))
+            for i in range(n_boll - 1, n)) if b is not None]
+        bw_rank = (sum(1 for b in bw52 if b <= (bw or 0)) / len(bw52) * 100) if bw52 and bw is not None else None
+        res["boll"] = {"period": n_boll, "mid": round(mid, 2), "up": round(up, 2), "low": round(low, 2),
+                       "bandwidth_pct": round(bw, 2) if bw is not None else None,
+                       "pctb": round(pctb, 2) if pctb is not None else None,
+                       "bandwidth_rank_pct": round(bw_rank, 1) if bw_rank is not None else None,
+                       "sample_n": len(bw52)}
+        if pctb is not None:
+            if spot > up:
+                res["clues"].append(f"收盤 {spot:.0f} 收在布林上軌 {up:.0f} 之外（%B={pctb:.2f}）")
+            elif spot < low:
+                res["clues"].append(f"收盤 {spot:.0f} 收在布林下軌 {low:.0f} 之外（%B={pctb:.2f}）")
+            if bw_rank is not None and bw_rank <= 20:
+                res["clues"].append(f"布林帶寬處於近 {len(bw52)} 日偏低區（分位 {bw_rank:.0f}%）＝波動收縮，後續可能放大波動（不是方向信號）")
+    else:
+        res["boll"] = {"note": f"樣本不足：布林({n_boll},{mult:g}σ) 需 {n_boll} 根 → 暫缺"}
+
+    # ---- 量能（成交额口径，与「近5日均量」同口径） ----
+    if all(x is not None for x in qs[-10:]):
+        a5 = _avg(qs[-5:])
+        a10 = _avg(qs[-10:])
+        ratio = (qs[-1] / a5) if a5 else None
+        res["vol"] = {"last_yi_hkd": qs[-1], "avg5_yi_hkd": round(a5, 1), "avg10_yi_hkd": round(a10, 1),
+                      "last_vs_5d": round(ratio, 2) if ratio is not None else None,
+                      "avg5_vs_10d": round(a5 / a10, 2) if a10 else None,
+                      "rise": (cs[-1] - cs[-2]) > 0,
+                      "unit": "億港元（成交額口徑，非成交量）"}
+        if ratio is not None and a5 and a10:
+            chg_up = cs[-1] > cs[-2]
+            if ratio >= 1.3 and chg_up:
+                res["clues"].append(f"放量上行：恒指成交 {qs[-1]:.0f} 億＝近5日均量 {ratio:.2f} 倍")
+            elif ratio >= 1.3 and not chg_up:
+                res["clues"].append(f"放量下行：恒指成交 {qs[-1]:.0f} 億＝近5日均量 {ratio:.2f} 倍")
+            elif ratio <= 0.7:
+                res["clues"].append(f"量能萎縮：恒指成交 {qs[-1]:.0f} 億＝近5日均量 {ratio:.2f} 倍")
+    else:
+        res["vol"] = {"note": "源未給成交額 → 量能維度暫缺"}
+
+    # ---- 52 周高低 ----
+    w52 = [b for b in hist[-252:]]
+    wh = [_num(b.get("high")) for b in w52]
+    wl = [_num(b.get("low")) for b in w52]
+    if all(x is not None for x in wh) and all(x is not None for x in wl):
+        hi, lo = max(wh), min(wl)
+        hi_d = max(i for i, x in enumerate(wh) if x == hi)
+        lo_d = max(i for i, x in enumerate(wl) if x == lo)
+        res["week52"] = {"high": round(hi, 2), "high_date": w52[hi_d].get("date"),
+                         "low": round(lo, 2), "low_date": w52[lo_d].get("date"),
+                         "vs_high_pct": round((spot / hi - 1) * 100, 2),
+                         "vs_low_pct": round((spot / lo - 1) * 100, 2),
+                         "bars": len(w52)}
+    else:
+        res["week52"] = {"note": "日K高/低序列不全 → 暫缺"}
+    # 20 日新高/新低（比 52 周更贴近日內）
+    if all(x is not None for x in hs[-20:]) and all(x is not None for x in cs[-20:]):
+        res["week52"]["high20"] = round(max(hs[-20:]), 2)
+        res["week52"]["low20"] = round(min([x for x in ls[-20:] if x is not None]), 2)
+        if cs[-1] >= max(cs[-20:]):
+            res["clues"].append(f"收盤 {spot:.0f} 創近 20 日收盤新高")
+        elif cs[-1] <= min(cs[-20:]):
+            res["clues"].append(f"收盤 {spot:.0f} 創近 20 日收盤新低")
+
+    # ---- 波段高低（分形）与共振聚类 ----
+    w = min(swing_w, n)
+    hs_w, ls_w, cs_w = hs[-w:], ls[-w:], cs[-w:]
+    tops, bots = _swings(hs_w, ls_w, pk)
+    tops = [(i, v) for i, v in tops if v > cs_w[i]]      # 剔除已收穿自身的失效波段高
+    bots = [(i, v) for i, v in bots if v < cs_w[i]]      # 剔除已收穿自身的失效波段低
+    res["swings"] = {"top_n": len(tops), "bottom_n": len(bots), "window_bars": w, "pivot_len": pk}
+    cl = {"top": [dict(c, label=f"波段高低（{c['n']}個波段共振）") if c["n"] > 1
+                  else {"level": c["level"], "n": 1, "label": "波段高低點"}
+                  for c in _cluster_levels([v for _, v in tops], tol)],
+          "bottom": [dict(c, label=f"波段高低（{c['n']}個波段共振）") if c["n"] > 1
+                     else {"level": c["level"], "n": 1, "label": "波段高低點"}
+                     for c in _cluster_levels([v for _, v in bots], tol)]}
+    res["clusters"] = cl
+
+    # ---- 未回补缺口 ----
+    g = _gaps_info(os_, hs, ls, gap_n, [str(b.get("date") or "") for b in hist], ref=spot)
+    res["gaps"] = dict(g, lookback=gap_n)
+    if g["unfilled"]:
+        res["clues"].append(f"近 {gap_n} 日未回補跳空缺口 {g['unfilled']} 個（缺口只作背景價位，不當觸發位）")
+    else:
+        res["clues"].append(f"近 {gap_n} 日無未回補缺口")
+
+    # ---- 週線（程序由日K按 ISO 周聚合） ----
+    wclos, wdates = [], []
+    cur = None
+    for b in hist:
+        d = str(b.get("date") or "")
+        c = _num(b.get("close"))
+        if c is None or not d:
+            continue
+        y, m, dd = (int(d[0:4]), int(d[5:7]), int(d[8:10]))
+        iso = dt.date(y, m, dd).isocalendar()
+        key = (iso[0], iso[1])
+        if cur is None or cur[0] != key:
+            cur = [key, c]
+            wclos.append(c)
+            wdates.append(str(b.get("date")))
+        else:
+            cur[1] = c
+            wclos[-1] = c
+    w5 = _avg(wclos[-5:]) if len(wclos) >= 5 else None
+    w10 = _avg(wclos[-10:]) if len(wclos) >= 10 else None
+    wk = {"weeks": len(wclos), "this_week_partial": True,
+          "this_week_note": "本週為進行中的不完整週（最後一個聚合點）"}
+    if wdates:
+        wk["last_week_end"] = wdates[-1]
+    if w5 is not None:
+        wk["close"] = round(wclos[-1], 2)
+        wk["ma5w"] = round(w5, 2)
+        wk["ma10w"] = round(w10, 2) if w10 is not None else None
+        wk["above5w"] = wclos[-1] > w5
+        wk["above10w"] = (wclos[-1] > w10) if w10 is not None else None
+        consec = 0
+        for i in range(len(wclos) - 1, 0, -1):
+            if wclos[i] > wclos[i - 1]:
+                consec += 1
+            else:
+                break
+        down = 0
+        for i in range(len(wclos) - 1, 0, -1):
+            if wclos[i] < wclos[i - 1]:
+                down += 1
+            else:
+                break
+        wk["consec_up"] = consec
+        wk["consec_down"] = down
+        if wk["above5w"] and wk["above10w"]:
+            res["clues"].append("週線：收盤高於 MA5w 與 MA10w（大級別背景偏多）")
+        elif (not wk["above5w"]) and (not wk["above10w"]):
+            res["clues"].append("週線：收盤低於 MA5w 與 MA10w（大級別背景偏空）")
+        if consec >= 3:
+            res["clues"].append(f"週線連漲 {consec} 週（注意本週進行中，未收週）")
+        if down >= 3:
+            res["clues"].append(f"週線連跌 {down} 週（注意本週進行中，未收週）")
+    else:
+        wk["note"] = "日K日期缺失 → 週線暫缺"
+    res["weekly"] = wk
+
+    # ---- 程序结论：趋势计分与摘要（日線級背景，不是开盘方向） ----
+    score = 0
+    nbull = sum(1 for p in valid if spot > mas[p])
+    nsup = len(valid) - nbull
+    score += nbull - nsup
+    mv = res["macd"]
+    if mv.get("hist") is not None:
+        score += 1 if mv["hist"] > 0 else -1
+    if mv.get("dif") is not None:
+        score += 1 if mv["dif"] > 0 else -1
+    if res["rsi"].get("value") is not None:
+        score += 1 if res["rsi"]["value"] > 50 else -1
+    if wk.get("above5w") is True and wk.get("above10w") is True:
+        score += 1
+    elif wk.get("above5w") is False and wk.get("above10w") is False:
+        score -= 1
+    if res["boll"].get("pctb") is not None:
+        score += 1 if res["boll"]["pctb"] > 0.5 else -1
+    res["trend_score"] = score
+    bull_ev = []
+    if res["trend_pattern"] == "多頭排列":
+        bull_ev.append("均線多頭排列")
+    if nbull:
+        bull_ev.append(f"現價在 {nbull}/{len(valid)} 條可用均線上方")
+    if mv.get("hist") is not None and mv["hist"] > 0:
+        bull_ev.append("MACD 柱在零上（DIF 零上）" if (mv.get("dif") or 0) > 0 else "MACD 柱在零上（DIF 仍在零下）")
+    if wk.get("above5w") and wk.get("above10w"):
+        bull_ev.append("週線背景偏多")
+    bear_ev = []
+    if res["trend_pattern"] == "空頭排列":
+        bear_ev.append("均線空頭排列")
+    if nsup:
+        bear_ev.append(f"現價在 {nsup}/{len(valid)} 條可用均線下方")
+    if mv.get("hist") is not None and mv["hist"] < 0:
+        bear_ev.append("MACD 柱在零下（DIF 零下）" if (mv.get("dif") or 0) < 0 else "MACD 柱在零下（DIF 仍在零上）")
+    if (wk.get("above5w") is False) and (wk.get("above10w") is False):
+        bear_ev.append("週線背景偏空")
+    if score >= 5:
+        res["trend_summary"] = ("技術背景多頭占優（計分 " + f"{score:+d}" + "）："
+                                + "；".join(bull_ev or ["—"]) + "。背景偏多不等於今日高開。")
+    elif score <= -5:
+        res["trend_summary"] = ("技術背景空頭占優（計分 " + f"{score:+d}" + "）："
+                                + "；".join(bear_ev or ["—"]) + "。背景偏空不等於今日低開。")
+    else:
+        res["trend_summary"] = (f"多空拉鋸、方向中性（計分 {score:+d}）："
+                                + ("；".join(bull_ev) if bull_ev else "無多頭證據")
+                                + " vs "
+                                + ("；".join(bear_ev) if bear_ev else "無空頭證據"))
+        if bull_ev and bear_ev:
+            res["clues"].append("多頭與空頭线索并存 → 技術背景不給方向，只作背景")
+    res["notes"] = [
+        "EMA 首值=首日收盤（遞推近似）；MA250 僅 11 個數據點、EMA26 預熱約 180 根 → 長週期指標只給最新值，不做交叉判定",
+        "前復權日K：復權只影響絕對價位、均線與現價同序列內比較，形態與漲跌幅不受影響",
+        "技術分析為日線級背景，不預測開盤方向；與五條路徑（日內）分開表述",
+    ]
+    return res
+
+
+def _ta_near_levels(ta: dict, ladder: dict) -> tuple:
+    """离现价最近的技术位（上/下各一）：候选=全部技术指标位∪阶梯表，保证与模块 10 同一批价位。"""
+    pts: list[tuple[float, str]] = []
+    for r in (ladder.get("resistances") or []) + (ladder.get("supports") or []):
+        v = _num(r.get("level"))
+        if v is not None:
+            pts.append((v, str(r.get("label") or "")))
+    spot = _num(ladder.get("spot")) or _num(ta.get("spot"))
+    if not pts or not spot:
+        return None, None
+    above = [(v, lab) for v, lab in pts if v > spot]
+    below = [(v, lab) for v, lab in pts if v < spot]
+    na = min(above, key=lambda x: x[0] - spot) if above else None
+    nb = max(below, key=lambda x: x[0]) if below else None
+    return na, nb
+
+
+def ta_markdown_table(ta: dict) -> str:
+    """v4.1：模块 10 下方注入的「恒指技术分析」表（程序算好并给结论，模型只能引用）。"""
+    if not ta or ta.get("status") != "ok":
+        note = (ta or {}).get("note") or "恒指日K缺失"
+        return (f"> ⚠️ 恒指技術分析暫缺：{note}\n\n"
+                "模組 10 請標註「程序未給出技術指標」，支持/阻力只用「支持/阻力階梯」表里的结构位"
+                "（牛熊證重貨帶／攻擊目標／開盤箱体／近5日高低），不得自算任何均線或指標。")
+    spot = _num(ta.get("spot")) or 0.0
+
+    def dist(v):
+        # 正 = 現價高於該均線；負 = 現價低於該均線（口径写死，避免模型/读者反着读）
+        return f"（現價{'高於' if spot >= v else '低於'} {abs(spot - v):,.0f} 點 / {(spot / v - 1) * 100:+.2f}%）" if v and spot else ""
+
+    def d0(v):
+        # 这些位置传的是「百分点」（如 52 週距离 -0.27%）：取整会把不足 0.5 个点的有效
+        # 信息抹成 0，读者只会看到「距 +0%」这种无意义读数 → 保留一位小数。
+        return f"{v:+,.1f}" if isinstance(v, (int, float)) else "暫缺"
+
+    rows = ["| 恒指技術分析（程式計算，模型不得重算） | 數值與程序結論 |", "|---|---|"]
+    ps = ta.get("ma_valid_periods") or []
+    mas = ta.get("mas") or {}
+    if ps:
+        cells = []
+        for p in ps:
+            v = mas.get(p)
+            if v is not None:
+                cells.append(f"MA{p} {v:,.0f}{dist(v)}")
+        rows.append(f"| 均線（前復權日K·收盤） | {'　'.join(cells)} |")
+        rows.append(f"| 排列形態（程序判定） | {ta.get('trend_pattern') or '樣本不足'} |")
+    if ta.get("ma_cross"):
+        rows.append(f"| 近期均線交叉（日線級） | {'；'.join(ta['ma_cross'])} |")
+    mv = ta.get("macd") or {}
+    if mv.get("dif") is not None:
+        rows.append(f"| MACD(12,26,9) | DIF {mv['dif']:+,.1f}　DEA {mv['dea']:+,.1f}　柱 {mv['hist']:+,.1f}"
+                    f"（前值 {mv['hist_prev']:+,.1f}）　近5根柱 {mv['hist_recent5']} |")
+        _c = mv.get("cross")
+        rows.append(f"| 　MACD 程序判讀 | DIF 在零軸{'上' if mv['dif'] > 0 else '下'}方、柱體在零"
+                    f"{'上' if mv['hist'] > 0 else '下'}；"
+                    + (f"{mv['cross_bars_ago']} 根前{ _c}（日線級，僅為背景）" if _c else "近 5 根無交叉") + " |")
+    elif mv.get("note"):
+        rows.append(f"| MACD(12,26,9) | {mv['note']} |")
+    rs = ta.get("rsi") or {}
+    if rs.get("value") is not None:
+        rows.append(f"| RSI({rs.get('period')})（Wilder） | {rs['value']:.1f}｜{rs['state']}　近6期 {rs['recent6']} |")
+    elif rs.get("note"):
+        rows.append(f"| RSI | {rs['note']} |")
+    kd = ta.get("kdj") or {}
+    if kd.get("k") is not None:
+        rows.append(f"| KDJ(9,3,3) | K {kd['k']:.1f}　D {kd['d']:.1f}　J {kd['j']:.1f}｜{kd['state']}"
+                    + (f"　{kd['cross_bars_ago']} 根前{kd['cross']}" if kd.get("cross") else "　近 5 根無交叉") + " |")
+    elif kd.get("note"):
+        rows.append(f"| KDJ | {kd['note']} |")
+    bl = ta.get("boll") or {}
+    if bl.get("mid") is not None:
+        rows.append(f"| 布林帶(20,±2σ) | 上 {bl['up']:,.0f}　中 {bl['mid']:,.0f}　下 {bl['low']:,.0f}｜"
+                    f"帶寬 {bl.get('bandwidth_pct')}%　%B {(bl.get('pctb') if bl.get('pctb') is not None else '—')}"
+                    + (f"　帶寬處於近 {bl.get('sample_n')} 日 {bl.get('bandwidth_rank_pct')}% 分位"
+                       if bl.get("bandwidth_rank_pct") is not None else "") + " |")
+    elif bl.get("note"):
+        rows.append(f"| 布林帶 | {bl['note']} |")
+    w5 = ta.get("week52") or {}
+    if w5.get("high") is not None:
+        rows.append(f"| 52 週區間（{w5.get('bars')} 根日K） | 高 {w5['high']:,.0f}（{str(w5.get('high_date'))[:10]}）"
+                    f" 距 {d0(w5.get('vs_high_pct'))}%　低 {w5['low']:,.0f}（{str(w5.get('low_date'))[:10]}）"
+                    f" 距 {d0(w5.get('vs_low_pct'))}% |")
+    if w5.get("high20") is not None:
+        rows.append(f"| 近 20 日高/低 | {w5['high20']:,.0f} / {w5['low20']:,.0f} |")
+    sv = ta.get("swings") or {}
+    ct = ((ta.get("clusters") or {}).get("top") or [])
+    cb = ((ta.get("clusters") or {}).get("bottom") or [])
+    if sv:
+        _cdef = (f"分形法：high 嚴格高於左右各 {sv.get('pivot_len')} 根才算波段高點（low 反之）；"
+                 f"回看近 {sv.get('window_bars')} 根；共振＝相距 ≤ "
+                 f"{int(_cfg('TA_CLUSTER_TOL', _TA_DEF['tol']))} 點內歸為一條。")
+        rows.append(f"| 波段高點（上方共振） | 近 {sv.get('window_bars')} 根检出 {sv.get('top_n')} 個波段高點。"
+                    + ("　".join(f"{c['level']:,.0f}（{c['n']} 個共振）" if c["n"] > 1 else f"{c['level']:,.0f}"
+                                 for c in ct) if ct else "無") + f"｜{_cdef} |")
+        rows.append(f"| 波段低點（下方共振） | 近 {sv.get('window_bars')} 根检出 {sv.get('bottom_n')} 個波段低點。"
+                    + ("　".join(f"{c['level']:,.0f}（{c['n']} 個共振）" if c["n"] > 1 else f"{c['level']:,.0f}"
+                                 for c in cb) if cb else "無") + " |")
+    gp = ta.get("gaps") or {}
+    if gp:
+        _its = gp.get("items") or []
+        # 上/下按「离现价的方位」分，不按缺口形成方向：向上跳空的缺口带一般挂在现价下方。
+        _abv = sorted([it for it in _its if it["fill_level"] > spot], key=lambda it: it["fill_level"])[:4]
+        _bel = sorted([it for it in _its if it["fill_level"] < spot], key=lambda it: -it["fill_level"])[:4]
+        _shown = _abv + _bel
+        rows.append(f"| 未回補跳空缺口（近 {gp.get('lookback')} 個交易日） | 檢出 {gp.get('detected')} 個、未回補 {gp.get('unfilled')} 個"
+                    + ("；现价上方 " + "、".join(f"{it['band_lo']:,.0f}–{it['band_hi']:,.0f}（回補位 {it['fill_level']:,.0f}，{it['gap_bars_ago']} 根前）"
+                                                for it in _abv) if _abv else "")
+                    + ("；现价下方 " + "、".join(f"{it['band_lo']:,.0f}–{it['band_hi']:,.0f}（回補位 {it['fill_level']:,.0f}，{it['gap_bars_ago']} 根前）"
+                                                for it in _bel) if _bel else "")
+                    + (f"（每側最多列 4 個，共 {gp.get('unfilled')} 個未回補）" if gp.get('unfilled', 0) > len(_shown) else "")
+                    + "｜缺口只作背景價位，不是觸發位 |")
+    vl = ta.get("vol") or {}
+    if vl.get("last_vs_5d") is not None:
+        rows.append(f"| 量能（{vl.get('unit')}） | 昨 {vl['last_yi_hkd']:,.0f}　近5日均 {vl['avg5_yi_hkd']:,.0f}　"
+                    f"近10日均 {vl['avg10_yi_hkd']:,.0f}｜昨日/近5日 {vl['last_vs_5d']:.2f} 倍　"
+                    f"5日/10日 {vl['avg5_vs_10d']:.2f} 倍｜{('收漲' if vl.get('rise') else '收跌')}日"
+                    + ("放量" if (vl['last_vs_5d'] or 0) >= 1.3 else "縮量" if (vl['last_vs_5d'] or 0) <= 0.7 else "平量") + " |")
+    elif vl.get("note"):
+        rows.append(f"| 量能 | {vl['note']} |")
+    wk = ta.get("weekly") or {}
+    if wk.get("ma5w") is not None:
+        rows.append(f"| 週線（程式由日K聚合·本週進行中） | 收 {wk['close']:,.0f}　MA5w {wk['ma5w']:,.0f}"
+                    f"　MA10w {wk['ma10w']:,.0f}｜{'高於' if wk.get('above5w') else '低於'} MA5w、"
+                    f"{'高於' if wk.get('above10w') else '低於'} MA10w"
+                    + (f"｜連漲 {wk['consec_up']} 週" if wk.get("consec_up") else "")
+                    + (f"｜連跌 {wk['consec_down']} 週" if wk.get("consec_down") else "") + " |")
+    # VHSI 无免费源：程序先把「暫缺」写死在表里，免得模型自己找个波动率数值冒充恒指波幅。
+    rows.append("| 恒指波幅指數 VHSI / 恒指期權隱含波動率 | 暫缺（無免費源；不得用 VIX 或其他波動率指標冒充） |")
+    na = (ta.get("near_above") or [{}])[0]
+    nb = (ta.get("near_below") or [{}])[0]
+    if na.get("level"):
+        rows.append(f"| 上方最近關鍵位（與階梯表同一批價位） | {na['level']:,.0f}（{na.get('label')}，距現貨 {na['level'] - spot:+,.0f} 點） |")
+    if nb.get("level"):
+        rows.append(f"| 下方最近關鍵位（與階梯表同一批價位） | {nb['level']:,.0f}（{nb.get('label')}，距現貨 {nb['level'] - spot:+,.0f} 點） |")
+    rows.append(f"| 趨勢計分（程序口徑見下方腳注） | {ta.get('trend_score'):+d} |")
+    out = "\n".join(rows)
+    out += (f"\n\n> 資料來源：{ta.get('source')}；样本 {ta.get('bars')} 根（截至 {ta.get('as_of')}）。"
+            f"**程序技術結論（日線級背景）：{ta.get('trend_summary')}**")
+    _cl = ta.get("clues") or []
+    if _cl:
+        out += "\n\n**技術線索（程式按閾值生成，模型只能引用）：**\n\n" + "\n".join(f"- {c}" for c in _cl)
+    out += ("\n\n**技術分析口徑（可复核）：** "
+            + "；".join(ta.get("notes") or [])
+            + "；MACD=EMA12−EMA26、DEA=EMA9(DIF)、柱=2×(DIF−DEA)；EMA 遞推 α=2/(N+1)；"
+              "布林帶用總體標準差(ddof=0)；%B=(現價−下軌)/(上軌−下軌)；帶寬分位按樣本內秩計；"
+              "缺口口徑：向上跳空＝當日 low>前日 high（缺口帶＝前日high～當日low，回補位＝前日 high），"
+              "向下跳空＝當日 high<前日 low（缺口帶＝當日high～前日low，回補位＝前日 low），"
+              "之後任意一根觸及回補位即算已回補；表中的「現價上方／現價下方」按回補位相對現價的方位劃分，"
+              "與缺口形成方向無關（向上跳空的缺口帶通常挂在現價下方）；"
+              "趨勢計分＝現價高於(低於)可用均線各 ±1、MACD 柱與 DIF 零軸各 ±1、RSI(50 上/下) ±1、"
+              "週線 MA5w/MA10w 同侧 ±1、%B(0.5 上/下) ±1，≥+5 判多頭占優、≤−5 判空頭占優，其間為拉鋸。"
+            + "\n\n> 支持/阻力的**完整价位表以「支持/阻力階梯」為準**（技術位已與牛熊街貨結構位合併、按離現價距離排序）；"
+              "本表不另起一套價位。技術分析是日線級背景，不能替代模块 11 的开盘指向（夜期/A50/ADR）。")
     return out
 
 
@@ -836,6 +1529,9 @@ def markdown_table(derived: dict) -> str:
             "- 震盪計分 0 ＝ 缺乏箱体拉锯证据（日内容易走单边），**不等于趋势一定延续**；反轉分高时提示方向可能反覆（例如低開後低開高走）。",
             "- 路径判定口径（回填也用同一口径）：`|開盤−前收| ≤30 點`＝平開/區間震盪；`|收盤−開盤| ≤30 點`＝日內無方向（區間震盪）；`>120 點` 才记明显单边。",
             "- 散戶方向代理投票（≥2 张**正式票**同向才算方向，否则中性不下注）：①牛熊證街貨**占比**（与模块 9 同口径；注意它与「重货带 bands 求和」是两个不同口径，数字不同不是结论翻转）②南向港股通（纯度中等，研报称反向价值集中在买端）③杠反 ETF（**份额差分就绪前只观察、不计入正式票**）。表内「反向操作方向」列才是反指要做的那一边，别把方向票当操作信号。",
+            "- 【v4.1 技術指標】全部由程序從同一條「恒指日K（前復權·騰訊 fqkline）」序列計算，口徑寫在模組 10 注入表（技術分析）下方腳注；模型不得自算 MA/EMA/MACD/RSI/KDJ/BOLL/波段/缺口，也不得從日K口算任何指標。日K只有 260 根：MA250 只剩 11 個數據點、EMA26 預熱約 180 根 → 長週期指標只給最新值、不做交叉判定；VHSI 無免費源 → 恒指波幅指數一律標「暫缺」。",
+            "- 【v4.1】技術分析是**日線級背景**（趨勢排列、指標位置、波段結構），與模組 11 的**日內五條路徑**是两套证据：不得用「均線多頭排列」推今日高開，也不得用夜期指向推翻日線排列；兩者都要引用時請分開表述（例：「日線背景偏多，但今日開盤指向偏空」）。",
+            "- 【v4.1】支持/阻力只有一張表：「支持/阻力階梯」已把技術位（TA MAx／布林上下軌／52週高低／波段共振）與結構位（牛熊重貨帶／攻擊目標／開盤箱体／近5日高低）合併、按離現價距離排序；引用時照抄標籤與距離，不得自行增删或宣稱「附近」。",
             ]
     # v3.6：散户拥挤度三代理（放进派生表，模型只需引用，不必自己凑代理变量）
     rp = derived.get("retail_proxies") or {}

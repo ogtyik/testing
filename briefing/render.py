@@ -228,6 +228,10 @@ def build_tables(data: dict) -> dict[str, str]:
     if dv:
         from . import derived as _derived
         tables["預測"] = _derived.markdown_table(dv)
+        # v4.1：模块 10「恒指技術分析」注入表（与阶梯表同源、程序给结论，模型只能引用）
+        ta_t = _derived.ta_markdown_table(dv.get("technicals_ta") or {})
+        if ta_t:
+            tables["技術分析"] = ta_t
     return tables
 
 
@@ -345,6 +349,8 @@ def strip_program_blocks(text: str) -> str:
 # 模块关键词 → 注入位置（按 ## 标题匹配）
 _INJECT_KEYS = [("美股", ["隔夜", "美股"]), ("夜期", ["夜期", "期指"]), ("南向", ["南向"]),
                 ("ADR", ["ADR"]), ("板塊", ["權重", "板塊"]), ("CCASS", ["CCASS"]),
+                # v4.1：模块 10 标题含「支持」+「阻力」→ 技术分析表插在它标题下
+                ("技術分析", ["支持", "阻力"]),
                 ("預測", ["開盤預測", "預測總結"])]
 
 
@@ -773,6 +779,11 @@ def _norm_street_bands(rows: Any) -> list:
     return outb
 
 
+# v4.1：叠加均线的样式循环（颜色避开牛蓝/熊红/現貨黑；细 + 虚线，尽量不压蜡烛）。
+_MA_STYLE_CYCLE = [("#F59E0B", "dashed"), ("#6B7280", "dotted"), ("#0EA5E9", "dotted"),
+                   ("#8B5CF6", "dashed")]
+
+
 def _street_overlay_option(data: dict):
     """v3.9 新显示模式：把牛熊街货档位叠加在恒指收市走势上（用户要求）。
 
@@ -912,6 +923,28 @@ def _street_overlay_option(data: dict):
     zb = int(getattr(config, "HSI_OVERLAY_ZOOM_BARS", 120))
     zstart = 0 if len(kline) <= zb else round(100.0 * (1.0 - zb / float(len(kline))), 1)
 
+    # v4.1：叠加均线（用户要在同一张图上看恒指均线）。刻意做成**可配置且默认只有两条**：
+    # v3.9.5 的教训是线一多就糊蜡烛、挡数字，所以 MA 只画 config.HSI_OVERLAY_MA 指定的周期
+    # （默认 MA20/MA120，一短一长），线细、不画点、不带标签、不参与标签避让统计（不新增文字），
+    # 最新值只在脚注里报数（模块 10 的技术分析表才是给读者看的数值口径）。
+    ma_periods = [p for p in (getattr(config, "HSI_OVERLAY_MA", []) or []) if str(p).strip()]
+    ma_series, ma_latest = [], []
+    for p in ma_periods:
+        try:
+            n_p = int(p)
+        except (TypeError, ValueError):
+            continue
+        if n_p < 2 or len(closes) < n_p:
+            continue
+        vals: list = []
+        for i in range(len(closes)):
+            vals.append(None if i + 1 < n_p else round(sum(closes[i - n_p + 1:i + 1]) / n_p, 2))
+        style = _MA_STYLE_CYCLE[(len(ma_series)) % len(_MA_STYLE_CYCLE)]
+        ma_series.append({"name": f"MA{n_p}", "type": "line", "data": vals,
+                          "showSymbol": False, "connectNulls": False, "z": 3,
+                          "lineStyle": {"color": style[0], "width": 1.1, "type": style[1]}})
+        ma_latest.append((n_p, vals[-1], style))
+
     option: dict[str, Any] = {
         "title": {"text": "", "show": False},
         "grid": {"left": 74, "right": 92, "top": 26, "bottom": 62},
@@ -943,8 +976,15 @@ def _street_overlay_option(data: dict):
             "markArea": {"silent": True, "data": ar},
         }],
     }
+    # MA 追加在末尾：series[0] 必须仍是蜡烛（图上别的代码按下标取蜡烛挂 markLine）。
+    option["series"].extend(ma_series)
     notes = [f"蠟燭圖＝恒指日 K（共 {len(kline)} 根，約一年；預設顯示最近 {min(zb, len(kline))} 根，"
              "漲＝空心、跌＝實心；下方滑塊或滾輪可拉回整年看每一根）；"]
+    if ma_latest:
+        notes.append("細虛線＝均线（與模組 10 技術分析表同一條前復權日K序列、同一算法：簡單算术平均，"
+                     "線上一律不標字以免壓蠟燭）："
+                     + "、".join(f"MA{p} 最新 {v:,.0f}" if v is not None else f"MA{p} 樣本不足"
+                                 for p, v, _s in ma_latest) + "；")
     px100 = 100.0 * px_per_pt
     if line_mode == "all":
         notes.append(f"橫線＝牛熊證收回價 100 點區間的中點（全部 {len(drawn)} 檔都画，線粗＝張數多）；")
@@ -1011,10 +1051,18 @@ def write_overlay_spec(data: dict, output_dir) -> Optional[Path]:
             if fmt.startswith("攻擊目標"):
                 atk.append(fmt.replace("攻擊目標 ", ""))
     sub = "  ｜  ".join(atk) if atk else "攻擊目標＝離現貨最近的張數前三重貨帶（虛線加粗）"
+    # v4.1：静态图没有 tooltip，MA 的最新值必须在标题里报出来（与模块 10 表格同源）
+    _mas = []
+    for ser in spec_opt.get("series", []):
+        if str(ser.get("name") or "").upper().startswith("MA"):
+            _vs = [x for x in (ser.get("data") or []) if isinstance(x, (int, float))]
+            _mas.append(f"{ser['name']} 最新 {_vs[-1]:,.0f}" if _vs else f"{ser['name']} 樣本不足")
+    _ma_note = ("；".join(_mas) + "。") if _mas else ""
     spec_opt["title"] = {
         "text": "恒指日 K（近一年）× 牛熊證街貨：重貨區與攻擊目標",
         "subtext": ("只画該側張數前三的重貨檔＋攻擊目標（虛線加粗）；藍＝牛證、紅＝熊證；"
-                    "張數為 T+1 披露。" + sub)[:230],
+                    "張數為 T+1 披露。細虛線＝均线（與模組 10 技術分析表同源，線上不標字）。"
+                    + _ma_note + sub)[:230],
         "left": 10, "top": 8,
         "textStyle": {"fontSize": 17, "fontWeight": "bold", "color": "#111827", "fontFamily": fam},
         "subtextStyle": {"fontSize": 12, "color": "#4B5563", "fontFamily": fam},
