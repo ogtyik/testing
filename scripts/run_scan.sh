@@ -410,13 +410,23 @@ combined_stderr.write_text('\n\n'.join(stderr_chunks), encoding='utf-8')
 # 排序口径（2026-11-10 晚三定稿）：**回调日倒序为主键，同回调日比分数**，再事件日/确认日倒序。
 # 当晚 M 版一度改成"评分优先"（11-06 的 115 分会排到 11-09 的 62 分前面），用户要求退回。
 results.sort(key=_list_sort_key, reverse=True)
+# 去重键（2026-11-12 用户定稿，取代原 symbol 单键）：**同一只 + 同一回调日** 只留一条，
+# 留分数高的那条；回调日不同的两条（含同一标的做多/做空两条）**都保留**。
+# 原口径是 symbol 单键，同一只只留排序第一条 → 多空两条互相吃掉：2026-11-11 那次线上
+# 482 条（多 253 + 空 229）被压到 382 条，白丢 100 条（多 44 / 空 56），且丢的是分数低的那条。
+# 上面 results 已按「回调日倒序 → 分数降序」排好（L412），所以同一 (symbol, 回调日)
+# 第一次出现的就是分数最高那条 → 这里不需要再比分数。
+# 注：去重在**分带之前**，用的是未分带的 pullback_date；_clone_band(L316) 之后才会把
+#     pullback_date 覆写成该带的 representative_date。2026-11-11 那批 100 只双命里
+#     未分带同日 0 只、分带后同一条带内显示同日也是 0 只，两个口径今天不冲突。
 deduped = []
-seen_symbols = set()
+seen_pairs = set()
 for row in results:
-    if row['symbol'] in seen_symbols:
+    key = (row['symbol'], row.get('pullback_date', ''))
+    if key in seen_pairs:
         continue
     deduped.append(row)
-    seen_symbols.add(row['symbol'])
+    seen_pairs.add(key)
 
 # 修（2026-11-11 第三轮 review）：这里原来把每个 worker 写的 shard_*_data.pkl 全部
 # pickle.load 进 stage2_data，但**整个文件后面再没有任何一处用到 stage2_data** ——
