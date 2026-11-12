@@ -1,10 +1,9 @@
-# 依赖（v2）
-# 说明：yfinance 曾因大版本升级改掉 API（1.7.0 里 history() 不再接受 include_prepost，
-# 本项目统一用 prepost= 参数，0.2.x 与 1.7.x 实测都能接），故给「下限 + 上限」而不是钉死旧版，
-# 避免旧版本因 Yahoo 接口变动失效；升级 yfinance 前请先跑 tests/run_all.py 再用 probe 验盘后字段。
-requests>=2.31,<3
-openai>=1.30,<2
-yfinance>=0.2.44,<2
-beautifulsoup4>=4.12,<5
-lxml>=5.0,<6
-python-dotenv>=1.0,<2
+# 钉版本：Actions 曾经装到 pandas 3.1.1 / numpy 2.4.6，与本仓库测试环境（pandas 2.3.3 / numpy 1.26.4）
+# 不一致，会导致行为差异与本地无法复盘产物（pandas 3 写的 pkl 本机解不开）。
+yfinance==0.2.65
+pandas>=2.2,<3.0
+numpy>=1.26,<2.3
+openai>=1.0
+mplfinance>=0.12.10a7
+matplotlib>=3.7,<3.11
+openpyxl>=3.1,<4.0
