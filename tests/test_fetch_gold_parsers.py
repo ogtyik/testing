@@ -62,6 +62,13 @@ BINANCE_PAGE = [[1763026200000, "4000.0", "4008.0", "3998.0", "4005.0", "12"],
                 [1763029800000, "4010.0", "4020.0", "4008.0", "4018.0", "9"]]
 
 
+def fake_get_crash(url, headers=None, timeout=25, tries=3):
+    """ simulate 一個源內部炸咗（第一輪 artifact 冇 manifest 就係呢種情況）。"""
+    if "push2his.eastmoney.com" in url:
+        raise RuntimeError("simulated source crash")
+    return fake_get(url, headers=headers, timeout=timeout, tries=tries)
+
+
 def test_binance_pagination():
     """分頁：第一頁照 startTime 畀 3 欄，跟住落去就返空陣 -> 應該停低唔會無限 loop。"""
     calls = {"n": 0}
@@ -102,7 +109,7 @@ def main():
     checks = []
     man = json.load(open(os.path.join(tmp, "manifest.json"), encoding="utf-8"))
     by = {s["source"]: s for s in man["sources"]}
-    checks.append(("5 個源全部 OK", all(v["status"] == "OK" for v in by.values())))
+    checks.append(("所有源全部 OK", all(v["status"] == "OK" for v in by.values())))
     checks.append(("binance 3 行 + 有量", by["binance_PAXGUSDT"]["rows"] == 3
                    and by["binance_PAXGUSDT"]["volume_nonzero"] is True))
     checks.append(("binance 09:30 UTC", by["binance_PAXGUSDT"]["first_utc"] == "2025-11-13 09:30"))
@@ -114,14 +121,35 @@ def main():
                    and "沪金主力" in by["em_113_AU0"]["note"]))
     checks.append(("sina XAU 北京->UTC", by["sina_XAU"]["first_utc"] == "2025-11-13 09:30"))
     checks.append(("yahoo UTC 唔轉", by["yahoo_GC=F"]["first_utc"] == "2025-11-13 03:10"))
+    # Yahoo 60 分鐘 ladder：兩年主軸靠 60m，要有 aux 記錄 + 檔
+    checks.append(("yahoo 60m aux 存在", by.get("yahoo_GC=F_60m", {}).get("kind") == "aux"
+                   and by["yahoo_GC=F_60m"]["interval_min"] == 60))
+    checks.append(("yahoo 日線 aux 存在", by.get("yahoo_GC=F_daily", {}).get("kind") == "aux"))
+    checks.append(("manifest 有 kind 欄",
+                   "kind" in open(os.path.join(tmp, "manifest.csv"), encoding="utf-8").readline()))
     files = sorted(os.listdir(tmp))
-    checks.append(("CSV 全部出齊", len([f for f in files if f.endswith(".csv")]) >= 7))
+    checks.append(("CSV 全部出齊", len([f for f in files if f.endswith(".csv")]) >= 12))
+    checks.append(("60m CSV 出檔", "yahoo_GC_F_60m.csv" in files))
     checks.append(("quality_report 有覆核",
                    "重疊" in open(os.path.join(tmp, "quality_report.md"), encoding="utf-8").read()))
     # 同一個 30m 時點，五個源應該對得住（fixture 收市價一致）
     qr = open(os.path.join(tmp, "quality_report.md"), encoding="utf-8").read()
     checks.append(("覆核判定『對得住』", "對得住" in qr))
     checks.append(("binance 分頁停止", pg_ok))
+
+    print("\n[crash] 一個源內部炸咗，其餘源要照樣出數、manifest 照寫")
+    fg.http_get = fake_get_crash
+    tmp2 = tempfile.mkdtemp(prefix="gold_crash_")
+    rc2 = fg.main(["--out-dir", tmp2, "--interval", "30", "--start", "2025-11-01",
+                   "--end", "2025-11-15", "--only", "yahoo,eastmoney,binance"])
+    man2 = json.load(open(os.path.join(tmp2, "manifest.json"), encoding="utf-8"))
+    by2 = {s["source"]: s for s in man2["sources"]}
+    checks.append(("崩潰源記入 manifest", "CRASH" in by2.get("eastmoney", {}).get("error", "")))
+    checks.append(("崩潰後其餘源照樣 OK", by2.get("yahoo_GC=F", {}).get("status") == "OK"
+                   and by2.get("binance_PAXGUSDT", {}).get("status") == "OK"))
+    checks.append(("崩潰場景仍有 quality_report",
+                   os.path.exists(os.path.join(tmp2, "quality_report.md"))))
+    checks.append(("崩潰場景 exit 唔係 1", rc2 == 0))
 
     print("\nFILES:", ", ".join(files))
     bad = 0

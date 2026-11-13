@@ -25,6 +25,7 @@ import os
 import ssl
 import sys
 import time
+import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -183,11 +184,13 @@ def eastmoney_kline(secid, klt, start, end):
     except Exception as e:
         return [], secid, "parse %s" % e
     d = j.get("data")
-    if not d:
-        return [], secid, "data=null rc=%s" % j.get("rc")
+    if not isinstance(d, dict) or not d:
+        return [], secid, "data=null/非物件 rc=%s" % j.get("rc")
     name = d.get("name") or d.get("code") or secid
     rows = []
     for line in (d.get("klines") or []):
+        if not isinstance(line, str):
+            continue
         f = line.split(",")
         if len(f) < 6:
             continue
@@ -222,6 +225,8 @@ def sina_jsonp(service, symbol, extra=""):
         return [], "empty array"
     rows = []
     for rec in arr:
+        if not isinstance(rec, dict):        # 有些 service 會返字串/陣列，跳過唔好搞爆成個源
+            continue
         keys = {k.lower(): v for k, v in rec.items()}
         day = keys.get("date") or keys.get("day") or keys.get("datetime") or keys.get("t")
         try:
@@ -241,7 +246,10 @@ def sina_jsonp(service, symbol, extra=""):
             try:
                 dt = datetime.strptime(str(day), "%Y-%m-%d %H:%M")
             except ValueError:
-                dt = datetime.strptime(str(day), "%Y-%m-%d")
+                try:
+                    dt = datetime.strptime(str(day), "%Y-%m-%d")
+                except ValueError:
+                    continue
         # 新浪期貨分鐘欄位：AU0 係北京時間；XAU/GC 外盤佢都係用北京時間顯示
         rows.append([to_utc_stamp(dt, 8 * 60), o, hi, lo, c, v])
     return rows, (None if rows else "no parse")
@@ -258,11 +266,15 @@ def qq_kline(code, itv, n):
         j = json.loads(raw.decode("utf-8", "replace"))
     except Exception as e:
         return [], "parse %s" % e
+    if not isinstance(j, dict):
+        return [], "非预期响应头 %s" % str(j)[:80]
     if j.get("code") != 0:
         return [], "msg=%s" % j.get("msg")
-    data = j.get("data") or {}
-    node = data.get(code) or {}
+    data = j.get("data") if isinstance(j.get("data"), dict) else {}
+    node = data.get(code) if isinstance(data.get(code), dict) else {}
     arr = node.get("m30") or node.get("m60") or node.get("day") or []
+    if not isinstance(arr, list):
+        return [], "klines 非阵列表 %s" % str(arr)[:80]
     rows = []
     for rec in arr:
         # [時間, 開, 收, 高, 低, 量, ...]  時間形如 202611131030
@@ -323,7 +335,11 @@ def binance_kline(sym, itv_min, start, end):
                              float(k[3]), float(k[4]), float(k[5])])
             except (ValueError, TypeError, IndexError):
                 continue
-        last = int(arr[-1][0])
+        try:
+            last = int(arr[-1][0])
+        except (ValueError, TypeError, IndexError):
+            err = err or "最后一页无时间戳"
+            break
         if last + step_ms <= t0:
             break
         t0 = last + step_ms
@@ -493,6 +509,98 @@ def selftest():
     return 0 if ok else 1
 
 
+# ---------------------------------------------------------------- 各來源（崩潰隔離喺 main 入面做）
+def sanitize(name):
+    return "".join(c if (c.isalnum() or c in "-_") else "_" for c in name)
+
+
+def src_yahoo(args, out_dir, rec, aux):
+    """30 分鐘（Yahoo 上限約 60 日）＋ 60 分鐘／90 分鐘／日線做深歷史對照。"""
+    for sym in YAHOU_SYMBOLS:
+        for span in ("730d", "180d", "90d", "60d"):
+            rows, err = yahoo_kline(sym, "%dm" % args.interval, span)
+            if rows:
+                rec("yahoo_%s" % sym, rows, args.interval, err, note="range=%s（30m 上限 60 日）" % span)
+                break
+            print("    %s %dm range=%s 無數：%s" % (sym, args.interval, span, err))
+        # 60 分鐘：Yahoo 通常畀到 730 日，即係「兩年」嘅可行主軸
+        for itv, spans in (("60m", ("730d", "365d", "180d")), ("90m", ("730d", "6mo", "90d"))):
+            got = False
+            for span in spans:
+                rows, err = yahoo_kline(sym, itv, span)
+                if rows:
+                    aux("yahoo_%s_%s" % (sym, itv), rows, int(itv[:-1]), err, note="range=%s" % span)
+                    got = True
+                    break
+                print("    %s %s range=%s 無數：%s" % (sym, itv, span, err))
+            if got and itv == "60m":
+                break
+            if not got and itv == "60m":
+                rows, err = yahoo_kline(sym, "1h", "730d")
+                if rows:
+                    aux("yahoo_%s_60m" % sym, rows, 60, err, note="range=730d (1h)")
+        rows, err = yahoo_kline(sym, "1d", "5y")
+        if rows:
+            aux("yahoo_%s_daily" % sym, rows, 1440, err, note="range=5y")
+
+
+def src_stooq(args, out_dir, rec, aux):
+    for sym in STOOQ_SYMBOLS:
+        rows, err = stooq_kline(sym, args.interval, args.start_d, args.end_d)
+        rec("stooq_%s" % sym, rows, args.interval, err, note="時間戳按 UTC")
+        if rows:
+            break
+    rows, err = stooq_kline("xauusd", 1, args.start_d, args.end_d)
+    if rows:
+        aux("stooq_xauusd_daily", rows, 1440, err, note="日線")
+
+
+def src_eastmoney(args, out_dir, rec, aux):
+    for sid in EM_SECIDS:
+        rows, name, err = eastmoney_kline(sid, args.interval, args.start_d, args.end_d)
+        tag = "em_%s" % sid.replace(".", "_")
+        rec(tag, rows, args.interval, err, note="secid=%s name=%s 北京時間" % (sid, name))
+        if rows:
+            d1, nm2, e2 = eastmoney_kline(sid, 1, args.start_d - timedelta(days=400), args.end_d)
+            if d1:
+                aux(tag + "_daily", d1, 1440, e2, note="日線 secid=%s name=%s" % (sid, nm2))
+            break
+
+
+def src_sina(args, out_dir, rec, aux):
+    for svc, sym in SINA_MIN_TRIES:
+        rows, err = sina_jsonp(svc, sym, "&period=%d" % args.interval)
+        rec("sina_%s" % sym, rows, args.interval, err, note="service=%s 北京時間" % svc)
+        if rows:
+            break
+    for svc, sym in SINA_DAILY:
+        rows, err = sina_jsonp(svc, sym)
+        if rows:
+            aux("sina_%s_daily" % sym, rows, 1440, err, note="日線 service=%s" % svc)
+
+
+def src_tencent(args, out_dir, rec, aux):
+    for code in QQ_MIN_CODES:
+        rows, err = qq_kline(code, "m%d" % args.interval, 800)
+        rec("qq_%s" % code, rows, args.interval, err, note="最多 800 欄 北京時間")
+        if rows:
+            break
+
+
+def src_binance(args, out_dir, rec, aux):
+    for sym in BINANCE_SYMBOLS:
+        rows, err = binance_kline(sym, args.interval, args.start_d, args.end_d)
+        rec("binance_%s" % sym, rows, args.interval, err,
+            note="金代幣現價貼近現貨金；24/7 有週末平盤欄，分析前要刪")
+        if rows:
+            break
+
+
+def src_keyed(args, out_dir, rec, aux):
+    for name, rows, err in keyed_sources(args.start_d, args.end_d):
+        rec(name, rows, args.interval, err, note="API key")
+
+
 # ---------------------------------------------------------------- main
 def main(argv=None):
     ap = argparse.ArgumentParser()
@@ -500,151 +608,99 @@ def main(argv=None):
     ap.add_argument("--start", default=(date.today() - timedelta(days=730)).isoformat())
     ap.add_argument("--end", default=(date.today() + timedelta(days=1)).isoformat())
     ap.add_argument("--interval", type=int, default=30, choices=[15, 30, 60])
-    ap.add_argument("--only", default="", help="逗號分隔：yahoo,stooq,eastmoney,sina,tencent,keyed")
+    ap.add_argument("--only", default="",
+                    help="逗號分隔：yahoo,stooq,eastmoney,sina,tencent,binance,keyed（留空=全部試）")
     ap.add_argument("--selftest", action="store_true")
     args = ap.parse_args(argv)
 
     if args.selftest:
         return selftest()
 
-    start = datetime.strptime(args.start, "%Y-%m-%d").date()
-    end = datetime.strptime(args.end, "%Y-%m-%d").date()
+    args.start_d = datetime.strptime(args.start, "%Y-%m-%d").date()
+    args.end_d = datetime.strptime(args.end, "%Y-%m-%d").date()
     os.makedirs(args.out_dir, exist_ok=True)
     want = {s.strip().lower() for s in args.only.split(",") if s.strip()} or {
         "yahoo", "stooq", "eastmoney", "sina", "tencent", "binance", "keyed"}
 
     rows30, summary = {}, []
 
-    def rec(name, rows, span, err, note=""):
-        rows = dedupe(rows)
-        rows30[name] = rows
-        fname = "".join(c if (c.isalnum() or c in "-_") else "_" for c in name)
-        if rows:
-            write_csv(os.path.join(args.out_dir, "%s_%dm.csv" % (fname, span)), rows)
+    def entry(name, rows, itv, err, note, kind):
         vol_ok = any(r[5] > 0 for r in rows)
-        summary.append({"source": name, "interval_min": span, "rows": len(rows),
+        summary.append({"source": name, "kind": kind, "interval_min": itv, "rows": len(rows),
                         "first_utc": utc_str(rows[0][0]) if rows else "",
                         "last_utc": utc_str(rows[-1][0]) if rows else "",
                         "volume_nonzero": vol_ok,
                         "status": "OK" if rows else "FAILED",
-                        "error": (err or "")[:200], "note": note})
-        print("  %-28s %5d rows  %s -> %s  vol=%s  %s"
+                        "error": (err or "")[:220], "note": note})
+        print("  %-28s %6d rows  %s -> %s  vol=%s  %s"
               % (name, len(rows), utc_str(rows[0][0]) if rows else "-",
                  utc_str(rows[-1][0]) if rows else "-", "Y" if vol_ok else "0", err or ""))
 
-    # 1) Yahoo：GC=F 期貨主連（有成交量）+ 現貨 XAUUSD=X
-    if "yahoo" in want:
-        print("[yahoo] chart API")
-        for sym in YAHOU_SYMBOLS:
-            for span in ("730d", "180d", "90d", "60d"):
-                rows, err = yahoo_kline(sym, "%dm" % args.interval, span)
-                if rows:
-                    rec("yahoo_%s" % sym, rows, args.interval, err,
-                        note="range=%s（Yahoo 30m 上限 60 日）" % span)
-                    break
-                print("    %s range=%s 無數：%s" % (sym, span, err))
-            # Yahoo 30m 只能畀最近 60 日，所以順手抓埋 90 分鐘（上限 6 個月）+ 日線（睇大級別支持阻力）
-            rows, err = yahoo_kline(sym, "90m", "6mo")
-            if rows:
-                write_csv(os.path.join(args.out_dir, "yahoo_%s_90m.csv"
-                                      % "".join(c if (c.isalnum() or c in "-_") else "_" for c in sym)),
-                          dedupe(rows))
-                print("  yahoo %s 90m %d 行" % (sym, len(rows)))
-            rows, err = yahoo_kline(sym, "1d", "5y")
-            if rows:
-                write_csv(os.path.join(args.out_dir, "yahoo_%s_daily.csv"
-                                      % "".join(c if (c.isalnum() or c in "-_") else "_" for c in sym)),
-                          dedupe(rows))
-                print("  yahoo %s 日線 %d 行" % (sym, len(rows)))
-
-    # 2) stooq
-    if "stooq" in want:
-        print("[stooq] /q/d/l/")
-        for sym in STOOQ_SYMBOLS:
-            rows, err = stooq_kline(sym, args.interval, start, end)
-            rec("stooq_%s" % sym, rows, args.interval, err, note="時間戳按 UTC")
-            if rows:
-                break
-        rows, err = stooq_kline("xauusd", 1, start, end)
+    def rec(name, rows, span, err, note=""):
+        rows = dedupe(rows)
+        rows30[name] = rows
         if rows:
-            write_csv(os.path.join(args.out_dir, "stooq_xauusd_daily.csv"), rows)
-            print("  stooq 日線 %d 行" % len(rows))
+            write_csv(os.path.join(args.out_dir, "%s_%dm.csv" % (sanitize(name), span)), rows)
+        entry(name, rows, span, err, note, "primary")
 
-    # 3) 東方財富（滬金 / 外盤）
-    if "eastmoney" in want:
-        print("[eastmoney] push2his kline")
-        for sid in EM_SECIDS:
-            rows, name, err = eastmoney_kline(sid, args.interval, start, end)
-            tag = "em_%s" % sid.replace(".", "_")
-            rec(tag, rows, args.interval, err, note="secid=%s name=%s 北京時間" % (sid, name))
-            if rows:
-                d1, nm2, e2 = eastmoney_kline(sid, 1, start - timedelta(days=365), end)
-                if d1:
-                    write_csv(os.path.join(args.out_dir, "%s_daily.csv" % tag), d1)
-                    print("  %s 日線 %d 行" % (tag, len(d1)))
-                break
+    def aux(name, rows, itv, err, note=""):
+        """大級別／深歷史對照檔（唔入覆核池，免得唔同頻率嘅收市價互相比較）。"""
+        rows = dedupe(rows)
+        if rows:
+            write_csv(os.path.join(args.out_dir, "%s.csv" % sanitize(name)), rows)
+        entry(name, rows, itv, err, note, "aux")
 
-    # 4) 新浪（外盤 XAU / 滬金 AU0）
-    if "sina" in want:
-        print("[sina] jsonp minute")
-        for svc, sym in SINA_MIN_TRIES:
-            rows, err = sina_jsonp(svc, sym, "&period=%d" % args.interval)
-            rec("sina_%s" % sym, rows, args.interval, err, note="service=%s" % svc)
-            if rows:
-                break
-        for svc, sym in SINA_DAILY:
-            rows, err = sina_jsonp(svc, sym)
-            if rows:
-                write_csv(os.path.join(args.out_dir, "sina_%s_daily.csv" % sym), rows)
-                print("  sina %s 日線 %d 行" % (sym, len(rows)))
+    def flush():
+        fields = ["source", "kind", "interval_min", "rows", "first_utc", "last_utc",
+                  "volume_nonzero", "status", "error", "note"]
+        with open(os.path.join(args.out_dir, "manifest.csv"), "w", newline="", encoding="utf-8") as fh:
+            w = csv.DictWriter(fh, fieldnames=fields, extrasaction="ignore")
+            w.writeheader()
+            w.writerows(summary)
+        with open(os.path.join(args.out_dir, "manifest.json"), "w", encoding="utf-8") as fh:
+            json.dump({"generated_at_utc": datetime.now(timezone.utc).isoformat(),
+                       "interval_min": args.interval, "start": args.start, "end": args.end,
+                       "sources": summary}, fh, ensure_ascii=False, indent=2)
+        with open(os.path.join(args.out_dir, "quality_report.md"), "w", encoding="utf-8") as fh:
+            fh.write(report_quality(rows30))
 
-    # 5) 騰訊
-    if "tencent" in want:
-        print("[tencent] web.ifzq.gtimg.cn mkline")
-        for code in QQ_MIN_CODES:
-            rows, err = qq_kline(code, "m%d" % args.interval, 800)
-            rec("qq_%s" % code, rows, args.interval, err, note="最多 800 欄")
-            if rows:
-                break
+    def run_block(label, fn):
+        """一個來源內部崩潰唔可以拖死成次抓取：包住佢，寫入 manifest 再繼續。"""
+        print("[%s]" % label)
+        try:
+            fn()
+        except Exception as e:
+            tb = traceback.format_exc().strip().splitlines()[-1]
+            entry(label, [], args.interval,
+                  "CRASH %s: %s | %s" % (type(e).__name__, e, tb), "源內部異常，已隔離跳過", "primary")
+        flush()
 
-    # 6) Binance 黃金代幣（PAXG）：免費、唔使 key、有真成交量、可以一次過畀兩年 30 分鐘
-    if "binance" in want:
-        print("[binance] 黃金代幣（深歷史後備）")
-        for sym in BINANCE_SYMBOLS:
-            rows, err = binance_kline(sym, args.interval, start, end)
-            rec("binance_%s" % sym, rows, args.interval, err,
-                note="金代幣現價貼近現貨金；24/7 有週末平盤欄，分析前要刪")
-            if rows:
-                break
+    blocks = [("yahoo", src_yahoo), ("stooq", src_stooq), ("eastmoney", src_eastmoney),
+              ("sina", src_sina), ("tencent", src_tencent), ("binance", src_binance),
+              ("keyed", src_keyed)]
+    for label, fn in blocks:
+        if label in want:
+            run_block(label, lambda fn=fn: fn(args, args.out_dir, rec, aux))
 
-    # 7) 有 key 先試
-    if "keyed" in want:
-        print("[keyed] 只喺填咗 Secrets 時先跑")
-        for name, rows, err in keyed_sources(start, end):
-            rec(name, rows, args.interval, err, note="API key")
-
-    fields = ["source", "interval_min", "rows", "first_utc", "last_utc",
-              "volume_nonzero", "status", "error", "note"]
-    with open(os.path.join(args.out_dir, "manifest.csv"), "w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, fieldnames=fields, extrasaction="ignore")
-        w.writeheader()
-        w.writerows(summary)
-    with open(os.path.join(args.out_dir, "manifest.json"), "w", encoding="utf-8") as fh:
-        json.dump({"generated_at_utc": datetime.now(timezone.utc).isoformat(),
-                   "interval_min": args.interval, "start": args.start, "end": args.end,
-                   "sources": summary}, fh, ensure_ascii=False, indent=2)
-    with open(os.path.join(args.out_dir, "quality_report.md"), "w", encoding="utf-8") as fh:
-        fh.write(report_quality(rows30))
-
-    ok = [s for s in summary if s["status"] == "OK"]
+    flush()
+    prim = [s for s in summary
+            if s["kind"] == "primary" and s["interval_min"] == args.interval]
+    ok = [s for s in prim if s["status"] == "OK"]
     deep = max(ok, key=lambda s: s["rows"]) if ok else None
     print("\nSUMMARY")
     for s in summary:
-        print("  %-30s %6s rows  %s..%s  %s" % (s["source"], s["rows"], s["first_utc"],
-                                                s["last_utc"], s["status"]))
+        print("  %-30s %6s rows  %5sm  %s..%s  %s"
+              % (s["source"], s["rows"], s["interval_min"], s["first_utc"],
+                 s["last_utc"], s["status"]))
     if deep:
-        print("\n最深 30 分鐘：%s（%s → %s）" % (deep["source"], deep["first_utc"], deep["last_utc"]))
-    return 0 if ok else 1
+        print("\n\u6700\u6df1 %d \u5206\u9418\uff1a%s\uff08%s \u2192 %s\uff0c%d \u884c\uff09"
+              % (args.interval, deep["source"], deep["first_utc"], deep["last_utc"], deep["rows"]))
+    auxs = [s for s in summary if s["kind"] == "aux" and s["status"] == "OK"]
+    if auxs:
+        d2 = max(auxs, key=lambda s: s["rows"])
+        print("\u6700\u6df1\u5927\u7d1a\u5225\uff1a%s\uff08%s \u2192 %s\uff0c%d \u884c\uff0c%s \u5206\u9418\uff09"
+              % (d2["source"], d2["first_utc"], d2["last_utc"], d2["rows"], d2["interval_min"]))
+    return 0 if (ok or auxs) else 1
 
 
 if __name__ == "__main__":

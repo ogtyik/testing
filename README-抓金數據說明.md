@@ -10,6 +10,28 @@
 Cloudflare WARP＋v2rayN，出網更亂）。GitHub Actions（美國 IP）出網正常，所以照用返
 `US-pullback-scanner` 嗰套 fetch-history 玩法。
 
+## 第一輪（artifact `gold-43446295681`）覆盤 → 呢一份改咗乜
+
+**到手嘅嘢**：`yahoo_GC=F`／`yahoo_MGC=F` 30 分鐘各 ~2266 欄（2026-09-04 → 2026-11-13，即係最近
+10 週）、兩個期貨日線 5 年、新浪外盤金日線 20 年。**「過去兩年 30 分鐘」仲未到手。**
+
+**缺嘅嘢**：`manifest.csv`／`manifest.json`／`quality_report.md` 完全冇；stooq、東方財富、新浪分鐘線、
+騰訊、Binance 全部冇產出。證據好明確：腳本喺**未寫 manifest 之前**就崩咗（最後寫出嘅檔係新浪日線，
+之後嘅源全部消失）＝單一來源內部嘅例外拖死成次抓取。
+
+**呢份已改（離線測試全部 PASS）**：
+1. 每個來源包喺 `run_block` 內：源內部炸咗會喺 manifest 寫一條 `CRASH <類型>: <訊息>`，其餘源照樣跑；
+2. `manifest.csv` / `manifest.json` / `quality_report.md` 改成「每個源跑完即刻覆寫一次」，就算後面
+   timeout／崩潰，帳目都已經喺度（上一輪最慘就係成次無帳）；
+3. 新浪／東方財富／騰訊／Binance 解析加類型防護（返嘅 JSON 格式唔預期時跳過，而唔係 throw）；
+4. Yahoo 加咗 **60 分鐘 ladder**（`730d → 365d → 180d`，再試 `1h`）：Yahoo 60m 官方可以回看 730 日，
+   呢個先係「兩年」最可靠嘅主軸；呢啲大級別檔喺 manifest 標 `kind=aux`，30 分鐘先係 `kind=primary`。
+
+**第二輪照舊：`only` 留空（七條路全部試），一次過跑。** 跑完喺 Summary 最下面睇兩行就知夠唔夠：
+`最深 30 分鐘：…` 同 `最深大級別：…（60 分鐘）`。如果 30 分鐘得返 10 週而 60 分鐘有兩年，我會用
+**GC=F 60 分鐘 × 兩年做主軸 ＋ 30 分鐘最近 10 週做課堂級別細看 ＋ PAXG 30 分鐘 × 兩年交叉對照**，
+唔使你再跑多次。
+
 ---
 
 ## 你要做嘅 3 步
@@ -57,7 +79,8 @@ D:\AI working place\Doubao\易思維\交易系統教學\gold_data\
 | `sina_XAU/GC/AU0` | 外盤金／滬金 | XAU/GC 常為 0 | 北京時間→UTC | 分鐘線服務名會逐個試 |
 | `qq_hfxau` | 騰訊外盤金 | 有 | 北京時間→UTC | 最多 ~800 欄 |
 | `binance_PAXGUSDT` | 黃金代幣（現價貼現貨金） | 有 | UTC | **通常一次過畀到兩年** |
-| `yahoo_*_90m` / `yahoo_*_daily` | 大級別備援 | — | UTC | 90m 上限 6 個月、日線 5 年 |
+| `yahoo_*_60m`（`kind=aux`） | 大級別主軸／兩年備援 | 有 | UTC | **60m 官方上限 730 日＝兩年**；60m 攞唔到先試 90m(6mo) |
+| `yahoo_*_daily`（`kind=aux`） | 日線大級別支持阻力 | 有 | UTC | 5 年 |
 
 兩句要留意：
 - **期貨主連（GC=F／滬金主力）換月会有跳空**，拼接後嘅 Support/Resistance 我会同現貨對照再落註。
@@ -66,8 +89,9 @@ D:\AI working place\Doubao\易思維\交易系統教學\gold_data\
 
 ## Yahoo 30 分鐘得 60 日，點解？
 Yahoo 規定 30m 最多回看 60 日，所以腳本會依次試 `730d → 180d → 90d → 60d`，攞到幾多算幾多，
-並順手抓 `90m(6mo)` 同 `1d(5y)`。要真正兩年 30 分鐘，靠嘅係 stooq／東方財富／新浪／騰訊／Binance
-呢幾條路；跑完 `SUMMARY` 最下面會印「**最深 30 分鐘：<源>（起 → 止）**」，睇一眼就知夠唔夠。
+並順手抓 `60m(730d)`（兩年主軸）同 `1d(5y)`。要真正兩年 30 分鐘，靠嘅係 stooq／東方財富／新浪／騰訊／Binance
+呢幾條路；跑完 `SUMMARY` 最下面會印「**最深 30 分鐘：<源>（起 → 止）**」同「**最深大級別：…**」，
+睇一眼就知夠唔夠。
 
 ## 全部 FAILED 點辦
 - Summary 嘅 `manifest.csv` 每條路都有 `status` / `error`（例如 `HTTP 403`、`data=null`、
@@ -80,5 +104,6 @@ Yahoo 規定 30m 最多回看 60 日，所以腳本會依次試 `730d → 180d �
 ```
 cd gold-fetch-kit
 python scripts/fetch_gold.py --selftest              # 6/6 PASS（解析器）
-python tests/test_fetch_gold_parsers.py              # 12/12 PASS（五個源＋Binance 分頁 端到端）
+python tests/test_fetch_gold_parsers.py              # 20/20 PASS（端到端：解析→CSV→manifest→覆核→崩潰隔離）
 ```
+端到端測試會模擬「一個源內部炸咗」，確認其餘源照樣出數、manifest 同 quality_report 照寫。
