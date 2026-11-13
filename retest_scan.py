@@ -702,18 +702,26 @@ def scan_retest_history(symbol: str, df: pd.DataFrame, min_bars: int = 120,
 # 做法：把 OHLC 上下翻转（Open/Close 取负、High=-Low、Low=-High；Date/Volume 原样），
 #       在翻转帧上跑**同一套多头判定**，最后把输出里的价格取负还原成真实口径。
 # 这样阈值、权重、共振、S1 加分全部沿用多头原值，不存在第二套逻辑；实测逐函数核对后，
-# 只有四处「乘以价格的容差 / 判正负价的守卫」在负价帧上会走偏，已在这四个函数里加
-# flip 分支改成对称写法：ascending_channel、flat_region_before、prior_break_exists、
-# _eval_base 的 MAX_DROP_FROM_TOP；外加 risk_flags_at 的方向敏感读数。
-# 其余（ATR、find_base、stage_top、too_deep、prior_up_leg、通道几何、fib、base_span_pos
+# 只有下面这几处「乘以价格的容差 / 判正负价的守卫」在负价帧上会走偏，已加 flip 分支
+# 改成对称写法：ascending_channel、flat_region_before、prior_break_exists、
+# _eval_base 的 MAX_DROP_FROM_TOP、too_deep（2026-11-13 补：它自己不碰符号，但必须把 flip
+# 透传给 flat_region_before，否则做空侧「跌破太多」这道硬闸门整段空转）；
+# 外加 risk_flags_at 的方向敏感读数、line_scan.volume_profile_zone 的 width_pct 分母。
+# 其余（ATR、find_base、stage_top、prior_up_leg、通道几何、fib、base_span_pos
 # 的 pos→1-pos、RSI→100-RSI、阴阳实体比）在纯取负下自动等价于镜像，已逐个验证。
 SHORT_MIRROR = os.environ.get('HERMES_SCAN_SHORT_MIRROR', '1').strip().lower() not in ('0', 'off', 'no', 'false', '')
 # 输出里「是价格」的字段：做空行取负。注意 atr / flat_height / flat_pen_pct 是幅度或百分比，不取负。
+# 末尾三个（vp_mid / zone_lo / zone_hi）是 line_scan.volume_profile_zone 那套字段的**兜底**：
+# 现在 retest_scan 的行里没有它们（筹码区只出 chip_mid/chip_top/chip_lo），所以这行是 no-op；
+# 万一以后把它们透传到行里，不用取负的漏洞就不会出现（fix.txt 第 4 条：代码事实成立、
+# 线上无落点）。vp_width_pct 是百分比，不进这个表。
 MIRROR_PRICE_KEYS = ('price', 'zone_level', 'stage_top', 'fib618', 'trendline_now',
                      'zone_low', 'zone_high', 'stop', 'target_618', 'target_full', 'last_close',
-                     'prior_high_level', 'chip_mid', 'chip_top', 'chip_lo', 'flat_lo', 'flat_hi')
+                     'prior_high_level', 'chip_mid', 'chip_top', 'chip_lo', 'flat_lo', 'flat_hi',
+                     'vp_mid', 'zone_lo', 'zone_hi')
 # 取负之后上下沿要对调（镜像把上下沿互换）：
-MIRROR_SWAP_KEYS = (('zone_low', 'zone_high'), ('chip_top', 'chip_lo'), ('flat_lo', 'flat_hi'))
+MIRROR_SWAP_KEYS = (('zone_low', 'zone_high'), ('chip_top', 'chip_lo'), ('flat_lo', 'flat_hi'),
+                    ('zone_hi', 'zone_lo'))
 # 水平名在镜像帧上是反着叫的，报告里按真实方向改名（**分数与共振计数不变**）：
 MIRROR_LEVEL_NAME = {'prior_high': 'prior_low', 'chip_top': 'chip_bottom', 'flat_top': 'flat_bottom',
                      'asc_trendline': 'desc_trendline'}
@@ -769,7 +777,7 @@ def _scan_on_clean(symbol: str, d: pd.DataFrame, flip: bool = False, liq_df=None
     asc = ascending_channel(d, i, atr, flip=flip)
     zp = None
     try:
-        zp = L2.volume_profile_zone(d, i)
+        zp = L2.volume_profile_zone(d, i, flip=flip)
     except Exception:
         zp = None
     for bs in find_base(d, i, atr)[:MAX_BASE_CANDIDATES]:
@@ -888,7 +896,7 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
             break
     if not hit:
         return None
-    deep = too_deep(d, i, hit['k'], top, bs['break_idx'], leg_high, leg_low, atr)
+    deep = too_deep(d, i, hit['k'], top, bs['break_idx'], leg_high, leg_low, atr, flip=flip)
     if deep:
         return None
     # ---- 质量预筛（用户 2026-11-07 采纳）：10 条风险标记，只留 nflag <= NFLAG_MAX ----
@@ -1169,14 +1177,25 @@ def prior_up_leg(d: pd.DataFrame, brk_idx: int, i: int, atr: float):
 
 
 def too_deep(d: pd.DataFrame, i: int, k: int, top: int, brk_idx: int,
-             leg_high: float, leg_low: float, atr: float) -> dict | None:
+             leg_high: float, leg_low: float, atr: float, flip: bool = False) -> dict | None:
     """「跌破太多」（用户 2026-11-06 口径）：
        横盘区 = 破底前 FLAT_LOOKBACK 个交易日的高低范围；
        破底之后曾跌到 区下沿 − 区高×FLAT_DEEP_RATIO 之下 → 整个结构作废（后面翻回也不算）。
        豁免：最深点之后 DEEP_RECLAIM_BARS 根内收盘站回区下沿之上 → 不作废。
-       没有横盘区（样本不足）→ 不判。"""
+       没有横盘区（样本不足）→ 不判。
+
+       flip=True（做空镜像，本函数在翻转帧上跑）：下面的几何在纯取负下自动对称——
+       fr['lo']（翻转帧的区下沿）= 真实横盘区的**上沿**、argmin(lows) 取到的是真实最高那根
+       （= 做空侧「涨破太多」的最远点）、`below` 与「规定根数内收回」的判据同向 —— 都不用改。
+       唯一必须翻的是 flat_region_before 里的守卫与分母，所以 flip 要**透传**给它。
+       2026-11-13 修（fix.txt 第 1 条，成立）：原先没透传，负价帧上 `lo_ <= 0` 恒真 →
+       横向区永远判不出 → too_deep 对做空**永远不否决**，这道硬闸门整段空转。
+       实测（run 43009582930 的 18 个 worker pkl、bars 截至 2026-11-11、735 只）：
+       做空候选 229 → 222，剔掉 BMRN/DT/E/SBLK/STAG/TENB/XP，5 只换到另一对脚，新增 0 只；
+       多头（flip=False）逐行不变。
+    """
     import numpy as _np
-    fr = flat_region_before(d, brk_idx)
+    fr = flat_region_before(d, brk_idx, flip=flip)
     if not fr or fr['height'] <= 0:
         return None
     lows = d['Low'].astype(float).to_numpy()

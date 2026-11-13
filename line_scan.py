@@ -271,12 +271,21 @@ def find_lines(df: pd.DataFrame, bullish: bool = True, anchor_idx: int | None = 
 
 
 def volume_profile_zone(df: pd.DataFrame, idx: int, lookback: int = ZP_LOOKBACK,
-                        bins: int = ZP_BINS, top_w: float = ZP_TOP_WEIGHT):
+                        bins: int = ZP_BINS, top_w: float = ZP_TOP_WEIGHT,
+                        flip: bool = False):
     """筹码密集区（成交量按价格分档，带时间半衰期）。返回 None 表示无有效分布（如成交量缺失）。
 
     用途：回调支撑不是某一个具体价位，而是**一段密集区**。把这条带和画线水平融合成
     「支撑区」，触发只要落在区内即可；价格 overshoot 刺穿区下沿也允许，只要规定根数内收回。
     复用 v1 的半衰期权重逻辑思路（半衰期 20 交易日），这里取权重前 top_w 的价格档。
+
+    flip=True（做空镜像：retest_scan 在上下翻转的帧上调它，价格全为负）：分档、取权重前
+    top_w 档、lo/hi/mid 的几何在纯取负下自动对称，**不用改**。只有 width_pct 的分母跟符号
+    有关：原写法除区下沿 zone_lo，负价帧上 zone_lo 对应的是**真实上沿**且为负，
+    max(zone_lo, 1e-9) 会把分母兜成 1e-9 → 数值爆表（实测 CZR 7.1e10 / CMC 2.1e11 /
+    SNOW 4.9e12）。镜像口径与 retest_scan.flat_region_before 一致：真实下沿 = |zone_hi|
+    → 除以 abs(zone_hi)。
+    注：本函数内部不用 width_pct 做过滤，它只是返回字段，所以这个错不改判定、只脏数值。
     """
     left = max(0, idx - lookback + 1)
     seg = df.iloc[left:idx + 1].dropna(subset=['High', 'Low', 'Close', 'Volume'])
@@ -320,9 +329,10 @@ def volume_profile_zone(df: pd.DataFrame, idx: int, lookback: int = ZP_LOOKBACK,
     zone_lo = float(edges[min(picked)])
     zone_hi = float(edges[max(picked)])
     peak = int(order[0])
+    denom = max(abs(zone_hi), 1e-9) if flip else max(zone_lo, 1e-9)
     return {'lo': zone_lo, 'hi': zone_hi,
             'mid': float((edges[peak] + edges[peak + 1]) / 2.0),
-            'width_pct': (zone_hi - zone_lo) / max(zone_lo, 1e-9) * 100.0}
+            'width_pct': (zone_hi - zone_lo) / denom * 100.0}
 
 
 def support_zone(box: dict, k: int, anchor: str, close_k: float,
