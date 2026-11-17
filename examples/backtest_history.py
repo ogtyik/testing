@@ -76,7 +76,22 @@ def main():
                    'base_pos_in_range': r.get('base_pos_in_range'),
                    'ref_bars': r.get('ref_bars'),
                    'bump_span': r.get('bump_span'), 'bump_pos': r.get('bump_pos'),
-                   'bump_combo': r.get('bump_combo')}
+                   'bump_combo': r.get('bump_combo'),
+                    # ---- 2026-11-17 融入猎人口径（hunter-trading-system）：只带字段，不改判定/分数 ----
+                    #      生产行本来就有 stop/target_618/target_full，原先回测没带出来，
+                    #      所以「R:R≥1.5」「打钱 vs 延伸尺」这类判据以前测不了。做空镜像帧上
+                    #      target_zone 已由 _unmirror_row 还原成真实价格；pb_depth / pb_bars_ratio /
+                    #      rr_* 是比值（分子分母一起取负）→ 天然 flip 不变，无需还原。
+                    'price': r.get('price'), 'stop': r.get('stop'),
+                    'target_618': r.get('target_618'), 'target_full': r.get('target_full'),
+                    'target_zone': r.get('target_zone'),
+                    'pb_depth': r.get('pb_depth'), 'pb_band': r.get('pb_band'),
+                    'pb_bars_ratio': r.get('pb_bars_ratio'),
+                    'fz_same_touch': r.get('fz_same_touch'), 'fz_opp_touch': r.get('fz_opp_touch'),
+                    'fz_dist_atr': r.get('fz_dist_atr'), 'fz_age_bars': r.get('fz_age_bars'),
+                    'pre_2b_bars': r.get('pre_2b_bars'),
+                    'rr_ext618': r.get('rr_ext618'), 'rr_ext100': r.get('rr_ext100'),
+                    'rr_money_zone': r.get('rr_money_zone')}
             for mode, entry in (('close', C[k]), ('nextopen', O[k + 1] if k + 1 < n else np.nan)):
                 if not np.isfinite(entry) or entry <= 0:
                     continue

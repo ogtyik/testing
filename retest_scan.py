@@ -72,6 +72,35 @@ BOX_MIN_OCCUPANCY = 0.34
 BOX_MIN_WIDTH_PCT = 2.0
 BOX_MAX_WIDTH_PCT = 13.0
 
+# ---- 猎人口径（2026-11-17 融入 hunter-trading-system 技能）----
+#   本轮只加**描述与测量字段**：不进 conf、不进分数、不做淘汰（要改分按规矩先给你数据）。
+#   同源已核实：本模块 FIB=0.618 单比率，与 hunter 信条 3「回調只用 61.8，0.382/0.5 唔准出现」一致。
+HUNT_DEPTH_GOOD_LO = 0.618    # 好回踩带下沿（L02 [00:21:27]-[00:21:39]）
+HUNT_DEPTH_TREND_MAX = 0.70   # 趋势回踩上限（L02 [00:21:45]/[01:54:08]）
+HUNT_DEPTH_TOL = 0.73         # 容忍带（L02 [00:33:25]-[00:33:36]）；hunter 引擎硬门槛 PB_DEPTH_MAX 就是它
+HUNT_DEPTH_FLAT_MAX = 1.00    # 横行状态可去 1.00（hunter 自己标注属「推定」，唔係课堂原话 → 只作参考）
+# 禁区：巨阳/巨阴（boom）爆出去之前那个「停低位」（L07 [00:32:32]-[00:32:41]；实体 ≥0.6 [01:16:58]）。
+#   参数移植自猎人系统的禁区引擎 find_zones（60m/30m 尺度，逐字稿出处 L07 [00:32:32]-[00:32:41]），
+#   （BOOM 2.5× / STALL 0.7× / body 0.6 / 停位区高 ≤1.5× / boom 离开 ≥1×），
+#   ⚠ 尺度换成本模块的 ATR(20)：hg 用的是「中位波幅 med」，两者不同口径 → 参数不能当等价，先按本仓尺度测。
+FZ_BOOM_ATR = 2.5
+FZ_BODY_MIN = 0.6             # boom 实体 / 振幅 下限
+FZ_STALL_ATR = 0.7            # 停位 bar 振幅 ≤0.7×ATR
+FZ_STALL_LOOK = 6             # boom 往前找停位的根数
+FZ_MAX_HEIGHT_ATR = 1.5       # 停位区总高 ≤1.5×ATR（要真係「停低」）
+FZ_LEAVE_MIN = 1.0            # boom 实体须 ≥1× 停位区高（有离开意图）
+FZ_TOL_ATR = 0.5              # 触区/失效容差：hg 的 tol 来自 band 宽度，本仓换成 0.5×ATR（我定的口径，已在 README 写明）
+FZ_LOOKBACK = 120             # 只回看 N 根内形成的禁区（控时 + 日线尺度；hg 是 60m/30m 全历史）
+# 前置假突破（2B）：hunter F1「方向匹配的假突破」。PIERCE 取 0.25×ATR —— hg 的 PIERCE_BP=0.0008
+#   在日线上太松，实际绑死的是它那句「且 >0.25×med」；B2B_LOOK_BARS=240 是 60m 尺度 → 日线换 120 根。
+#   注：本仓的破底翻本身就是一次「跌破→翻回」（=2B），这条测的是**在那之前是否另有一次**假突破。
+B2B_LOOK = 120
+B2B_PIERCE_ATR = 0.25
+B2B_PRE_LOOK = 20             # 判「前极值」的回看根数
+# 打钱目标（目标 = 对家「有钱」的区，L08 [00:33:48]、hg nearest_money_band）：
+#   取 levels 里在现价同向前方 ≥HUNT_TARGET_MIN_ATR×ATR 的最近一个；取不到 = 图上没有对面区。
+HUNT_TARGET_MIN_ATR = 0.5
+
 # ---- 底部时长 / 位置 / 组合加分（2026-11-11 用户定案：加进分数，但**不进共振计数**）----
 #   用户原话：「时长有加多一些的分，位置低也加分，但少一点，时长多位置又低的时候，
 #   有额外加分，但这些不算入之前的共振里」→ hit_levels / hit_confluence 一律不动。
@@ -716,7 +745,8 @@ SHORT_MIRROR = os.environ.get('HERMES_SCAN_SHORT_MIRROR', '1').strip().lower() n
 # 万一以后把它们透传到行里，不用取负的漏洞就不会出现（fix.txt 第 4 条：代码事实成立、
 # 线上无落点）。vp_width_pct 是百分比，不进这个表。
 MIRROR_PRICE_KEYS = ('price', 'zone_level', 'stage_top', 'fib618', 'trendline_now',
-                     'zone_low', 'zone_high', 'stop', 'target_618', 'target_full', 'last_close',
+                     'zone_low', 'zone_high', 'stop', 'target_618', 'target_full', 'target_zone',
+                      'last_close',
                      'prior_high_level', 'chip_mid', 'chip_top', 'chip_lo', 'flat_lo', 'flat_hi',
                      'vp_mid', 'zone_lo', 'zone_hi')
 # 取负之后上下沿要对调（镜像把上下沿互换）：
@@ -991,6 +1021,16 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
         pull_vol_vs_60d = None
     stop = float(min(bs['zone_low'], np.nanmin(d['Low'].iloc[bs['break_idx']:i + 1])))
     rng = float(d['High'].iloc[hit['k']]) - stop
+    # ---- 猎人口径的描述字段（2026-11-17：**只测量、不进 conf、不进分数、不做淘汰**）----
+    #   同源对照的依据写在 README 2026-11-17 那节；pb_depth/pb_bars_ratio/rr_* 是比值，flip 不变；
+    #   target_zone 是帧内价格 → 已进 MIRROR_PRICE_KEYS 由 _unmirror_row 还原。
+    px_i = float(d['Close'].astype(float).to_numpy()[i])
+    pb_depth, pb_band = hunt_pb_depth(d, top, i, leg_high, leg_low)
+    pb_bars_ratio = round((i - top) / max(top - int(bs['break_idx']), 1), 2)
+    _fzs = forbidden_zones(d, i, atr)
+    fz_same, fz_opp, fz_dist, fz_age = fz_stats(_fzs, float(d['Low'].iloc[hit['k']]), atr)
+    _b2b = pre_fake_break(d, int(bs['break_idx']), i, atr)
+    _tz = hunt_target_zone(levels, px_i, atr)
     # ---- 管线契约：run_scan.sh 聚合段按 _sort_* 排序、按 做多/做空 分流；
     #      clone_row_for_liquidity_band 需要 recent_windows 里带 liquidity_band，
     #      否则候选会被流动性分组步骤全部丢掉（报告变空表）。
@@ -1081,11 +1121,156 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
             'stop': round(stop, 4),
             'target_618': round(float(d['Close'].iloc[i]) + 0.618 * rng, 4),
             'target_full': round(float(d['Close'].iloc[i]) + rng, 4),
+            # 猎人口径（2026-11-17 新增，描述性；不参与分数、不参与淘汰、暂时不进 Excel/榜单列）
+            'pb_depth': pb_depth, 'pb_band': pb_band, 'pb_bars_ratio': pb_bars_ratio,
+            'fz_same_touch': int(fz_same), 'fz_opp_touch': int(fz_opp),
+            'fz_dist_atr': fz_dist, 'fz_age_bars': fz_age,
+            'pre_2b_bars': None if _b2b is None else int(i - _b2b),
+            'target_zone': None if _tz is None else round(_tz, 4),
+            'rr_ext618': hunt_rr(px_i, stop, px_i + 0.618 * rng),
+            'rr_ext100': hunt_rr(px_i, stop, px_i + rng),
+            'rr_money_zone': hunt_rr(px_i, stop, _tz),
             'last_close': round(float(d['Close'].iloc[i]), 4), 'score': round(score, 1)}
     if flip:
         # 判定与打分都在镜像帧上算完后，把输出还原成真实价格口径（见 _unmirror_row）。
         return _unmirror_row(row)
     return row
+
+
+# ---- 猎人口径的测量函数（2026-11-17；只算描述字段，不参与判定/分数）----
+def hunt_pb_depth(d: pd.DataFrame, top: int, i: int, leg_high: float, leg_low: float):
+    '''回踩深度（猎人口径）=（见顶价 − 见顶后到今天的最低 Low）/（见顶价 − 本段 leg 低点）。
+    分子分母在镜像帧上会一起取负 → **比值对 flip 不变**，做空侧直接就是「反弹占整段的比例」，
+    所以这两个字段不进 MIRROR_PRICE_KEYS。
+    返回 (depth, band)；band ∈ shallow_lt618 / good_618_70 / tol_le73 / deep_gt73。'''
+    if leg_high <= leg_low:
+        return None, None
+    lo_after = float(np.nanmin(d['Low'].iloc[top + 1:i + 1])) if i > top else float(d['Low'].iloc[i])
+    depth = round(max((leg_high - lo_after) / (leg_high - leg_low), 0.0), 3)
+    if depth > HUNT_DEPTH_TOL:
+        band = 'deep_gt73'
+    elif depth > HUNT_DEPTH_TREND_MAX:
+        band = 'tol_le73'
+    elif depth >= HUNT_DEPTH_GOOD_LO:
+        band = 'good_618_70'
+    else:
+        band = 'shallow_lt618'
+    return depth, band
+
+
+def forbidden_zones(d: pd.DataFrame, i: int, atr: float) -> list:
+    '''禁区探测器（hg find_zones 的日线版）。
+    返回 [{'kind','lo','hi','created_i','age','expired'}...]，只看 i 之前 FZ_LOOKBACK 根内形成的 boom。
+    kind='up' = 巨阳之前的停位（本帧视角的顺势禁区）。**镜像帧上 boom 的实体方向会自然翻转**，
+    所以调用侧一律 want_up=True 就是「同向」，做空不需要另写一套。'''
+    out: list = []
+    if not atr or atr <= 0:
+        return out
+    H = d['High'].astype(float).to_numpy()
+    L = d['Low'].astype(float).to_numpy()
+    O = d['Open'].astype(float).to_numpy()
+    C = d['Close'].astype(float).to_numpy()
+    for j in range(max(1, i - FZ_LOOKBACK), i + 1):
+        rng = H[j] - L[j]
+        if rng < FZ_BOOM_ATR * atr:
+            continue
+        body = abs(C[j] - O[j])
+        if body < FZ_BODY_MIN * rng:
+            continue
+        cand = [q for q in range(max(0, j - FZ_STALL_LOOK), j) if (H[q] - L[q]) <= FZ_STALL_ATR * atr]
+        if not cand:
+            continue
+        j0 = min(cand)
+        zlo, zhi = float(min(L[j0:j])), float(max(H[j0:j]))
+        if zhi <= zlo or (zhi - zlo) > FZ_MAX_HEIGHT_ATR * atr:
+            continue
+        if body < FZ_LEAVE_MIN * (zhi - zlo):
+            continue
+        up = C[j] > O[j]
+        expired = None
+        for t in range(j + 1, i + 1):
+            if up and C[t] < zlo - FZ_TOL_ATR * atr:
+                expired = t
+                break
+            if (not up) and C[t] > zhi + FZ_TOL_ATR * atr:
+                expired = t
+                break
+        out.append({'kind': 'up' if up else 'down', 'lo': zlo, 'hi': zhi,
+                    'created_i': int(j), 'age': int(i - j), 'expired': expired})
+    return out
+
+
+def fz_stats(zones: list, lv: float, atr: float, want_up: bool = True):
+    '''触区统计：返回 (同向触区 0/1, 反向触区 0/1, 最近同向区离 lv 的距离/ATR, 那个区的 age)。
+    距离用带外距离（落在带内 = 0）；已失效（expired）的区一律不算。'''
+    tol = FZ_TOL_ATR * atr
+    same_t = opp_t = 0
+    best = None
+    for z in zones:
+        if z['expired'] is not None:
+            continue
+        inside = (z['lo'] - tol) <= lv <= (z['hi'] + tol)
+        same = (z['kind'] == 'up') == bool(want_up)
+        if inside:
+            if same:
+                same_t = 1
+            else:
+                opp_t = 1
+        if same:
+            dist = max(z['lo'] - lv, lv - z['hi'], 0.0) / atr
+            if best is None or dist < best[0]:
+                best = (dist, z['age'])
+    return same_t, opp_t, (None if best is None else round(best[0], 2)), (None if best is None else int(best[1]))
+
+
+def pre_fake_break(d: pd.DataFrame, brk_idx: int, i: int, atr: float, want_up: bool = True):
+    '''前置假突破（hunter F1 / 2B 版）：在 [brk_idx−B2B_LOOK, brk_idx] 内是否存在一根
+    「插穿前面 B2B_PRE_LOOK 根极值 ≥B2B_PIERCE_ATR×ATR、但收市退回极值内侧」的 bar。
+    命中返回那根的 idx（给 age 用），否则 None。镜像帧上方向自动翻转 → 调用侧一律 want_up=True。'''
+    if not atr or atr <= 0:
+        return None
+    H = d['High'].astype(float).to_numpy()
+    L = d['Low'].astype(float).to_numpy()
+    C = d['Close'].astype(float).to_numpy()
+    s = max(B2B_PRE_LOOK, brk_idx - B2B_LOOK)
+    for j in range(s, min(brk_idx, i) + 1):
+        s0 = max(0, j - B2B_PRE_LOOK)
+        if j <= s0:
+            continue
+        if want_up:
+            prior = float(np.nanmax(H[s0:j]))
+            if H[j] >= prior + B2B_PIERCE_ATR * atr and C[j] < prior:
+                return int(j)
+        else:
+            prior = float(np.nanmin(L[s0:j]))
+            if L[j] <= prior - B2B_PIERCE_ATR * atr and C[j] > prior:
+                return int(j)
+    return None
+
+
+def hunt_target_zone(levels: dict, px: float, atr: float, want_up: bool = True):
+    '''打钱目标（hg nearest_money_band 的本仓版）：levels 里在现价同向前方 ≥HUNT_TARGET_MIN_ATR×ATR
+    的**最近**一个水平。镜像帧上同一句逻辑等价于「真实帧里现价下方最近的一个」，
+    所以取到的值是帧内价格 → 必须进 MIRROR_PRICE_KEYS 还原。取不到返回 None。'''
+    cands = []
+    for v in levels.values():
+        if v is None or not np.isfinite(v):
+            continue
+        if want_up and v >= px + HUNT_TARGET_MIN_ATR * atr:
+            cands.append((v - px, v))
+        elif (not want_up) and v <= px - HUNT_TARGET_MIN_ATR * atr:
+            cands.append((px - v, v))
+    return min(cands)[1] if cands else None
+
+
+def hunt_rr(px: float, stop: float, target) -> float | None:
+    '''计划盈亏比 R:R = (target − px)/(px − stop)。
+    帧内不变：多头帧 px>stop、target>px；镜像帧上三个数一起取负后仍是 px'>stop'、target'>px'
+    → 同一根公式两侧都成立，比值无需还原（这就是它能直接用在做空镜像上的原因）。'''
+    risk = px - stop
+    if target is None or not np.isfinite(target) or risk <= 0 or target <= px:
+        return None
+    return round((target - px) / risk, 2)
 
 
 # ---- 与现有 run_scan.sh / Actions 管线对接的接口（与 shelf_scan 同名）----
