@@ -88,7 +88,7 @@ def main():
                     'pb_depth': r.get('pb_depth'), 'pb_band': r.get('pb_band'),
                     'pb_bars_ratio': r.get('pb_bars_ratio'),
                     'fz_same_touch': r.get('fz_same_touch'), 'fz_opp_touch': r.get('fz_opp_touch'),
-                    'fz_dist_atr': r.get('fz_dist_atr'), 'fz_age_bars': r.get('fz_age_bars'),
+                    'fz_dist_zone': r.get('fz_dist_zone'), 'fz_age_bars': r.get('fz_age_bars'),
                     'pre_2b_bars': r.get('pre_2b_bars'),
                     'rr_ext618': r.get('rr_ext618'), 'rr_ext100': r.get('rr_ext100'),
                     'rr_money_zone': r.get('rr_money_zone')}

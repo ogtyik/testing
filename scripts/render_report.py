@@ -47,6 +47,48 @@ def render(out: dict) -> str:
         except (TypeError, ValueError):
             return '-'
 
+    # ---- 2026-11-17 猎人口径 12 栏进 md 榜单（§5.38 用户定案）。宽度是纯文本表，放得下；
+    #      Discord 那条受 embed 硬限制（field ≤1024 字符、整条 ≤6000）装不下 12 栏，
+    #      所以 Discord 只带其中 3 栏（深度/深度档/打钱 R），全 12 栏在 Excel 明细里。----
+    BAND_MD = {'shallow_lt618': '<618', 'good_618_70': '618-70', 'tol_le73': '70-73', 'deep_gt73': '>73'}
+
+    def _d2(v):
+        try:
+            return '%.2f' % float(v)
+        except (TypeError, ValueError):
+            return '-'
+
+    def _d1(v):
+        try:
+            return '%.1f' % float(v)
+        except (TypeError, ValueError):
+            return '-'
+
+    def _zone_mark(row):
+        if row.get('fz_same_touch'):
+            return '同'
+        if row.get('fz_opp_touch'):
+            return '反'
+        return '-'
+
+    def _hunter_cells(row):
+        return {
+            '深度': _d2(row.get('pb_depth')),
+            '帶': BAND_MD.get(str(row.get('pb_band')), '-'),
+            '回根': _d2(row.get('pb_bars_ratio')),
+            '禁區': _zone_mark(row),
+            '禁距': _d2(row.get('fz_dist_zone')),
+            '禁齡': _num(row.get('fz_age_bars')),
+            '前置2B': _num(row.get('pre_2b_bars')),
+            '打錢位': _d1(row.get('target_zone')),
+            'R618': _d2(row.get('rr_ext618')),
+            'R1.0': _d2(row.get('rr_ext100')),
+            'R打錢': _d2(row.get('rr_money_zone')),
+        }
+
+    HUNTER_HEADERS = ['深度', '帶', '回根', '禁區', '禁距', '禁齡', '前置2B', '打錢位',
+                      'R618', 'R1.0', 'R打錢']
+
     def build_text_table(rows: list[dict], direction: str) -> str:
         body = []
         if rows:
@@ -60,12 +102,14 @@ def render(out: dict) -> str:
                     '水平': str(row.get('touch_kind') or row.get('zone_kind') or '')[:10],
                     '共振': str(int(float(row.get('hit_confluence') or 0))),
                     '風險': str(int(float(row.get('nflag') if row.get('nflag') is not None else -1))),
+                    **_hunter_cells(row),
                 })
         else:
             body.append({'序': '--', '代碼': '無', '方向': direction, '回調日': '-',
-                         '分': '-', '水平': '-', '共振': '-', '風險': '-'})
+                         '分': '-', '水平': '-', '共振': '-', '風險': '-',
+                         **{h: '-' for h in HUNTER_HEADERS}})
 
-        headers = ['序', '代碼', '方向', '回調日', '分', '水平', '共振', '風險']
+        headers = ['序', '代碼', '方向', '回調日', '分', '水平', '共振', '風險'] + HUNTER_HEADERS
         widths = {h: max(len(h), max(len(str(r[h])) for r in body)) for h in headers}
 
         def fmt_row(r: dict) -> str:

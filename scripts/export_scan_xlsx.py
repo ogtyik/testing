@@ -20,7 +20,11 @@ FIELDS = ['symbol', 'direction', 'pattern', 'score', 'trigger_date', 'pullback_d
           'nflag', 'risk_flags', 'risk_flags_shown', 'hit_levels', 'hit_confluence',
           'bear_bull_body', 'ma50_slope60_pct', 'vol_trend', 'leg_gain_pct', 'rsi14',
           'ret60_pct', 'chip_mid', 'chip_top', 'prior_high_level',
-          'bars_since_touch', 'all_bear_pullback', 'touch_kind']
+          'bars_since_touch', 'all_bear_pullback', 'touch_kind',
+           # 2026-11-17 猎人口径的 12 栏（§5.38 用户定案：进 Excel／榜单）
+           'pb_depth', 'pb_band', 'pb_bars_ratio',
+           'fz_same_touch', 'fz_opp_touch', 'fz_dist_zone', 'fz_age_bars', 'pre_2b_bars',
+           'target_zone', 'rr_ext618', 'rr_ext100', 'rr_money_zone']
 
 HEAD = {'symbol': '代码', 'direction': '方向', 'pattern': '形态', 'score': '分数',
         'trigger_date': '触发日', 'pullback_date': '回调日', 'event_date': '翻回日',
@@ -39,7 +43,15 @@ HEAD = {'symbol': '代码', 'direction': '方向', 'pattern': '形态', 'score':
         'ret60_pct': '60日涨幅%', 'chip_mid': '筹码密集中轴', 'chip_top': '筹码箱体上沿',
         'prior_high_level': '前高水平(实为本段见顶价)',
         'bars_since_touch': '到位后到今天的根数', 'all_bear_pullback': '回调全阴线',
-        'touch_kind': '触到的水平种类'}
+        'touch_kind': '触到的水平种类',
+         # 猎人口径 12 栏（只列事实：数值与分档，不做买卖建议；深度以「见顶价→本段低」为 1）
+         'pb_depth': '回踩深度(顶→本段低=1)', 'pb_band': '回踩深度档(0.618/0.70/0.73)',
+         'pb_bars_ratio': '回踩根数÷推动根数',
+         'fz_same_touch': '回踩进同向禁区(相对口径)', 'fz_opp_touch': '回踩进反向禁区(相对口径)',
+         'fz_dist_zone': '最近同向禁区距÷该区高', 'fz_age_bars': '禁区形成后根数',
+         'pre_2b_bars': '前置假突破距今根数', 'target_zone': '打钱目标(对面区最近水平)',
+         'rr_ext618': '计划盈亏比(延伸0.618)', 'rr_ext100': '计划盈亏比(延伸1.00)',
+         'rr_money_zone': '计划盈亏比(打钱区)'}
 
 
 def load_rows(run_dir: Path):

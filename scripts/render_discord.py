@@ -74,7 +74,10 @@ def build_group_lines(rows: List[Dict], direction: str, max_show: int = 10, with
     # Symbol column starts after `01.` (4 chars) + 1 space = position 5
     # 2026-11-10 加「分 / 共振」两列：用户要求 Discord 文字里也能看到共振数，
     # 不必回 Excel/md 才知道谁的分高、几条水平叠在一起。
-    lines.append("`編號  代碼    回調日      分  共振`")
+    # 2026-11-17 §5.38：猎人口径 12 栏里，Discord 只放得下 2 项（回踩带 + 打钱 R）——
+    #   不是不想放，是 embed 硬限制（单个 field value ≤1024 字符、整条 embed ≤6000 字符，见本文件 L24），
+    #   12 栏全塞进 10 行会直接超限报错。全 12 栏在 md 榜（11 列）与 Excel 明细里。
+    lines.append("`編號  代碼    回調日      分  共振  回踩帶  R打錢`")
     for idx, row in enumerate(rows[:max_show], start=1):
         symbol = str(row.get('symbol', ''))
         pdate = display_pullback_dates(row)
@@ -86,7 +89,13 @@ def build_group_lines(rows: List[Dict], direction: str, max_show: int = 10, with
             score = '--'
         conf = row.get('hit_confluence')
         conf = str(conf) if conf is not None else '--'
-        lines.append(f"`{idx:02d}.` {symbol:<6}  `{pdate}`  {score:>5}  {conf:>2}")
+        band = {'shallow_lt618': '<618', 'good_618_70': '618-70', 'tol_le73': '70-73',
+                'deep_gt73': '>73'}.get(str(row.get('pb_band')), '----')
+        try:
+            rrz = '%.1f' % float(row.get('rr_money_zone'))
+        except (TypeError, ValueError):
+            rrz = '--'
+        lines.append(f"`{idx:02d}.` {symbol:<6}  `{pdate}`  {score:>5}  {conf:>2}  {band:<6} {rrz:>4}")
         if with_detail:
             lines.append(shelf_detail_line(row))
     return '\n'.join(lines) + '\n'

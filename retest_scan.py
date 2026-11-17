@@ -79,18 +79,28 @@ HUNT_DEPTH_GOOD_LO = 0.618    # 好回踩带下沿（L02 [00:21:27]-[00:21:39]�
 HUNT_DEPTH_TREND_MAX = 0.70   # 趋势回踩上限（L02 [00:21:45]/[01:54:08]）
 HUNT_DEPTH_TOL = 0.73         # 容忍带（L02 [00:33:25]-[00:33:36]）；hunter 引擎硬门槛 PB_DEPTH_MAX 就是它
 HUNT_DEPTH_FLAT_MAX = 1.00    # 横行状态可去 1.00（hunter 自己标注属「推定」，唔係课堂原话 → 只作参考）
-# 禁区：巨阳/巨阴（boom）爆出去之前那个「停低位」（L07 [00:32:32]-[00:32:41]；实体 ≥0.6 [01:16:58]）。
-#   参数移植自猎人系统的禁区引擎 find_zones（60m/30m 尺度，逐字稿出处 L07 [00:32:32]-[00:32:41]），
-#   （BOOM 2.5× / STALL 0.7× / body 0.6 / 停位区高 ≤1.5× / boom 离开 ≥1×），
-#   ⚠ 尺度换成本模块的 ATR(20)：hg 用的是「中位波幅 med」，两者不同口径 → 参数不能当等价，先按本仓尺度测。
-FZ_BOOM_ATR = 2.5
-FZ_BODY_MIN = 0.6             # boom 实体 / 振幅 下限
-FZ_STALL_ATR = 0.7            # 停位 bar 振幅 ≤0.7×ATR
-FZ_STALL_LOOK = 6             # boom 往前找停位的根数
-FZ_MAX_HEIGHT_ATR = 1.5       # 停位区总高 ≤1.5×ATR（要真係「停低」）
-FZ_LEAVE_MIN = 1.0            # boom 实体须 ≥1× 停位区高（有离开意图）
-FZ_TOL_ATR = 0.5              # 触区/失效容差：hg 的 tol 来自 band 宽度，本仓换成 0.5×ATR（我定的口径，已在 README 写明）
-FZ_LOOKBACK = 120             # 只回看 N 根内形成的禁区（控时 + 日线尺度；hg 是 60m/30m 全历史）
+# 2026-11-17 用户定案（§5.34）：回踩够深 pb_depth ≥ 0.618 → **进分**，幅度 PB_DEPTH_BONUS。
+#   依据（口径：样本内、无成本、nextopen_20、做空取负）：57 只选择偏差样本 65.1% vs 55.4%（p=0.0231，n=175）；
+#   线上预筛宇宙 735 只 49.5% vs 44.0%（p=0.0117，n=763），四分位单调 42.9→45.0→47.0→48.1%。
+#   ⚠ 但 10 假设 Holm 校正后 adj=0.105（不过 α=.05）、前后半段各自不显著（0.072/0.382）、做空 p=0.216 →
+#     属「方向一致的弱证据」，所以取小档 +6.0（约为一次共振 conf=2 的量级），并保留一键归零开关。
+PB_DEPTH_BONUS = 6.0          # 0.0 = 关掉这条加分（其余判据不变）
+# 禁区（2026-11-17 晚改：**按用户口径重写成「全相对」**，不再用 ATR 或固定 %）：
+#   用户原话：「禁区其实就是一个小阳或小阴或十字星，后面跟着一根大阳或大阴，大小是相对前面一段
+#   横行的阴阳烛，而不是一个绝对的尺寸，出现后，后面接着一段比较大的上涨或下跌」。
+#   → 所以尺寸基准 = **停位段（前面那段横行）自己阴阳烛的中位实体 / 中位振幅**，
+#     全部判据都表达成「相对这个基准的倍数」；换品种、换周期、换波动状态都自动缩放。
+FZ_AREA_MIN = 3             # 停位段（横行）最少几根小阴阳烛
+FZ_AREA_MAX = 12            # 停位段最多回看几根（取最短成立的那一段）
+FZ_FLAT_SPAN = 4.0          # 段内总高低区间 ≤4.0× 段内单根中位振幅 → 才算「横得住」
+FZ_SMALL_BODY = 2.0         # 段内每根实体 ≤2.0× 段内中位实体 → 才算「小阳/小阴/十字星」
+FZ_BIG_BODY = 2.0           # 大阴阳烛实体 ≥2.0× 段内中位实体
+FZ_BIG_RANGE = 1.5          # 大阴阳烛振幅 ≥1.5× 段内单根中位振幅
+FZ_FOLLOW = 2.0             # 大阴阳烛之后 FZ_FOLLOW_BARS 根内，同向位移 ≥2.0× 段内中位振幅（「接一段比较大的上涨/下跌」）
+FZ_FOLLOW_BARS = 10         # 后续确认的观察根数（日线≈两周）
+FZ_TOL_AREA = 0.5           # 触区/失效容差 = 0.5× **禁区自身区高**（相对值）
+FZ_LIFE_BARS = 60           # 禁区有效期：形成后 N 根内仍算有效（超过作废）
+FZ_LOOKBACK = 120           # 只回看 N 根内形成的禁区（控时，不是尺寸判据）
 # 前置假突破（2B）：hunter F1「方向匹配的假突破」。PIERCE 取 0.25×ATR —— hg 的 PIERCE_BP=0.0008
 #   在日线上太松，实际绑死的是它那句「且 >0.25×med」；B2B_LOOK_BARS=240 是 60m 尺度 → 日线换 120 根。
 #   注：本仓的破底翻本身就是一次「跌破→翻回」（=2B），这条测的是**在那之前是否另有一次**假突破。
@@ -854,6 +864,10 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
     if leg_high <= leg_low:
         return None
     fib618 = leg_high - (leg_high - leg_low) * FIB
+    # 猎人 F9 口径的回踩深度（2026-11-17）：早算一次，因为**要参与加分**（见下面 score 段），
+    # 禁区 / 2B / 打钱目标 / R:R 这些仍只测量，留在行装配前算。
+    pb_depth, pb_band = hunt_pb_depth(d, top, i, leg_high, leg_low)
+    pb_bars_ratio = round((i - top) / max(top - int(bs['break_idx']), 1), 2)
     # ---- 支撑水平（2026-11-07 两处口径修正 + 新增上升线）----
     #   ① 筹码密集箱体：中轴与上沿算**同一个水平**（同一箱体的两条边，旧版算两个 → confluence 虚增）
     #   ② 箱体必须「从上方回落触及」：命中前 N 根内最高价须在该水平上方 ≥CHIP_FROM_ABOVE_ATR×ATR，
@@ -991,6 +1005,10 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
     bump_p = pos_bump(base_pos)
     bump_x = combo_bump(base_span, base_pos)
     score += bump_s + bump_p + bump_x
+    # ---- 回踩够深加分（2026-11-17 用户定案 §5.34：pb_depth ≥ 0.618 → +PB_DEPTH_BONUS）----
+    #      与 base_span/pos 那批同样处理：**只加到分数，不进 conf、不改触发**。
+    if pb_depth is not None and pb_depth >= HUNT_DEPTH_GOOD_LO:
+        score += PB_DEPTH_BONUS
     # ---- 回调段速度 vs 前面上涨段速度、回调段量能（2026-11-07 新增，**先不进分数**）
     #      用户假设：回调慢=有减速迹象=好；回调缩量=好。先当独立特征跑回测，验证后再决定权重。
     closes_all = d['Close'].astype(float).to_numpy()
@@ -1025,10 +1043,8 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
     #   同源对照的依据写在 README 2026-11-17 那节；pb_depth/pb_bars_ratio/rr_* 是比值，flip 不变；
     #   target_zone 是帧内价格 → 已进 MIRROR_PRICE_KEYS 由 _unmirror_row 还原。
     px_i = float(d['Close'].astype(float).to_numpy()[i])
-    pb_depth, pb_band = hunt_pb_depth(d, top, i, leg_high, leg_low)
-    pb_bars_ratio = round((i - top) / max(top - int(bs['break_idx']), 1), 2)
-    _fzs = forbidden_zones(d, i, atr)
-    fz_same, fz_opp, fz_dist, fz_age = fz_stats(_fzs, float(d['Low'].iloc[hit['k']]), atr)
+    _fzs = forbidden_zones(d, i)
+    fz_same, fz_opp, fz_dist, fz_age = fz_stats(_fzs, float(d['Low'].iloc[hit['k']]))
     _b2b = pre_fake_break(d, int(bs['break_idx']), i, atr)
     _tz = hunt_target_zone(levels, px_i, atr)
     # ---- 管线契约：run_scan.sh 聚合段按 _sort_* 排序、按 做多/做空 分流；
@@ -1124,7 +1140,7 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
             # 猎人口径（2026-11-17 新增，描述性；不参与分数、不参与淘汰、暂时不进 Excel/榜单列）
             'pb_depth': pb_depth, 'pb_band': pb_band, 'pb_bars_ratio': pb_bars_ratio,
             'fz_same_touch': int(fz_same), 'fz_opp_touch': int(fz_opp),
-            'fz_dist_atr': fz_dist, 'fz_age_bars': fz_age,
+            'fz_dist_zone': fz_dist, 'fz_age_bars': fz_age,
             'pre_2b_bars': None if _b2b is None else int(i - _b2b),
             'target_zone': None if _tz is None else round(_tz, 4),
             'rr_ext618': hunt_rr(px_i, stop, px_i + 0.618 * rng),
@@ -1158,57 +1174,87 @@ def hunt_pb_depth(d: pd.DataFrame, top: int, i: int, leg_high: float, leg_low: f
     return depth, band
 
 
-def forbidden_zones(d: pd.DataFrame, i: int, atr: float) -> list:
-    '''禁区探测器（hg find_zones 的日线版）。
-    返回 [{'kind','lo','hi','created_i','age','expired'}...]，只看 i 之前 FZ_LOOKBACK 根内形成的 boom。
-    kind='up' = 巨阳之前的停位（本帧视角的顺势禁区）。**镜像帧上 boom 的实体方向会自然翻转**，
-    所以调用侧一律 want_up=True 就是「同向」，做空不需要另写一套。'''
+def forbidden_zones(d: pd.DataFrame, i: int) -> list:
+    '''禁区探测器（2026-11-17 晚改成**全相对**版，按用户口径）。
+    用户原话：「禁区其实就是一个小阳或小阴或十字星，后面跟着一根大阳或大阴，大小是相对前面一段
+    横行的阴阳烛，而不是一个绝对的尺寸，出现后，后面接着一段比较大的上涨或下跌」。
+    三步判据（基准全是**停位段自身**阴阳烛的中位实体 mb / 中位振幅 mr，没有任何 ATR／绝对百分比）：
+      ① 停位段：连续 FZ_AREA_MIN..FZ_AREA_MAX 根小阴阳烛，段内每根实体 ≤FZ_SMALL_BODY×mb，
+         段内总高低区间 ≤FZ_FLAT_SPAN×mr（横得住）；
+      ② 紧跟一根大阴阳烛：实体 ≥FZ_BIG_BODY×mb 且 振幅 ≥FZ_BIG_RANGE×mr；
+      ③ 大阴阳烛之后 FZ_FOLLOW_BARS 根内，同向位移 ≥FZ_FOLLOW×mr（「接了一段比较大的上涨/下跌」）。
+    禁区 = 停位段的 [最低 Low, 最高 High]；触区带与失效都用 **FZ_TOL_AREA×区高**（还是相对值）。
+    ⚠ 停位段取「最短成立」的那一段（离大阴阳烛最近的那一段横行）。
+    镜像帧上实体方向会自然翻转 → 调用侧一律 want_up=True 就是「同向」，做空不需要另写一套。
+    返回 [{'kind','lo','hi','height','mb','mr','created_i','age','expired'}...]。'''
     out: list = []
-    if not atr or atr <= 0:
-        return out
     H = d['High'].astype(float).to_numpy()
     L = d['Low'].astype(float).to_numpy()
     O = d['Open'].astype(float).to_numpy()
     C = d['Close'].astype(float).to_numpy()
-    for j in range(max(1, i - FZ_LOOKBACK), i + 1):
-        rng = H[j] - L[j]
-        if rng < FZ_BOOM_ATR * atr:
-            continue
-        body = abs(C[j] - O[j])
-        if body < FZ_BODY_MIN * rng:
-            continue
-        cand = [q for q in range(max(0, j - FZ_STALL_LOOK), j) if (H[q] - L[q]) <= FZ_STALL_ATR * atr]
-        if not cand:
-            continue
-        j0 = min(cand)
-        zlo, zhi = float(min(L[j0:j])), float(max(H[j0:j]))
-        if zhi <= zlo or (zhi - zlo) > FZ_MAX_HEIGHT_ATR * atr:
-            continue
-        if body < FZ_LEAVE_MIN * (zhi - zlo):
+    for j in range(max(FZ_AREA_MIN + 1, i - FZ_LOOKBACK), i + 1):
+        rng_j = H[j] - L[j]
+        body_j = abs(C[j] - O[j])
+        if rng_j <= 0 or body_j <= 0:
             continue
         up = C[j] > O[j]
+        got = None
+        for k in range(FZ_AREA_MIN, FZ_AREA_MAX + 1):
+            a0 = j - k
+            if a0 < 1:
+                break
+            seg = range(a0, j)
+            bodies = [abs(C[q] - O[q]) for q in seg]
+            rngs = [H[q] - L[q] for q in seg]
+            mb = float(np.median(bodies))
+            mr = float(np.median(rngs))
+            if mb <= 0 or mr <= 0:
+                continue
+            if max(bodies) > FZ_SMALL_BODY * mb:
+                continue                                   # 段内必须都是「小」阴阳烛/十字星
+            if (max(H[q] for q in seg) - min(L[q] for q in seg)) > FZ_FLAT_SPAN * mr:
+                continue                                   # 段要横得住（相对自身波幅）
+            if body_j < FZ_BIG_BODY * mb or rng_j < FZ_BIG_RANGE * mr:
+                continue                                   # 大阴阳烛要相对大
+            tgt = FZ_FOLLOW * mr
+            ext = 0.0
+            for t in range(j + 1, min(i, j + FZ_FOLLOW_BARS) + 1):
+                ext = max(ext, (C[t] - C[j]) if up else (C[j] - C[t]))
+            if ext < tgt:
+                continue                                   # 后面没接一段比较大的走势
+            zlo, zhi = float(min(L[q] for q in seg)), float(max(H[q] for q in seg))
+            if zhi <= zlo:
+                continue
+            got = (zlo, zhi, mb, mr)
+            break                                          # 取最短成立的停位段
+        if got is None:
+            continue
+        zlo, zhi, mb, mr = got
+        hgt = zhi - zlo
         expired = None
         for t in range(j + 1, i + 1):
-            if up and C[t] < zlo - FZ_TOL_ATR * atr:
+            if up and C[t] < zlo - FZ_TOL_AREA * hgt:
                 expired = t
                 break
-            if (not up) and C[t] > zhi + FZ_TOL_ATR * atr:
+            if (not up) and C[t] > zhi + FZ_TOL_AREA * hgt:
                 expired = t
                 break
-        out.append({'kind': 'up' if up else 'down', 'lo': zlo, 'hi': zhi,
-                    'created_i': int(j), 'age': int(i - j), 'expired': expired})
+        if i - j > FZ_LIFE_BARS:
+            continue                                       # 有效期外
+        out.append({'kind': 'up' if up else 'down', 'lo': zlo, 'hi': zhi, 'height': hgt,
+                    'mb': mb, 'mr': mr, 'created_i': int(j), 'age': int(i - j), 'expired': expired})
     return out
 
 
-def fz_stats(zones: list, lv: float, atr: float, want_up: bool = True):
-    '''触区统计：返回 (同向触区 0/1, 反向触区 0/1, 最近同向区离 lv 的距离/ATR, 那个区的 age)。
+def fz_stats(zones: list, lv: float, want_up: bool = True):
+    '''触区统计（相对口径）：返回 (同向触区 0/1, 反向触区 0/1, 最近同向区离 lv 的距离÷**该区自身区高**, age)。
     距离用带外距离（落在带内 = 0）；已失效（expired）的区一律不算。'''
-    tol = FZ_TOL_ATR * atr
     same_t = opp_t = 0
     best = None
     for z in zones:
         if z['expired'] is not None:
             continue
+        tol = FZ_TOL_AREA * z['height']
         inside = (z['lo'] - tol) <= lv <= (z['hi'] + tol)
         same = (z['kind'] == 'up') == bool(want_up)
         if inside:
@@ -1217,7 +1263,7 @@ def fz_stats(zones: list, lv: float, atr: float, want_up: bool = True):
             else:
                 opp_t = 1
         if same:
-            dist = max(z['lo'] - lv, lv - z['hi'], 0.0) / atr
+            dist = max(z['lo'] - lv, lv - z['hi'], 0.0) / z['height']
             if best is None or dist < best[0]:
                 best = (dist, z['age'])
     return same_t, opp_t, (None if best is None else round(best[0], 2)), (None if best is None else int(best[1]))
