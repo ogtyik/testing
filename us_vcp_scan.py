@@ -5,6 +5,7 @@ import os
 import traceback
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Optional
 
 import numpy as np
 import pandas as pd
@@ -25,6 +26,7 @@ from us_pattern_scan import (
     yahoo_symbol,
 )
 from excel_export import export_signals
+from jlaw_enrich import fetch_index_bars, enrich_results, load_config as load_enrich_config
 
 def pct(a, b):
     if b == 0:
@@ -759,14 +761,31 @@ def detect_cup_handle(symbol: str, df: pd.DataFrame, stderr_path: str = None):
         '_sort_pullback_date': last_pullback_date.isoformat(),
     }
 
-def detect_best_pattern(symbol: str, df: pd.DataFrame, stderr_path: str = None):
+def _slice_as_of(df: pd.DataFrame, as_of_idx: Optional[int]) -> pd.DataFrame:
+    """取評估日（含）之前的歷史切片。
+
+    as_of_idx 為 None 時原樣返回（維持向後兼容，以傳入 df 的末端為評估日）；
+    給定索引時，只保留第 0..as_of_idx 根 K 線，檢測器內各窗口相對該評估日截取。
+    支持負索引（-1 為最後一根）。
+    """
+    if as_of_idx is None:
+        return df
+    idx = as_of_idx if as_of_idx >= 0 else len(df) + as_of_idx
+    idx = max(0, min(idx, len(df) - 1))
+    return df.iloc[:idx + 1].reset_index(drop=True)
+
+
+def detect_best_pattern(symbol: str, df: pd.DataFrame, stderr_path: str = None,
+                        as_of_idx: Optional[int] = None):
+    hist = _slice_as_of(df, as_of_idx)
     candidates = []
     for detector in (detect_vcp, detect_cup_handle):
-        row = detector(symbol, df, stderr_path)
+        row = detector(symbol, hist, stderr_path)
         if row:
             candidates.append(row)
     if not candidates:
         return None
+    as_of_date = str(hist['Date'].iloc[-1])[:10]
     if len(candidates) >= 2:
         patterns = [c.get('pattern') for c in candidates]
         best = sorted(
@@ -776,6 +795,7 @@ def detect_best_pattern(symbol: str, df: pd.DataFrame, stderr_path: str = None):
         )[0]
         best['pattern'] = 'BOTH'
         best['matched_patterns'] = patterns
+        best['as_of_date'] = as_of_date
         return best
     best = sorted(
         candidates,
@@ -784,7 +804,18 @@ def detect_best_pattern(symbol: str, df: pd.DataFrame, stderr_path: str = None):
     )[0]
     matched = [x.get('pattern') for x in candidates if x.get('pattern')]
     best['matched_patterns'] = matched
+    best['as_of_date'] = as_of_date
     return best
+
+
+def detect_patterns_as_of(symbol: str, df: pd.DataFrame, as_of_idx: int,
+                          stderr_path: str = None):
+    """歷史評估入口：在第 as_of_idx 根 K 線處評估形態（回測用）。
+
+    與直接調 detect_best_pattern 的差異僅在於顯式傳入評估日；
+    檢測器所需歷史暖機門檻不變（VCP ≥180 根、杯柄 ≥200 根，以評估日之前計）。
+    """
+    return detect_best_pattern(symbol, df, stderr_path=stderr_path, as_of_idx=as_of_idx)
 
 def pattern_code(row: dict) -> str:
     matched = set(row.get('matched_patterns') or [])
@@ -880,6 +911,13 @@ def render_markdown(out: dict) -> str:
 
     lines.append(f"📌 摘要：掃描 {out.get('universe_total', 0)}｜流動性通過 {out.get('liquid_count', 0)}｜深掃 {out.get('deep_scan_count', 0)}｜候選 {out.get('candidate_total', 0)}")
     lines.append(f"🧩 缺口：stage1 misses {out.get('stage1_misses', 0)}｜stage2 misses {out.get('stage2_misses', 0)}")
+
+    # 大盤環境提醒（純文字提醒，不過濾、不關閉任何信號）
+    env = out.get('market_env') or {}
+    if env:
+        lines.append(f"🌤️ 大盤環境：{env.get('market_label', 'unknown')}")
+        if env.get('market_note'):
+            lines.append(f"   {env['market_note']}")
     lines.append('')
     lines.append('')
 
@@ -1006,6 +1044,7 @@ def main():
     miss2 = set()
     deep_scan_count = 0
     shard_summaries = []
+    dfs_by_symbol = {}
 
     for shard_idx, shard_symbols in enumerate(shard_lists, start=1):
         append_log(stderr_path, f"STAGE2_SHARD_START shard={shard_idx}/{len(shard_lists)} symbols={len(shard_symbols)}")
@@ -1019,6 +1058,7 @@ def main():
 
         shard_rows = []
         for ys, df in stage2.items():
+            dfs_by_symbol[mapped[ys]] = df
             try:
                 row = detect_best_pattern(mapped[ys], df, stderr_path)
                 if row:
@@ -1054,6 +1094,17 @@ def main():
     results.sort(key=sort_key, reverse=True)
     raw_candidate_total = len(results)
 
+    # J.Law 融合富化：大盤環境提醒 + RS + 止損/風回比/倉位（純參考，不過濾、不關閉信號）
+    market_env = None
+    if not args.worker_dir:
+        try:
+            enrich_cfg = load_enrich_config()
+            idx_df = fetch_index_bars(enrich_cfg["market_symbol"])
+            market_env = enrich_results(results, dfs_by_symbol, idx_df, cfg=enrich_cfg,
+                                        logger=lambda m: append_log(stderr_path, m))
+        except Exception as e:
+            append_log(stderr_path, f"ENRICH_ERROR {e}")
+
     both_rows = sorted([row for row in results if row.get('stage') == '雙重共振'], key=sort_key, reverse=True)
     near_rows = sorted([row for row in results if row.get('stage') == '近突破點'], key=sort_key, reverse=True)
     breakout_rows = sorted([row for row in results if row.get('stage') == '剛突破'], key=sort_key, reverse=True)
@@ -1086,6 +1137,7 @@ def main():
         'universe_shard_index': int(args.universe_shard_index),
         'shard_count': len(shard_lists),
         'shards': shard_summaries,
+        'market_env': market_env,
         'results': results,
         'top10': top10,
         'top10_near_pivot': top10_near_pivot,
@@ -1097,12 +1149,16 @@ def main():
     append_log(stderr_path, f"SCAN_DONE report=VCP deep_scan={deep_scan_count} candidates={len(results)}")
 
     # 匯出 Excel 快照 + 滾動歷史（預設保留最近 7 天）；失敗不中斷掃描
-    try:
-        excel_result = export_signals(out, logger=lambda m: append_log(stderr_path, m))
-        if excel_result.get('snapshot'):
-            append_log(stderr_path, f"EXCEL_SAVED snapshot={excel_result['snapshot']} history={excel_result.get('history')}")
-    except Exception as e:
-        append_log(stderr_path, f"EXCEL_EXPORT_ERROR {e}")
+    # 注意：多 worker 分片進程（帶 --worker-dir）只產出中間結果，不落 Excel；
+    # 最終完整結果由聚合段（run_us_vcp_scan.sh 末尾）統一匯出，避免分片殘缺快照
+    # 與多進程並發寫入同一歷史檔造成的競態 / 檔案損壞。
+    if not args.worker_dir:
+        try:
+            excel_result = export_signals(out, logger=lambda m: append_log(stderr_path, m))
+            if excel_result.get('snapshot'):
+                append_log(stderr_path, f"EXCEL_SAVED snapshot={excel_result['snapshot']} history={excel_result.get('history')}")
+        except Exception as e:
+            append_log(stderr_path, f"EXCEL_EXPORT_ERROR {e}")
 
     if args.format == 'markdown':
         print(render_markdown(out))

@@ -64,6 +64,7 @@
 
 - `us_vcp_scan.py`：VCP + 杯柄掃描主程式
 - `us_pattern_scan.py`：共用下載 / 流動性 / 股票池工具
+- `jlaw_enrich.py`：J.Law 融合富化（大盤環境提醒 + RS + 止損/風回比/倉位）
 - `excel_export.py`：候選信號 / 摘要 Excel 匯出與 7 天滾動清理
 - `scripts/run_us_vcp_scan.sh`：本地與 GitHub Actions 共用掃描入口
 - `scripts/update_symbol_universe.py`：每月更新流動性股票池與排除池
@@ -255,7 +256,8 @@ output/excel/
 - **當日快照**：`候選信號`、`掃描摘要` 兩個 sheet，記錄本次完整結果。
 - **滾動歷史**：同一工作簿累積最近多次掃描，便於對比同一標的跨日表現；同日同代碼同形態重複掃描會以最新結果覆蓋。
 - **滾動清理**：預設只保留最近 **7 天** 的記錄與快照檔，超過天數的舊記錄與舊快照自動清除。
-- 匯出失敗只會記錄警告，**不中斷主掃描流程**。
+- **僅最終結果落盤**：多 worker 分片進程只產出中間結果，不寫 Excel；完整候選由聚合段統一匯出，避免分片殘缺快照與多進程並發寫入損壞歷史檔。
+- 匯出採用「先寫臨時檔再原子替換」，避免中途異常留下半截損壞的 xlsx；匯出失敗只會記錄警告，**不中斷主掃描流程**。
 
 可透過環境變量調整：
 
@@ -265,6 +267,55 @@ output/excel/
 | `HERMES_VCP_EXCEL_RETAIN_DAYS` | 歷史保留天數 | `7` |
 
 > 依賴：需安裝 `openpyxl`（已寫入 `requirements.txt`）。
+
+## J.Law 融合富化（環境提醒 + RS + 風控倉位）
+
+掃描出候選後，`jlaw_enrich.py` 會為每筆信號補一組**參考欄位**，與原有形態打分並列顯示：
+
+- **大盤環境提醒（MRA-Market）**：以下載的基準指數（預設 SPY）日線判斷 MA50/MA200 多空與斜率，輸出「適合做多 / 觀望 / 不適合做多」文字提醒。**這只是文字提醒，不參與硬過濾、不會關閉或刪除任何信號。**
+- **RS 相對強度**：個股相對大盤 60 日漲跌幅差值，給出 RS 評級與解讀（極強勢 / 很強勢 / 偏強 / 偏弱 / 很弱）。
+- **止損 / 目標價 / 風回比**：止損 = 進場價 − ATR(14)×2.5；目標價 = 進場價 + 風險距離 × 2.0 風回比；風回比需 ≥2:1 才算合格。
+- **建議倉位**：按賬戶總資金 10 萬、單筆風險 1% 反推建議股數與倉位佔比，僅作風控參考，不下單。
+- **形態提示**：距樞紐低於 -5% 時標註「距樞紐偏遠」（僅提示，不收緊突破門檻）。
+
+新增候選欄位：`RS評級 / RS差值(%) / RS解讀 / 止損價 / 目標價 / 每股風險 / 風回比 / 風回比合格 / 建議股數 / 倉位佔比 / 形態提示`；摘要表另記 `大盤環境 / 環境備註`。
+
+可在 `config/vcp_params.yaml` 的 `jlaw_enrich:` 段調整，或用環境變量覆蓋：
+
+| 環境變量 | 說明 | 預設 |
+|----------|------|------|
+| `HERMES_VCP_MARKET_INDEX` | 大盤基準指數 | `SPY` |
+| `HERMES_VCP_RS_PERIOD` | RS 計算週期（交易日） | `60` |
+| `HERMES_VCP_ATR_PERIOD` | ATR 週期 | `14` |
+| `HERMES_VCP_ATR_MULT` | 止損 ATR 倍數 | `2.5` |
+| `HERMES_VCP_TARGET_RR` | 目標風回比 | `2.0` |
+| `HERMES_VCP_ACCOUNT_CAPITAL` | 賬戶總資金 | `100000` |
+| `HERMES_VCP_RISK_PCT` | 單筆風險百分比 | `1.0` |
+| `HERMES_VCP_FAR_PIVOT_PCT` | 偏遠提示閾值（%） | `-5.0` |
+
+> 所有富化步驟失敗只留空欄位並記日誌，不中斷掃描、不影響原有信號。
+
+## 歷史評估入口（回測用）
+
+檢測器除了在最新 K 線末端出信號，也支持在**任意歷史 K 線**處評估形態，供離線回測逐時點重跑：
+
+- `detect_best_pattern(symbol, df, stderr_path=None, as_of_idx=None)`
+  - `as_of_idx=None`（默認）：以傳入 `df` 的末端為評估日，行為與舊版完全一致（向後兼容）。
+  - 給定索引：只取第 `0..as_of_idx` 根 K 線切片評估，各形態窗口相對該評估日截取；返回行附 `as_of_date`（評估日日期）。支持負索引。
+- `detect_patterns_as_of(symbol, df, as_of_idx, stderr_path=None)`：顯式歷史評估包裝，內部即調用上面的入口。
+
+暖機門檻以**評估日之前**的歷史計：VCP 需 ≥180 根、杯柄需 ≥200 根；歷史不足時返回 `None`。
+
+```python
+from us_vcp_scan import detect_patterns_as_of
+
+# 在第 179 根 K 線處評估（不含之後的未來數據）
+row = detect_patterns_as_of("AAPL", df, as_of_idx=179)
+if row:
+    print(row["as_of_date"], row["pattern"], row["pivot"], row["price"])
+```
+
+> 事件研究式回測腳本（歷史切片重跑形態 + 事後盈虧判定 + 分層勝率）位於項目根目錄 `backtest_jlaw.py`，不在本掃描器包內；可作為接入歷史評估入口的範例。
 
 ## 每次掃描輸出
 

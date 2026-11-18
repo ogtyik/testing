@@ -396,6 +396,16 @@ for idx, s in enumerate(shard_summaries, start=1):
     new_shards.append(s)
 merged['shards'] = new_shards
 
+# J.Law 融合富化：大盤環境提醒 + RS + 止損/風回比/倉位（純參考，不過濾、不關閉信號）
+try:
+    from jlaw_enrich import fetch_index_bars, enrich_results, load_config as load_enrich_config
+    enrich_cfg = load_enrich_config()
+    idx_df = fetch_index_bars(enrich_cfg["market_symbol"])
+    merged['market_env'] = enrich_results(results, stage2_data, idx_df, cfg=enrich_cfg,
+                                         logger=lambda m: print(m, file=sys.stderr))
+except Exception as e:
+    print(f"ENRICH_ERROR {e}", file=sys.stderr)
+
 (artifact_dir / 'final_output.json').write_text(json.dumps(merged, ensure_ascii=False, indent=2), encoding='utf-8')
 
 # 匯出 Excel 快照 + 滾動歷史（預設保留最近 7 天）；失敗不中斷掃描

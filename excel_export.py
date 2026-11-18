@@ -46,6 +46,17 @@ CANDIDATE_COLUMNS = [
     ("柄深(%)", "handle_depth_pct"),
     ("柄天數", "handle_days"),
     ("特徵標籤", "feature_label"),
+    ("RS評級", "rs_rating"),
+    ("RS差值(%)", "rs_ratio"),
+    ("RS解讀", "rs_interpretation"),
+    ("止損價", "stop_price"),
+    ("目標價", "target_price"),
+    ("每股風險", "risk_per_share"),
+    ("風回比", "risk_reward"),
+    ("風回比合格", "rr_qualified"),
+    ("建議股數", "suggested_shares"),
+    ("倉位佔比", "position_pct"),
+    ("形態提示", "setup_note"),
 ]
 
 # 摘要表欄位：(中文表頭, merged dict 鍵)
@@ -58,6 +69,8 @@ SUMMARY_COLUMNS = [
     ("階段1缺失", "stage1_misses"),
     ("階段2缺失", "stage2_misses"),
     ("候選總數", "candidate_total"),
+    ("大盤環境", "_market_label"),
+    ("環境備註", "_market_note"),
 ]
 
 HISTORY_FILENAME = "vcp_signals_history.xlsx"
@@ -110,11 +123,17 @@ def _build_candidate_rows(results: list[dict], scan_date: str, scan_time: str) -
 
 
 def _build_summary_row(merged: dict, scan_date: str) -> dict:
+    env = merged.get("market_env") or {}
     record = {"掃描日期": scan_date}
     for header, key in SUMMARY_COLUMNS:
         if key == "_scan_date":
             continue
-        record[header] = _normalize_value(merged.get(key))
+        if key == "_market_label":
+            record[header] = env.get("market_label")
+        elif key == "_market_note":
+            record[header] = env.get("market_note")
+        else:
+            record[header] = _normalize_value(merged.get(key))
     return record
 
 
@@ -193,6 +212,20 @@ def _cleanup_old_snapshots(excel_dir: Path, retain_days: int) -> list[str]:
     return removed
 
 
+def _atomic_write_excel(path: Path, sheets: dict) -> None:
+    """先寫臨時檔再原子替換，避免中途異常留下半截損壞的 xlsx。"""
+    tmp_path = path.with_suffix(path.suffix + ".tmp")
+    try:
+        with pd.ExcelWriter(tmp_path, engine="openpyxl") as writer:
+            for sheet_name, df in sheets.items():
+                df.to_excel(writer, sheet_name=sheet_name, index=False)
+        os.replace(tmp_path, path)
+    except Exception:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        raise
+
+
 def export_signals(
     merged: dict,
     excel_dir: Optional[Path] = None,
@@ -246,9 +279,7 @@ def export_signals(
         # 1) 當日快照
         stamp = _now_utc().strftime("%Y%m%d_%H%M%S")
         snapshot_path = excel_dir / f"{SNAPSHOT_PREFIX}{stamp}{SNAPSHOT_SUFFIX}"
-        with pd.ExcelWriter(snapshot_path, engine="openpyxl") as writer:
-            cand_df.to_excel(writer, sheet_name="候選信號", index=False)
-            sum_df.to_excel(writer, sheet_name="掃描摘要", index=False)
+        _atomic_write_excel(snapshot_path, {"候選信號": cand_df, "掃描摘要": sum_df})
         result["snapshot"] = str(snapshot_path)
         log(f"快照已保存：{snapshot_path.name}（候選 {len(cand_rows)} 筆）")
 
@@ -276,9 +307,7 @@ def export_signals(
         merged_cand = _prune_by_date(merged_cand, "掃描日期", retain_days)
         merged_sum = _prune_by_date(merged_sum, "掃描日期", retain_days)
 
-        with pd.ExcelWriter(history_path, engine="openpyxl") as writer:
-            merged_cand.to_excel(writer, sheet_name="候選信號歷史", index=False)
-            merged_sum.to_excel(writer, sheet_name="掃描摘要歷史", index=False)
+        _atomic_write_excel(history_path, {"候選信號歷史": merged_cand, "掃描摘要歷史": merged_sum})
         result["history"] = str(history_path)
         log(f"歷史工作簿已更新：{history_path.name}（候選 {len(merged_cand)} 筆，摘要 {len(merged_sum)} 筆）")
 
