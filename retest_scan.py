@@ -115,11 +115,35 @@ LIST_CONF_MIN = 2             # hit_confluence 低于此 → 不入榜（0 = 不
 S200_SHORT_BELOW_BONUS = 0.0  # 做空 ∧ 价在 200 天线下方 → 加分（0 = 关）
 S200_NEAR_ATR = 1.0           # 「接近 200 天线」= |现价 − SMA200| ≤ N×ATR
 S200_SHORT_NEAR_BONUS = 0.0   # 做空 ∧ 在下方 ∧ 接近 → 再加（0 = 关）
+# 做空 ∧「第 N 次回抽接近 200 天线」→ **扣分**（2026-11-18 晚用户定案：SET1 走减法版，不做加法）
+#   口径：接近 = 该根 High ≥ SMA200 − S200_TOUCH_NEAR_ATR×ATR 且 Close < SMA200；
+#        「第几次」= 相邻间隔 ≤ S200_TOUCH_GAP_BARS 根的接近归为同一次（当前这次计入），回看全可用历史（k≥199）。
+#   依据（run 44262102082 的 736 只 × 501 根 pkl 全历史重放；入榜池 ∧ 线下；口径 A nextopen_20 做空取负）：
+#     前提  第1∪2次 n=1003 胜41.2%／−2.36%／大亏24.7%  vs  第3次及以上 n=378 胜33.6%／−4.65%／大亏34.1%
+#           P2 胜率 Δ+7.6pp（p=0.0101，Holm adj 0.0302 **过**）；P3 均值 Δ+2.29pp（Welch p=0.0012，Holm 0.0049 **过**，d=0.21）；
+#           P4 首触 R Δ+0.081R（p=0.0485，Holm 0.0969 不过）
+#     敏感性 t=0.5/1.0/1.5 × d=20/30 六格方向全为正（Δ +3.1 ~ +7.6pp）；⚠ **d=10 时衰减消失** → d 必须写死，本处取 20
+#     分段  前半 Δ+8.4pp（3+ 组只有 29 条，判不出来）/ 后半 Δ+4.5pp（p=0.214）→ 两段同向，单独都不显著
+#   ⚠ 名单层很轻：−4 分在门槛 80/90/100/110 处整组只 Δ胜 +0.07/+0.10/+0.26/+0.16pp（bootstrap CI 全含 0），
+#      当天四张榜只动 `做空前10(50m+)` 一处（AEP 进、CMS 出）。要更狠只能走**硬剔除**（N≥3 不进榜）：
+#      同一池门槛 80 处 43.90%→44.45%（+0.55pp）、大亏率 24.4%→23.9%，代价是砍掉 5.0% 的做空信号。
+#      也就是说这条的定位和 `LEG_MIN_ATR` 一样：**压尾部暴露的可交易性减法，不是提整组胜率的杠杆**。
+S200_TOUCH_NEAR_ATR = 1.0      # 「回抽接近 200 天线」的触及带（×ATR）
+S200_TOUCH_GAP_BARS = 20       # 相邻接近根间隔 ≤ N 根算同一次回抽（=10 时衰减消失，见上面 ⚠）
+S200_TOUCH_PENALTY_FROM = 3    # （已停用，保留给开关）第几次起扣分
+S200_TOUCH_PENALTY = 0.0       # 2026-11-18 晚3：改用**硬剔除**（见 S200_TOUCH_LIST_MAX）→ 扣分关掉，避免双重处理
+# 榜单层硬剔除（2026-11-18 晚3 用户定案「N≥3 直接不进榜」）：与入榜下限同一处过滤，
+#   候选池、`shard_*.json`、Excel 明细、回测样本全部保持全量，只有四张榜受约束。
+#   依据（同口径重放）：门槛 80 处整组 43.90%→44.45%（Δ+0.55pp）、大亏率 24.4%→23.9%；
+#   代价 = 砍掉该门槛 5.0%（378/7514）的做空信号，而这批自己 胜33.6%／均−4.65%／大亏34.1%。
+#   0 = 不限制（整条关掉）。
+S200_TOUCH_LIST_MAX = 2        # 第 N 次 > N → 不进榜
 
 
 def get_list_filters():
-    """供 run_scan.sh 聚合段读取：(分数下限, 共振下限)。改 0 即关掉对应那条。"""
-    return float(LIST_SCORE_MIN), int(LIST_CONF_MIN)
+    """供 run_scan.sh 聚合段读取：(分数下限, 共振下限, 第 N 次回抽上限)。改 0 即关掉对应那条。
+    第三位是 2026-11-18 晚3 新增；老模块只返两个值时调用方按「不限制」处理，向后兼容。"""
+    return float(LIST_SCORE_MIN), int(LIST_CONF_MIN), int(S200_TOUCH_LIST_MAX)
 # 禁区（2026-11-17 晚改：**按用户口径重写成「全相对」**，不再用 ATR 或固定 %）：
 #   用户原话：「禁区其实就是一个小阳或小阴或十字星，后面跟着一根大阳或大阴，大小是相对前面一段
 #   横行的阴阳烛，而不是一个绝对的尺寸，出现后，后面接着一段比较大的上涨或下跌」。
@@ -1053,6 +1077,15 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
             score += S200_SHORT_BELOW_BONUS
         if S200_SHORT_NEAR_BONUS and abs(_ma['sma200_dist_atr']) <= S200_NEAR_ATR:
             score += S200_SHORT_NEAR_BONUS
+    # ---- 做空 ∧「第 N 次回抽接近 200 天线」扣分（2026-11-18 晚用户定案：减法版；0.0 = 整条关）----
+    #      只在做空侧（flip）生效；判定用的是真实帧（镜像帧上价格取过负，接近关系会反过来）。
+    #      注意：这是**分数**处理，不是结构性作废 —— 与 too_deep / LEG_MIN_ATR 不同，它不否决判定。
+    s200_touch = None
+    if flip:
+        _real_touch = liq_df if liq_df is not None else d
+        s200_touch = s200_touch_count(_real_touch, int(hit['k']), flip=(liq_df is None))
+        if s200_touch is not None and s200_touch >= S200_TOUCH_PENALTY_FROM and S200_TOUCH_PENALTY:
+            score += S200_TOUCH_PENALTY
     # ---- 「腿高」硬门槛（2026-11-18 用户定案：开 leg_atr ≥ 2.0）----
     #      本段 leg 高度 = stage_top − leg_low（= fib618 与 stage_top 换算是同一个量：
     #      fib618 = stage_top − FIB×leg → leg = (stage_top − fib618)/FIB）。
@@ -1205,6 +1238,8 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
             'ded_headroom_60': _ma['ded_headroom_60'], 'ded_below_frac_20': _ma['ded_below_frac_20'],
             'clock_band': _ma['clock_band'], 'clock_g250': _ma['clock_g250'],
             'px_vs_sma200_pct': _ma['px_vs_sma200_pct'], 'sma200_dist_atr': _ma['sma200_dist_atr'],
+            # 2026-11-18 晚：做空侧「第几次回抽接近 200 天线」（S200_TOUCH_PENALTY 从第 3 次起扣分）
+            's200_touch_count': s200_touch,
             'fz_same_touch': int(fz_same), 'fz_opp_touch': int(fz_opp),
             'fz_dist_zone': fz_dist, 'fz_age_bars': fz_age,
             'pre_2b_bars': None if _b2b is None else int(i - _b2b),
@@ -1392,6 +1427,63 @@ def hunt_rr(px: float, stop: float, target) -> float | None:
 #   大亏率 36.1%（vs 47.6%/+0.32%、22.2%）；所有抵扣价分层的 Holm adj 全 = 1.000 → 不进分。
 #   唯一像样的信号在「均线纠缠」这一维、而且在做空侧：spread≤2% 的做空 36 条 75.0%/+3.77%、
 #   大亏 5.6%、首触 R +0.453（p=0.0167，Holm 后 0.117 不过）→ 立为新假设，等长窗口再判。
+# ---- 做空「第几次回抽接近 200 天线」（2026-11-18 晚；扣分处见 _eval_base 的 S200_TOUCH_PENALTY 段）----
+_TOUCH_CACHE = {}
+
+
+def s200_touch_count(d, k, flip: bool = False):
+    '''第几次回抽接近 200 天线（真实价格口径）。
+      接近   = 该根 `High ≥ SMA200 − S200_TOUCH_NEAR_ATR×ATR` **且** `Close < SMA200`；
+      第几次 = 相邻间隔 ≤ S200_TOUCH_GAP_BARS 根的接近归为同一次回抽；返回第 k 根所在簇的序号
+               （当前这次计入，1 = 第一次）；k 本身不构成接近 → None。
+    只用 ≤k 的数据往前数簇 → 无前视。镜像帧（flip=True）先把 Close/High/Low 取负还原成真实口径再判。
+    ATR 用 `shelf_scan.atr_of(df,20)` 的等价口径：每根 = 前 19 个 TR 的均值（tail(20) 后 dropna 就是 19 个）。
+    簇表按 (帧对象, flip, 两个常数) 缓存，缓存超过 64 项就整表清掉，不无限涨。'''
+    if d is None or k is None:
+        return None
+    k = int(k)
+    if k < 0:
+        return None
+    key = (id(d), bool(flip), float(S200_TOUCH_NEAR_ATR), int(S200_TOUCH_GAP_BARS))
+    ent = _TOUCH_CACHE.get(key)
+    if ent is None or ent[0] is not d:
+        if len(_TOUCH_CACHE) > 64:
+            _TOUCH_CACHE.clear()
+        C = d['Close'].astype(float)
+        H = d['High'].astype(float)
+        L = d['Low'].astype(float)
+        if flip:                                   # 镜像帧 → 还原真实价格口径
+            C, H, L = -C, -L, -H
+        sm = C.rolling(200).mean().to_numpy()
+        pc = C.shift(1)
+        tr = pd.concat([H - L, (H - pc).abs(), (L - pc).abs()], axis=1).max(axis=1)
+        av = tr.rolling(19).mean().to_numpy()
+        cv, hv = C.to_numpy(), H.to_numpy()
+        flags = np.zeros(len(cv), dtype=bool)
+        for j in range(199, len(cv)):              # SMA200 要 200 根，之前无从判起
+            if not (np.isfinite(sm[j]) and np.isfinite(av[j])):
+                continue
+            if cv[j] < sm[j] and hv[j] >= sm[j] - S200_TOUCH_NEAR_ATR * av[j]:
+                flags[j] = True
+        idx = np.where(flags)[0]
+        cl = []
+        if len(idx):
+            a = p = int(idx[0])
+            for x in idx[1:]:
+                x = int(x)
+                if x - p <= S200_TOUCH_GAP_BARS:
+                    p = x
+                else:
+                    cl.append((a, p)); a = p = x
+            cl.append((a, p))
+        ent = (d, cl)
+        _TOUCH_CACHE[key] = ent
+    for i, (a, b) in enumerate(ent[1], 1):
+        if a <= k <= b:
+            return i
+    return None
+
+
 def ma_overlay_fields(real_d, k, atr, flip: bool = False):
     '''全部在**触发根 k** 上量，用真实帧（镜像帧上 200 天线与带符号的斜率都不可比）。
     抵扣价按双均线技能附录 H.2：未来 h=1..N−1 根要被踢出 SMA(N) 窗口的收盘 = C[k−N+1 .. k−1]
@@ -1870,5 +1962,12 @@ parse_other_listed = base.parse_other_listed
 split_into_shards = base.split_into_shards
 trailing_avg_dollar_volume = base.trailing_avg_dollar_volume
 yahoo_symbol = base.yahoo_symbol
+# 2026-11-18 数据门禁：run_scan.sh 的 worker 段要用 scan.frame_health / scan.gate_frames，
+#   并且把两个阈值回显进 run_config（所以也重导出常量本身）。
+frame_health = base.frame_health
+gate_frames = base.gate_frames
+MIN_VALID_BARS_STAGE1 = base.MIN_VALID_BARS_STAGE1
+MIN_VALID_BARS_STAGE2 = base.MIN_VALID_BARS_STAGE2
+DROP_ZERO_FLAT_BARS = base.DROP_ZERO_FLAT_BARS
 scan_stage2_dataset = base.scan_stage2_dataset
 base.scan_retest_dataset = scan_retest_dataset

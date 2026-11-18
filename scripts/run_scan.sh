@@ -175,9 +175,14 @@ open(stderr_path, 'w').close()
 scan.append_log(str(stderr_path), f"WORKER_START worker={worker_index}/{worker_total} universe={len(yahoo_symbols)} symbols_file={symbols_file.name}")
 stage1, miss1 = scan.download_bars(yahoo_symbols, stage1_period, str(stderr_path), batch=stage1_batch, phase=f'WORKER_{worker_index:02d}_STAGE1')
 liquid = []
+# 2026-11-18 数据门禁（stage1）：20 日均额最少要 20 根有效行情。ROKU/NWE 这种「整段只剩 2 根」的
+# 历史断标的，原来会用它算出 20 日均额并被判成有流动性 → 这里先按有效根数挡住，并逐只记进产物。
+stage1_short = []
 for ys, df in stage1.items():
-    x = df.dropna(subset=['Close', 'Volume']).reset_index(drop=True)
-    if len(x) == 0:
+    x, valid, _dn, _dfl = scan.frame_health(df, str(stderr_path), f'WORKER_{worker_index:02d}_STAGE1 {ys}')
+    if valid < scan.MIN_VALID_BARS_STAGE1:
+        stage1_short.append({'symbol': ys, 'valid_bars': valid})
+        scan.append_log(str(stderr_path), f"WORKER_{worker_index:02d}_STAGE1_DATA_GATE symbol={ys} valid_bars={valid} need={scan.MIN_VALID_BARS_STAGE1} -> 不做流动性判定")
         continue
     avg_dollar_vol_20d = scan.trailing_avg_dollar_volume(x, len(x) - 1, days=20)
     if avg_dollar_vol_20d is not None and avg_dollar_vol_20d >= 20_000_000:
@@ -189,6 +194,8 @@ stage1_summary = {
     'universe_total': len(yahoo_symbols),
     'liquid_count': len(liquid),
     'stage1_misses': len(miss1),
+    'stage1_data_gated': len(stage1_short),
+    'stage1_short_history': stage1_short,
     'liquid_symbols': liquid,
     'universe_source': 'local_cache',
     'stage1_period': stage1_period,
@@ -196,21 +203,32 @@ stage1_summary = {
     'stage1_batch': stage1_batch,
     'stage2_batch': stage2_batch,
     'stage2_shards_per_worker': per_worker_stage2_shards,
+    'min_valid_bars_stage1': scan.MIN_VALID_BARS_STAGE1,
+    'min_valid_bars_stage2': scan.MIN_VALID_BARS_STAGE2,
+    'drop_zero_flat_bars': bool(scan.DROP_ZERO_FLAT_BARS),
     'symbols_file': str(symbols_file),
 }
 (worker_dir / 'worker_stage1.json').write_text(json.dumps(stage1_summary, ensure_ascii=False, indent=2), encoding='utf-8')
-scan.append_log(str(stderr_path), f"WORKER_STAGE1_DONE worker={worker_index}/{worker_total} universe={len(yahoo_symbols)} liquid={len(liquid)} misses={len(miss1)}")
+scan.append_log(str(stderr_path), f"WORKER_STAGE1_DONE worker={worker_index}/{worker_total} universe={len(yahoo_symbols)} liquid={len(liquid)} misses={len(miss1)} data_gated={len(stage1_short)}")
 results = []
 long_count = 0
 short_count = 0
 deep_scan_count = 0
 miss2 = set()
 shard_summaries = []
+data_gated_all = []
 for local_shard_idx, shard_symbols in enumerate(scan.split_into_shards(liquid, per_worker_stage2_shards), start=1):
     scan.append_log(str(stderr_path), f"WORKER_STAGE2_SHARD_START worker={worker_index}/{worker_total} shard={local_shard_idx}/{per_worker_stage2_shards} symbols={len(shard_symbols)}")
-    stage2, shard_miss = scan.download_bars(shard_symbols, stage2_period, str(stderr_path), batch=stage2_batch, phase=f'WORKER_{worker_index:02d}_STAGE2_SHARD_{local_shard_idx:02d}')
+    stage2_raw, shard_miss = scan.download_bars(shard_symbols, stage2_period, str(stderr_path), batch=stage2_batch, phase=f'WORKER_{worker_index:02d}_STAGE2_SHARD_{local_shard_idx:02d}')
+    # 2026-11-18 数据门禁（stage2）：先删「整行 NaN」与「Volume=0 且 O=H=L=C 的补位平 bar」（只删不补），
+    # 再要求有效根 ≥ MIN_VALID_BARS_STAGE2（= 判定层自己的 LOOKBACK 170）。被挡掉的记进 data_gated，
+    # 与 misses 分开：原来 stage2_misses=0 的产物里看不出「下载成功但没有行情」这一格。
+    stage2, gated2 = scan.gate_frames(stage2_raw, stage2_period, str(stderr_path),
+                                      f'WORKER_{worker_index:02d}_STAGE2_SHARD_{local_shard_idx:02d}')
+    data_gated_all += [{'symbol': k, 'valid_bars': v} for k, v in sorted(gated2.items())]
 
     # ========== 新增：儲存 stage2 原始資料供視覺分析使用 ==========
+    # 注：存的是**门禁后**的帧（与判定器实际吃进去的一致），离线重放才不会拿到脏 bar 去复算。
     import pickle
     stage2_pickle_path = worker_dir / f'shard_{local_shard_idx:02d}_data.pkl'
     with open(stage2_pickle_path, 'wb') as f:
@@ -226,8 +244,10 @@ for local_shard_idx, shard_symbols in enumerate(scan.split_into_shards(liquid, p
     shard_summary = {
         'shard': local_shard_idx,
         'input_symbols': len(shard_symbols),
-        'downloaded_symbols': len(stage2),
+        'downloaded_symbols': len(stage2_raw),
+        'scanned_symbols': len(stage2),
         'misses': len(shard_miss),
+        'data_gated': len(gated2),
         'candidates': len(shard_results),
         'long_candidates': shard_long,
         'short_candidates': shard_short,
@@ -241,10 +261,11 @@ for local_shard_idx, shard_symbols in enumerate(scan.split_into_shards(liquid, p
             'deep_scan_count': len(stage2),
             'results': shard_results,
             'miss_symbols': sorted(list(shard_miss)),
+            'data_gated_symbols': [{'symbol': k, 'valid_bars': v} for k, v in sorted(gated2.items())],
         }, ensure_ascii=False, indent=2, default=str),
         encoding='utf-8',
     )
-    scan.append_log(str(stderr_path), f"WORKER_STAGE2_SHARD_DONE worker={worker_index}/{worker_total} shard={local_shard_idx}/{per_worker_stage2_shards} downloaded={len(stage2)} misses={len(shard_miss)} candidates={len(shard_results)}")
+    scan.append_log(str(stderr_path), f"WORKER_STAGE2_SHARD_DONE worker={worker_index}/{worker_total} shard={local_shard_idx}/{per_worker_stage2_shards} downloaded={len(stage2_raw)} scanned={len(stage2)} misses={len(shard_miss)} data_gated={len(gated2)} candidates={len(shard_results)}")
 worker_result = {
     'generated_at_utc': datetime.now(timezone.utc).isoformat(),
     'worker': worker_index,
@@ -252,6 +273,8 @@ worker_result = {
     'stage1_summary': stage1_summary,
     'deep_scan_count': deep_scan_count,
     'stage2_misses': len(miss2),
+    'stage2_data_gated': len(data_gated_all),
+    'stage2_data_gated_symbols': data_gated_all,
     'candidate_total': len(results),
     'long_candidates': long_count,
     'short_candidates': short_count,
@@ -327,6 +350,7 @@ all_liquid = []
 stderr_chunks = []
 results = []
 miss2 = set()
+gated_all = []
 shard_summaries = []
 long_count = 0
 short_count = 0
@@ -362,6 +386,8 @@ for worker_dir in worker_dirs:
         shard_summaries.append(summary)
         results.extend(payload.get('results') or [])
         miss2.update(payload.get('miss_symbols') or [])
+        gated_all += [{'symbol': d.get('symbol'), 'valid_bars': d.get('valid_bars'),
+                       'worker_label': worker_name} for d in (payload.get('data_gated_symbols') or [])]
         deep_scan_count += int(payload.get('deep_scan_count') or 0)
         long_count += int(summary.get('long_candidates') or 0)
         short_count += int(summary.get('short_candidates') or 0)
@@ -381,6 +407,8 @@ stage1_summary = {
     'universe_total': sum(int(p.get('universe_total') or 0) for p in stage1_payloads),
     'liquid_count': len(unique_liquid),
     'stage1_misses': sum(int(p.get('stage1_misses') or 0) for p in stage1_payloads),
+    'stage1_data_gated': sum(int(p.get('stage1_data_gated') or 0) for p in stage1_payloads),
+    'stage1_short_history': [d for p in stage1_payloads for d in (p.get('stage1_short_history') or [])],
     'liquid_symbols': unique_liquid,
     'universe_source': 'local_cache',
     'run_config': {
@@ -398,6 +426,10 @@ stage1_summary = {
         'stage2_shards_per_worker': int(os.environ.get('PER_WORKER_STAGE2_SHARDS', '0') or 0),
         'worker_stagger_seconds': float(os.environ.get('WORKER_STAGGER', '0') or 0),
         'max_symbols': os.environ.get('MAX_SYMBOLS', '') or 'all',
+        # 2026-11-18 数据门禁回显：读产物就能知道这次用没开门禁、门槛是多少
+        'min_valid_bars_stage1': int(os.environ.get('MIN_VALID_BARS_STAGE1', '20') or 20),
+        'min_valid_bars_stage2': int(os.environ.get('MIN_VALID_BARS_STAGE2', '170') or 170),
+        'drop_zero_flat_bars': os.environ.get('DROP_ZERO_FLAT_BARS', '1') == '1',
     },
     'workers': [
         {
@@ -405,6 +437,7 @@ stage1_summary = {
             'universe_total': int(p.get('universe_total') or 0),
             'liquid_count': int(p.get('liquid_count') or 0),
             'stage1_misses': int(p.get('stage1_misses') or 0),
+            'stage1_data_gated': int(p.get('stage1_data_gated') or 0),
         }
         for p in stage1_payloads
     ],
@@ -457,16 +490,29 @@ for row in results:
 #     BATRK 做多 100 / BATRK 做空 106.6）。所以在带内再按 (symbol, 回調日) 去一次重。
 #    上面已按「回調日倒序 → 分数降序」排好（L412 + 带内 sort），每个 key 第一次出现的就是分数最高那条。
 _fl = getattr(scan, 'get_list_filters', None)
+_touch_max = 0
 try:
-    _score_min, _conf_min = _fl() if callable(_fl) else (0.0, 0)
+    _flt = _fl() if callable(_fl) else (0.0, 0)
+    _score_min, _conf_min = float(_flt[0]), int(_flt[1])
+    # 2026-11-18 晚3 第三位：做空「第 N 次回抽接近 200 天线」的上限（0 = 不限制）。
+    #   只在做空行上有值：s200_touch_count 由 retest_scan 在真实帧上数簇得出，且只在
+    #   「收盘在 SMA200 下方」时才非空 → 这里不用再判方向/位置。老模块只返两个值 → 按不限制处理。
+    _touch_max = int(_flt[2]) if len(_flt) > 2 else 0
 except Exception:
-    _score_min, _conf_min = 0.0, 0
+    _score_min, _conf_min, _touch_max = 0.0, 0, 0
+
+
+def _touch_gate_hits(row):
+    c = row.get('s200_touch_count')
+    return bool(_touch_max) and c is not None and int(c) > _touch_max
 
 
 def _admits(row):
     if _score_min and float(row.get('score') or 0.0) < _score_min:
         return False
     if _conf_min and int(row.get('hit_confluence') or 0) < _conf_min:
+        return False
+    if _touch_gate_hits(row):
         return False
     return True
 
@@ -520,6 +566,10 @@ out = {
     'deep_scan_count': int(deep_scan_count),
     'stage1_misses': int(stage1_summary['stage1_misses']),
     'stage2_misses': int(len(miss2)),
+    # 2026-11-18：门禁挡掉的标的（下载成功但行情不够）单列，不混进 misses
+    'stage1_data_gated': int(stage1_summary['stage1_data_gated']),
+    'stage2_data_gated': int(len(gated_all)),
+    'data_gated_symbols': gated_all,
     'candidate_total': int(len(results)),
     'long_candidates': int(long_count),
     'short_candidates': int(short_count),
@@ -531,6 +581,8 @@ out = {
     # 2026-11-18：把入榜过滤的实际取值写进产物，免得事后看榜单对不上候选池（候选池是全量）。
     'list_filters': {'score_min': float(_score_min), 'conf_min': int(_conf_min),
                      'band_dedup_key': '(symbol, pullback_date)',
+                     's200_touch_list_max': int(_touch_max),
+                     's200_touch_excluded_rows': int(sum(1 for row in deduped if _touch_gate_hits(row))),
                      'pool_rows': int(len(deduped)), 'ranked_rows': int(len(ranked))},
     'worker_stage1_summaries': stage1_summary['workers'],
     'top10': top10,

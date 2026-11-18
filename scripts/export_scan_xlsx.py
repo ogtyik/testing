@@ -27,7 +27,8 @@ FIELDS = ['symbol', 'direction', 'pattern', 'score', 'trigger_date', 'pullback_d
            'target_zone', 'rr_ext618', 'rr_ext100', 'rr_money_zone',
            # 2026-11-18 双均线口径的测量栏（只列事实、不进分；抵扣价口径见 retest_scan.ma_overlay_fields）
            'ma_spread_pct', 'ded_headroom_20', 'ded_headroom_60', 'ded_below_frac_20',
-           'clock_band', 'clock_g250', 'px_vs_sma200_pct', 'sma200_dist_atr']
+           'clock_band', 'clock_g250', 'px_vs_sma200_pct', 'sma200_dist_atr',
+           's200_touch_count']
 
 HEAD = {'symbol': '代码', 'direction': '方向', 'pattern': '形态', 'score': '分数',
         'trigger_date': '触发日', 'pullback_date': '回调日', 'event_date': '翻回日',
@@ -61,7 +62,9 @@ HEAD = {'symbol': '代码', 'direction': '方向', 'pattern': '形态', 'score':
          'ded_headroom_60': 'SMA60抵扣价顺向余量(ATR)',
          'ded_below_frac_20': 'SMA20抵扣价在顺向一侧比例',
          'clock_band': '时钟带(对数120根年化斜率)', 'clock_g250': '时钟斜率g250',
-         'px_vs_sma200_pct': '今收离200天线%', 'sma200_dist_atr': '今收离200天线(ATR)'}
+         'px_vs_sma200_pct': '今收离200天线%', 'sma200_dist_atr': '今收离200天线(ATR)',
+         # 2026-11-18 晚：做空侧「第几次回抽接近200天线」（第3次起 S200_TOUCH_PENALTY 扣分）；非做空/不构成接近 = 空
+         's200_touch_count': '回抽接近200天线(第几次)'}
 
 
 def load_rows(run_dir: Path):
