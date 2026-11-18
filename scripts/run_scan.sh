@@ -37,7 +37,7 @@ PER_WORKER_STAGE2_SHARDS="${HERMES_SCAN_STAGE2_SHARDS_PER_WORKER:-1}"
 STAGE1_BATCH="${HERMES_SCAN_STAGE1_BATCH:-120}"
 STAGE2_BATCH="${HERMES_SCAN_STAGE2_BATCH:-100}"
 STAGE1_PERIOD="${HERMES_SCAN_STAGE1_PERIOD:-1mo}"
-STAGE2_PERIOD="${HERMES_SCAN_STAGE2_PERIOD:-1y}"
+STAGE2_PERIOD="${HERMES_SCAN_STAGE2_PERIOD:-2y}"
 WORKER_STAGGER="${HERMES_SCAN_WORKER_STAGGER:-0.5}"
 MAX_SYMBOLS="${HERMES_SCAN_MAX_SYMBOLS:-}"
 SCANNER_MODULE="${SHELF_SCAN_MODULE:-retest_scan}"
@@ -388,6 +388,11 @@ stage1_summary = {
         'universe_shards': int(os.environ.get('UNIVERSE_SHARDS', '0') or 0),
         'worker_concurrency': int(os.environ.get('WORKER_CONCURRENCY', '0') or 0),
         'stage1_period': os.environ.get('STAGE1_PERIOD', ''),
+        # 2026-11-18 补：聚合段的 run_config 原来**没有 stage2_period**（只有 worker 侧的
+        # worker_stage1.json 里有），所以最终 pullback_scan.json 看不到这次实际用的窗口；
+        # 窗口现在是 2y，显示层（Discord 页脚）要读它，必须在这里落地。顺带记下判定器模块名。
+        'stage2_period': os.environ.get('STAGE2_PERIOD', ''),
+        'scanner_module': os.environ.get('SCANNER_MODULE', ''),
         'stage1_batch': int(os.environ.get('STAGE1_BATCH', '0') or 0),
         'stage2_batch': int(os.environ.get('STAGE2_BATCH', '0') or 0),
         'stage2_shards_per_worker': int(os.environ.get('PER_WORKER_STAGE2_SHARDS', '0') or 0),
@@ -440,13 +445,52 @@ for row in results:
 #   该模块不在纯净包内，之前每次运行都会 print「Visual analysis error: No module named ...」，
 #   且它只做 top20 的 final_score 覆写，对最终榜单排序没有实质作用。
 
-top10 = deduped[:10]
-top10_long = [row for row in deduped if row['direction'] == '做多'][:10]
-top10_short = [row for row in deduped if row['direction'] == '做空'][:10]
+# ---- 入榜过滤（2026-11-18 用户定案，两条）----
+# ① 下限：分 ≥ score_min、共振 ≥ conf_min。数值由**各判定器模块自报**（get_list_filters 钩子），
+#    没实现钩子的模块（us_pattern_scan / shelf_scan）不过滤 —— 它们的分数尺度跟 retest_scan 不同，
+#    不能在这里硬写 80。位置放在「切前十之前」而不是判定层：
+#    results / deduped 与 shard_*.json 里的候选池一字不动，所以 Excel 明细（读 shard）和
+#    examples/backtest_history.py 的样本仍是全量，只有榜单受下限约束。
+# ② 同一天同一只只留分高的一侧：_clone_band(L316) 会把 pullback_date 覆写成该带的 representative_date，
+#    于是分带前回調日不同的两条（同一只同时有做多/做空两条时最常见）会在同一带里显示成同一天
+#    （实测 run 44092117252：20M-50M 两张榜同时出现 BELFB 做多 100 / BELFB 做空 119、
+#     BATRK 做多 100 / BATRK 做空 106.6）。所以在带内再按 (symbol, 回調日) 去一次重。
+#    上面已按「回調日倒序 → 分数降序」排好（L412 + 带内 sort），每个 key 第一次出现的就是分数最高那条。
+_fl = getattr(scan, 'get_list_filters', None)
+try:
+    _score_min, _conf_min = _fl() if callable(_fl) else (0.0, 0)
+except Exception:
+    _score_min, _conf_min = 0.0, 0
+
+
+def _admits(row):
+    if _score_min and float(row.get('score') or 0.0) < _score_min:
+        return False
+    if _conf_min and int(row.get('hit_confluence') or 0) < _conf_min:
+        return False
+    return True
+
+
+def _band_dedup(rows):
+    keep, seen_pairs = [], set()
+    for row in rows:
+        key = (row['symbol'], str(row.get('pullback_date', '')))
+        if key in seen_pairs:
+            continue
+        seen_pairs.add(key)
+        keep.append(row)
+    return keep
+
+
+ranked = [row for row in deduped if _admits(row)]
+
+top10 = ranked[:10]
+top10_long = [row for row in ranked if row['direction'] == '做多'][:10]
+top10_short = [row for row in ranked if row['direction'] == '做空'][:10]
 
 band_rows_20m_to_50m = []
 band_rows_50m_plus = []
-for row in deduped:
+for row in ranked:
     row_20m_to_50m = _clone_band(row, '20m_to_50m')
     row_50m_plus = _clone_band(row, '50m_plus')
     if row_20m_to_50m:
@@ -456,6 +500,8 @@ for row in deduped:
 
 band_rows_20m_to_50m.sort(key=_list_sort_key, reverse=True)
 band_rows_50m_plus.sort(key=_list_sort_key, reverse=True)
+band_rows_20m_to_50m = _band_dedup(band_rows_20m_to_50m)
+band_rows_50m_plus = _band_dedup(band_rows_50m_plus)
 
 top10_long_20m_to_50m = [row for row in band_rows_20m_to_50m if row['direction'] == '做多'][:10]
 top10_short_20m_to_50m = [row for row in band_rows_20m_to_50m if row['direction'] == '做空'][:10]
@@ -482,6 +528,10 @@ out = {
     'shard_count': len(shard_summaries),
     'shards': shard_summaries,
     'run_config': stage1_summary['run_config'],
+    # 2026-11-18：把入榜过滤的实际取值写进产物，免得事后看榜单对不上候选池（候选池是全量）。
+    'list_filters': {'score_min': float(_score_min), 'conf_min': int(_conf_min),
+                     'band_dedup_key': '(symbol, pullback_date)',
+                     'pool_rows': int(len(deduped)), 'ranked_rows': int(len(ranked))},
     'worker_stage1_summaries': stage1_summary['workers'],
     'top10': top10,
     'top10_long': top10_long,

@@ -84,10 +84,16 @@ def render(out: dict) -> str:
             'R618': _d2(row.get('rr_ext618')),
             'R1.0': _d2(row.get('rr_ext100')),
             'R打錢': _d2(row.get('rr_money_zone')),
+            # 2026-11-18 双均线口径测量（只列事实；口径见 retest_scan.ma_overlay_fields）
+            '糾纏': _d2(row.get('ma_spread_pct')),
+            '抵20': _d2(row.get('ded_headroom_20')),
+            '抵60': _d2(row.get('ded_headroom_60')),
+            '抵比': _d2(row.get('ded_below_frac_20')),
+            '時鐘': (str(row.get('clock_band')) if row.get('clock_band') else '-'),
         }
 
     HUNTER_HEADERS = ['深度', '帶', '回根', '禁區', '禁距', '禁齡', '前置2B', '打錢位',
-                      'R618', 'R1.0', 'R打錢']
+                      'R618', 'R1.0', 'R打錢', '糾纏', '抵20', '抵60', '抵比', '時鐘']
 
     def build_text_table(rows: list[dict], direction: str) -> str:
         body = []

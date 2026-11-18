@@ -24,7 +24,10 @@ FIELDS = ['symbol', 'direction', 'pattern', 'score', 'trigger_date', 'pullback_d
            # 2026-11-17 猎人口径的 12 栏（§5.38 用户定案：进 Excel／榜单）
            'pb_depth', 'pb_band', 'pb_bars_ratio',
            'fz_same_touch', 'fz_opp_touch', 'fz_dist_zone', 'fz_age_bars', 'pre_2b_bars',
-           'target_zone', 'rr_ext618', 'rr_ext100', 'rr_money_zone']
+           'target_zone', 'rr_ext618', 'rr_ext100', 'rr_money_zone',
+           # 2026-11-18 双均线口径的测量栏（只列事实、不进分；抵扣价口径见 retest_scan.ma_overlay_fields）
+           'ma_spread_pct', 'ded_headroom_20', 'ded_headroom_60', 'ded_below_frac_20',
+           'clock_band', 'clock_g250', 'px_vs_sma200_pct', 'sma200_dist_atr']
 
 HEAD = {'symbol': '代码', 'direction': '方向', 'pattern': '形态', 'score': '分数',
         'trigger_date': '触发日', 'pullback_date': '回调日', 'event_date': '翻回日',
@@ -51,7 +54,14 @@ HEAD = {'symbol': '代码', 'direction': '方向', 'pattern': '形态', 'score':
          'fz_dist_zone': '最近同向禁区距÷该区高', 'fz_age_bars': '禁区形成后根数',
          'pre_2b_bars': '前置假突破距今根数', 'target_zone': '打钱目标(对面区最近水平)',
          'rr_ext618': '计划盈亏比(延伸0.618)', 'rr_ext100': '计划盈亏比(延伸1.00)',
-         'rr_money_zone': '计划盈亏比(打钱区)'}
+         'rr_money_zone': '计划盈亏比(打钱区)',
+         # 双均线口径测量（2026-11-18）：六线极差、抵扣价顺向余量/占比、时钟带、200 天线位置
+         'ma_spread_pct': '均线六线极差%(20/60/120 SMA+EMA)',
+         'ded_headroom_20': 'SMA20抵扣价顺向余量(ATR)',
+         'ded_headroom_60': 'SMA60抵扣价顺向余量(ATR)',
+         'ded_below_frac_20': 'SMA20抵扣价在顺向一侧比例',
+         'clock_band': '时钟带(对数120根年化斜率)', 'clock_g250': '时钟斜率g250',
+         'px_vs_sma200_pct': '今收离200天线%', 'sma200_dist_atr': '今收离200天线(ATR)'}
 
 
 def load_rows(run_dir: Path):

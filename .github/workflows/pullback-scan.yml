@@ -20,9 +20,9 @@ on:
         required: false
         default: '100'
       stage2_period:
-        description: 'Stage2 deep-history lookback (e.g., 1y for 52-week high/low)'
+        description: 'Stage2 deep-history lookback (2026-11-18 起默认 2y：SMA200/250 与 250 根位置参考需要 >1y；跑 1y 会让这些字段整段为空)'
         required: false
-        default: '1y'
+        default: '2y'
       universe_shards:
         description: 'Shard count before workers start'
         required: false
@@ -106,7 +106,7 @@ jobs:
 
       - name: Run scan
         env:
-          HERMES_SCAN_STAGE2_PERIOD: ${{ github.event.inputs.stage2_period || '1y' }}
+          HERMES_SCAN_STAGE2_PERIOD: ${{ github.event.inputs.stage2_period || '2y' }}
         run: bash scripts/run_scan.sh
 
       - name: Export scan candidates to Excel

@@ -48,7 +48,12 @@ ALL_BEAR_MODE = 'neutral'   # 用户 2026-11-08 定案：全阴线只记录，�
 SUPPORT_BROKEN_ATR = 0.8   # 今天收盘跌破该支撑水平超过 N×ATR → 支撑已破，不算回踩
 HIT_MAX_DIST_ATR = 2.6     # 到位判定上限（2026-11-09：1.2 会误杀 PLMR/CPNG/SPOT 这类认可的形态，放宽到 2.6）
 MAX_DROP_FROM_TOP = 0.25   # 圈扫描：0.15 会砍掉 3 个圈，0.25 起与不设限等价（见 2026-11-09 记录）
-FLIP_HOLD_ATR = 0.5        # 今天收盘须在「翻回位/底区高沿」下方不超过 N×ATR；=99 表示关不掉这条   # 现价比阶段性见顶价低超过 N → 结构已崩，剔除（同上）
+FLIP_HOLD_ATR = 0.2        # 今天收盘须在「翻回位/底区高沿」下方不超过 N×ATR；=99 表示关不掉这条
+#   2026-11-17 晚用户定案：0.5 → 0.2。依据（run 44092117252 的 736 只 pkl 本机重放，基准四张榜与线上逐位一致）：
+#   F 收 11.57 已在底区上沿 11.6487 **下方** 0.23 ATR、且 11-16 低 11.48 比双底右脚 11.6487 更低（=翻回已失守），
+#   0.5 的容差刚好把它放过；0.2 之后 F 出榜（补进 DAL），507 行候选里只少 27 行（5.3%）。
+#   同口径 0.0 会少 39 行、并把做空 DPZ 一起踢掉，本轮不取。做空侧经 mirror 自动对称
+#   （等价于「今收不得高于破顶区下沿 0.2×ATR」），DPZ 在 0.2 下仍在名单内。
 NFLAG_MAX = 1               # 质量预筛：计入的 5 条标记最多中 1 条（2026-11-09 去 R7 后实测：胜率 60%、大亏 9%）
 SPEED_WINDOW = 45           # 算上涨段/回调段斜率时各取末 N 根（避免早期横盘稀释斜率）
 # 2026-11-07 网格结论：左脚在 GAP×MAXPCT 全平面上只有 0~2/7 命中，
@@ -85,6 +90,36 @@ HUNT_DEPTH_FLAT_MAX = 1.00    # 横行状态可去 1.00（hunter 自己标注属
 #   ⚠ 但 10 假设 Holm 校正后 adj=0.105（不过 α=.05）、前后半段各自不显著（0.072/0.382）、做空 p=0.216 →
 #     属「方向一致的弱证据」，所以取小档 +6.0（约为一次共振 conf=2 的量级），并保留一键归零开关。
 PB_DEPTH_BONUS = 6.0          # 0.0 = 关掉这条加分（其余判据不变）
+# 「腿高」硬门槛（2026-11-18 用户定案）：本段 leg 高度 ÷ ATR < LEG_MIN_ATR → 判定不成立。
+#   与 too_deep 同一类（结构性作废），所以在判定层；0 = 整条关掉。
+#   依据与反证都写在 _eval_base 那段注释里（百分比口径上碎腿不差、按 R 归一才差）。
+LEG_MIN_ATR = 2.0             # XEL(1.27)、PRMB(1.80) 这种「没有腿」的行就是被这条挡掉
+# 入榜下限（2026-11-17 晚定案「80 分以上、共振 2 个以上」；2026-11-18 改口径：
+#   **不在判定层**，挪到 run_scan.sh 切前十之前过滤 —— 候选池、Excel 明细、回测样本都保持全量，
+#   只有四张榜单受下限约束。run_scan.sh 通过 get_list_filters() 读本模块的值，
+#   别的判定器模块（us_pattern_scan / shelf_scan）不实现这个钩子就不受任何影响。
+#   同一处还做「同一天同一只只留分高的一侧」（分带之后按 (symbol, 回調日) 再去一次重）。
+LIST_SCORE_MIN = 80.0         # 分低于此 → 不入榜（0 = 不设分数下限）
+LIST_CONF_MIN = 2             # hit_confluence 低于此 → 不入榜（0 = 不设共振下限）
+# 做空 ∧ 200 天线加分（2026-11-18 用户提的规则；**开关默认 0 = 关**，理由与读数在下面）。
+#   规则：做空回抽中价格在 SMA200 下方 → +BELOW；又在下方且离 SMA200 ≤ NEAR_ATR×ATR → 再 +NEAR_BONUS。
+#   读数（同一份 pkl 全历史回放；池 = 入榜下限 ∧ 腿高≥2；SMA200 需要 200 根 → 只有 k≥199 算得出来，
+#   做空 724 条可用，而这些 k≥199 的触发**全部落在最近 52 根里** = 只覆盖当前这段行情）：
+#     价在 200 下方 n=265 41.9% / −3.45%、大亏 34.0%｜价在 200 上方 n=458 50.7% / −0.04%、大亏 19.4%（p=0.0208）
+#     下方∧离200≤1.0ATR n=66 45.5%（p=0.80）｜下方∧离200>1.0ATR n=199 40.7% / −3.60%、大亏 36.2%（p=0.030）
+#     加分反事实（+4/+4、+6/+6、+4/+4@0.8ATR）：门槛 90/100/110 处整组胜率 −0.5/−0.7/−1.6pp，新进组 40~51%
+#   同一份数据里另外两条独立读数同向：做空在 SMA60 向上的结构里更好（56.8% vs 45.6%，p<0.0001）、
+#   做空在空头排列里反而差（39.7%，n=58）。也就是说「做空要在长均线下方」这套趋势跟随口径，
+#   与本仓「破顶翻回抽」的反转口径方向相反 → 等窗口拉到 2y/5y 再判，别用近两个月的样本定权重。
+#   要照用户原话启用：把下面两个改成 4.0 / 4.0（其余判据不变）。
+S200_SHORT_BELOW_BONUS = 0.0  # 做空 ∧ 价在 200 天线下方 → 加分（0 = 关）
+S200_NEAR_ATR = 1.0           # 「接近 200 天线」= |现价 − SMA200| ≤ N×ATR
+S200_SHORT_NEAR_BONUS = 0.0   # 做空 ∧ 在下方 ∧ 接近 → 再加（0 = 关）
+
+
+def get_list_filters():
+    """供 run_scan.sh 聚合段读取：(分数下限, 共振下限)。改 0 即关掉对应那条。"""
+    return float(LIST_SCORE_MIN), int(LIST_CONF_MIN)
 # 禁区（2026-11-17 晚改：**按用户口径重写成「全相对」**，不再用 ATR 或固定 %）：
 #   用户原话：「禁区其实就是一个小阳或小阴或十字星，后面跟着一根大阳或大阴，大小是相对前面一段
 #   横行的阴阳烛，而不是一个绝对的尺寸，出现后，后面接着一段比较大的上涨或下跌」。
@@ -950,6 +985,9 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
                                                  flip=flip)
     if nflag > NFLAG_MAX:
         return None
+    # ---- 双均线口径的测量字段（2026-11-18：**不进分、不做淘汰**，只有 200 天线那两条加分开关
+    #      默认 0 = 关；见常量块里的读数）。用真实帧算，镜像帧上 200 天线与斜率符号不可比。----
+    _ma = ma_overlay_fields(liq_df if liq_df is not None else d, int(hit['k']), atr, flip=flip)
     D = d['Date']
     # 排序（2026-11-07 批次 B：权重改按回测实测强度，箱体降到 0.618 之下）
     #   实测（1,600+ 信号）：asc_trendline 61%/+4.0% > fib618 58%/+2.4% > chip 54~55% > prior_high 51%
@@ -1009,6 +1047,27 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
     #      与 base_span/pos 那批同样处理：**只加到分数，不进 conf、不改触发**。
     if pb_depth is not None and pb_depth >= HUNT_DEPTH_GOOD_LO:
         score += PB_DEPTH_BONUS
+    # ---- 做空 ∧ 200 天线加分（2026-11-18 用户提的规则，**默认关**：0/0；读数见常量块注释）----
+    if flip and _ma.get('sma200_dist_atr') is not None and _ma['sma200_dist_atr'] < 0:
+        if S200_SHORT_BELOW_BONUS:
+            score += S200_SHORT_BELOW_BONUS
+        if S200_SHORT_NEAR_BONUS and abs(_ma['sma200_dist_atr']) <= S200_NEAR_ATR:
+            score += S200_SHORT_NEAR_BONUS
+    # ---- 「腿高」硬门槛（2026-11-18 用户定案：开 leg_atr ≥ 2.0）----
+    #      本段 leg 高度 = stage_top − leg_low（= fib618 与 stage_top 换算是同一个量：
+    #      fib618 = stage_top − FIB×leg → leg = (stage_top − fib618)/FIB）。
+    #      低于 LEG_MIN_ATR 个 ATR → 这段根本没有像样的行情，回踩/回抽是在量噪声，不做。
+    #      依据：run 44092117252 的 7,596 条历史回放（多 3,157 / 空 4,439）里，
+    #      leg_atr<2.0 只有 73/2,235（多）与 52/3,437（空）；线上那次 40 档中最小的是 XEL 1.27
+    #      （leg 只有 1.94 美元 = 1.27 ATR，回抽 133% 穿过起点，止损就是当日最高价），次小 PRMB 1.80。
+    #      ⚠ 同时记下反证：这批「碎腿」在百分比收益口径上**不是**更差（多头 leg<2.5 59.2%/+4.07%
+    #        vs 44.0%/−0.55%，p<0.0001），按 R 归一后优势才消失（+0.028R vs +0.049R）→
+    #        这条是「可交易性」门槛，不是「历史胜率」门槛。LEG_MIN_ATR = 0 即整条关掉。
+    leg_atr = (float(leg_high) - float(leg_low)) / atr
+    if LEG_MIN_ATR and leg_atr < LEG_MIN_ATR:
+        return None
+    # ---- 入榜下限不在这里（2026-11-18 改）：分数/共振的下限由 run_scan.sh 聚合段在切前十
+    #      之前过滤（读 get_list_filters()），这样候选池 / Excel 明细 / 回测样本都还是全量。
     # ---- 回调段速度 vs 前面上涨段速度、回调段量能（2026-11-07 新增，**先不进分数**）
     #      用户假设：回调慢=有减速迹象=好；回调缩量=好。先当独立特征跑回测，验证后再决定权重。
     closes_all = d['Close'].astype(float).to_numpy()
@@ -1139,6 +1198,13 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
             'target_full': round(float(d['Close'].iloc[i]) + rng, 4),
             # 猎人口径（2026-11-17 新增，描述性；不参与分数、不参与淘汰、暂时不进 Excel/榜单列）
             'pb_depth': pb_depth, 'pb_band': pb_band, 'pb_bars_ratio': pb_bars_ratio,
+            # 本段腿高 ÷ ATR（2026-11-18：既是 LEG_MIN_ATR 门槛的依据，也进字段供榜单/明细显示）
+            'leg_atr': _roundv(leg_atr, 2),
+            # 双均线口径测量（2026-11-18：只描述，不进分；200 天线那两条加分开关默认 0）
+            'ma_spread_pct': _ma['ma_spread_pct'], 'ded_headroom_20': _ma['ded_headroom_20'],
+            'ded_headroom_60': _ma['ded_headroom_60'], 'ded_below_frac_20': _ma['ded_below_frac_20'],
+            'clock_band': _ma['clock_band'], 'clock_g250': _ma['clock_g250'],
+            'px_vs_sma200_pct': _ma['px_vs_sma200_pct'], 'sma200_dist_atr': _ma['sma200_dist_atr'],
             'fz_same_touch': int(fz_same), 'fz_opp_touch': int(fz_opp),
             'fz_dist_zone': fz_dist, 'fz_age_bars': fz_age,
             'pre_2b_bars': None if _b2b is None else int(i - _b2b),
@@ -1317,6 +1383,63 @@ def hunt_rr(px: float, stop: float, target) -> float | None:
     if target is None or not np.isfinite(target) or risk <= 0 or target <= px:
         return None
     return round((target - px) / risk, 2)
+
+
+# ---- 双均线口径的测量字段（2026-11-18 用户定案：**只测量、不进分、不做门槛**）----
+#   用户口径原话：「做多时，短期均线的抵扣价都在下方 → 价格往上拉容易把均线带成向上发散 →
+#   破底翻的确定性更强；做空同理（反向）。」测完的读数（同一份 pkl 全历史回放 7,596 条，
+#   入榜池内）：做多侧方向相反——「20 根抵扣价全在下方」= 已创阶段新高那批 44.3%/−2.14%、
+#   大亏率 36.1%（vs 47.6%/+0.32%、22.2%）；所有抵扣价分层的 Holm adj 全 = 1.000 → 不进分。
+#   唯一像样的信号在「均线纠缠」这一维、而且在做空侧：spread≤2% 的做空 36 条 75.0%/+3.77%、
+#   大亏 5.6%、首触 R +0.453（p=0.0167，Holm 后 0.117 不过）→ 立为新假设，等长窗口再判。
+def ma_overlay_fields(real_d, k, atr, flip: bool = False):
+    '''全部在**触发根 k** 上量，用真实帧（镜像帧上 200 天线与带符号的斜率都不可比）。
+    抵扣价按双均线技能附录 H.2：未来 h=1..N−1 根要被踢出 SMA(N) 窗口的收盘 = C[k−N+1 .. k−1]
+    （**不含今收**，含进去 headroom 恒 ≤0）。语义统一成「顺向一侧」：
+      long  顺向 = 下方 → headroom = (今收 − max(窗口)) / ATR、below_frac = 低于今收的比例
+      short 顺向 = 上方 → headroom = (min(窗口) − 今收) / ATR、below_frac = 高于今收的比例
+    返回的都是比值/百分比/标签，不是帧内价格 → 不需要进 MIRROR_PRICE_KEYS 还原。'''
+    out = {'ma_spread_pct': None, 'ded_headroom_20': None, 'ded_headroom_60': None,
+           'ded_below_frac_20': None, 'clock_band': None, 'clock_g250': None,
+           'px_vs_sma200_pct': None, 'sma200_dist_atr': None}
+    if real_d is None or not atr or k < 0:
+        return out
+    C = real_d['Close'].astype(float).to_numpy()
+    if k >= len(C):
+        return out
+    px = float(C[k])
+    sgn = -1.0 if flip else 1.0                 # 镜像帧上「顺向」反过来
+    if k + 1 >= 120:
+        lines = []
+        for N in (20, 60, 120):
+            lines.append(float(np.mean(C[k - N + 1:k + 1])))          # SMA(N)
+            a = 2.0 / (N + 1.0)
+            e = float(C[0])
+            for t in range(1, k + 1):
+                e = e + a * (float(C[t]) - e)                          # EMA(N)，与探针同递推
+            lines.append(e)
+        if px:
+            out['ma_spread_pct'] = round((max(lines) - min(lines)) / abs(px) * 100.0, 2)
+    for N, key in ((20, 'ded_headroom_20'), (60, 'ded_headroom_60')):
+        if k - N + 1 >= 0:
+            win = C[k - N + 1:k]
+            out[key] = round(sgn * (px - float(win.max())) / atr, 2)
+            if N == 20:
+                out['ded_below_frac_20'] = round(float((sgn * (px - win) > 0).mean()), 3)
+    if k - 199 >= 0:
+        s200 = float(np.mean(C[k - 199:k + 1]))
+        if s200 != 0.0:
+            out['px_vs_sma200_pct'] = round((px - s200) / s200 * 100.0, 2)
+            out['sma200_dist_atr'] = round((px - s200) / atr, 2)       # 真实帧符号：<0 = 在 200 天线下方
+    w = C[max(0, k - 119):k + 1].astype(float)
+    if len(w) >= 60:
+        x = np.arange(len(w), dtype=float)
+        y = np.log(np.maximum(w, 1e-9))
+        g = float(np.polyfit(x, y, 1)[0]) * 250.0
+        out['clock_g250'] = round(g, 3)
+        out['clock_band'] = ('12-1' if g >= 0.70 else '1-2:30' if g >= 0.18 else
+                             '2:30-3:30' if g >= -0.10 else '3:30-5' if g >= -0.60 else '5-6')
+    return out
 
 
 # ---- 与现有 run_scan.sh / Actions 管线对接的接口（与 shelf_scan 同名）----

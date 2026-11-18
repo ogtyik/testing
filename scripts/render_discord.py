@@ -73,11 +73,12 @@ def build_group_lines(rows: List[Dict], direction: str, max_show: int = 10, with
     # Data format: `01.` SYMBOL    `DATE`   分   共振
     # Symbol column starts after `01.` (4 chars) + 1 space = position 5
     # 2026-11-10 加「分 / 共振」两列：用户要求 Discord 文字里也能看到共振数，
-    # 不必回 Excel/md 才知道谁的分高、几条水平叠在一起。
-    # 2026-11-17 §5.38：猎人口径 12 栏里，Discord 只放得下 2 项（回踩带 + 打钱 R）——
-    #   不是不想放，是 embed 硬限制（单个 field value ≤1024 字符、整条 embed ≤6000 字符，见本文件 L24），
-    #   12 栏全塞进 10 行会直接超限报错。全 12 栏在 md 榜（11 列）与 Excel 明细里。
-    lines.append("`編號  代碼    回調日      分  共振  回踩帶  R打錢`")
+    #   不必回 Excel/md 才知道谁的分高、几条水平叠在一起。
+    # 2026-11-17 §5.38：猎人口径 12 栏曾往 Discord 塞过 2 栏（回踩帶 / R打錢）。
+    # 2026-11-17 晚用户定案：**Discord 文字里不要这两栏（表头和数值都不要）**——
+    #   回踩帶与 R打錢 在榜单上是描述性的，放在 1024 字符的 embed 里既挤位置又容易被当成入选理由。
+    #   12 栏全量在 md 榜（11 列）与 Excel 明细（61 栏）里，那边宽度够。
+    lines.append("`編號  代碼    回調日      分  共振`")
     for idx, row in enumerate(rows[:max_show], start=1):
         symbol = str(row.get('symbol', ''))
         pdate = display_pullback_dates(row)
@@ -89,13 +90,7 @@ def build_group_lines(rows: List[Dict], direction: str, max_show: int = 10, with
             score = '--'
         conf = row.get('hit_confluence')
         conf = str(conf) if conf is not None else '--'
-        band = {'shallow_lt618': '<618', 'good_618_70': '618-70', 'tol_le73': '70-73',
-                'deep_gt73': '>73'}.get(str(row.get('pb_band')), '----')
-        try:
-            rrz = '%.1f' % float(row.get('rr_money_zone'))
-        except (TypeError, ValueError):
-            rrz = '--'
-        lines.append(f"`{idx:02d}.` {symbol:<6}  `{pdate}`  {score:>5}  {conf:>2}  {band:<6} {rrz:>4}")
+        lines.append(f"`{idx:02d}.` {symbol:<6}  `{pdate}`  {score:>5}  {conf:>2}")
         if with_detail:
             lines.append(shelf_detail_line(row))
     return '\n'.join(lines) + '\n'
@@ -175,6 +170,9 @@ def create_discord_payload(scan_result: Dict[str, Any]) -> Dict[str, Any]:
                bool(short_20m and 'shelf_line' in short_20m[0])
 
     # Build main embed
+    # 页脚的数据窗口不再写死 1y：2026-11-18 起 stage2 默认 2y（SMA200/250 与 250 根位置参考都要 >1y）。
+    # 窗口由 workflow 的 stage2_period 输入决定，值现在会落进 json 的 run_config（以前聚合段没写它）。
+    period = str(((scan_result.get('run_config') or {}).get('stage2_period')) or '1y')
     embed = {
         "title": "📊 美股回調交易形態掃描報告",
         "description": (
@@ -186,9 +184,9 @@ def create_discord_payload(scan_result: Dict[str, Any]) -> Dict[str, Any]:
         "color": COLOR_NEUTRAL,
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "footer": {
-            "text": ("Pullback Scanner v0.4 shelf (平台線 A/B/C) | 數據來源: Yahoo Finance (1y) | 僅供參考非投資建議"
+            "text": (f"Pullback Scanner v0.4 shelf (平台線 A/B/C) | 數據來源: Yahoo Finance ({period}) | 僅供參考非投資建議"
                      if is_shelf else
-                     "Pullback Scanner v0.3 | 數據來源: Yahoo Finance (1y) | 僅供參考非投資建議")
+                     f"Pullback Scanner v0.3 | 數據來源: Yahoo Finance ({period}) | 僅供參考非投資建議")
         },
         "fields": []
     }
