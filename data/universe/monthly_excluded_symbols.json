@@ -1,0 +1,303 @@
+{
+  "updated_at_utc": "2026-07-10T05:24:46.900022+00:00",
+  "thresholds": {
+    "min_avg_dollar_volume_30d_usd": 15000000,
+    "market_data_period": "2mo",
+    "market_data_batch": 80
+  },
+  "counts": {
+    "regular_symbols": 40,
+    "scan_symbols": 12,
+    "illiquid_symbols": 28,
+    "missing_symbols": 0,
+    "generated_symbols": 28,
+    "manual_exclusions": 0
+  },
+  "generated_symbols": [
+    "AAAP",
+    "AACB",
+    "AACI",
+    "AACO",
+    "AACP",
+    "AADR",
+    "AAEQ",
+    "AALG",
+    "AAME",
+    "AAPB",
+    "AARD",
+    "AAUS",
+    "AAVM",
+    "ABCS",
+    "ABEO",
+    "ABI",
+    "ABIG",
+    "ABLV",
+    "ABNG",
+    "ABOS",
+    "ABTC",
+    "ABTS",
+    "ABUS",
+    "ABVC",
+    "ACAA",
+    "ACB",
+    "ACCL",
+    "ACDC"
+  ],
+  "illiquid_symbols": [
+    "AAAP",
+    "AACB",
+    "AACI",
+    "AACO",
+    "AACP",
+    "AADR",
+    "AAEQ",
+    "AALG",
+    "AAME",
+    "AAPB",
+    "AARD",
+    "AAUS",
+    "AAVM",
+    "ABCS",
+    "ABEO",
+    "ABI",
+    "ABIG",
+    "ABLV",
+    "ABNG",
+    "ABOS",
+    "ABTC",
+    "ABTS",
+    "ABUS",
+    "ABVC",
+    "ACAA",
+    "ACB",
+    "ACCL",
+    "ACDC"
+  ],
+  "missing_symbols": [],
+  "rows": [
+    {
+      "symbol": "AAAP",
+      "yahoo_symbol": "AAAP",
+      "name": "Pacer Barings CLO Market Flex ETF",
+      "reason": "avg_dollar_volume_30d_below_15m_usd",
+      "avg_dollar_volume_30d_usd": 3411718.9,
+      "valid_days": 12
+    },
+    {
+      "symbol": "AACB",
+      "yahoo_symbol": "AACB",
+      "name": "Artius II Acquisition Inc. - Class A Ordinary Shares",
+      "reason": "avg_dollar_volume_30d_below_15m_usd",
+      "avg_dollar_volume_30d_usd": 297120.82,
+      "valid_days": 41
+    },
+    {
+      "symbol": "AACI",
+      "yahoo_symbol": "AACI",
+      "name": "Armada Acquisition Corp. III - Class A Ordinary Share",
+      "reason": "avg_dollar_volume_30d_below_15m_usd",
+      "avg_dollar_volume_30d_usd": 218053.53,
+      "valid_days": 41
+    },
+    {
+      "symbol": "AACO",
+      "yahoo_symbol": "AACO",
+      "name": "Abony Acquisition Corp. I - Class A Ordinary Share",
+      "reason": "avg_dollar_volume_30d_below_15m_usd",
+      "avg_dollar_volume_30d_usd": 212493.09,
+      "valid_days": 41
+    },
+    {
+      "symbol": "AACP",
+      "yahoo_symbol": "AACP",
+      "name": "Apogee Acquisition Corp - Class A Ordinary Shares",
+      "reason": "avg_dollar_volume_30d_below_15m_usd",
+      "avg_dollar_volume_30d_usd": 2465290.06,
+      "valid_days": 29
+    },
+    {
+      "symbol": "AADR",
+      "yahoo_symbol": "AADR",
+      "name": "AdvisorShares Dorsey Wright ADR ETF",
+      "reason": "avg_dollar_volume_30d_below_15m_usd",
+      "avg_dollar_volume_30d_usd": 163096.27,
+      "valid_days": 41
+    },
+    {
+      "symbol": "AAEQ",
+      "yahoo_symbol": "AAEQ",
+      "name": "Alpha Architect US Equity 2 ETF",
+      "reason": "avg_dollar_volume_30d_below_15m_usd",
+      "avg_dollar_volume_30d_usd": 45355.03,
+      "valid_days": 41
+    },
+    {
+      "symbol": "AALG",
+      "yahoo_symbol": "AALG",
+      "name": "Leverage Shares 2X Long AAL Daily ETF",
+      "reason": "avg_dollar_volume_30d_below_15m_usd",
+      "avg_dollar_volume_30d_usd": 613575.65,
+      "valid_days": 41
+    },
+    {
+      "symbol": "AAME",
+      "yahoo_symbol": "AAME",
+      "name": "Atlantic American Corporation - Common Stock",
+      "reason": "avg_dollar_volume_30d_below_15m_usd",
+      "avg_dollar_volume_30d_usd": 31097.7,
+      "valid_days": 41
+    },
+    {
+      "symbol": "AAPB",
+      "yahoo_symbol": "AAPB",
+      "name": "GraniteShares 2x Long AAPL Daily ETF",
+      "reason": "avg_dollar_volume_30d_below_15m_usd",
+      "avg_dollar_volume_30d_usd": 1955627.21,
+      "valid_days": 41
+    },
+    {
+      "symbol": "AARD",
+      "yahoo_symbol": "AARD",
+      "name": "Aardvark Therapeutics, Inc. - Common Stock",
+      "reason": "avg_dollar_volume_30d_below_15m_usd",
+      "avg_dollar_volume_30d_usd": 1038939.2,
+      "valid_days": 41
+    },
+    {
+      "symbol": "AAUS",
+      "yahoo_symbol": "AAUS",
+      "name": "Alpha Architect US Equity ETF",
+      "reason": "avg_dollar_volume_30d_below_15m_usd",
+      "avg_dollar_volume_30d_usd": 85213.96,
+      "valid_days": 41
+    },
+    {
+      "symbol": "AAVM",
+      "yahoo_symbol": "AAVM",
+      "name": "Alpha Architect Global Factor Equity ETF",
+      "reason": "avg_dollar_volume_30d_below_15m_usd",
+      "avg_dollar_volume_30d_usd": 32586.49,
+      "valid_days": 41
+    },
+    {
+      "symbol": "ABCS",
+      "yahoo_symbol": "ABCS",
+      "name": "Alpha Blue Capital US Small-Mid Cap Dynamic ETF",
+      "reason": "avg_dollar_volume_30d_below_15m_usd",
+      "avg_dollar_volume_30d_usd": 63140.71,
+      "valid_days": 41
+    },
+    {
+      "symbol": "ABEO",
+      "yahoo_symbol": "ABEO",
+      "name": "Abeona Therapeutics Inc. - Common Stock",
+      "reason": "avg_dollar_volume_30d_below_15m_usd",
+      "avg_dollar_volume_30d_usd": 7707232.02,
+      "valid_days": 41
+    },
+    {
+      "symbol": "ABI",
+      "yahoo_symbol": "ABI",
+      "name": "VictoryShares Pioneer Asset-Based Income ETF",
+      "reason": "avg_dollar_volume_30d_below_15m_usd",
+      "avg_dollar_volume_30d_usd": 5138.45,
+      "valid_days": 41
+    },
+    {
+      "symbol": "ABIG",
+      "yahoo_symbol": "ABIG",
+      "name": "Argent Large Cap ETF",
+      "reason": "avg_dollar_volume_30d_below_15m_usd",
+      "avg_dollar_volume_30d_usd": 59104.36,
+      "valid_days": 41
+    },
+    {
+      "symbol": "ABLV",
+      "yahoo_symbol": "ABLV",
+      "name": "Able View Global Inc. - Class B Ordinary Shares",
+      "reason": "avg_dollar_volume_30d_below_15m_usd",
+      "avg_dollar_volume_30d_usd": 116237.52,
+      "valid_days": 41
+    },
+    {
+      "symbol": "ABNG",
+      "yahoo_symbol": "ABNG",
+      "name": "Leverage Shares 2x Long ABNB Daily ETF",
+      "reason": "avg_dollar_volume_30d_below_15m_usd",
+      "avg_dollar_volume_30d_usd": 44934.44,
+      "valid_days": 41
+    },
+    {
+      "symbol": "ABOS",
+      "yahoo_symbol": "ABOS",
+      "name": "Acumen Pharmaceuticals, Inc. - Common Stock",
+      "reason": "avg_dollar_volume_30d_below_15m_usd",
+      "avg_dollar_volume_30d_usd": 1361953.98,
+      "valid_days": 41
+    },
+    {
+      "symbol": "ABTC",
+      "yahoo_symbol": "ABTC",
+      "name": "American Bitcoin Corp. - Class A Common Stock",
+      "reason": "avg_dollar_volume_30d_below_15m_usd",
+      "avg_dollar_volume_30d_usd": 13275675.41,
+      "valid_days": 41
+    },
+    {
+      "symbol": "ABTS",
+      "yahoo_symbol": "ABTS",
+      "name": "Abits Group Inc - Ordinary Shares",
+      "reason": "avg_dollar_volume_30d_below_15m_usd",
+      "avg_dollar_volume_30d_usd": 9183050.59,
+      "valid_days": 41
+    },
+    {
+      "symbol": "ABUS",
+      "yahoo_symbol": "ABUS",
+      "name": "Arbutus Biopharma Corporation - Common Stock",
+      "reason": "avg_dollar_volume_30d_below_15m_usd",
+      "avg_dollar_volume_30d_usd": 11706951.86,
+      "valid_days": 41
+    },
+    {
+      "symbol": "ABVC",
+      "yahoo_symbol": "ABVC",
+      "name": "ABVC BioPharma, Inc. - Common Stock",
+      "reason": "avg_dollar_volume_30d_below_15m_usd",
+      "avg_dollar_volume_30d_usd": 282467.27,
+      "valid_days": 41
+    },
+    {
+      "symbol": "ACAA",
+      "yahoo_symbol": "ACAA",
+      "name": "Averin Capital Acquisition Corp. - Class A Ordinary Shares",
+      "reason": "avg_dollar_volume_30d_below_15m_usd",
+      "avg_dollar_volume_30d_usd": 166354.23,
+      "valid_days": 41
+    },
+    {
+      "symbol": "ACB",
+      "yahoo_symbol": "ACB",
+      "name": "Aurora Cannabis Inc. - Common Shares",
+      "reason": "avg_dollar_volume_30d_below_15m_usd",
+      "avg_dollar_volume_30d_usd": 3389010.97,
+      "valid_days": 41
+    },
+    {
+      "symbol": "ACCL",
+      "yahoo_symbol": "ACCL",
+      "name": "Acco Group Holdings Limited - Class A Ordinary Shares",
+      "reason": "avg_dollar_volume_30d_below_15m_usd",
+      "avg_dollar_volume_30d_usd": 1273455.59,
+      "valid_days": 41
+    },
+    {
+      "symbol": "ACDC",
+      "yahoo_symbol": "ACDC",
+      "name": "ProFrac Holding Corp. - Class A Common Stock",
+      "reason": "avg_dollar_volume_30d_below_15m_usd",
+      "avg_dollar_volume_30d_usd": 9321595.99,
+      "valid_days": 41
+    }
+  ]
+}

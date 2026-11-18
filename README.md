@@ -1,267 +1,292 @@
-# 每日港股盘前简报（GitHub Actions 版 · v3（含 v2 改动））
+# us-vcp-cup-handle-scan-github-template
 
-把「每日港股盘前简报」放在 **GitHub 上部署、由 GitHub Actions 运行**（当前为手动触发 `Run workflow`）。
+這是可直接上 GitHub 的 **美股 VCP + 杯柄（Cup with Handle）全市場掃描模板**，現已改成：
 
-- **触发**：`Actions` → `Daily HK-US Stock Briefing` → `Run workflow`（可填 `briefing_date`、可只采集不调模型）
-- **生成模型**：NVIDIA NIM `nvidia/nemotron-3-ultra-550b-a55b`（OpenAI 兼容接口，开启思考链）
-- **语言**：简报全文（正文 / 图表 / 界面文案）為**繁體中文**
-- **产物**：`output/<日期>/briefing.md`（正文 + 程序生成的数据表）、`briefing.html`（ECharts）、`data.json`（**本期采集快照**）、`health.json`（数据源健康）、`reasoning.md`（模型思考过程）
+- 掃描前 **優先讀取每月更新的流動性股票池**
+- 每月 updater 改成 **prepare → matrix shard → aggregate**
+- 本地直接跑月更時，預設也會像掃描任務一樣 **4 路並行**
+- 先排除不需要的股票，再進入正式掃描
 
-> 网络口径说明：本项目按 **GitHub Runner（境外）** 的运行条件设计。内地网络下 Yahoo（yfinance）、
-> stockanalysis.com 常被限流或不可达，**本地跑不通不代表线上失败**；本地调试请用
-> `USE_YF=0 USE_STOCKANALYSIS_AH=0 python main.py --collect-only`，或用 `scripts/probe_sources.py` 探字段。
+## 這個模板現在內建了什麼
 
----
+- **VCP + 杯柄** 共用全市場掃描架構
+- 正式掃描前優先讀取 `data/universe/us_symbols.csv`
+- 每月自動更新 **流動性股票池**
+- 月更時自動排除：
+  - **過去 30 天平均成交額 < 1500 萬美元** 的股票
+  - Yahoo 報錯 / 可能已退市 / 可能未上市 / 空 bars 的股票
+- 內建 **18 分片 + 6 並發** 的正式掃描預設
+- Discord / 手機端友好的 Markdown 簡報
+- 可選自動發送到 Discord webhook
 
-## 一、v2 相对原版的改动（本轮只做 2–8，未加 cron）
+## 掃描前預篩設計
 
-| # | 改动 | 原来 | 现在 |
-|---|---|---|---|
-| 2 | **南向资金换主源** | `push2.kamt/get` 是「当日实时额度」口径，08:30 港股未开盘时只回吐占位值，且**从不返回上一交易日结算净额** → 连续多次运行 100% 缺失、`state` 历史为空 | 主源改东财 datacenter `RPT_MUTUAL_DEAL_HISTORY`（逐日、含已结算上一交易日；实测 002=港股通(滬)/004=港股通(深)/006=合計，**006 = 002 + 004 逐日精确成立**，金额单位＝百万元）；`kamt` 降级为当日盘中补充 |
-| 3 | **时间戳纪律 + ADR 基准** | 实时源全部丢弃数据时刻（`raw_time: None`），ADR 折溢价基准取新浪 `prev_close`，其含义取决于新浪「新交易日切换」时点，可能锚到 T-2 收盘 | 所有源带 `as_of`（rt_hk `f[17]/f[18]`、gb_ `f[25]/f[26]`、hf_ 日期时间、东财 `f86`）；ADR 折算基准改用**腾讯日 K 的 `last_trade_date` 当日收盘**（口径确定），新浪值仅互证；新增「ADR 基准日 ≠ 恒指现货数据日」告警 |
-| 4 | **补上 prompt 引用却没采的数据** | 模块 11 把「美股期貨轉跌」当触发条件但没数据；亚太指数取 yfinance 日线最后一根 → 08:30 时是**当日未收盘的 partial bar**（曾致 KOSPI +6.62% 这类异常值） | 新增 `us_futures`：新浪 `hf_ES/hf_NQ/hf_YM/hf_VX` + A50（近 24h 连续，**美股盘后方向代理**）；亚太/美元主源改东财 `push2`（带时间戳 + `session_state=已收盘/盘中未收盤`），yfinance 加 `_retry` 并**自动剔除未收盘 bar**，新浪 `int_nikkei` 为第三备份 |
-| 5 | **美股盘后（after-hours）** | 无 | 三层：① **新浪 `gb_*` f[21]=盘后价 / f[22]=盘后涨跌% / f[23]=涨跌额 / f[24]=盘后时刻**（与模块 1 同一次请求，零额外成本；实测 AAPL 352.05/+0.90%、NVDA 210.09/−1.67%、AMZN 226.00/−7.30%，自算涨跌幅与字段完全吻合）② `stockanalysis.com`（`ep/ec/ecp/es/eu` 互证，价差 >0.5% 标 suspect）③ `yfinance` `prepost` 盘后分钟线兜底。**OTC ADR（TCEHY/MPNGY）实测无盘后字段** → 明确标注「無正式盤後時段」，改用 KWEB/FXI + 纳指期货 |
-| 6 | **CCASS 真信号** | 只取前八大托管结构（静态快照），模型自己也只能说「無法判斷增減倉方向」 | 每日快照落 `state.ccass_prev`，次日按参与者 ID 差分 → `ccass_diff.moved`（增/减股数与百分比），**不增加任何 HTTP 请求** |
-| 7 | **快照 + 防幻觉** | 只有模块存在性校验；正文数字全靠模型 | 每期落 `output/<date>/data.json`；新增 `--from-data` 用快照重跑（真正的回测/fixture 能力）；新增 `verify.verify_numbers()`：正文数字必须能在本期数据里找到依据（容差 ±0.8%，允许两数加减派生），可疑数字进顶部 banner 与 `health.json` |
-| 8 | **预测回填** | 每天给开盘预测，从不验证 | 模型必须输出一行 `【預測】direction=…; gap_range=…; base_low=…; base_high=…; prob=…; key_signal=…`；次日自动用恒指日 K 回填（实际跳空 = 预测日开盘 − 上一交易日收盘），简报末尾输出**方向命中率 / 跳空区间命中率 / 全日区间命中率 / 平均绝对误差**（程序统计，非模型推演） |
-| — | 数字表由程序渲染 | 表格由模型抄写（易错数字） | `render.build_tables()` 生成美股（含盘后）、ADR（正式盘 vs 盘后折溢价）、夜期基差、南向、板块、CCASS 差分六张表，**注入到对应模块标题下**；模型只写解读，注入失败则退到文末附录 |
-| — | 杂项 | `requirements` 未 pin；CCASS 线程非 daemon（失败时仍被 join）；缺 key 时静默 `exit(2)`；`.env` 在 import 之后才加载（读不到）；连续缺数无人知晓 | pin 版本（yfinance 已实测 API 漂移）；CCASS 改 daemon 线程；`LLMConfigError` 也发 Discord 告警；`config.py` 内先加载 `.env`；`state.source_streak` 记录连续缺数，≥3 期自动 Discord 告警；新增 `--collect-only / --no-llm / --from-data / --date` 与 `scripts/probe_sources.py` |
+正式掃描前，`scripts/run_us_vcp_scan.sh` 會優先讀取：
 
-**未做（按你的要求）**：没有给 workflow 加 `schedule:`（你手动跑）。只在 `workflow_dispatch` 上加了 `briefing_date` / `collect_only` 两个输入、把 `cancel-in-progress` 改成 `false`（手动重跑不会砍掉正在生成那次）、加了一个**不阻塞**的离线测试步骤。若要定时，见「六、定时触发（cron-job.org）」。
+- `data/universe/us_symbols.csv`：月更後保留下來的掃描股票池
+- `data/universe/monthly_excluded_symbols.json`：月更時判定需排除的股票
+- `config/exclude_symbols.txt`：你手動指定不要掃的股票
 
----
+流程是：
 
-## 一·2、v3 本轮新增（针对 10-30 那次线上扫描结果 + 开盘预测缺反转情景）
+1. 先讀月更股票池 `us_symbols.csv`
+2. 再用 `monthly_excluded_symbols.json` 做安全二次排除
+3. 再套用 `config/exclude_symbols.txt`
+4. 最後才切 shard、做 stage1 / stage2 掃描
 
-那次运行（run 41021110955，10-30 07:36 UTC 触发）体检结论：**11 个模块全部有数、南向/盘后/期指/CCASS 全部 ok、数字表格注入生效、【預測】行被成功解析入库**，只剩下面几件事：
+也就是說，以後掃描前會先把：
+- 月更判定流動性不足的股票
+- 可能已退市 / 未上市 / Yahoo 對不到的股票
+- 你手動想排除的股票
 
-| # | 问题（实测） | v3 修法 |
-|---|---|---|
-| 1 | **东财 push2 在 GitHub Runner 上被 WAF 拦**（连续返回非 JSON），8 个 secid × 重试 3 次 → 采集 295s；`collect_global_indices` 又因为 `em_cache={}` 为假再跑一遍 | `em_index_snapshot` 改「探测一次即置死」：首只 8s 超时、不重试，失败就把 `_EM_STATE["dead"]=True`，本次进程内其余调用直接返回空 → 亚太/美元走 yfinance（Runner 上可用）。新增离线测试断言「只探一次」 |
-| 2 | **FRED 在 Runner 上读超时**（3×30s≈90s）→ 2Y 直接缺 | 超时降到 20s、重试 2 次；失败即用 yfinance 的 `^TNX/^FVX/^IRX`（10Y/5Y/13W）并明确标注「2Y 無對應符號，暫缺」 |
-| 3 | **数字溯源误报 4 条**（`8679/7469/6188/9378`）——模型引的其实是牛熊六日街货的真值，但恒生接口把数值当**字符串**返回，池子里没有 | `verify._iter_numbers` 现在收录数值字符串（排除前导零代码、年份/日期/时间串）；`collect_cbbc_street` 同时把 `history` 转成 float |
-| 4 | **恒生街货 6 日序列方向风险**：接口 `sumBull[0]=最新`，模型这次恰好读对，但极易读反 | `collect_cbbc_street` 统一输出 `history{order:"舊→新", dates, bull, bear}`，prompt 写明只能按该顺序描述趋势；HTML 新增六日街货折线 |
-| 5 | **触发时刻漂移**：cron-job.org 这次在 15:36（恒指盘中）触发，简报却按「盘前」写；预测被存成「对 10-30 开盘的预测」，回填会拿已发生的开盘去验证 | 新增 `briefing/timing.py`：判定 `hk_phase`（pre_open/intraday/post_close/non_session）、`target_date`（预测与回填对应的交易日）、`ah_status`（settled/live/stale/pre_session）。标题与时窗说明自动改写；`main.py` 用 `target_date` 存预测；`--from-data` 复跑旧快照时用快照里的 `collected_at_utc` 判时窗 |
-| 6 | **开盘预测只有多空两条**（缺高開低走／低開高走） | 新增 `briefing/derived.py`：程序算出「开盘方向票 vs 日内走向票」两组证据 + 反转共振计分（0-4）+ 反转线索，并生成**四条路径证据骨架表**注入模块 11；模型必须对四路径各给概率/触发/确认/失效条件。【預測】行新增 `intraday=`（四路径）与 `reversal_prob=`；回填按「跳空方向 + 收盤 vs 開盤」判定实际路径，统计**路径命中率、实际反转比例、反转概率 Brier 分数** |
-| 7 | 板块行盘后被写成「見盤後個股表」（其实 XLK 等有 `after_hours`）；期指行的「含盤後/亞洲時段」挤在盘后列；时间没写时区 | 板块行直接显示自身盘后价/涨跌幅；期指行改为「連續報價」并标注（北京時間）；`parse_hf` 名称字段取 `f[13]`（原来取 `f[-1]` 会解析成数字） |
-| 8 | TCEHY/MPNGY 只靠 ADR 模块标注无盘后，盘后聚合表里没有它们，无法自动发现「哪天开始有盘后」 | `AH_SYMBOLS_SINA` 加入 `gb_tcehy/gb_mpngy`（同一次请求，零成本）→ 有盘后会带上，无盘后按 `no_ah_reason` 显示 |
-| 9 | **新浪 `gb_` 的「盘后」字段（f[21..24]）在美股盘前时段会被盘前报价占用**（实测 18:28/18:40 北京采集 = ET 06:28/06:40，23 条全是 pre-market 值） | 新增 `_gb_session_window()`：按时间戳把这一层归到 `after_hours` / `pre_market` / `regular`；`us_afterhours.window_mix` 汇总，表格下方自动加「这是盘前不是盘后」的警示，`derived` 里改为不计入「常规盘 vs 盘后」背离分（但提示它对下一交易日开盘时点更贴近） |
-| 10 | **整体断网时程序会崩**（`_validate_data` 里 `.get("spx", {})` 遇到值为 None 的键 → `AttributeError`，实测 18:22 本地 DNS 全挂时整个运行失败） | `_validate_data` 全部改 `or {}` / `or []` 兜底并包 try/except；新增 `core_data_ok()`：五组核心数据不足两组时**不发布空简报**，写快照 + Discord 告警 + `exit 3` |
-| 11 | 仓库 `state.json` 里 10-30 那条 v2 预测是 15:36 盘中写的，照常回填会污染命中率 | `predict.backfill()` 只回填带 `run_phase` 的记录；v2 遗留记录自动标 `skipped_reason` 并排除出统计（数据不删，只是不参与） |
-| 12 | 数字溯源的 4 条误报之外，正文里模型把「期貨 23312 vs 現貨 22959」说成「升水 353 點」（其实那是盘中对昨收，不是基差） | 时窗判定 + `basis_suspect` 进 `derived` 线索（「基差為盤中口徑，本期不用它判斷隔夜指向」），模块 4 表格明确写出期貨/現貨各自的数据时点，模型不再有自由发挥空间 |
-| 13 | **v3 自己引入的崩溃**（19:03 那次 run：`collect 138.5s` 全部 ok，却在 `predict.review_markdown` 挂掉 → `TypeError: unsupported format string passed to NoneType.__format__`，整份简报没生成，`{p.get('actual_gap'):+.0f}` 格式化 None）| 原因就在第 11 行的迁移保护：被标 `evaluated=True` 但没有 `actual_gap` 的遗留记录进入了表格。现在 `stats/review_markdown` 只吃 `_scored()`（有 actual_gap 的），遗留记录在附录里以「另有 N 條不参与統計：原因」说明；另外把「回填/统计」「数字溯源」「预测解析」三处都包了 try/except（附录性质的功能不得带崩正文），并在进程级异常处理里补 `save_state`，避免崩溃丢掉 CCASS 基期与预测记录 |
-| 14 | Runner 日志被 yfinance 内部 `Pandas4Warning` 刷 9 遍，淹没真正的 WARNING | `main.py` 里过滤 `inplace keyword` 与 yfinance 模块的 FutureWarning/DeprecationWarning，并把 `py.warnings` 日志级别提到 ERROR |
+先剔掉，再做正式掃描。
 
+## 形態邏輯
 
+- **VCP**：偏向多次回撤遞減、波幅收窄、量能乾淨、貼近或突破 pivot 的收縮整理
+- **杯柄（Cup with Handle）**：偏向較長時間圓弧杯身，右側回到前高附近後形成上半部短柄，最後貼近或突破 pivot
+- 同一標的會同時檢查 **VCP** 與 **杯柄**
+- 若同時符合，保留分數較高者為主輸出，並在 JSON 保留 `matched_patterns`
 
----
+## 目前掃描本身的流動性條件
 
-## 一·3、v3.2 本轮改动（针对 10-30 19:36 那次扫描 + 「少了盘整震荡」+ Discord 要发 HTML）
+掃描器本身仍保留原本的 stage1 / 形態流動性邏輯：
 
-那次 run 41049197483 的结果整体是健康的：11 源全 ok、`afterhours_count=23`（含 TCEHY/MPNGY/板块 ETF）、
-`window_mix={pre_market:23}` 正确识别出「这一轮的『盘后』字段其实是美股盘前报价」、
-`timing=post_close → target_date=2026-11-02`、【預測】行带上了 `intraday/reversal_prob`、
-数字溯源只剩 1 条可疑（说明上一版的数值字符串修复生效）、采集 101.8s。本轮修的是它暴露出来的新问题：
+- **stage1**：過去 20 個交易日平均成交額 ≥ 2000 萬美元
+- VCP / 杯柄偵測中，也會要求近 20 日成交額達標
 
-| # | 问题（实测） | v3.2 修法 |
-|---|---|---|
-| 1 | **19:36（收市后）触发时，`last_trading_date` 仍回落到 10-29**：日 K 已有 10-30 完整 bar，但旧逻辑只在 `ld < d` 时采用 → ① 当日 K 线被 partial-bar 防护当「未完成」丢掉（均线/振幅/量能少一天）② ADR 折算基准与「上一交易日」整体错后一天（阿里用 96.1 而不是当日收 97.05；恒指基准 22958 而非 23294）→ 模型据此写的跳空与「收在区间下沿」线索全部错位 | `last_trading_date()` 重写：日 K 最大日期 == 今天时，只有本地时间 ≥16:10（收市竞价结束）才算「今天已完成」，否则取上一交易日；<16:10 的盘前/盘中行为不变。实测复采后 `hist` 末根＝10-30、`adr.hk_ref_close`＝97.05、`amount_yi_hkd`＝2143.18 |
-| 2 | **港股没有成交额/成交量字段** → 模型写「成交 2143 億港元」无源可查，被溯源标可疑（值其实对，源里本来就有） | `collect_hk_stocks` 带出 `turnover_yi_hkd`（個股，億港元）与 `volume_share`（股）；`tencent_kline` 带出日 K 第 6 列 `amount_hkd/amount_yi_hkd`（整市成交额，实测 10-30＝214,317,819,786 港元＝2143.18 亿）；模块 6 表格新增成交额/成交量两列，并明确写「個股与整市口径不同，勿混用」。注意坑：**个股 `rt_hk` f[11] 单位是港元，指数 `rt_hkHSI` 的 f[11] 是千港元**，所以整市成交额一律取日 K 的 amount |
-| 3 | **模块 11 只有四条方向性路径，缺「盘整震荡」** | `derived` 新增箱体/量能度量：`avg_range_5d_pts`（近5日平均振幅）、`last_range_pts`、`range_vs_avg5_pct`、`avg_turnover_5d_yi_hkd`/`turnover_ratio_vs_5d`（缩放量）、`open_votes`（开盘方向多/空票数与差值）、`implied_gap_vs_avg_range`、`oscillation_score` 0-4；证据骨架表加**第五行「區間震盪（箱體拉鋸／平開）」**，并列出成立条件（开盘票接近平衡、隐含跳空<近5日均振幅的0.5倍、振幅收缩、缩量）；prompt 要求五条路径概率之和≈100% 且必须写出箱体上下沿；`【預測】`新增 `osc_prob`，回填时判 `實際震盪`（\|收盤−開盤\|≤30 點）并算 **震盪 Brier / 判定正确率**；另外对模型给的全日区间宽度做相容性检查（与近5日平均振幅差 2.5 倍以上或 0.4 倍以下 → 写进 `validation.notes`） |
-| 4 | **CCASS 差分文案误导**：`兩日快照（2026-10-29 → 2026-10-29）無可對齊的持股變動`——同一天内跑两次时两期快照的「數據日」相同（CCASS 披露滞后 T+1），不是故障 | `ccass_diff` 新增 `status="same_date"` 与准确说明（等下一个数据日才有差分）；表格与缺数提示沿用该文案 |
-| 5 | **ADR 表头写死「盤後」**，而这一轮 ADR 的 `after_hours` 来自美股盘前（07:36AM EDT）| `collect_adr_premarket` 把 `window` 带进 `after_hours`；模块 1/3 表头与派生指标标签按 `window_mix` 自动改成「盤前/盤後」，并在表下加口径警示 |
-| 6 | 南向连续天数写成「10 日流出」，其实是历史窗口上限（只回传 10 条） | 触及窗口上限时输出「≥10 日」，`flow.south_streak_capped=true` |
-| 7 | `ma10` 恒为 None（日 K 只取 8 根）；`--from-data` 复跑旧快照时沿用了旧结构的 `derived`（没有 box） | 日 K 取 12 根；复跑时若 `derived` 缺 `box/ext_label` 则重算 |
-| 8 | Discord 只发 md（HTML 里那 7 张图看不到） | 按要求同时附 `briefing.md` + `briefing.html`（`notify` 本就支持多附件与 `text/html` MIME）；日志打印「附件 N 個」；新增离线测试断言两个附件 + MIME + md 已剥离推理链 |
+所以現在是 **兩層篩法**：
 
-### v3.2.1：21:54 那次崩在 derived（美股盘中触发的新场景）
+1. **月更股票池**：30 日平均成交額 < 1500 萬美元者先剔掉
+2. **正式掃描**：再用原本 20 日 / 2000 萬美元邏輯做進一步流動性過濾
 
-21:54 北京 = **09:54 ET，美股正在盘中**（你这次是 cron-job.org 在 21:54 触发）。这个时窗带来两个新问题：
+## 目錄結構
 
-| # | 问题（实测） | 修法 |
-|---|---|---|
-| 9 | **`AttributeError: 'NoneType' object has no attribute 'get'`（derived.py:72）→ 整次运行 exit 1**。美股盘中时新浪 `gb_` 的 f[21..24] 是空的，`collect_us_afterhours` 会写出 `after_hours: None`（**键存在但值是 None**），而 `.get("after_hours", {})` 对这种情况仍返回 None，下一层 `.get("pct")` 就炸。这与上次 `_validate_data` 崩的是同一类地雷 | ① `derived` 里所有取值改成逐层 `or {}`（新增 `_ext_pct()` 统一处理）；② **`collect_all` 给 `derived.compute` 包上 try/except**：派生层再也不敢杀掉整次运行，失败时写 `derived.error` 并在模块 11 注入「程序未给出派生证据」的降级说明；③ `markdown_table` 对 `{"error": …}` 降级输出；④ 新增回归测试：用 `after_hours=None` 的行跑 `derived.compute` |
-| 10 | 美股盘中触发时，表里「常規盤收盤」「ADR 現價」其实是**盘中最新价**（`afterhours_count=0`、`window_mix={}`），模型却会被要求写「隔夜美股收盘」 | `timing` 新增 `us_phase`（`us_pre`/`us_regular`/`us_afterhours`/`us_closed`，用 `America/New_York` 判定、含 DST）+ `us_et_now` + `us_phase_note`；简报头部「時窗說明」与校验提示都会带上；prompt 明确要求按 `us_phase` 措辞（盘中不得写「收盘/收高」） |
-| 11 | 「ADR 基准不一致 0700.HK: 日K=383.6 vs 新浪prev_close=377.6」刷 5 行 WARNING | 这是**误报**：收市后采集时 `last_trade_date=今天`，而新浪 `prev_close` 是昨天收盘。互证改为按基准日选比较对象（`as_of_date == 基准日` 时比 `last`），并降级为 INFO |
+- `us_vcp_scan.py`：VCP + 杯柄掃描主程式
+- `us_pattern_scan.py`：共用下載 / 流動性 / 股票池工具
+- `excel_export.py`：候選信號 / 摘要 Excel 匯出與 7 天滾動清理
+- `scripts/run_us_vcp_scan.sh`：本地與 GitHub Actions 共用掃描入口
+- `scripts/update_symbol_universe.py`：每月更新流動性股票池與排除池
+- `scripts/post_to_discord.py`：可選 Discord webhook 發送
+- `.github/workflows/us-vcp-scan.yml`：工作日掃描 workflow
+- `.github/workflows/update-universe-cache.yml`：每月 matrix 股票池 updater
+- `data/universe/`：股票池與月更排除池快取
+- `config/exclude_symbols.txt`：手動排除清單
 
-本地已按 22:29 北京（=10:29 ET，美股盘中）复采 + 复跑渲染：`us_afterhours=partial`、`afterhours_count=0`、`us_phase=us_regular`、五条路径骨架正常输出、`exit=0`（这个时窗以前必崩）。
+## 本地使用
 
-## 二、效果（11 个模块）
-
-1. 隔夜美股盘后分析（三大指数 + 板块 + **七巨头常规收盘价 + 盘后最新/涨跌幅** + ES/NQ/YM/VIX 期货）
-2. 宏观与资产（2Y/10Y 美债、DXY、原油、黄金、VIX；VIX 现货缺时用 VIX 期货并标注口径）
-3. ADR 盘前折价（**正式盘折溢价 vs 盘后折溢价**两列并排；OTC ADR 明确标注无盘后）
-4. 夜期与期指（恒指期货、期现基差、数据时点）
-5. 南向资金（**上一交易日已结算净额 + 逐日趋势**，不再是「暂缺」）
-6. 权重板块速览（程序生成港股涨跌表）
-7. 港股今日焦点（亚太/ A 股，含 `session_state` 已收盘/盘中标注）
-8. CCASS 核心权重持仓变动（**两日快照差分的真实增/减仓**）
-9. 牛熊证街货分布（比例、重货带、6 日趋势）
-10. 恒指技術分析與關鍵支持/阻力位（程序注入兩張表：**支持/阻力階梯**（結構位＋均線/布林/52週/波段共振，按離現價距離排序、每側 6 檔）與**恒指技術分析**（均線/MACD/RSI/KDJ/布林/52週/缺口/量能/週線＋趨勢計分＋程序技術結論，模型只能引用不得自算；VHSI 一律暫缺）
-11. 开盘预测总结 + **五條路徑**（高開高走 / **高開低走（反轉）** / **低開高走（反轉）** / 低開低走 / **區間震盪（箱體拉鋸）**，各给概率、触发条件、开盘后 30 分钟确认信号、失效条件；箱体上下沿用「参考收盤 ± 近5日平均振幅的一半」与模块 10 交叉校验）→ 文末**预测回填命中率**附录（方向 / 跳空区间 / 全日区间 / **路径命中** / **实际反转比例 + 反转概率 Brier** / **实际震荡比例 + 震荡概率 Brier**）
-
-HTML 图表（7 张）：牛熊街货双向条形（牛蓝 `#2563EB`／熊红 `#DC2626`）、恒指/恒生科技近 8 日、**ADR 折溢价正式盘 vs 盘后**、**七巨头常规 vs 盘后涨跌幅**、**南向逐日净买入**、**牛熊街货六日趋势（旧→新）**、**恒指逐日「开盘跳空」vs「收盘较开盘」**（用来直观看高開低走/低開高走历史上多久发生一次，图上标注近 N 日反转次数）。
-
-## 三、部署到 GitHub（手动运行）
-
-1. 把本目录推送到 GitHub 仓库。
-2. Secret：`NVIDIA_API_KEY`（必填）、`DISCORD_WEBHOOK_URL`（可选）。
-3. `Actions` → `Daily HK-US Stock Briefing` → `Run workflow`：
-   - `briefing_date` 留空 = 今天；填日期 = 补跑（注意实时源只有当前行情，补跑请配合 `--from-data`）
-   - `collect_only=yes` = 只采集落 `data.json`，不调模型（排障/零成本验证）
-4. 成功后 `output/<日期>/`（md/html/data.json/health.json）与 `state/state.json` 提交回仓库；
-   Discord 会收到**一条消息**：Embed 摘要（开盤總判斷/開盤預測總結/隔夜美股與盤後/宏觀與資產 + 程序解析的開盤路徑一行）+ **两个附件 `briefing.md` 与 `briefing.html`**（HTML 里 7 张 ECharts 直接可看，日志会打「附件 2 個」）。
-
-## 四、本地运行
+### 1) 安裝依賴
 
 ```bash
-pip install -r requirements.txt
-cp .env.example .env          # 填 NVIDIA_API_KEY
-python main.py                        # 完整流程（采集→模型→渲染→推送）
-python main.py --collect-only         # 只采集，落 output/<date>/data.json，不调模型
-python main.py --no-llm               # 无 Key / 内地网络：验证采集 + 程序表格渲染
-python main.py --from-data output/2026-10-30/data.json --no-llm   # 用快照重跑（回测/回归）
-USE_YF=0 USE_STOCKANALYSIS_AH=0 python main.py --collect-only     # 内地网络建议这样跑
-python scripts/probe_sources.py --now # 探字段：盘后/指数/南向在当前网络下是否可用
-python tests/run_all.py               # 离线测试（解析/渲染/表格/南向/差分/预测/溯源）
+python -m pip install -r requirements.txt
 ```
 
-## 五、数据源（全部免 API Key）
-
-| 模块 | 主源 | 互证 / 备份 | 说明 |
-|---|---|---|---|
-| 美股指数/板块/权重股 | 新浪 `gb_*` | 腾讯 `usINX/usDJI/usIXIC` | 收市后 `f[1]`＝常规盘收盘价；`f[26]` 前收盘；`f[25]` 美东时刻 |
-| **美股盘后 AH** | 新浪 `gb_*` **`f[21..24]`** | `stockanalysis.com`（`ep/ec/ecp/es`）、`yfinance` `prepost` 分钟线 | OTC ADR（TCEHY/MPNGY）无盘后字段，实测确认；指数无盘后 → 用期指 |
-| **美股期指/VIX 期货/A50** | 新浪 `hf_ES/hf_NQ/hf_YM/hf_VX/hf_CHA50CFD` | — | 近 24h 连续，盘后与亚洲时段的方向代理 |
-| 港股/ADR/汇率 | 新浪 `rt_hk*` / `gb_*` / `fx_*` | 腾讯日 K | rt_hk 的 `f[17]/f[18]` 为数据时点（v2 起解析）；**v3.2 起带出 `f[11]` 成交额(港元)与 `f[12]` 成交量(股)** |
-| **恒指整市成交额（量能）** | 腾讯日 K 第 6 列 `amount_hkd` | — | v3.2 新增。注意 `rt_hkHSI` 的 `f[11]` 单位是**千港元**（个股才是港元），所以整市成交额只认日 K 的 amount；缩量/放量与箱体宽度都靠它 |
-| ADR 折算基准 | 腾讯 `fqkline` 日 K（`last_trade_date` 当日收盘） | 新浪 `prev_close` 互证（偏离 >0.5% 记日志） | 避免「新浪会话切换」导致的 T-2 锚定错误 |
-| 恒指期货（夜期） | 新浪 `hf_HSI` | yfinance `HSI=F` | OI 无确认的免费字段（`hf_` 尾部字段含义未证实），简报标注暂缺 |
-| 2Y/10Y 美债 | FRED `fredgraph.csv`（重试×3） | yfinance `^TNX/^FVX/^IRX` | 2Y 无对应 yfinance 符号时暂缺 |
-| VIX / DXY / 亚太指数 | 东财 `push2 stock/get`（`100.N225/100.KS11/100.SPX/100.NDX/100.DJIA/100.HSI/124.HSTECH/100.UDI`，带 `f86` 时间戳） | yfinance（**自动剔除未收盘 partial bar**）、新浪 `int_nikkei` | 每个指数附 `session_state`：`已收盘` / `盤中未收盤` |
-| A 股指数 | 新浪 `sh000001` 等 | — | 字段与 rt_hk 不同，走独立 `parse_a_share` |
-| **南向资金** | 东财 datacenter `RPT_MUTUAL_DEAL_HISTORY` | `push2 kamt/get`（当日盘中）、`state.southbound_history` | 单位：百万元 → 亿元；001/003/005（北向）净买额已停止披露，为 null |
-| 恒指/恒生科技/港股个股日 K | 腾讯 `fqkline` | yfinance | v2 起过滤 `date > last_trade_date` 的 partial bar |
-| CCASS | 港交所 `searchsdw.aspx`（ASP.NET 表单） | — | v2：快照落 `state`，次日差分（`sortBy=shareholding`，非变动排序） |
-| 牛熊街货 | 恒生 `cbbcBandChart` JSON | — | v2 额外取 `d1..d6` 做 6 日趋势与重货带 |
-
-## 六、定时触发：用 cron-job.org 调 GitHub（当前方式）
-
-GitHub 自带的 `schedule:` 没启用（你按之前决定不改），实际由 console.cron-job.org 定时调 GitHub API 触发。两种调法本项目都支持：
-
-**A) `repository_dispatch`（推荐，参数放 JSON body，v3 已在 workflow 里接收）**
+### 2) 先更新一次每月流動性股票池
 
 ```bash
-curl -X POST https://api.github.com/repos/OWNER/REPO/dispatches \
-  -H "Authorization: Bearer <PAT>" -H "Content-Type: application/json" \
-  -d '{"event_type":"run-briefing","client_payload":{"briefing_date":"","collect_only":"no"}}'
+python scripts/update_symbol_universe.py
 ```
-cron-job.org 的 URL Task：Method=POST、Headers 两条、Body 用上面 JSON。
-PAT 用 Fine-grained，只给目标仓库 **Actions: Read and write permissions**（Workflow permissions）。
 
-**B) `workflow_dispatch`**
+這會自動執行：
+
+- `prepare`
+- `4 個 shard（本地最多同時 4 路）`
+- `aggregate`
+
+如需手動指定本地並行數：
 
 ```bash
-curl -X POST https://api.github.com/repos/OWNER/REPO/actions/workflows/daily-briefing.yml/dispatches \
-  -H "Authorization: Bearer <PAT>" -H "Content-Type: application/json" \
-  -d '{"ref":"main","inputs":{"briefing_date":"","collect_only":"no"}}'
+python scripts/update_symbol_universe.py --shard-count 4 --max-parallel 4
 ```
 
-**几个坑（都会静默失败）**
-- 被触发的 yml 必须存在于**默认分支**，否则 API 看着像成功但不会跑。
-- `event_type` 必须等于 yml 里的 `types: [run-briefing]`，拼错 = 无任何运行。
-- cron-job.org 的失败重试会**触发第二次**运行；yml 里 `concurrency.cancel-in-progress: false` 让它排队而不是把正在生成那次砍掉。
-- cron-job.org 的任务时区建议设 `Asia/Shanghai`，固定 **工作日 08:30**（=00:30 UTC）。它按你选的时区跑，不受 GitHub「cron 一律按 UTC」的影响，也不需要你处理 GitHub 的 DST 问题。
+並產生：
 
-**美股盘后与夏令时（这次改动后不需要你手动挪时间）**
-- EDT（约 3 月中～11 月初）：盘后时段 = 北京 04:00–08:00 → 08:30 采集拿到的是**盘后最终值**。
-- EST（约 11 月初～3 月中）：盘后时段 = 北京 05:00–09:00 → 08:30 采集时盘后还差 30 分钟，拿到的是**进行中快照**。
-- 程序现在会自己分辨并写进 `timing.ah_status`（`settled` / `live` / `stale` / `pre_session`），简报头部与模块 1 的措辞会跟着变。想全年都拿最终值，就把冬令时的任务挪到 **09:05**（仍在港股 09:30 开盘前）。
+- `data/universe/us_symbols.csv`
+- `data/universe/monthly_excluded_symbols.json`
+- `data/universe/monthly_excluded_symbols.csv`
+- `data/universe/monthly_excluded_symbols.txt`
+- `data/universe/manifest.json`
 
-**触发时刻漂了怎么办**：这次就是 15:36（恒指盘中）被触发的。程序不再假装「盘前」——标题会写「採集於恒指盤中」，正文顶部有 `時窗說明`，并且预测与回填自动指向**下一交易日**（`timing.target_date`），不会拿已发生的开盘去验证。
-
-**只想体检数据源**：`Run workflow` → `collect_only=yes`（不调模型、不花钱），或直接看 `output/<日期>/health.json` 与日志里的 `[collect] total …`。
-
-## 七、自定义
-
-- 覆盖股票 / ADR 折算比 / AH 名单 / OTC 例外：`briefing/config.py`（`HK_CORE`、`ADR_MAP`、`US_MEGACAP`、`AH_SYMBOLS_SINA`、`AH_NO_AH_MAP`、`CCASS_WATCH`）
-- 数据源开关：`USE_YF / USE_YF_AFTERHOURS / USE_STOCKANALYSIS_AH / USE_EM_INDEX / USE_YF_PRIMARY_ASIA`
-- 提示词与模块结构：`briefing/prompt.py`；程序表格：`briefing/render.build_tables()`
-- 图表配色：`briefing/config.py` 的 `CHART_STYLE`（保持牛蓝/熊红约定）
-- Discord 图片附件（叠加图 PNG）：`CHART_PNG_ENABLED=0` 可关掉；`CHART_PNG_WIDTH/HEIGHT/SCALE` 改尺寸；
-  字体族 `CHART_PNG_CJK_FAMILY`（Runner 上是 `Noto Sans CJK SC`，本机可设 `Microsoft YaHei`）；
-  `CHART_PNG_NODE` 换 node 路径；`CHART_PNG_FONT_FILES="a.ttf;b.ttf"` 直接喂字体文件（Runner 装不到字体时用）
-
-## 八、已知限制
-
-- **CCASS**：免费表单不稳定，总超时 120s；差分需要**连续两期**快照（首次运行只有静态结构）。
-- **CCASS 排序字段**：目前按持股比例排序取前 10，若参与者掉出前十则差分看不到（要覆盖全部变动需分页或换排序，待实测）。
-- **CCASS 披露滞后 T+1**：同一天内跑两次会得到同一个「數據日」的快照，差分会显示 `same_date`（不是故障），要等下一个数据日才有增减持信号。
-- **2Y 美债在 Runner 上不稳**：FRED `fredgraph.csv` 两次运行都读超时（已降到 20s×2）→ 缺 2Y 时改用 yfinance 的 10Y/5Y/13W 并注明；如需 2Y 可加官方 Treasury CSV 备用源（本机在内地网络打不开，无法验证，故暂未接）。
-- **OTC ADR 无盘后**：腾讯(48.60)、美团 ADR 属粉单 OTC，无正式盘后时段；模块 3 对应行明确标注，不用「数据缺失」误导。
-- **南向单位**：东财 datacenter 金额单位经自证为**百万元**（006=002+004 逐日成立），币种（人民币/港元）仍需按东财页面再核一次；`config.EM_MUTUAL_UNIT_TO_YI` 一处可调。
-- **恒指 OI**：新浪 `hf_` 尾部字段（f[10]/f[11]/f[14]）含义未确认，不敢当持仓量用，标注暂缺。
-- **新闻/财报事件**：仍未接入。已实测 `api.nasdaq.com/api/calendar/earnings?date=YYYY-MM-DD` 免 key 可用（含 EPS 预期、市值、时段），可作为下一步的事件面数据源。
-- **补跑**：新浪/东财/腾讯均为实时接口，`BRIEFING_DATE` 补跑取到的是「当前」行情；真正的历史重跑请用 `--from-data output/<date>/data.json`。
-- **`gb_` 的 f[21..24] 不总是盘后**：美股盘前时段（ET 04:00–09:30）这组字段会被**盘前**报价占用（实测 19:36 北京触发时 `window_mix={pre_market:23}`）。程序按时间戳判定并自动改表头/标签（模块 1、模块 3、派生指标），ADR 也跟着改口径。
-- **交易日历只跳周末**：`timing.target_date` 不含港股/美股假期（靠行情源的数据日间接识别休市）。假期前后回填会出现「无该交易日 K 线 → 跳过」，不会算错，但少一条样本。
-- **整体断网**：`core_data_ok()` 会拦下空简报（`exit 3` + Discord 告警），不会发布一份全暫缺的简报；快照仍会落盘便于排查。
-- **图片附件（v4.0）**：靠 runner 上 `npm install`（echarts+resvg-js）与 `fonts-noto-cjk`，两步都是 `continue-on-error`。任一失败只会少图片、不缺文字，原因写在 `output/<日期>/chart_overlay.log`（exit 2＝数据不足、exit 3＝缺依赖该跑 npm install、exit 4＝渲染异常）。本机没装 node 依赖时想只看网页：`CHART_PNG_ENABLED=0`。
-- **思考链**：单次运行（含采集）通常 1~4 分钟；Actions 超时上限 30 分钟。
-
-## 九、目录结构
-
-```
-├── .github/workflows/daily-briefing.yml   # 手动触发（含 briefing_date / collect_only 输入）
-├── main.py                                # 入口（--collect-only / --no-llm / --from-data / --date）
-├── briefing/
-│   ├── config.py                          # 代码/折算/盘后名单/OTC 例外/数据源开关/收盘时刻表
-│   ├── sources.py                         # 采集：含 AH 三层、期指、南向历史、CCASS 差分、partial bar 防护
-│   ├── timing.py                          # 时窗判定：盘前/盘中/盘后、预测对应交易日、盘后口径 settled/live/stale
-│   ├── derived.py                         # 派生指标 + 反转线索 + 四条开盘路径证据骨架（模块 11 的判定输入）
-│   ├── prompt.py                          # 11 模块 + 四路径 + 结构化【預測】行（含 intraday/reversal_prob）
-│   ├── render.py                          # 程序生成 7 张表（含派生/路径表）+ 注入 + 6 张 ECharts + 叠加图 option 落 JSON
-│   ├── chart_image.py                     # v4.0：调 node 把叠加图渲成 PNG（Discord 图片附件），失败只降级不阻断
-│   ├── predict.py                         # 预测落库 / 回填（方向+跳空+路径+反转概率 Brier）/ 命中率统计
-│   ├── verify.py                          # 数字溯源（防幻觉，含数值字符串池）+ 数据时点串
-│   ├── llm.py / notify.py                 # 模型客户端 / Discord（推送时剥离表格，附件保留；PNG 走 multipart 附件）
-├── scripts/probe_sources.py               # 数据源字段探针（--now / --at / --ah-window）
-├── scripts/render_chart_png.cjs           # v4.0：echarts SSR 出 SVG → @resvg/resvg-js 转 PNG（不用浏览器）
-├── package.json                           # v4.0：只有 echarts + @resvg/resvg-js 两个依赖（node_modules 不入库）
-├── tests/                                 # test_parsers / test_render / test_sources / test_offline / run_all
-├── output/<日期>/briefing.md|html|data.json|health.json|reasoning.md|chart_overlay.json|chart_overlay.png|chart_overlay.log
-├── state/state.json                       # 南向兜底、ccass_prev、predictions、source_streak
-└── requirements.txt                       # 已 pin 版本
-```
-
-## 十、测试
+### 3) Smoke test（只掃 200 個）
 
 ```bash
-python tests/run_all.py     # 4 个离线套件（解析/渲染/数据源 mock/表格+南向+差分+预测+溯源）
+bash scripts/run_us_vcp_scan.sh --max-symbols 200
 ```
 
-## 十一、版本沿革（线上驱动，v3.4 → v4.1）
+### 4) 全量掃描
 
-每一版都对应一次线上运行的问题，不是凭空重构：
+```bash
+bash scripts/run_us_vcp_scan.sh
+```
 
-- **v3.4**：模块 2 把 10Y>3M 写成「倒挂」→ 程序输出 `rates_curve` 判定与「不得写倒挂」约束；ADR 同口径均值、`path_probs` 五路径自洽复核、`key_signal` 白名单（非盘前窗禁用夜期）、支持/阻力按距离排序。
-- **v3.5 / v3.5.1**：Discord 只留结论——程序注入的证据（派生表、反轉線索、口径阈值、五路径骨架）用 `PROGRAM-BLOCK-BEGIN/END` 标记并在推送前切除；补上「今日焦點」「牛熊街貨」两个只取结论段的字段；新增**散户反指胜率**（记录用）。模型在正文夹带的字段路径改在渲染层机械剔除（prompt 屡劝不改）。
-- **v3.6**：散户方向改为**三代理投票**（牛熊街货占比 / 南向 / 杠反 ETF），≥2 张正式票同向才记方向；新增杠反 ETF 采集（腾讯行情尾部带「已发行单位 + 每单位净值」→ 落 `state` 做份额差分；未就绪前只用成交额放量做**观察**，不计入正式票）。
-- **v3.6.1**：Discord 的「開盤路徑」字段改为程序解析优先、永远存在（缺失也有占位说明）并排到最前；Embed 总长压到 3800 以内（Discord 单 embed 上限 4096）。
-- **v3.7**：模型输出被 max_tokens 截断（那次只剩模块 1–3、`【預測】` 行也没了）→ 检测 `finish_reason=length`/缺模块后**自动补全续写**一轮；路径剔除支持中文段与下标（`sectors.科技.regular_close`、`megacap[0].pct`）；`*` 列表符统一成 `-`；修 `hsi_history` 缺失时派生层 UnboundLocalError。
-- **v3.8**：`【預測】` 行残缺（prob/reversal/osc/base 全空）→ 先由 `path_probs` 程序补齐，仍缺则**追问一次**只重发该行；`intraday` 键名统一（此前 Discord 路径行与自洽复核读不到）；`gap_range=+80~+220` 带正号解析；`data.json` 生成后回写；牛熊街货 T+1 未更新标注；CCASS 表带股票中文名（治 00939 被写成「中行」）。
-- **v3.8.1**：按用户要求 **FRED 不再默认调用**（Runner 上必超时），利率默认只走 yfinance；需要 2Y/2s10s 时打开 `RATES_USE_TREASURY=1`（财政部日频 CSV，同为百分点口径；连通性未在 Runner 验证，失败会自动退回 yfinance）。
-- **v3.8.2**：容量控制——workflow 上传前只保留最近 20 个交易日产物、artifact 保留 14 天（默认 90 天会让私有仓库的 500MB 存储配额在 2–3 个月内顶满）；`state` 的散户反指记录加裁剪；吸收仓库里自加的 `push2delay` 域名兜底，整包替换不再丢失。
-- **v3.9**：牛熊街货分布改为「恒指图上画横线」——每个收回價 100 点档位画一条线（线粗＝张数、张数标在线上）＋该侧张数前三的重货带底色＋**離現價最近的重货档＝攻擊目標**（牛证只看下方、熊证只看上方）。同时修 `bull_heavy`/`bear_heavy` 读的是 `count` 却按 `oi` 取（单带张数一直是 None）。
-- **v3.9.2**：按用户要求叠加图给**近 1 年**的阴阳烛（`HSI_HIST_BARS=260`，腾讯 fqkline）＋ `dataZoom` 滑块；走势对比图裁到最近 60 根避免 260 点挤成一团。
-- **v3.9.3**：11-09 线上整页图表空白，SSR 复现确认三条根因并全部修掉——① `markArea.data` 必须写成**成对两点** `[[{yAxis:lo},{yAxis:hi}], …]`（旧写法 `{"yAxis":[lo,hi]}` 在 ECharts 5 抛 `Cannot read properties of undefined (reading 'coord')`）；② 所有图表原先在同一段 script 里顺序 init，**一个 setOption 抛错后面全部空白** → 每图独立 IIFE＋try/catch，失败把错误写在框里；③ option 经 `json.dumps` 后 `"formatter": "function(...)"` 只是字符串，会被**当文字打印**（轴上出现 `function(v){…}`）→ `_sanitize_option` 递归清除＋测试断言整页无残留。新增离线体检脚本：`node scripts/check_charts.cjs output/<日期>/briefing.html`（用真实 ECharts 的 SSR 逐个 setOption，输出每个图表画出多少 path/text，有问题 exit 1；ECharts UMD 放在包外 `_echarts/echarts.min.js`，或用 `ECHARTS_UMD` 指定）。CDN 加三级回退（jsDelivr → npmmirror → cdnjs）。
-- **v3.9.4**：一年尺度下的可读性微调＋预测口径闭环。①叠加图**默认只显示最近 `HSI_OVERLAY_ZOOM_BARS=120` 根**（滑块/滚轮可拉回整年；260 根全画时每根只有 ~4px，街货线与重货带会被蜡烛压糊）；②重货带高度取 `max(100 点, 纵轴窗口的 2%)`，该侧最厚的一块底色更深（0.18）并加描边，其余 0.11；③街货线线宽 1.2–3.6（攻擊目標 3.6）。④**正文 `【預測】` 行与落库/附录口径统一**：线上实测（run 42780756927）模型第一次写的行残缺（`gap_range` 只剩 `~+200`、后面四个字段空），追问补齐后附录与 `data.json` 用的是完整值，正文却还留着残缺那行，两处数字打架 → `predict.render_line()` 重建规范行、`normalize_line_in_content()` 回写正文（程序推不出的字段明写「程式未能推得：…」，用 `;` 分隔以免污染字段解析）。
-  硬事实（SSR `convertToPixel` 实测，1100×520）：一年尺度纵轴区间 5,778 点 → **100 点的档位只有 7.5px 高**，重货带加高后 8.6px；默认窗口内每根蜡烛 ~8px（全览 3.9px）。也就是说一年尺度下街货档位**本质上不可能很厚**，要放大档位只能缩纵轴（近几月的局部图）或在浏览器里放大页面。
-- **v3.9.5**：按用户反馈「近的重货区虚线比较重要，但后面的实线太多、挡住字」→ 叠加图**默认只画重货区那几条线**：每侧张数前三的重货档＋兩侧攻擊目標（去重后），加現貨線，其余档位**不画线**，只在脚注逐档给出张数（要看全部档位设 `HSI_OVERLAY_LINE_MODE=all`）。另加**标签避让**：同侧两条标签的垂直距离 < `HSI_OVERLAY_LABEL_MIN_PX=15` 像素时，优先级低的那条只画线不写字（線和張數仍在，并在脚注点名是哪一档），并给每条标签加白底＋细边框（`HSI_OVERLAY_PLOT_PX=432` 用于把价位换算成像素做避让判断）。11-10 真实数据实测（SSR 1100×520）：横线 **21 条 → 7 条**（現貨線＋6 条重货/攻擊目標），带字标签 6 个，相邻线间距由 7.5px 变成 22~45px；`25000-25099`（640 張）因离攻擊目標只有 7.5px 被避让、改由脚注点名；`check_charts.cjs` 8 图 0 问题。
-- **v4.0**：回答用户「Discord 的文字讯息可以加上这张恒指连牛熊线的图吗？是什么格式的，截图吗？」——**Discord 文字消息不能内嵌 HTML/JS 图表，也不预览 SVG，图片只有作为附件（PNG）发出去才会在消息里显示**；不是人工截图，而是 runner 上程序渲染。链路：`render.write_overlay_spec()` 把网页里**同一份** option 落成 `output/<日期>/chart_overlay.json`（只改三处：去掉 `dataZoom` 滑块把 260 根全画、`grid` 上沿留白给标题、标题里写死两側攻擊目標结论，让图片离开网页也自解释）→ `scripts/render_chart_png.cjs` 用 **echarts SSR 出 SVG → @resvg/resvg-js 光栅化成 PNG**（1100×520 @2x＝2,200×1,040，83 KB，不下载 Chromium）→ `briefing/chart_image.py` 调用并把 **PNG 放 Discord 附件第一位**（md、html 跟在后面），artifact 里同时留一份。前提两条已写进 workflow（`continue-on-error`）：`actions/setup-node@v4` + `npm install`（新 `package.json` 只有 echarts 5.x 与 `@resvg/resvg-js`）、`sudo apt-get install fonts-noto-cjk`（**不装中文字体 PNG 里中文就是方块**；族名走 `CHART_PNG_CJK_FAMILY`，也可用 `CHART_PNG_FONT_FILES="a.ttf;b.ttf"` 直接喂字体）。实测踩到并修掉的坑：echarts SSR 的 SVG 只在根节点写 `style="background-color:#fff"`，resvg 不认 CSS 背景 → PNG 是**透明底**（实测 473,757/572,000 像素 alpha=0），Discord 深色模式下深灰文字会被糊没 → 脚本在 SVG 首位垫一层 `<rect fill="#FFFFFF">`。所有失败路径都降级为「只发文字＋md/html」，成品小于 `CHART_PNG_MIN_BYTES=20000` 当空白图丢掉。本机端到端实测（echarts 5 UMD + resvg-js + 微软雅黑）出图 83,167 B、中文正常、6 条重货线＋2 条攻擊目標虚线都在；离线测试增至 **250 项**（`tests/test_offline.py`，新增「spec 可解析且无滑块」「没有 node 时返回 None」「workflow 含 setup-node/字体」「`.png` 的 MIME 在附件表里」「图片排附件第一位」）。
+## 本地 matrix 月更 updater（可分段手動跑）
 
-- **v4.1**：回答用户「可以在简报里也提供恒指的技术分析吗」——**模块 10 改名「恒指技術分析與關鍵支持/阻力位」**，这一节由程序注入**两张表**（原来的支持/阻力階梯 ＋ 新增「恒指技術分析」）。技术指标**全部由程序从同一条前复权日K（腾讯 fqkline，260 根）算好**：MA5/10/20/60/120/250（含多空排列判定与近期均线交叉）、MACD(12,26,9，柱＝2×(DIF−DEA))、RSI(Wilder 14)、KDJ(9,3,3)、BOLL(20,±2σ，σ 用 ddof=0，含带宽 52 周分位与 %B)、52 週高低与近 20 日高低、分形波段共振（左右各 2 根、±150 点聚类）、未回补跳空缺口（回补位按**相对现价的上方/下方**分组，与缺口形成方向无关）、量能（成交额对近 5/10 日均量）、週线（日K 按 ISO 周聚合的 MA5w/MA10w），再加**趨勢計分**（每条均线 ±1、MACD 柱/DIF、RSI50、週线同侧、%B 各 ±1，≥+5 多头占优、≤−5 空头占优，否则写「多空拉鋸」）与一句**程序技術結論**。模型**只能引用这些数字与结论，不得自算或改写任何一个**（含均线、布林轨、距 52 週高低百分比、缺口回补位、趋势计分），口径逐条写进表下「技術分析口徑（可复核）」。三条硬口径：①技术分析是**日线级背景，不等于今日开盘方向**，不得推成「因此今日高开」，也不得与模块 11 的五路径概率混写；②**支持/阻力只有一张表**——均线/布林/52週/波段共振**并入原来的階梯表**（每侧 4 档 → 6 档、按离现价距离排序、同价位去重），技术分析表里的「上方/下方最近關鍵位」也从同一批价位挑，不出现第二组「附近」；③**VHSI／恒指期权隐含波动率无免费源 → 表里写死「暫缺」**，不得用 VIX 或别的波动率指标冒充。叠加图加 **MA20/MA120 两条细虚线**（`HSI_OVERLAY_MA` 可配，填 `none` 就退回 v4.0 的样子）：线宽 1.1、不画点、**线上不标字、不参与标签避让统计**（避免重演 v3.9.5「多余的线挡字」），最新值只在网页脚注与静态图标题里报数（与表格同源）。周期参数全部走环境变量：`TA_MA_PERIODS` / `TA_RSI_PERIOD` / `TA_KDJ_PERIOD` / `TA_BOLL_PERIOD` / `TA_BOLL_MULT` / `TA_PIVOT_LEN` / `TA_SWING_BARS` / `TA_CLUSTER_TOL` / `TA_GAP_LOOKBACK` / `HSI_OVERLAY_MA`。缺数据口径：日K < 20 根 → 本节标「暫缺」但仍注入说明表（并重申不得自算）；源未给成交额 → 量能那一行暫缺；260 根下 MA250 只剩 11 个点、EMA26 预热约 180 根 → 长周期只给最新值、不做交叉判定。`main.py` 健康检查加 `ta` 一项。**顺带修掉一处 v3.9 遗留硬伤**：`derived.py` 两行 f-string 里嵌了同种引号，**Python 3.10 下直接 `SyntaxError: f-string: unmatched '('`，也就是这个文件在 3.10 上根本编译不过**（本机 3.10.6 已改成单引号）——如果 Runner 用的是 3.10 镜像，那它此前跑的应是更早的版本文件，整包替换后第一次运行要看日志确认。测试加 **52 项** v4.1 检查：指标数值与测试内**独立复算**逐条对齐（SMA、EMA α=2/(N+1)、SMA±2σ(ddof=0)、MACD 柱恒等式、KDJ 的 J=3K−2D、ISO 周聚合的 MA5w、趋势计分恒等式、均线前导 None＝周期−1），以及階梯去重与距离排序、注入只一次且落在模块 10 标题下、叠加图均线条数/与表格同源/不带 label、VHSI 与量能暫缺分支 → 离线全量 **305 项通过**。
+```bash
+# 1) prepare
+python scripts/update_symbol_universe.py --mode prepare --workspace-dir .tmp/universe_update --shard-count 4
 
-## 十二、免责声明
+# 2) shard（也可手動平行跑）
+python scripts/update_symbol_universe.py --mode shard --workspace-dir .tmp/universe_update --shard-index 1
+python scripts/update_symbol_universe.py --mode shard --workspace-dir .tmp/universe_update --shard-index 2
+python scripts/update_symbol_universe.py --mode shard --workspace-dir .tmp/universe_update --shard-index 3
+python scripts/update_symbol_universe.py --mode shard --workspace-dir .tmp/universe_update --shard-index 4
 
-市场数据来自第三方公开接口，简报内容由大模型自动生成，仅供研究参考，**不构成任何投资建议**。
+# 3) aggregate
+python scripts/update_symbol_universe.py --mode aggregate --workspace-dir .tmp/universe_update
+```
+
+也支援 freshness guard：
+
+```bash
+python scripts/update_symbol_universe.py --skip-if-fresh-days 25
+```
+
+如果 `manifest.json` 和所需 cache 檔都存在，而且距離上次更新未超過 25 天，就會直接跳過。
+
+如需強制重跑：
+
+```bash
+python scripts/update_symbol_universe.py --force-refresh
+```
+
+## GitHub Actions
+
+### 1) 工作日掃描
+
+workflow：`.github/workflows/us-vcp-scan.yml`
+
+預設定時：
+
+```yaml
+schedule:
+  - cron: '20 22 * * 1-5'
+```
+
+掃描 workflow 會先檢查本地是否已有：
+
+- `data/universe/us_symbols.csv`
+- `data/universe/monthly_excluded_symbols.json`
+- `data/universe/manifest.json`
+
+若缺少，就會先自動跑一次 `scripts/update_symbol_universe.py` 再掃描。
+
+### 2) 每月更新流動性股票池
+
+workflow：`.github/workflows/update-universe-cache.yml`
+
+預設定時：
+
+```yaml
+schedule:
+  - cron: '0 2 1 * *'
+```
+
+即：**每月 1 號 UTC 02:00** 自動更新一次月更流動性股票池。
+
+現在已改成三段式：
+
+1. **prepare**
+   - 下載 Nasdaq Trader 名單
+   - 整理 regular securities
+   - 切成 matrix shards
+2. **update-shards**
+   - 每個 shard 平行下載近 2 個月 Yahoo bars
+   - 判斷 30 日平均成交額是否 < 1500 萬美元
+   - 收集可能已退市 / 未上市 / 對不到的代號
+3. **aggregate**
+   - 匯總所有 shard 結果
+   - 生成最終 `us_symbols.csv` 與月更排除池
+   - commit + push 回 repo
+
+### workflow_dispatch 可調參數
+
+手動跑月更 updater 時可調：
+
+- `force_refresh`
+- `shard_count`
+- `max_parallel`
+
+預設：
+
+- `shard_count = 4`
+- `max_parallel = 4`
+
+本地 `python scripts/update_symbol_universe.py` 的 `full` 模式現在也會沿用這組預設：
+
+- `shard_count = 4`
+- `max_parallel = 4`
+
+## 手動排除股票
+
+你可以編輯：
+
+```text
+config/exclude_symbols.txt
+```
+
+一行一個代碼，例如：
+
+```text
+AAPL
+TSLA
+BRK.B
+```
+
+正式掃描前會自動套用。
+
+## Discord webhook（可選）
+
+如在 GitHub repository secrets 設定：
+
+- `DISCORD_WEBHOOK_URL`
+
+workflow 跑完後，會把最新 Markdown 發到該 webhook 對應頻道。
+
+## Excel 歷史存檔（比較與回測）
+
+每次掃描完成後，會自動把抓到的候選信號與掃描摘要保存為 Excel，方便事後跨日比較與回測。預設輸出到：
+
+```text
+output/excel/
+├── vcp_signals_YYYYMMDD_HHMMSS.xlsx   # 當日快照（每次一份）
+└── vcp_signals_history.xlsx           # 滾動歷史工作簿（候選信號歷史 + 掃描摘要歷史）
+```
+
+- **當日快照**：`候選信號`、`掃描摘要` 兩個 sheet，記錄本次完整結果。
+- **滾動歷史**：同一工作簿累積最近多次掃描，便於對比同一標的跨日表現；同日同代碼同形態重複掃描會以最新結果覆蓋。
+- **滾動清理**：預設只保留最近 **7 天** 的記錄與快照檔，超過天數的舊記錄與舊快照自動清除。
+- 匯出失敗只會記錄警告，**不中斷主掃描流程**。
+
+可透過環境變量調整：
+
+| 環境變量 | 說明 | 預設 |
+|----------|------|------|
+| `HERMES_VCP_EXCEL_DIR` | Excel 輸出目錄 | `output/excel` |
+| `HERMES_VCP_EXCEL_RETAIN_DAYS` | 歷史保留天數 | `7` |
+
+> 依賴：需安裝 `openpyxl`（已寫入 `requirements.txt`）。
+
+## 每次掃描輸出
+
+在最新 `output/<timestamp>/` 目錄可看到：
+
+- `all_symbols.txt`
+- `prefilter_summary.json`
+- `final_output.json`
+- `us_vcp_scan_stderr.log`
+- `shard_*.json` 或 `worker_*`
+- `us_vcp_scan.md`（GitHub Actions 內會另外複製）
+
+其中：
+
+- `all_symbols.txt` = 預篩後真正進入掃描的股票列表
+- `prefilter_summary.json` = 本次掃描前套用了多少股票池 / 月更排除 / 手動排除
+
+## 推薦上線順序
+
+1. 本地先跑 `python scripts/update_symbol_universe.py`
+2. 本地再跑 `bash scripts/run_us_vcp_scan.sh --max-symbols 200`
+3. GitHub Actions 手動跑 `update-universe-cache`
+4. GitHub Actions 手動跑 `us-vcp-cup-handle-scan` 的 `smoke_200`
+5. 檢查 Markdown / artifact / 月更 commit 是否正常
+6. 再啟用全量定時掃描

@@ -1,9 +1,8 @@
-# 钉版本：Actions 曾经装到 pandas 3.1.1 / numpy 2.4.6，与本仓库测试环境（pandas 2.3.3 / numpy 1.26.4）
-# 不一致，会导致行为差异与本地无法复盘产物（pandas 3 写的 pkl 本机解不开）。
-yfinance==0.2.65
-pandas>=2.2,<3.0
-numpy>=1.26,<2.3
-openai>=1.0
-mplfinance>=0.12.10a7
-matplotlib>=3.7,<3.11
-openpyxl>=3.1,<4.0
+yfinance
+pandas
+numpy
+pyyaml
+openai
+mplfinance
+matplotlib
+openpyxl

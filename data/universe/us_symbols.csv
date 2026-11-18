@@ -1,0 +1,13 @@
+Symbol,yahoo_symbol,name,etf,test_issue,source
+AAL,AAL,"American Airlines Group, Inc. - Common Stock",False,False,nasdaq
+AAOI,AAOI,"Applied Optoelectronics, Inc. - Common Stock",False,False,nasdaq
+AAON,AAON,"AAON, Inc. - Common Stock",False,False,nasdaq
+AAPD,AAPD,Direxion Daily AAPL Bear 1X ETF,True,False,nasdaq
+AAPL,AAPL,Apple Inc. - Common Stock,False,False,nasdaq
+AAPU,AAPU,Direxion Daily AAPL Bull 2X ETF,True,False,nasdaq
+AAXJ,AAXJ,iShares MSCI All Country Asia ex Japan ETF,True,False,nasdaq
+ABAT,ABAT,American Battery Technology Company - Common Stock,False,False,nasdaq
+ABCL,ABCL,AbCellera Biologics Inc. - Common Shares,False,False,nasdaq
+ABNB,ABNB,"Airbnb, Inc. - Class A Common Stock",False,False,nasdaq
+ABSI,ABSI,Absci Corporation - Common Stock,False,False,nasdaq
+ACAD,ACAD,ACADIA Pharmaceuticals Inc. - Common Stock,False,False,nasdaq

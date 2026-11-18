@@ -1,0 +1,136 @@
+name: us-vcp-cup-handle-scan
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_mode:
+        description: 'Run scope'
+        required: false
+        type: choice
+        options:
+          - full
+          - smoke_200
+        default: full
+      max_symbols:
+        description: 'Optional explicit override; leave blank to use run_mode'
+        required: false
+        default: ''
+      stage1_period:
+        description: 'Stage1 liquidity lookback'
+        required: false
+        default: '20d'
+      stage1_batch:
+        description: 'Stage1 batch size'
+        required: false
+        default: '120'
+      stage2_batch:
+        description: 'Stage2 batch size'
+        required: false
+        default: '100'
+      universe_shards:
+        description: 'Universe shard count'
+        required: false
+        default: '18'
+      worker_concurrency:
+        description: 'Concurrent workers'
+        required: false
+        default: '6'
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # === 新增：從共享倉庫拉取股票池 ===
+      - name: Pull shared universe data
+        uses: actions/checkout@v4
+        with:
+          repository: ogtyik/data-share
+          path: .tmp/shared-universe
+          fetch-depth: 1
+          # 如果倉庫是私有的，請取消註解並設定 secret：
+          # token: ${{ secrets.PAT_FOR_DATA_SHARE }}
+
+      - name: Copy universe files to local data/universe
+        run: |
+          mkdir -p data/universe
+          cp -r .tmp/shared-universe/data/universe/* data/universe/
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Resolve effective params
+        id: resolve
+        shell: bash
+        run: |
+          set -euo pipefail
+          effective_max=''
+          if [ -n "${{ github.event.inputs.max_symbols || '' }}" ]; then
+            effective_max="${{ github.event.inputs.max_symbols || '' }}"
+          elif [ "${{ github.event.inputs.run_mode || 'full' }}" = 'smoke_200' ]; then
+            effective_max='200'
+          fi
+          echo "max_symbols=${effective_max}" >> "$GITHUB_OUTPUT"
+          echo "Resolved run_mode=${{ github.event.inputs.run_mode || 'full' }} max_symbols=${effective_max:-all} stage1_period=${{ github.event.inputs.stage1_period || '20d' }} stage1_batch=${{ github.event.inputs.stage1_batch || '120' }} stage2_batch=${{ github.event.inputs.stage2_batch || '100' }} universe_shards=${{ github.event.inputs.universe_shards || '18' }} worker_concurrency=${{ github.event.inputs.worker_concurrency || '6' }}"
+
+      - name: Run VCP + cup-handle scan
+        shell: bash
+        env:
+          HERMES_VCP_PYTHON: python
+          HERMES_VCP_STAGE1_PERIOD: ${{ github.event.inputs.stage1_period || '20d' }}
+          HERMES_VCP_STAGE1_BATCH: ${{ github.event.inputs.stage1_batch || '120' }}
+          HERMES_VCP_STAGE2_BATCH: ${{ github.event.inputs.stage2_batch || '100' }}
+          HERMES_VCP_UNIVERSE_SHARDS: ${{ github.event.inputs.universe_shards || '18' }}
+          HERMES_VCP_WORKER_CONCURRENCY: ${{ github.event.inputs.worker_concurrency || '6' }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+        run: |
+          chmod +x scripts/run_us_vcp_scan.sh
+          extra_args=()
+          if [ -n "${{ steps.resolve.outputs.max_symbols }}" ]; then
+            extra_args+=(--max-symbols "${{ steps.resolve.outputs.max_symbols }}")
+          fi
+          scripts/run_us_vcp_scan.sh "${extra_args[@]}" > latest_report.md
+
+      - name: Collect latest output directory
+        id: latest
+        shell: bash
+        run: |
+          latest_dir=$(find output -mindepth 1 -maxdepth 1 -type d | sort | tail -n 1)
+          echo "latest_dir=$latest_dir" >> "$GITHUB_OUTPUT"
+          cp latest_report.md "$latest_dir/us_vcp_scan.md"
+
+      - name: Upload output artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: us-vcp-cup-handle-scan-${{ github.run_id }}
+          path: |
+            ${{ steps.latest.outputs.latest_dir }}/
+            output/excel/
+          if-no-files-found: error
+
+      - name: Append latest markdown to job summary
+        shell: bash
+        run: |
+          echo '## Latest report' >> "$GITHUB_STEP_SUMMARY"
+          echo '' >> "$GITHUB_STEP_SUMMARY"
+          cat latest_report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Send latest markdown to Discord webhook
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        if: success() && env.DISCORD_WEBHOOK_URL != ''
+        run: |
+          python scripts/post_to_discord.py latest_report.md
