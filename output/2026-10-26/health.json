@@ -1,0 +1,14 @@
+{
+  "date": "2026-10-26",
+  "us": "ok",
+  "rates": "ok",
+  "adr": "ok",
+  "futures": "ok",
+  "southbound": "missing",
+  "global": "ok",
+  "hsi_history": "ok",
+  "ccass": "ok",
+  "cbbc": "ok",
+  "validation": [],
+  "missing_modules": []
+}

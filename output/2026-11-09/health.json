@@ -9,18 +9,36 @@
   "southbound": "ok",
   "global": "ok",
   "hsi_history": "ok",
-  "ccass": "missing",
+  "ccass": "ok",
   "cbbc": "ok",
   "validation": [
-    "採集時刻不在盤前窗（採集時今日已收市：預測與回填對應下一交易日開盤）",
-    "美股時窗：美股**正在盤中**（09:33 ET）：本表「常規盤收盤」實為盤中最新價，ADR/七巨頭 likewise 為盤中口徑；模組 1 標題與解讀請按「隔夜收盤＋今日盤中進行」寫，勿稱作已收市",
-    "本轮为 post_close 采集，正文出现「今日開盤/今日焦點」→ 应统一写「下一交易日（2026-11-10）」"
+    "美股時窗：美股盤後時段進行中（19:31 ET）：盤後數值為進行中快照"
   ],
   "missing_modules": [],
   "number_check": [],
-  "afterhours_count": 7,
+  "afterhours_count": 23,
   "prediction_stats": {
-    "n": 0
+    "n": 5,
+    "direction_hit": 4,
+    "direction_rate": 80.0,
+    "gap_range_hit": 2,
+    "gap_range_n": 5,
+    "gap_range_rate": 40.0,
+    "day_range_hit": 3,
+    "day_range_n": 5,
+    "day_range_rate": 60.0,
+    "gap_mae": 61.4,
+    "path_hit": 0,
+    "path_n": 5,
+    "path_rate": 0.0,
+    "reversal_actual_rate": 40.0,
+    "reversal_brier": 0.2595,
+    "reversal_call_hit": 3,
+    "reversal_call_n": 5,
+    "osc_actual_rate": 0.0,
+    "osc_brier": 0.075,
+    "osc_call_hit": 5,
+    "osc_call_n": 5
   },
   "source_streak": {
     "us": 0,
@@ -32,7 +50,7 @@
     "southbound": 0,
     "global": 0,
     "hsi_history": 0,
-    "ccass": 1,
+    "ccass": 0,
     "cbbc": 0
   },
   "streak_alerts": []

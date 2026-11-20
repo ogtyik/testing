@@ -11,36 +11,35 @@
   "hsi_history": "ok",
   "ccass": "ok",
   "cbbc": "ok",
-  "ta": "ok",
   "validation": [
-    "採集時刻不在盤前窗（採集時恒指在盤中：今日漲跌幅為「進行中」口徑，預測與回填對應下一交易日開盤）",
-    "prob=0.60 与 path_probs[低開低走]=0.35 不一致（口径：prob 就是基准情景 intraday 那条路径的概率）"
+    "美股盤后可能仍在進行：本輪 AH 數值為進行中快照",
+    "美股時窗：美股盤後時段進行中（19:31 ET）：盤後數值為進行中快照"
   ],
   "missing_modules": [],
   "number_check": [],
   "afterhours_count": 23,
   "prediction_stats": {
-    "n": 4,
-    "direction_hit": 2,
-    "direction_rate": 50.0,
-    "gap_range_hit": 0,
-    "gap_range_n": 4,
-    "gap_range_rate": 0.0,
-    "day_range_hit": 2,
-    "day_range_n": 4,
-    "day_range_rate": 50.0,
-    "gap_mae": 138.9,
+    "n": 8,
+    "direction_hit": 7,
+    "direction_rate": 87.5,
+    "gap_range_hit": 3,
+    "gap_range_n": 8,
+    "gap_range_rate": 37.5,
+    "day_range_hit": 5,
+    "day_range_n": 8,
+    "day_range_rate": 62.5,
+    "gap_mae": 85.7,
     "path_hit": 2,
-    "path_n": 4,
-    "path_rate": 50.0,
-    "reversal_actual_rate": 25.0,
-    "reversal_brier": 0.2063,
-    "reversal_call_hit": 3,
-    "reversal_call_n": 4,
+    "path_n": 8,
+    "path_rate": 25.0,
+    "reversal_actual_rate": 50.0,
+    "reversal_brier": 0.2512,
+    "reversal_call_hit": 5,
+    "reversal_call_n": 8,
     "osc_actual_rate": 0.0,
-    "osc_brier": 0.0738,
-    "osc_call_hit": 4,
-    "osc_call_n": 4
+    "osc_brier": 0.0788,
+    "osc_call_hit": 8,
+    "osc_call_n": 8
   },
   "source_streak": {
     "us": 0,
@@ -53,8 +52,7 @@
     "global": 0,
     "hsi_history": 0,
     "ccass": 0,
-    "cbbc": 0,
-    "ta": 0
+    "cbbc": 0
   },
   "streak_alerts": []
 }

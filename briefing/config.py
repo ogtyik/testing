@@ -181,6 +181,13 @@ RATES_USE_FRED = os.environ.get("RATES_USE_FRED", "0") == "1"
 # 加长不影响；只有「恒指/恒生科技走勢」对比图会裁到最近 60 根，避免 260 点挤在一起。
 HSI_HIST_BARS = int(os.environ.get("HSI_HIST_BARS", "260"))
 HSI_TREND_CHART_BARS = int(os.environ.get("HSI_TREND_CHART_BARS", "60"))
+# ---------- v4.1：五大技術系統所需的历史长度 ----------
+# 双均线系统要 SMA250＋EMA120（预热 ≈ 120+250+60），VCP 要 200 日均线；走前式重放还要留
+# 至少 120 根可交易样本 → 取 900 根（腾讯 fqkline 实测可得：2023-03-23 → 今天）。
+# 注意：这根「长序列」只给 systems.py 用，**不进模型 prompt**（prompt.py 里剔除），
+# 图表仍只用 HSI_HIST_BARS 根，避免把一年叠加图的蜡烛压糊。
+SYSTEMS_HIST_BARS = int(os.environ.get("SYSTEMS_HIST_BARS", "900"))
+SYSTEMS_ON = os.environ.get("SYSTEMS_ON", "1") == "1"
 # 叠加图（恒指一年 + 牛熊街货横线）默认聚焦最近多少根（v3.9.4）：260 根全画时每根只有约 4px，
 # 街货横线与重货带会被蜡烛压糊。默认只画最近 N 根（120 ≈ 半年），滑块/滚轮仍可拉回整年。
 HSI_OVERLAY_ZOOM_BARS = int(os.environ.get("HSI_OVERLAY_ZOOM_BARS", "120"))
@@ -194,29 +201,6 @@ HSI_OVERLAY_LINE_MODE = os.environ.get("HSI_OVERLAY_LINE_MODE", "heavy").strip()
 # 432 = 叠加图绘图区高度（CSS .chart.tall 520px − grid top 26 − bottom 62，SSR 实测一致）。
 HSI_OVERLAY_LABEL_MIN_PX = int(os.environ.get("HSI_OVERLAY_LABEL_MIN_PX", "15"))
 HSI_OVERLAY_PLOT_PX = int(os.environ.get("HSI_OVERLAY_PLOT_PX", "432"))
-
-# ---------- 恒指技术分析（v4.1，按用户要求「简报里也提供恒指的技术分析」）----------
-# 口径：全部由程序从「恒指日K（前复权·腾讯 fqkline，与走势图同源）」一次算好，
-# 模型只能引用表格里的结论，不得自算指标（沿用 v2 起的硬规则）。
-# 均线族：SMA 周期（布林带固定用 20±2σ，与 TA_MAS 里的 20 共用同一条中轨）。
-TA_MA_PERIODS = [int(x) for x in os.environ.get("TA_MA_PERIODS", "5,10,20,60,120,250").split(",") if x.strip()]
-TA_RSI_PERIOD = int(os.environ.get("TA_RSI_PERIOD", "14"))       # Wilder 平滑口径
-TA_KDJ_PERIOD = int(os.environ.get("TA_KDJ_PERIOD", "9"))        # KDJ(9,3,3)，J=3K-2D
-TA_BOLL_PERIOD = int(os.environ.get("TA_BOLL_PERIOD", "20"))     # 布林带周期（总体标准差 ddof=0）
-TA_BOLL_MULT = float(os.environ.get("TA_BOLL_MULT", "2"))
-# 波段高低点（分形法）：某根 high 严格高于左右各 TA_PIVOT_LEN 根才算一个波段高点（low 反之）。
-TA_PIVOT_LEN = int(os.environ.get("TA_PIVOT_LEN", "2"))
-# 波段位回看窗口（根数）与聚类容差：±TA_CLUSTER_TOL 点内的波段归为同一条「波段高低（N個波段共振）」。
-TA_SWING_BARS = int(os.environ.get("TA_SWING_BARS", "60"))
-TA_CLUSTER_TOL = float(os.environ.get("TA_CLUSTER_TOL", "150"))
-# 未回补缺口检测：近 N 个交易日内，向上跳空缺口（当日 low > 前日 high）之后没有任何一根
-# 回到前日 high 之下＝未回补；向下缺口反之。缺口只作背景价位，不当触发位。
-TA_GAP_LOOKBACK = int(os.environ.get("TA_GAP_LOOKBACK", "20"))
-# 叠加图均线（v4.1）：用户 11-10 反馈过「多余的实线太多、挡住字」→ 默认只加 MA20/MA120
-# 两条细虚线；none=不加；也可写 "5,20,60,120,250"。均线不带标签，不进标签避让统计。
-HSI_OVERLAY_MA = [x.strip() for x in os.environ.get("HSI_OVERLAY_MA", "20,120").split(",") if x.strip()]
-if [x.lower() for x in HSI_OVERLAY_MA] == ["none"]:
-    HSI_OVERLAY_MA = []
 
 # ---------- Discord 图片附件：叠加图渲成 PNG（v4.0）----------
 # 用户要求「发送到 Discord 的文字讯息可以加上这张恒指连牛熊线的图」。Discord 的文字消息

@@ -1212,21 +1212,29 @@ def tencent_kline(symbol: str, days: int = 8) -> list[dict]:
     return rows[-days:]
 
 
-def collect_hsi_history(days: int = 8, last_trade_date: Optional[str] = None) -> dict:
+def collect_hsi_history(days: int = 8, last_trade_date: Optional[str] = None,
+                        long_days: Optional[int] = None) -> dict:
     """恒指/恒生科技近 N 个交易日收盘序列（腾讯 K 线主源，yfinance 备用）。
 
     v2：过滤 date > last_trade_date 的 bar —— 盘中/午后手工跑时，腾讯日 K 会带上当日
         未收盘的 partial bar，混进「近 8 日收盘」会污染支持/阻力与预测回填。
+    v4.1：`long_days` 额外回传 `HSI_LONG/HSTECH_LONG`（给 systems.py 的五大系统用：
+        双均线要 SMA250、VCP 要 SMA200、走前式重放还要留样本）。只多发一次 HTTP，
+        因为腾讯 fqkline 同一条链就能回 900 根；图表/正文仍只吃 days 根。
     """
     out = {}
+    fetch_days = max(int(days), int(long_days or 0))
     for key, symbol in (("HSI", "hkHSI"), ("HSTECH", "hkHSTECH")):
-        h = _safe(lambda s=symbol, d=days: tencent_kline(s, d), [])
+        h = _safe(lambda s=symbol, d=fetch_days: tencent_kline(s, d), [])
         if not h:
-            h = _safe(lambda s=key, d=days: yf_history({"HSI": "^HSI", "HSTECH": "^HSTECH"}[s], d), [])
+            h = _safe(lambda s=key, d=fetch_days: yf_history({"HSI": "^HSI", "HSTECH": "^HSTECH"}[s], d), [])
         if last_trade_date:
             h = [x for x in (h or []) if x["date"] <= last_trade_date]
-        if h:
-            out[key] = h[-days:]
+        if not h:
+            continue
+        out[key] = h[-days:]
+        if long_days and long_days > days:
+            out[key + "_LONG"] = h[-long_days:]
     return out
 
 
@@ -1564,7 +1572,13 @@ def collect_cbbc_street(date_str: str) -> dict:
                             "bull": [p["bull"] for p in pairs_hist_asc],
                             "bear": [p["bear"] for p in pairs_hist_asc]},
                 "bull_heavy": _heavy_zone(bulls), "bear_heavy": _heavy_zone(bears),
-                "unit": "相對期指張數（恒生銀行官網口徑）",
+                # v4.1 口徑更正（用戶問「數據是不是最新」時查出來的）：接口欄位是「相對期指張數」
+                # （按恒指期貨合約歸一），唔係牛熊證實際張數。舊版喺圖同正文寫「878 張」係口徑錯誤。
+                "unit": "相對期指張數（恒生銀行官網口徑；按恒指期貨合約歸一，唔係牛熊證實際張數）",
+                "cadence": "收市後更新嘅 T-1 結算值（唔係即時）：盤前 08:30 觸發時能拿到嘅最新值就係「對上一交易日收市後」。"
+                           "實測 2026-11-20 03:00 要求 sdate=2026-11-20 → 返回 sdate=2026-11-19。",
+                "coverage": "全市場口徑（所有發行商合併），由恒生銀行「認股證及牛熊證超級市場」發布，"
+                            "資訊由財經智珠網／港交所資訊服務提供。",
                 "note": ratio_note}
     except Exception as e:  # noqa: BLE001
         log.warning("CBBC street unavailable: %s", e)
@@ -1696,7 +1710,8 @@ def collect_all(briefing_date: dt.date, last_trade_date: str, state: dict) -> di
             "hk_stocks": collect_hk_stocks(),
             # v3.9.2：30 → 一年（260 根，实测腾讯 fqkline 可得）。用户要求叠加图能看到整条
             # 恒指走势 + 阴阳烛；近5日/近6日类计算各自按窗口取数，加长不影响这些计算。
-            "hsi_history": collect_hsi_history(int(getattr(config, "HSI_HIST_BARS", 260)), last_trade_date),
+            "hsi_history": collect_hsi_history(int(getattr(config, "HSI_HIST_BARS", 260)), last_trade_date,
+                                               int(getattr(config, "SYSTEMS_HIST_BARS", 0))),
             "cbbc_street": collect_cbbc_street(last_trade_date),
         }
         th.join(timeout=140)   # 正常路径等 CCASS；超时则按暂缺处理，不阻断简报

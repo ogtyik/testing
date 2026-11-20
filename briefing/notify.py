@@ -308,6 +308,19 @@ def _build_embed(md_text: str, date: str, pred: Optional[dict] = None):
         fields.append({"name": "🔄 散戶反指勝率（記錄用）",
                        "value": m_rt.group(0).replace("**", "")[:600], "inline": False})
         used += 640
+    # v4.1：五大技術系統今日判斷（程式按各系統規則推論）＋實盤累計胜率/點數
+    m_sy = re.search(r"五系統今日判斷[^\n]*", md_text)
+    m_tk = re.search(r"五系統實盤累計[^\n]*", md_text)
+    m_lg = re.search(r"逐日方向記帳[^\n]*", md_text)
+    if m_sy:
+        val = m_sy.group(0).replace("**", "")
+        if m_lg:
+            val += "\n" + m_lg.group(0).replace("**", "")
+        if m_tk:
+            val += "\n" + m_tk.group(0).replace("**", "")
+        fields.append({"name": "🎯 五大技術系統（量價/雙均線/VCP/動量/纏論）",
+                       "value": val[:900], "inline": False})
+        used += 940
     acc = _accuracy_line(md_text)
     if acc:
         fields.append({"name": "📈 歷史預測準確度（程式回填）", "value": acc[:600], "inline": False})

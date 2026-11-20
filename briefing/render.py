@@ -228,10 +228,22 @@ def build_tables(data: dict) -> dict[str, str]:
     if dv:
         from . import derived as _derived
         tables["預測"] = _derived.markdown_table(dv)
-        # v4.1：模块 10「恒指技術分析」注入表（与阶梯表同源、程序给结论，模型只能引用）
-        ta_t = _derived.ta_markdown_table(dv.get("technicals_ta") or {})
-        if ta_t:
-            tables["技術分析"] = ta_t
+
+    # ---- 模块 10（v4.1）：五大技術系統（取代舊版「關鍵支持/阻力位」） ----
+    # 表格由 systems.py 按各系統自己的規則機械產生；模型只准解讀，不得改寫數字。
+    sy = data.get("systems") or {}
+    if sy:
+        try:
+            from . import systems as _systems
+            if sy.get("status") == "ok":
+                tables["系統"] = _systems.table(
+                    sy, (data.get("prediction_review") or {}).get("systems_track"), data)
+            else:
+                tables["系統"] = ("### 10A｜五大系統本期不可用\n\n"
+                                  + str(sy.get("note") or sy.get("status"))
+                                  + "\n\n> 按資料契約：缺數據就降級說明，不用近似值補出一個方向。")
+        except Exception as e:  # noqa: BLE001
+            log.warning("五系統表格生成失敗：%s", e)
     return tables
 
 
@@ -349,8 +361,7 @@ def strip_program_blocks(text: str) -> str:
 # 模块关键词 → 注入位置（按 ## 标题匹配）
 _INJECT_KEYS = [("美股", ["隔夜", "美股"]), ("夜期", ["夜期", "期指"]), ("南向", ["南向"]),
                 ("ADR", ["ADR"]), ("板塊", ["權重", "板塊"]), ("CCASS", ["CCASS"]),
-                # v4.1：模块 10 标题含「支持」+「阻力」→ 技术分析表插在它标题下
-                ("技術分析", ["支持", "阻力"]),
+                ("系統", ["五大", "系統"]),        # v4.1：模組 10 換成五大技術系統
                 ("預測", ["開盤預測", "預測總結"])]
 
 
@@ -500,6 +511,10 @@ def render_markdown(content: str, reasoning: str, data: dict, output_dir) -> Non
     review = (data.get("prediction_review") or {}).get("markdown")
     if review:
         md += "\n---\n\n" + review + "\n"
+    # v4.1：五大系統的回測／實盤附錄（含各系統最近交易與凍結參數）
+    sapx = data.get("systems_appendix")
+    if sapx:
+        md += "\n---\n\n" + sapx + "\n"
     if reasoning.strip():
         md += ("\n---\n\n<details><summary>模型思考過程（推理鏈，可展開）</summary>\n\n```\n"
                + reasoning.strip() + "\n```\n\n</details>\n")
@@ -556,11 +571,21 @@ def render_html(data: dict, content: str, output_dir) -> None:
     content = _relabel_today(content.strip(), data.get("timing") or {})
     content, missed = inject_tables(content, tables)
     charts_js = _build_charts_js(data, tables)
+    # v4.1：附錄（預測回填 + 散戶反指 + 五大系統回測/實盤）以前只進 briefing.md，
+    #       網頁看不到 → 現在兩者都渲染。
+    _apx = []
+    _rev = (data.get("prediction_review") or {}).get("markdown")
+    if _rev:
+        _apx.append(_rev)
+    if data.get("systems_appendix"):
+        _apx.append(data["systems_appendix"])
+    if _apx:
+        content += "\n\n---\n\n" + "\n\n---\n\n".join(_apx)
     # v3.9：新增「恒指 × 牛熊街货档位」叠加图（放最前），原条形图保留在后面
     _ov_opt, _ov_note = _street_overlay_option(data)
     _ov_box = (
         '<div class="chart-box wide"><h3>恒指日 K（約一年，陰陽燭）× 牛熊證街貨檔位：'
-        '橫線＝收回價區間（線粗＝張數多），加粗虛線＝離現貨最近的張數前三重貨帶＝攻擊目標；'
+        '橫線＝收回價區間（線粗＝街貨多，口徑為「相對期指張數」），加粗虛線＝離現貨最近的街貨前三重貨帶＝攻擊目標；'
         '可拖動下方滑塊或滾輪放大看每一根</h3>'
         '<div id="chart_overlay" class="chart tall"></div>'
         f'<p class="note">{_ov_note}</p></div>\n    '
@@ -617,6 +642,7 @@ def render_html(data: dict, content: str, output_dir) -> None:
     <div class="chart-box"><h3>南向資金逐日淨買入（合計；零軸以上=淨流入，以下=淨流出）</h3><div id="chart_south" class="chart"></div></div>
     <div class="chart-box"><h3>恒指牛熊街貨六日趨勢（舊→新；牛藍/熊紅，判殺牛/殺熊擁擠方向）</h3><div id="chart_cbbc6" class="chart"></div></div>
     <div class="chart-box"><h3>恒指逐日「開盤跳空」vs「收盤較開盤」（反轉判定口徑：跳空方向與日內方向相反，且兩者幅度均 &gt;30 點）</h3><div id="chart_path" class="chart"></div></div>
+    <div class="chart-box wide"><h3>五大技術系統累積贏輸點數（走前式重放，恒指點數；線在零軸以上=累計攞贏、以下=累計蝕。口徑與樣本窗見圖內標注）</h3><div id="chart_sys" class="chart tall"></div></div>
   </div>
   <div class="briefing">
 {body_html}
@@ -779,11 +805,6 @@ def _norm_street_bands(rows: Any) -> list:
     return outb
 
 
-# v4.1：叠加均线的样式循环（颜色避开牛蓝/熊红/現貨黑；细 + 虚线，尽量不压蜡烛）。
-_MA_STYLE_CYCLE = [("#F59E0B", "dashed"), ("#6B7280", "dotted"), ("#0EA5E9", "dotted"),
-                   ("#8B5CF6", "dashed")]
-
-
 def _street_overlay_option(data: dict):
     """v3.9 新显示模式：把牛熊街货档位叠加在恒指收市走势上（用户要求）。
 
@@ -923,28 +944,6 @@ def _street_overlay_option(data: dict):
     zb = int(getattr(config, "HSI_OVERLAY_ZOOM_BARS", 120))
     zstart = 0 if len(kline) <= zb else round(100.0 * (1.0 - zb / float(len(kline))), 1)
 
-    # v4.1：叠加均线（用户要在同一张图上看恒指均线）。刻意做成**可配置且默认只有两条**：
-    # v3.9.5 的教训是线一多就糊蜡烛、挡数字，所以 MA 只画 config.HSI_OVERLAY_MA 指定的周期
-    # （默认 MA20/MA120，一短一长），线细、不画点、不带标签、不参与标签避让统计（不新增文字），
-    # 最新值只在脚注里报数（模块 10 的技术分析表才是给读者看的数值口径）。
-    ma_periods = [p for p in (getattr(config, "HSI_OVERLAY_MA", []) or []) if str(p).strip()]
-    ma_series, ma_latest = [], []
-    for p in ma_periods:
-        try:
-            n_p = int(p)
-        except (TypeError, ValueError):
-            continue
-        if n_p < 2 or len(closes) < n_p:
-            continue
-        vals: list = []
-        for i in range(len(closes)):
-            vals.append(None if i + 1 < n_p else round(sum(closes[i - n_p + 1:i + 1]) / n_p, 2))
-        style = _MA_STYLE_CYCLE[(len(ma_series)) % len(_MA_STYLE_CYCLE)]
-        ma_series.append({"name": f"MA{n_p}", "type": "line", "data": vals,
-                          "showSymbol": False, "connectNulls": False, "z": 3,
-                          "lineStyle": {"color": style[0], "width": 1.1, "type": style[1]}})
-        ma_latest.append((n_p, vals[-1], style))
-
     option: dict[str, Any] = {
         "title": {"text": "", "show": False},
         "grid": {"left": 74, "right": 92, "top": 26, "bottom": 62},
@@ -976,15 +975,8 @@ def _street_overlay_option(data: dict):
             "markArea": {"silent": True, "data": ar},
         }],
     }
-    # MA 追加在末尾：series[0] 必须仍是蜡烛（图上别的代码按下标取蜡烛挂 markLine）。
-    option["series"].extend(ma_series)
     notes = [f"蠟燭圖＝恒指日 K（共 {len(kline)} 根，約一年；預設顯示最近 {min(zb, len(kline))} 根，"
              "漲＝空心、跌＝實心；下方滑塊或滾輪可拉回整年看每一根）；"]
-    if ma_latest:
-        notes.append("細虛線＝均线（與模組 10 技術分析表同一條前復權日K序列、同一算法：簡單算术平均，"
-                     "線上一律不標字以免壓蠟燭）："
-                     + "、".join(f"MA{p} 最新 {v:,.0f}" if v is not None else f"MA{p} 樣本不足"
-                                 for p, v, _s in ma_latest) + "；")
     px100 = 100.0 * px_per_pt
     if line_mode == "all":
         notes.append(f"橫線＝牛熊證收回價 100 點區間的中點（全部 {len(drawn)} 檔都画，線粗＝張數多）；")
@@ -1018,7 +1010,8 @@ def _street_overlay_option(data: dict):
     _lst = "；".join(x for x in (_band_list(bull, "牛證線"), _band_list(bear, "熊證線")) if x)
     if _lst:
         notes.append(_lst + "。")
-    notes.append(f"街貨張數為 T+1 披露（數據日 {cs.get('date') or '-'}），全场占比 "
+    notes.append(f"街貨口徑＝**相對期指張數**（按恒指期貨合約歸一，唔係牛熊證實際張數；恒生官網口徑）；"
+                 f"數據為收市後 T+1 披露（數據日 {cs.get('date') or '-'}），全场占比 "
                  f"{cs.get('ratio') or '—'}。位置描述只说明「哪边离得近」，不构成方向预测。")
     return option, " ".join(notes)
 
@@ -1051,18 +1044,10 @@ def write_overlay_spec(data: dict, output_dir) -> Optional[Path]:
             if fmt.startswith("攻擊目標"):
                 atk.append(fmt.replace("攻擊目標 ", ""))
     sub = "  ｜  ".join(atk) if atk else "攻擊目標＝離現貨最近的張數前三重貨帶（虛線加粗）"
-    # v4.1：静态图没有 tooltip，MA 的最新值必须在标题里报出来（与模块 10 表格同源）
-    _mas = []
-    for ser in spec_opt.get("series", []):
-        if str(ser.get("name") or "").upper().startswith("MA"):
-            _vs = [x for x in (ser.get("data") or []) if isinstance(x, (int, float))]
-            _mas.append(f"{ser['name']} 最新 {_vs[-1]:,.0f}" if _vs else f"{ser['name']} 樣本不足")
-    _ma_note = ("；".join(_mas) + "。") if _mas else ""
     spec_opt["title"] = {
         "text": "恒指日 K（近一年）× 牛熊證街貨：重貨區與攻擊目標",
         "subtext": ("只画該側張數前三的重貨檔＋攻擊目標（虛線加粗）；藍＝牛證、紅＝熊證；"
-                    "張數為 T+1 披露。細虛線＝均线（與模組 10 技術分析表同源，線上不標字）。"
-                    + _ma_note + sub)[:230],
+                    "張數為 T+1 披露。" + sub)[:230],
         "left": 10, "top": 8,
         "textStyle": {"fontSize": 17, "fontWeight": "bold", "color": "#111827", "fontFamily": fam},
         "subtextStyle": {"fontSize": 12, "color": "#4B5563", "fontFamily": fam},
@@ -1316,6 +1301,46 @@ def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
         }))
     else:
         js.append(_empty_chart("chart_path", "恒指日 K（開/收）序列暫缺"))
+    # ---- 圖9（v4.1）：五大系統＋綜合嘅累積贏輸點數曲線（走前式重放） ----
+    sy = data.get("systems") or {}
+    if sy.get("status") != "ok":
+        js.append(_empty_chart("chart_sys", "五大技術系統本期不可用：" +
+                               str(sy.get("note") or sy.get("status") or "未開啟（SYSTEMS_ON=0）")))
+    else:
+        from . import systems as _sys
+        _colors = {"量價系統": "#2563EB", "雙均線系統": "#059669", "VCP系統": "#D97706",
+                   "動量系統": "#DC2626", "纏論系統": "#7C3AED", _sys.COMPOSITE_NAME: "#111827"}
+        series, legend = [], []
+        for nm, col in _colors.items():
+            eq = ((sy.get("systems") or {}).get(nm) or {}).get("equity") or []
+            if not eq:
+                continue
+            legend.append(nm)
+            series.append({"name": nm, "type": "line", "showSymbol": len(eq) <= 40,
+                           "data": [[d, v] for d, v in eq],
+                           "lineStyle": {"width": 2.6 if nm == _sys.COMPOSITE_NAME else 1.4, "color": col},
+                           "itemStyle": {"color": col},
+                           "emphasis": {"focus": "series"}})
+        _sm = sy.get("sample") or {}
+        if series:
+            js.append(_echarts_init("chart_sys", {
+                "tooltip": {"trigger": "axis"},
+                "legend": {"data": legend, "top": 0, "type": "scroll"},
+                "grid": {"left": 62, "right": 26, "top": 52, "bottom": 46},
+                "title": {"text": "五大系統累積贏輸點數（恒指點數，走前式重放）",
+                          "subtext": (f"樣本 {_sm.get('start')} → {_sm.get('end')}（{_sm.get('n_days')} 個交易日）"
+                                      "｜未計手續費/滑點｜同一根 K 線內止損與目標都觸及時按止損計"
+                                      "｜實盤紙面單統計見文末附錄"),
+                          "left": "center", "textStyle": {"fontSize": 13},
+                          "subtextStyle": {"fontSize": 11, "color": "#6B7280"}},
+                "xAxis": {"type": "time", "name": "平倉日"},
+                "yAxis": {"type": "value", "name": "累積點數"},
+                "dataZoom": [{"type": "inside"}, {"type": "slider", "height": 16, "bottom": 12}],
+                "series": series,
+            }))
+        else:
+            js.append(_empty_chart("chart_sys", "本期五系統在樣本窗口內都沒有產生可成交嘅單"
+                                                "（條件未成立 → 無曲線，唔係數據缺失）"))
     return "\n".join(js)
 
 

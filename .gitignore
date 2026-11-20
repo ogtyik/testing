@@ -1,11 +1,30 @@
+# 注意：上傳俾我嘅 zip 冇包括隱藏檔，呢個檔案係 v4.1 重建嘅。
+# 如果你倉庫原本嘅 .gitignore 仲有多嘅規則，請以你嘅版本為準（合併唔好覆蓋）。
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
 .env
-.tmp_out/
-err*.log
-t[0-9].log
-scripts/probe_result.log
-# v4.0：图片附件只需要 echarts + @resvg/resvg-js 两个 node 依赖。
-# 不提交 node_modules（runner 上 npm install 现装），也不提交 lockfile（避免锁到平台专用二进制）。
+.env.*
+!.env.example
+
+# runner 上現裝，唔入庫（README 八節 / v4.0）
 node_modules/
 package-lock.json
+
+# 本地放嘅 ECharts UMD（check_charts.cjs 用 ECHARTS_UMD 指定，唔使入庫）
+_echarts/
+
+# 調試產物
+*.log
+.tmp_out/
+.tmp_out*/
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# output/ 同 state/ 要入庫（workflow 會 commit 返去：快照、state.json、街貨圖），
+# 所以呢度唔好排除。只排掉本地臨時圖。
+output/**/x.png

@@ -40,7 +40,7 @@ try:
 except ImportError:  # 未装 python-dotenv 时退化为「只读系统环境变量」，不阻断运行
     load_dotenv = None
 
-from briefing import config, derived, llm, predict, prompt, render, sources, timing, verify
+from briefing import config, derived, llm, predict, prompt, render, sources, systems, timing, verify
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("main")
@@ -143,6 +143,8 @@ def save_state(state: dict, data: dict) -> None:
     state["predictions"] = (state.get("predictions") or [])[-60:]
     # v3.8.2：散户反指记录同样要裁剪（每天约 300B，不设限会一直涨）
     state["retail_signals"] = (state.get("retail_signals") or [])[-400:]
+    # v4.1：五大系統實盤單記錄（每天 6 條，每條 ~350B）
+    state["sys_signals"] = (state.get("sys_signals") or [])[-400:]
 
     # 4) 数据源连续缺失计数（v2 新增）：连续 3 期同源缺失 → 告警
     state["source_streak"] = _streaks(state, data)
@@ -165,10 +167,10 @@ _HEALTH_KEYS = {
     "hsi_history": lambda d: "ok" if (d.get("hsi_history") or {}).get("HSI") else "missing",
     "ccass": lambda d: (d.get("ccass") or {}).get("status"),
     "cbbc": lambda d: (d.get("cbbc_street") or {}).get("status"),
-    # v4.1：恒指技术分析（依赖 hsi_history 日K≥20 根）。缺数连续 3 期会进 streak 告警，
-    # 用来发现 K 线接口悄悄挂了——技术分析整节会全空但简报不会报错。
-    "ta": lambda d: ("ok" if ((d.get("derived") or {}).get("technicals_ta") or {}).get("status") == "ok"
-                     else "missing"),
+    # v4.1：五大系統（ok / degraded / error / missing=開關關掉）
+    "systems": lambda d: ((d.get("systems") or {}).get("status")
+                          if (d.get("systems") or {}).get("status") in ("ok", "degraded", "error")
+                          else ("off" if not (d.get("systems") or {}) else "missing")),
 }
 
 
@@ -206,9 +208,7 @@ MODULE_TITLE_KEYS = [
     ("港股今日焦點", ["焦點"]),
     ("CCASS 持倉變動", ["CCASS"]),
     ("牛熊證街貨分布", ["牛熊"]),
-    # v4.1：模块 10 改名「恒指技術分析與關鍵支持/阻力位」；关键词仍是 支持+阻力，
-    # 模型写成「關鍵支撐與阻力位」等变体也能命中（不新增关键词，免得标题写法一变就误报缺模块）。
-    ("恒指技術分析與關鍵支持/阻力位", ["支持", "阻力"]),
+    ("五大技術系統", ["五大"]),
     ("開盤預測總結", ["預測總結", "開盤預測"]),
 ]
 
@@ -330,6 +330,39 @@ def main() -> int:
             "markdown": "## 附錄：開盤預測回填\n\n本期回填統計生成失敗（"
                         f"{type(e).__name__}: {e}），已記錄到 health.json。\n",
             "stats": {"n": 0, "error": f"{type(e).__name__}: {e}"}}
+
+    # 2.6 v4.1：五大技術系統（取代舊版模組 10 嘅即興技術分析）
+    #     引擎離線跑、只用 data["hsi_history"]；單個系統拋錯只會讓該系統變「觀望」（safe_plan 兜底），
+    #     整段再包一層 try，避免新模組把整份簡報帶崩（v3.2.1 的教訓：附錄性質的功能不得殺正文）。
+    if getattr(config, "SYSTEMS_ON", True):
+        try:
+            res = systems.analyze(data)
+            data["systems"] = res
+            if res.get("status") != "ok":
+                log.warning("五大系統降級：%s", res.get("note") or res.get("status"))
+            else:
+                bars = ((data.get("hsi_history") or {}).get("HSI_LONG")
+                        or (data.get("hsi_history") or {}).get("HSI") or [])
+                moved = systems.settle_signals(state, bars)
+                if moved:
+                    done = [r for r in moved if r.get("status") == "已結算"]
+                    log.info("五系統實盤單推進 %d 筆（其中結算 %d 筆）：%s", len(moved), len(done),
+                             "、".join(f"{r['sys']}|{r['side']}|{r.get('points')}點|{r.get('reason')}"
+                                       for r in done[:6]) or "無新結算")
+                new = systems.record_signals(state, res)
+                tr = systems.track_stats(state)
+                res["track"] = tr
+                log.info("五系統今日判斷：%s",
+                         systems.digest(res).replace("**五系統今日判斷：** ", ""))
+                if new:
+                    log.info("五系統實盤記錄新增 %d 條（目標交易日 %s）", len(new), res.get("target_date"))
+                data["systems_appendix"] = systems.appendix(res, state, tr)
+                data["prediction_review"]["systems_stats"] = {
+                    n: (res.get("systems") or {}).get(n, {}).get("stats") for n in systems.ALL_LINES}
+                data["prediction_review"]["systems_track"] = tr
+        except Exception as e:  # noqa: BLE001
+            log.exception("五大系統計算異常（不阻斷發稿）")
+            data["systems"] = {"status": "error", "note": f"{type(e).__name__}: {e}"}
 
     # 3. 生成
     out_dir = config.OUTPUT_DIR / today.isoformat()

@@ -964,224 +964,200 @@ check("图片放附件第一位，md/html 跟在后面（消息里图最显眼�
       "files.insert(0, png_fp)" in _main96
       and _main96.index("files.insert(0, png_fp)") > _main96.index('files = [out_dir / "briefing.md"]'))
 
-print("== v4.1：模块 10 恒指技術分析（指标与结论全部由程序算、注入模块 10 标题下、叠加图两条均线） ==")
-import datetime as _dt101
-from briefing import prompt as _pr101
+print("\n== v4.1：五大技術系統（取代舊版支持/阻力位）＋勝率/累積點記錄 ==")
+import datetime as _dt41  # noqa: E402
+import math as _mt41      # noqa: E402
+import random as _rnd41   # noqa: E402
+
+from briefing import prompt as _prompt41        # noqa: E402
+from briefing import systems as _sys41          # noqa: E402
 
 
-def _bars101(n=260):
-    """一年日K：整体上行＋每 5 根一小回调（制造波段/缺口），第 245 根做一个不回补的向上跳空。"""
-    out, d0_ = [], _dt101.date(2025, 10, 20)
-    for i in range(n):
-        b = 23500.0 + 6.0 * i + 40.0 * (i % 5)
-        sh = (500.0 + (120.0 if i == 245 else 0.0)) if i >= 245 else 0.0
-        o, c = b + sh, b + 25.0 + sh
-        out.append({"date": (d0_ + _dt101.timedelta(days=i)).isoformat(),
-                    "open": round(o, 2), "close": round(c, 2),
-                    "high": round(max(o, c) + 30.0, 2), "low": round(min(o, c) - 30.0, 2),
-                    "amount_yi_hkd": round(1800.0 + 25.0 * (i % 7), 1)})
+def _mk_bars(n=600, seed=42):
+    """合成日 K（離線、可復算）：固定 seed 的正弦漂移＋隨機噪声，保证每次结果一致。"""
+    rnd = _rnd41.Random(seed)
+    px, out = 23000.0, []
+    d0 = _dt41.date(2024, 1, 2)
+    for k in range(n):
+        drift = 6.0 * _mt41.sin(k / 37.0) + 2.0 * _mt41.sin(k / 11.0)
+        px = max(5000.0, px + drift + rnd.uniform(-90, 90))
+        o = px + rnd.uniform(-40, 40)
+        hi = max(o, px) + rnd.uniform(10, 130)
+        lo = min(o, px) - rnd.uniform(10, 130)
+        out.append({"date": (d0 + _dt41.timedelta(days=k)).isoformat(), "open": round(o, 2),
+                    "high": round(hi, 2), "low": round(lo, 2), "close": round(px, 2),
+                    "amount_yi_hkd": round(1200 + rnd.uniform(-350, 700), 2)})
     return out
 
 
-_d101 = {**_d99, "hsi_history": {"HSI": _bars101()},
-         "hsi": {"last": 25700.0, "prev_close": 25700.0},
-         "futures": {"hsi_cash": {"last": 25700.0}}}
-_der101 = _derived.compute(_d101)
-_ta101 = _der101.get("technicals_ta") or {}
-_cs101 = [b["close"] for b in _d101["hsi_history"]["HSI"]]
+_b41 = _mk_bars()
+_nx41 = (_dt41.date(2024, 1, 2) + _dt41.timedelta(days=len(_b41))).isoformat()   # 模擬「下一交易日」
+_d41 = {"hsi_history": {"HSI": _b41}, "timing": {"target_date": _nx41}}
+_r41 = _sys41.analyze(_d41)
+check("五系統引擎離線可跑（唔靠網絡、唔靠第三方库）", _r41["status"] == "ok" and len(_b41) == 600)
+check("五系統名單與用戶要求一致（獵人→輸出名叫量價系統）",
+      _sys41.SYSTEM_NAMES == ["量價系統", "雙均線系統", "VCP系統", "動量系統", "纏論系統"]
+      and _sys41.COMPOSITE_NAME == "五系統綜合")
+check("六條線（五系統＋綜合）都有今日判斷欄位",
+      all(k in _r41["plans"] for k in _sys41.ALL_LINES)
+      and all(_r41["plans"][k].get("side") in ("做多", "做空", "觀望") for k in _sys41.ALL_LINES))
+_bad41 = []
+for _nm in _sys41.ALL_LINES:
+    _pl = _r41["plans"][_nm]
+    if _pl["side"] == "做多" and _pl.get("entry") and not (_pl["stop"] < _pl["entry"] < _pl["target"]):
+        _bad41.append(_nm + ":做多三檔位順序")
+    if _pl["side"] == "做空" and _pl.get("entry") and not (_pl["stop"] > _pl["entry"] > _pl["target"]):
+        _bad41.append(_nm + ":做空三檔位順序")
+    if _pl["side"] in ("做多", "做空") and not _pl.get("rr"):
+        _bad41.append(_nm + ":缺 R:R")
+check("給得出方向就必須有入場/止損/目標與 R:R，且順序正確", not _bad41)
+check("每個判斷都帶「未滿足條件」與規則出處（可稽核）",
+      all(isinstance(_r41["plans"][k].get("gates"), dict) and _r41["plans"][k].get("rules")
+          for k in _sys41.ALL_LINES))
+check("規則出處全部落在 CITES 白名單（模型不得自造引用）",
+      all(r in _sys41.CITES for k in _sys41.ALL_LINES for r in _r41["plans"][k]["rules"]))
+_w = _sys41.plan("測試", "做多", 100.0, 80.0, 140.0, "s", [], {}, (3, 5), ["H.pos"], extra={"atr": 3.0})
+check("止損超過 3×ATR 會自動標 wide_stop 並加註「點數≠實際可實現損益」（牛熊證/期指口徑提醒）",
+      _w["wide_stop"] is True and any("唔等同實際可實現損益" in x for x in _w["why"]))
+_g41 = _r41["plans"]["量價系統"].get("gates") or {}
+_s41 = _r41["plans"]["量價系統"]["side"]
+check("門只留與方向有關嘅（做多唔會抱怨「阻力被突破」、做空唔會抱怨「支持被跌破」）",
+      (_s41 == "做多" and "支持未被有效跌破" in _g41 and "阻力未被有效突破" not in _g41)
+      or (_s41 == "做空" and "阻力未被有效突破" in _g41 and "支持未被有效跌破" not in _g41)
+      or _s41 == "觀望")
 
+# —— 無前視：第 i 日只能用 bars[0..i]，用全序列同用前綴算出來嘅判斷必須逐字一致 ——
+_cx41 = _sys41.Ctx(_sys41.clean_bars(_b41))
+_pd41 = []
+for _i in (300, 380, 419):
+    _full_p = _cx41.pivots(_i)
+    _pre_p = _sys41.Ctx(_sys41.clean_bars(_b41[:_i + 1])).pivots(_i)
+    if [(q["bar"], q["kind"], q["price"]) for q in _full_p] != [(q["bar"], q["kind"], q["price"]) for q in _pre_p]:
+        _pd41.append(_i)
+check("pivot 集合對 i 單調：過去嘅結構唔會俾日後嘅確認改寫（v4.1 修過嘅前視坑）", not _pd41, )
+_mis41 = []
+for _nm, _fn in _sys41.ENGINE.items():
+    for _i in (300, 380, 419):
+        _a = _fn(_b41, _cx41, _i, None)
+        _cxp = _sys41.Ctx(_sys41.clean_bars(_b41[:_i + 1]))
+        _b = _fn(_b41[:_i + 1], _cxp, _i, None)
+        for _k in ("side", "entry", "stop", "target", "rr", "setup"):
+            if _a.get(_k) != _b.get(_k):
+                _mis41.append(f"{_nm}@{_i}.{_k}")
+check("無前視偏差：同一日「只看過去」與「用整段序列回看」結論必須完全一致", not _mis41)
+check("每筆回測單嘅入場日都嚴格晚於信號日（倉喺 i+1 建）",
+      all(t["entry_date"] > t["signal_date"]
+          for _nm in _sys41.ALL_LINES for t in (_r41["systems"][_nm]["recent_trades"] or [])))
 
-def _sma101(vals, p):
-    return sum(vals[-p:]) / p
+# —— 實盤追蹤（散戶反指同一套路：記錄 → 回填 → 統計 → 附錄）——
+_st41 = {"sys_signals": []}
+_added = _sys41.record_signals(_st41, _r41)
+check("record_signals 為六條線各留一筆實盤記錄", len(_added) == len(_sys41.ALL_LINES)
+      and all(r["status"] == "pending" for r in _added))
+check("同一個信號日重跑唔會重複入庫（冪等）", _sys41.record_signals(_st41, _r41) == []
+      and len(_st41["sys_signals"]) == len(_sys41.ALL_LINES))
+_f1 = dict(_added[0], side="做多", target_date="2026-01-02", entry=100.0, stop=90.0,
+           target=130.0, entry_type="limit", max_hold=5)
+_f2 = dict(_added[0], side="做多", target_date="2026-01-02", entry=1.0, stop=0.5,
+           target=2.0, entry_type="limit", max_hold=5)
+_f3 = dict(_added[0], side="觀望", target_date="2026-01-02", entry=None, stop=None,
+           target=None, entry_type="limit", max_hold=5)
+_st41b = {"sys_signals": [_f1, _f2, _f3]}
+_fb41 = [{"date": "2026-01-0" + str(k + 1),
+          "open": o, "high": h, "low": l, "close": c}
+         for k, (o, h, l, c) in enumerate([(105.0, 112.0, 99.0, 110.0), (110.0, 113.0, 89.0, 92.0),
+                                           (92.0, 95.0, 88.0, 94.0), (94.0, 96.0, 90.0, 93.0),
+                                           (93.0, 97.0, 91.0, 95.0), (95.0, 98.0, 93.0, 96.0)])]
+_sys41.settle_signals(_st41b, _fb41)
+_q1, _q2, _q3 = _st41b["sys_signals"]
+check("限價單觸發→開倉→跌穿止損→記為止損（同 bar 先止損後目標）",
+      _q1["status"] == "已結算" and _q1["reason"] == "止損" and _q1["points"] < 0
+      and _q1["entry_px"] == 100.0 and _q1["entry_date"] == "2026-01-02")
+check("第二筆未喺有效期內觸發 → 記「掛單未觸發」，唔入勝率分母",
+      _q2["status"] == "掛單未觸發" and _q2["evaluated"] is True)
+check("觀望日記「無信號」：只計出手率、唔計勝率", str(_q3["status"]).startswith("無信號"))
+_or41 = _sys41.analyze({"hsi_history": {"HSI": _b41}, "timing": {"target_date": _b41[-1]["date"]}})
+_st41c = {"sys_signals": []}
+check("復跑舊快照（target_date ≤ 最後一根已收盤日 K）→ 唔記實盤單，防同一根 bar 前視污染",
+      _sys41.record_signals(_st41c, _or41) == [] and "record_skipped" in _or41
+      and _st41c["sys_signals"] == [])
+check("未收市嘅目標日唔會俾人造假結算（bar 搵唔到就繼續等）",
+      all(r["evaluated"] for r in (_q1, _q2, _q3)))
+_tk41 = _sys41.track_stats(_st41b)
+check("實盤統計給得出筆數/勝率/累積點", _tk41[_f1["sys"]]["n"] == 1
+      and _tk41[_f1["sys"]]["cum_points"] < 0 and _tk41[_f1["sys"]]["untriggered"] == 1)
 
+# —— 表格 / 附錄 / 注入 / Discord ——
+_tab41 = _sys41.table(_r41, _sys41.track_stats(_st41), _d41)
+check("模組 10 注入表含 10A/10B/10C 與六條線", "10A" in _tab41 and "10B" in _tab41
+      and all(n in _tab41 for n in _sys41.ALL_LINES))
+check("表內白紙黑字寫明係重放、未計成本", "走前式重放" in _tab41 and "未計手續費" in _tab41)
+_apx41 = _sys41.appendix(_r41, _st41b, _tk41)
+check("附錄帶今日判斷行、實盤累計行、紅線段",
+      "五系統今日判斷" in _apx41 and "五系統實盤累計" in _apx41 and "紅線" in _apx41)
+check("參數表把五套系統嘅門檻都攤開（可復算）",
+      all(s in _sys41.params_note() for s in ("61.8", "g250", "min_bi_len", "樞紐", "3 票同向")))
+_d41b = sample_data()
+_d41b["systems"] = _r41
+_d41b["systems_appendix"] = _apx41
+_d41b["prediction_review"] = {"markdown": "", "systems_track": _sys41.track_stats(_st41)}
+_tabs41 = render.build_tables(_d41b)
+check("build_tables 多出「系統」一張表（舊版模組 10 根本冇程序表）",
+      "系統" in _tabs41 and "10A" in _tabs41["系統"])
+_c41 = ("## 10. 五大技術系統判斷（量價／雙均線／VCP／動量／纏論）\n正文解讀。\n\n"
+        "## 11. 開盤預測總結\nx\n")
+_out41, _miss41 = render.inject_tables(_c41, {"系統": _tabs41["系統"]})
+check("五系統表插到「## 10. 五大技術系統…」標題下面", "10A" in _out41 and not _miss41)
+check("注入塊照舊帶 PROGRAM-BLOCK 標記（Discord 摘要會切走證據段）",
+      render._PROG_BEGIN in _out41 and render._PROG_END in _out41)
+_md41 = _out41 + "\n\n" + _apx41
+_e41 = _notify0._build_embed(_md41, "2026-11-20")
+check("Discord embed 多一個五系統字段（今日判斷＋實盤累計）",
+      any("五大技術系統" in f["name"] for f in _e41["fields"]))
+_f41 = next((f for f in _e41["fields"] if "五大技術系統" in f["name"]), None)
+check("呢個字段同時帶「逐日方向記帳」同「實盤累計」兩行（綜合勝率/點數喺 Discord 都睇到）",
+      bool(_f41) and "逐日方向記帳" in _f41["value"] and "五系統實盤累計" in _f41["value"])
+check("embed 總長仍在 Discord 上限 4096 之內",
+      sum(len(f["name"]) + len(f["value"]) for f in _e41["fields"]) <= 4096)
 
-def _ema101(vals, p):
-    a, e = 2.0 / (p + 1.0), vals[0]
-    for v in vals[1:]:
-        e = a * v + (1 - a) * e
-    return e
-
-
-def _sd101(vals):
-    m = sum(vals) / len(vals)
-    return (sum((x - m) ** 2 for x in vals) / len(vals)) ** 0.5
-
-
-check("260 根日K → 技术分析块 status=ok（模块 10 有表可注入的前提）",
-      _ta101.get("status") == "ok" and _ta101.get("bars") == 260 and (_ta101.get("spot") or 0) > 24000)
-check("六条均线（5/10/20/60/120/250）都判为有效，与 config.TA_MA_PERIODS 一致",
-      _ta101.get("ma_valid_periods") == sorted({int(x) for x in render.config.TA_MA_PERIODS}))
-check("均线＝收盘算术平均，与测试内独立复算一致（口径可复核）",
-      all(abs(_ta101["mas"][p] - _sma101(_cs101, p)) < 0.02 for p in (5, 20, 60, 120, 250)))
-check("上升趋势判为多頭排列（周期升序严格递减才算，此前反过一次）",
-      _ta101.get("trend_pattern") == "多頭排列")
-_d101f = {**_d101, "hsi_history": {"HSI": [dict(b, open=24000.0, close=24000.0, high=24010.0, low=23990.0)
-                                          for b in _bars101()]}}
-_ta101f = _derived.compute(_d101f).get("technicals_ta") or {}
-check("均线彼此相等时不判成多頭/空頭排列（严格单调门槛，不把纠缠说成趋势）",
-      _ta101f.get("trend_pattern") == "纠缠（無明確多空排列）")
-_m101 = _ta101.get("macd") or {}
-check("MACD 柱 = 2×(DIF−DEA)，与口径区写的公式一致",
-      abs(_m101["hist"] - 2 * (_m101["dif"] - _m101["dea"])) <= 0.03)
-check("DIF = EMA12−EMA26（α=2/(N+1)、首值播种）与独立复算一致",
-      abs(_m101["dif"] - (_ema101(_cs101, 12) - _ema101(_cs101, 26))) <= 0.05)
-check("MACD 的「前值」与「近5根柱」自洽（表里两处读数不打架）",
-      len(_m101["hist_recent5"]) == 5 and _m101["hist_recent5"][-2] == _m101["hist_prev"])
-check("RSI 落在 0~100（Wilder 递推），周期来自 config",
-      0.0 <= _ta101["rsi"]["value"] <= 100.0 and _ta101["rsi"]["period"] == render.config.TA_RSI_PERIOD)
-_k101 = _ta101.get("kdj") or {}
-check("KDJ 满足 J=3K−2D（口径区写的那条，不是别的算法）",
-      abs(_k101["j"] - (3 * _k101["k"] - 2 * _k101["d"])) <= 0.05)
-_b101 = _ta101.get("boll") or {}
-check("布林轨有序（上≥中≥下）且中轨＝MA20",
-      _b101["up"] >= _b101["mid"] >= _b101["low"] and abs(_b101["mid"] - _sma101(_cs101, 20)) <= 0.02)
-check("上下轨＝中轨±2σ，σ 用总体标准差（ddof=0，与口径区一致）",
-      abs(_b101["up"] - (_sma101(_cs101, 20) + 2 * _sd101(_cs101[-20:]))) <= 0.02
-      and abs(_b101["low"] - (_sma101(_cs101, 20) - 2 * _sd101(_cs101[-20:]))) <= 0.02)
-check("带宽分位在 0~100（样本内百分位，不是标准化分数）",
-      0.0 <= _b101["bandwidth_rank_pct"] <= 100.0)
-_w101 = _ta101.get("week52") or {}
-check("52 週样本＝min(252, 根数)（不把 260 根都算成一年）", _w101.get("bars") == 252)
-check("52 週高≥低，近 20 日高低不越界",
-      _w101["high"] >= _w101["low"] and _w101["high20"] <= _w101["high"] and _w101["low20"] >= _w101["low"])
-check("量能走成交额口径：有成交额就不暂缺，并给近5/近10日均量（同口径比较）",
-      _ta101["vol"].get("last_vs_5d") is not None and _ta101["vol"].get("avg10_yi_hkd") is not None)
-check("源没给成交额时量能整行暫缺（不拿成交量或别的东西冒充成交额）",
-      "暫缺" in str((_der94["technicals_ta"].get("vol") or {}).get("note") or ""))
-check("波段窗口与分形长度来自 config（改参数只改一处，表与图不会分叉）",
-      _ta101["swings"]["window_bars"] == render.config.TA_SWING_BARS
-      and _ta101["swings"]["pivot_len"] == render.config.TA_PIVOT_LEN)
-_g101 = _ta101.get("gaps") or {}
-_ab101 = sorted(it["fill_level"] for it in _g101.get("items") or [] if it["fill_level"] > _ta101["spot"])
-_bl101 = sorted((it["fill_level"] for it in _g101.get("items") or []
-                 if it["fill_level"] < _ta101["spot"]), reverse=True)
-check("缺口带边界不倒置（band_lo < band_hi），未回补数 ≤ 检出数",
-      bool(_g101.get("items")) and all(it["band_lo"] < it["band_hi"] for it in _g101["items"])
-      and _g101["unfilled"] <= _g101["detected"])
-check("缺口的「上方/下方」按相对现价的方位划分（不是按跳空形成方向，此前反过一次）",
-      (_g101.get("nearest_above") == _ab101[0] if _ab101 else _g101.get("nearest_above") is None)
-      and (_g101.get("nearest_below") == _bl101[0] if _bl101 else _g101.get("nearest_below") is None))
-_wu101: list = []
-for _b101x in _d101["hsi_history"]["HSI"]:
-    _ic101 = _dt101.date.fromisoformat(_b101x["date"]).isocalendar()
-    _k101x = (_ic101[0], _ic101[1])
-    if not _wu101 or _wu101[-1][0] != _k101x:
-        _wu101.append([_k101x, _b101x["close"]])
-    else:
-        _wu101[-1][1] = _b101x["close"]
-_wk101 = _ta101.get("weekly") or {}
-check("週線由程序按 ISO 周聚合日K（周数与 MA5w 与独立聚合一致、本週标为进行中）",
-      _wk101.get("weeks") == len(_wu101)
-      and abs(_wk101["ma5w"] - sum(x[1] for x in _wu101[-5:]) / 5.0) <= 0.02
-      and "進行中" in str(_wk101.get("this_week_note") or ""))
-_sc101 = 0
-_nv101 = sum(1 for p in _ta101["ma_valid_periods"] if _ta101["spot"] > _ta101["mas"][p])
-_sc101 += _nv101 - (len(_ta101["ma_valid_periods"]) - _nv101)
-_sc101 += 1 if _m101["hist"] > 0 else -1
-_sc101 += 1 if _m101["dif"] > 0 else -1
-_sc101 += 1 if _ta101["rsi"]["value"] > 50 else -1
-if _wk101.get("above5w") and _wk101.get("above10w"):
-    _sc101 += 1
-elif _wk101.get("above5w") is False and _wk101.get("above10w") is False:
-    _sc101 -= 1
-_sc101 += 1 if _b101["pctb"] > 0.5 else -1
-check("趨勢計分与口径区的权重表一致（均线每条±1、MACD/RSI/週線/%B 各±1）",
-      _ta101.get("trend_score") == _sc101)
-check("程序技術結論明写「日線級背景不等於今日开盘方向」",
-      "不等於今日" in (_ta101.get("trend_summary") or ""))
-check("计分不到 ±5 就写「多空拉鋸」，不写成占優（阈值口径写死）",
-      "多空拉鋸" in (_ta101f.get("trend_summary") or "") and "占優" not in (_ta101f.get("trend_summary") or ""))
-_ld101 = _der101.get("ladder") or {}
-_lv101 = {r["level"] for r in (_ld101.get("resistances") or []) + (_ld101.get("supports") or [])}
-check("技术位（均线/波段共振）并入同一张支持/阻力階梯（不另起一套价位）",
-      any(_re78.match(r"(TA )?MA\d+", str(r.get("label") or "")) for r in _ld101["resistances"] + _ld101["supports"])
-      and any("波段" in str(r.get("label") or "") for r in _ld101["resistances"] + _ld101["supports"]))
-check("同一个价位不在阶梯表里出现两次（均线与旧 technicals 去重）",
-      len(_lv101) == len(_ld101["resistances"]) + len(_ld101["supports"]))
-check("階梯两侧按离现价距离由近到远、每侧最多 6 档（不滥用「附近」）",
-      len(_ld101["resistances"]) <= 6 and len(_ld101["supports"]) <= 6
-      and all(a["dist_pts"] <= b["dist_pts"] + 1e-9 for a, b in zip(_ld101["resistances"], _ld101["resistances"][1:]))
-      and all(a["dist_pts"] >= b["dist_pts"] - 1e-9 for a, b in zip(_ld101["supports"], _ld101["supports"][1:])))
-check("「上方/下方最近關鍵位」用的就是階梯表里的同一批价位（一套附近，不会两套）",
-      bool(_ta101.get("near_above")) and bool(_ta101.get("near_below"))
-      and all(x["level"] in _lv101 for x in _ta101["near_above"] + _ta101["near_below"])
-      and all(x["level"] > _ld101["spot"] for x in _ta101["near_above"])
-      and all(x["level"] < _ld101["spot"] for x in _ta101["near_below"]))
-_tt101 = _derived.ta_markdown_table(_ta101)
-check("技术分析表是程序表格（标题写明模型不得重算）", _tt101.startswith("| 恒指技術分析（程式計算"))
-check("表内含「程序技術結論」与「技術分析口徑（可复核）」两段硬口径",
-      "程序技術結論" in _tt101 and "技術分析口徑（可复核）" in _tt101)
-check("VHSI／期权隐含波动率在表里就是暫缺（不得用 VIX 或其他波动率冒充）",
-      "恒指波幅指數 VHSI" in _tt101 and "暫缺（無免費源" in _tt101)
-check("表里的 MA20 数值与 derived 同源（注入的是程序算好的那一个数）",
-      f"{_ta101['mas'][20]:,.0f}" in _tt101)
-check("缺口行按「現價上方／現價下方」分组（与口径区那句一致）",
-      "現價上方" in _tt101 or "未回補跳空缺口 0" in _tt101 or "無未回補" in _tt101)
-check("日K不足 20 根 → status=insufficient，表里写暫缺并禁止模型自算",
-      _derived.ta_markdown_table({"status": "insufficient", "note": "日K不足 20 根 → 本節暫缺"}).count("暫缺") >= 1
-      and "不得自算任何均線或指標" in _derived.ta_markdown_table({"status": "insufficient"}))
-_t101 = render.build_tables({**_d101, "derived": _der101})
-check("build_tables 里有「技術分析」这张表（模块 10 注入键生效）",
-      "技術分析" in _t101 and _t101["技術分析"].startswith("| 恒指技術分析（程式計算"))
-_ms101 = {**_d99, "hsi_history": {"HSI": _d99["hsi_history"]["HSI"][:3]}}
-check("日K只有几根时 build_tables 也给出技術分析（暫缺说明表），模块 10 不会变成无表区",
-      "暫缺" in render.build_tables({**_ms101, "derived": _derived.compute(_ms101)})["技術分析"])
-check("派生指标表口径区补了 v4.1 那条「技术指标只能照抄、不得自算」",
-      "【v4.1 技術指標】" in _derived.markdown_table(_der101))
-_kinj101 = [k for k, _v in render._INJECT_KEYS]
-check("注入键无重复（同一张表不会被投两次），技术分析挂在「支持+阻力」标题下",
-      len(_kinj101) == len(set(_kinj101)) and ("技術分析", ["支持", "阻力"]) in render._INJECT_KEYS)
-_md101 = ("## 10. 恒指技術分析與關鍵支持/阻力位\n模型写的正文。\n\n"
-          "## 11. 開盤預測總結\n模型正文。\n")
-_in101, _miss101 = render.inject_tables(_md101, {"技術分析": _t101["技術分析"]})
-check("技术分析表注入到模块 10 标题下、模块 11 之前，且只出现一次",
-      _miss101 == [] and _in101.index("## 10.") < _in101.index("| 恒指技術分析（程式計算") < _in101.index("## 11.")
-      and _in101.count("| 恒指技術分析（程式計算") == 1)
-check("模型把标题写成 ### 10. 關鍵支持與阻力（h3＋简称）时也照样注入",
-      render.inject_tables("### 10. 關鍵支持與阻力位\n正文。\n", {"技術分析": _t101["技術分析"]})[1] == [])
-_ov101, _on101 = render._street_overlay_option({**_d101, "derived": _der101})
-_ovma101 = [s for s in (_ov101.get("series") or [])[1:]]
-_mpc101 = [int(x) for x in render.config.HSI_OVERLAY_MA]
-check("蜡烛仍是 series[0]（街货线按下标挂线，均线不能排到它前面）",
-      _ov101["series"][0]["type"] == "candlestick" and len(_ov101["series"][0]["data"]) == 260)
-check("叠加图均线条数＝config.HSI_OVERLAY_MA（默认只加 MA20/MA120 两条，防「挡字」回归）",
-      len(_ovma101) == len(_mpc101) == 2 and [s["name"] for s in _ovma101] == [f"MA{p}" for p in _mpc101])
-check("均线不画点、线上不标字、线细（v3.9.5「多余的实线挡字」的教训没破）",
-      all(s.get("showSymbol") is False and "label" not in s and s["lineStyle"]["width"] <= 1.2
-          for s in _ovma101))
-check("均线前导 None＝周期−1（预热段不画，不画半截假均线）",
-      all(sum(1 for x in s["data"] if x is None) == p - 1 for s, p in zip(_ovma101, _mpc101)))
-check("图上均线与模块 10 技术分析表同源（同一个 MA 数值，最后一点一致）",
-      all(abs(s["data"][-1] - _ta101["mas"][p]) <= 0.02 for s, p in zip(_ovma101, _mpc101)))
-check("画进图里的均线在技术分析表里也有同源数值（读者可复核）",
-      set(_mpc101).issubset({int(x) for x in render.config.TA_MA_PERIODS}))
-check("脚注报出均线最新值（静态图没有 tooltip），并写明与模块 10 同源",
-      "細虛線＝均线" in _on101 and "MA20 最新" in _on101)
-_bak101 = list(render.config.HSI_OVERLAY_MA)
-render.config.HSI_OVERLAY_MA = []
-_ovx101, _onx101 = render._street_overlay_option({**_d101, "derived": _der101})
-render.config.HSI_OVERLAY_MA = _bak101
-check("HSI_OVERLAY_MA 设成空就不画均线（可退回 v4.0 的样子，改口径不动代码）",
-      len(_ovx101["series"]) == 1 and "細虛線" not in _onx101)
-with _tf93.TemporaryDirectory() as _td101:
-    _sp101 = render.write_overlay_spec({**_d101, "derived": _der101}, _P93(_td101))
-    _spj101 = _json93.dumps(_json93.loads(_sp101.read_text(encoding="utf-8")), ensure_ascii=False) if _sp101 else ""
-    check("静态图 spec 的标题里带均线最新值（与表格同源，图上不标字也有数值可查）",
-          "細虛線＝均线" in _spj101 and "MA20 最新" in _spj101)
-    check("spec 里没有 function(（JSON 里的函数字符串会被当文字画出来）", '"function(' not in _spj101)
-_pp101 = _pr101.build_user_prompt({"briefing_date": "2026-11-09", "derived": _der101})
-check("prompt 模块 10 改名＋硬规则（只能引用、VHSI 一律暫缺、不得推成今日方向）",
-      "## 10. 恒指技術分析與關鍵支持/阻力位" in _pr101.MODULES_GUIDE
-      and "VHSI）/ 期權隱含波動率一律標「暫缺」" in _pr101.MODULES_GUIDE
-      and "不得自算或改寫任何一個數字" in _pr101.MODULES_GUIDE
-      and "日線級背景，不等於今日開盤方向" in _pr101.MODULES_GUIDE)
-check("payload 口径区也点名 technicals_ta（模型知道技术指标数值从哪来、只能照抄）",
-      "technicals_ta 恒指技術分析" in _pp101 and "技術指標數值只能照抄 technicals_ta" in _pp101)
-_m101 = (_ROOT96 / "main.py").read_text(encoding="utf-8")
-check("健康检查里有 ta 这一项（技术分析挂了日志里看得见，不是静默缺失）",
-      '"ta": lambda d:' in _m101 and "technicals_ta" in _m101)
-check("模块 10 标题在落库/校验口径里同步改名（不会一直报缺模块）",
-      "恒指技術分析與關鍵支持/阻力位" in _m101)
+# —— 舊版技術分析已取消；prompt 唔再塞長序列 ——
+_p41 = _prompt41.build_user_prompt(_d41b)
+check("模型 prompt 里冇 900 根長序列（只俾程式用）", "HSI_LONG" not in _p41)
+check("prompt 已將模組 10 換成五大系統、並禁止自算支持阻力位",
+      "五大技術系統判斷" in _p41 and "旧版「關鍵支持/阻力位」已取消" in _p41)
+check("舊模組標題已從校驗表移除（唔會再要求模型寫支持/阻力）",
+      "關鍵支持/阻力位" not in _main96 and "五大技術系統" in _main96)
+_sr = _sys41.analyze({"hsi_history": {"HSI": _mk_bars(120)}, "timing": {}})
+check("日 K 唔夠 → 明確降級「唔輸出勝率」，唔使近似值補出一個方向",
+      _sr["status"] == "degraded" and "不予輸出" in _sr["note"])
+_d41c = sample_data()
+_d41c["systems"] = _sr
+check("降級時表格位給嘅係說明而唔係假數字",
+      "五大系統本期不可用" in render.build_tables(_d41c).get("系統", ""))
+check("systems 進 health（缺數/降級睇得到）", '"systems":' in _main96)
+check("state 入面嘅實盤單有裁剪（防止 state.json 一直涨）", 'state["sys_signals"]' in _main96)
+check("五系統用同一個重放窗口，先可以横比勝率",
+      all((_r41["systems"][k]["stats"] or {}).get("n_days") == _r41["sample"]["n_days"]
+          for k in _sys41.ALL_LINES if (_r41["systems"][k]["stats"] or {}).get("n_days") is not None))
+_lg41 = _r41.get("ledger") or {}
+check("綜合判斷另有「逐日方向記帳」統計（落單式样本太少時仍有得出勝率/點數）",
+      all(t in _lg41 for t in ("≥1 票", "≥2 票", "≥3 票"))
+      and _lg41["≥1 票"]["n"] > _lg41["≥3 票"]["n"]
+      and isinstance(_lg41["≥1 票"]["cum_points"], (int, float)))
+check("逐日記帳同時俾出做多/做空兩邊命中率（唔只報平均）",
+      set((_lg41["≥1 票"].get("by_side") or {}).keys()) == {"做多", "做空"})
+check("每套系統自身都有逐日胜率和累積點（同散戶反指同一種統計）",
+      set((_lg41.get("各系統自身") or {}).keys()) == set(_sys41.SYSTEM_NAMES))
+check("10A-2 張表會一齊注入，並寫明兩個口徑不可混用",
+      "10A-2" in _tab41 and "唔好混用" in _tab41)
+_c3 = _lg41["≥3 票"]["n"]
+_cm = _r41["systems"][_sys41.COMPOSITE_NAME]
+check("達到 ≥3 票嘅日真係會幫你掛單/開倉（綜合層唔會得票數無交易，v4.1 修過呢個 bug）",
+      _c3 == 0 or ((_cm["stats"]["n"] + (_cm["unfilled_orders"] or 0)) > 0))
+check("觀望時綜合層都留低票數明細（reader 睇到边个投咗票）",
+      bool(((_r41["plans"][_sys41.COMPOSITE_NAME].get("extra") or {}).get("votes"))))
+check("舊版支持/阻力仍然保留俾模組 11 做箱體校驗，但已註明只用於箱体",
+      "只用于模块 11 的箱体" in _p41)
 
 print()
 if FAILED:

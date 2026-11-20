@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>港股盤前簡報 2026-11-03</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<style>
+  body { font-family: -apple-system, "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif; margin: 0; background: #F9FAFB; color: #111827; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 22px; }
+  .charts { display: flex; flex-wrap: wrap; gap: 16px; margin: 20px 0; }
+  .chart-box { background: #fff; border: 1px solid #E5E7EB; border-radius: 8px; padding: 8px; flex: 1 1 46%; min-width: 340px; }
+  .chart-box h3 { font-size: 14px; margin: 6px 10px; color: #374151; }
+  .chart { width: 100%; height: 420px; }
+  .briefing { background: #fff; border: 1px solid #E5E7EB; border-radius: 8px; padding: 16px 24px; line-height: 1.75; }
+  .briefing h2 { font-size: 18px; margin: 20px 0 8px; border-left: 4px solid #2563EB; padding-left: 10px; }
+  .briefing h3 { font-size: 15px; }
+  .briefing pre { background: #F3F4F6; padding: 10px 14px; border-radius: 6px; overflow-x: auto; }
+  .briefing code { background: #F3F4F6; padding: 1px 5px; border-radius: 4px; }
+  .briefing table { border-collapse: collapse; margin: 10px 0; font-size: 13px; width: 100%; }
+  .briefing th, .briefing td { border: 1px solid #E5E7EB; padding: 6px 8px; text-align: right; }
+  .briefing th:first-child, .briefing td:first-child { text-align: left; }
+  .briefing blockquote { margin: 0; padding: 4px 14px; border-left: 4px solid #D1D5DB; color: #6B7280; }
+  .note { color: #6B7280; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>每日港股盤前簡報（2026-11-03）</h1>
+  <p class="note">數據時點：港股 2026-11-02 收盤 ｜ 美股收市 Nov 2 04:50PM EST ｜ 採集 2026-11-03 00:31 UTC ｜ 採集時窗 pre_open ｜ 預測對應交易日 2026-11-03 ｜ 生成：NVIDIA nemotron-3-ultra-550b-a55b</p>
+  <div class="charts">
+    <div class="chart-box"><h3>恒指牛熊證街貨分布（收回價指數區間 高→低，牛藍/熊紅）</h3><div id="chart_street" class="chart"></div></div>
+    <div class="chart-box"><h3>恒指 / 恒生科技收盤走勢（期現基差見圖內註記，只有最新一期）</h3><div id="chart_trend" class="chart"></div></div>
+    <div class="chart-box"><h3>ADR 折溢價：常規盤 vs 延展時段（口徑見表內標注）</h3><div id="chart_adr" class="chart"></div></div>
+    <div class="chart-box"><h3>美股七巨頭：常規盤漲幅 vs 延展時段漲幅</h3><div id="chart_ah" class="chart"></div></div>
+    <div class="chart-box"><h3>南向資金逐日淨買入（合計；零軸以上=淨流入，以下=淨流出）</h3><div id="chart_south" class="chart"></div></div>
+    <div class="chart-box"><h3>恒指牛熊街貨六日趨勢（舊→新；牛藍/熊紅，判殺牛/殺熊擁擠方向）</h3><div id="chart_cbbc6" class="chart"></div></div>
+    <div class="chart-box"><h3>恒指逐日「開盤跳空」vs「收盤較開盤」（反轉判定口徑：跳空方向與日內方向相反，且兩者幅度均 &gt;30 點）</h3><div id="chart_path" class="chart"></div></div>
+  </div>
+  <div class="briefing">
+<h2>1. 隔夜美股盤後分析</h2>
+
+<!-- auto table marker -->
+<table><thead><tr><th>品種</th><th>常規盤收盤</th><th>漲跌</th><th>漲跌幅</th><th>盤後最新</th><th>盤後漲跌幅</th><th>盤後時點(ET)</th></tr></thead><tbody>
+<tr><td>道瓊斯</td><td>51,983.98</td><td>213.67</td><td>+0.41%</td><td>指數無盤後報價</td><td>—</td><td>Nov 2 04:50PM EST</td></tr>
+<tr><td>標普500</td><td>7,541.40</td><td>-38.67</td><td>-0.51%</td><td>指數無盤後報價</td><td>—</td><td>Nov 2 04:50PM EST</td></tr>
+<tr><td>納斯達克</td><td>25,164.36</td><td>-272.64</td><td>-1.07%</td><td>指數無盤後報價</td><td>—</td><td>Nov 02 06:20PM EST</td></tr>
+<tr><td>NVDA</td><td>202.06</td><td>-2.58</td><td>-1.26%</td><td>204.16</td><td>+1.04%</td><td>Nov 02 07:29PM EST</td></tr>
+<tr><td>AAPL</td><td>338.32</td><td>-6.31</td><td>-1.83%</td><td>329.73</td><td>-2.54%</td><td>Nov 02 07:29PM EST</td></tr>
+<tr><td>MSFT</td><td>507.12</td><td>-14.79</td><td>-2.83%</td><td>509.62</td><td>+0.49%</td><td>Nov 02 07:29PM EST</td></tr>
+<tr><td>GOOGL</td><td>278.99</td><td>-0.85</td><td>-0.30%</td><td>280.55</td><td>+0.56%</td><td>Nov 02 07:29PM EST</td></tr>
+<tr><td>AMZN</td><td>245.63</td><td>5.28</td><td>+2.20%</td><td>247.00</td><td>+0.56%</td><td>Nov 02 07:29PM EST</td></tr>
+<tr><td>META</td><td>606.73</td><td>-8.26</td><td>-1.34%</td><td>609.30</td><td>+0.42%</td><td>Nov 02 07:29PM EST</td></tr>
+<tr><td>TSLA</td><td>403.82</td><td>4.01</td><td>+1.00%</td><td>403.89</td><td>+0.02%</td><td>Nov 02 07:29PM EST</td></tr>
+<tr><td>板塊:科技</td><td>174.22</td><td>-5.29</td><td>-2.95%</td><td>174.68</td><td>+0.26%</td><td>Nov 02 07:28PM EST</td></tr>
+<tr><td>板塊:金融</td><td>57.56</td><td>1.05</td><td>+1.86%</td><td>57.57</td><td>+0.01%</td><td>Nov 02 07:27PM EST</td></tr>
+<tr><td>板塊:能源</td><td>67.25</td><td>-2.77</td><td>-3.96%</td><td>67.58</td><td>+0.49%</td><td>Nov 02 07:26PM EST</td></tr>
+<tr><td>板塊:可選消費</td><td>118.16</td><td>2.78</td><td>+2.41%</td><td>118.54</td><td>+0.32%</td><td>Nov 02 07:13PM EST</td></tr>
+<tr><td>板塊:工業</td><td>169.71</td><td>2.31</td><td>+1.38%</td><td>170.07</td><td>+0.21%</td><td>Nov 02 07:04PM EST</td></tr>
+<tr><td>板塊:必需消費</td><td>90.83</td><td>1.41</td><td>+1.58%</td><td>91.01</td><td>+0.20%</td><td>Nov 02 07:27PM EST</td></tr>
+<tr><td>板塊:公用事業</td><td>43.67</td><td>0.24</td><td>+0.55%</td><td>43.78</td><td>+0.25%</td><td>Nov 02 07:29PM EST</td></tr>
+<tr><td>板塊:醫療保健</td><td>184.60</td><td>-0.27</td><td>-0.15%</td><td>185.34</td><td>+0.40%</td><td>Nov 02 07:26PM EST</td></tr>
+<tr><td>板塊:材料</td><td>53.67</td><td>0.93</td><td>+1.76%</td><td>53.80</td><td>+0.24%</td><td>Nov 02 07:14PM EST</td></tr>
+<tr><td><strong>標普500期貨（ES）</strong>（連續報價，覆蓋盤后與亞洲時段）</td><td>7,589.45</td><td>14.95</td><td>+0.20%</td><td>不適用（本身就是連續價）</td><td>—</td><td>2026-11-03 08:29:53（北京時間）</td></tr>
+<tr><td><strong>納指100期貨（NQ）</strong>（連續報價，覆蓋盤后與亞洲時段）</td><td>28,240.17</td><td>112.67</td><td>+0.40%</td><td>不適用（本身就是連續價）</td><td>—</td><td>2026-11-03 08:30:02（北京時間）</td></tr>
+<tr><td><strong>道瓊斯期貨（YM）</strong>（連續報價，覆蓋盤后與亞洲時段）</td><td>52,173.26</td><td>40.26</td><td>+0.08%</td><td>不適用（本身就是連續價）</td><td>—</td><td>2026-11-03 08:29:53（北京時間）</td></tr>
+<tr><td><strong>VIX 期貨（VX）</strong>（連續報價，覆蓋盤后與亞洲時段）</td><td>20.25</td><td>-0.13</td><td>-0.64%</td><td>不適用（本身就是連續價）</td><td>—</td><td>2026-11-03 08:27:31（北京時間）</td></tr>
+<tr><td><strong>富時A50期貨（A50）</strong>（連續報價，覆蓋盤后與亞洲時段）</td><td>12,811.00</td><td>-52.00</td><td>-0.40%</td><td>不適用（本身就是連續價）</td><td>—</td><td>2026-11-03 05:14:58（北京時間）</td></tr>
+</tbody></table>
+
+<blockquote>比較口徑：期指（ES/NQ/YM）報的是<strong>期貨点位</strong>，與同名現貨指數点位不同（NQ=納指100 E-mini，不是納斯達克綜合指數 IXIC；本表 IXIC 與 NQ 相差数千点属正常），两者只能比<strong>涨跌幅方向</strong>，不能比点位高低。</blockquote>
+
+<blockquote>AH 列時間戳分布：after_hours=25；after_hours 為<strong>上一交易日 ET 16:00–20:00 的盤後終值</strong>，可作隔夜指向（若美股今日尚未收市，今日盤後要等明早才有）。</blockquote>
+<!-- auto table marker -->
+
+<p><strong>結論：美股常規盤呈現「道指領漲、納指領跌」的分化格局，科技權重股普遍下挫；盤後時段（截至 19:31 ET 進行中快照）科技股多數反彈，但蘋果顯著走弱，期指整體微升，對港股開盤構成輕微正向傳導，惟方向性尚待確認。</strong></p>
+
+<ul>
+<li>三大指數常規盤收盤：道瓊斯 +0.41%、標普500 -0.51%、納斯達克 -1.07%。</li>
+<li>板塊層面：科技（XLK）常規盤 -2.95%，盤後 +0.26%；金融（XLF）常規盤 +1.86%，盤後持平；能源（XLE）常規盤 -3.96%，盤後 +0.49%；可選消費（XLY）常規盤 +2.41%，盤後 +0.32%。</li>
+<li>七巨頭常規盤全線下跌（NVDA -1.26%、AAPL -1.83%、MSFT -2.83%、GOOGL -0.30%、META -1.34%），僅 AMZN +2.20%、TSLA +1.00% 上漲。盤後除 AAPL -2.54% 延續跌勢外，其餘均轉紅（NVDA +1.04%、MSFT +0.49%、GOOGL +0.56%、AMZN +0.56%、META +0.42%），常規盤與盤後方向明顯背離。</li>
+<li>期指指向（08:30 HKT）：ES +0.20%、NQ +0.40%、YM +0.08%，VIX 期貨 -0.64%，A50 -0.40%。夜期與期指同向偏多，但 A50 走弱顯示對中資資產謹慎。</li>
+<li>傳導判斷：美股盤後科技反彈利好港股科網開盤情緒，但 AAPL 盤後重挫、A50 下跌、南向資金連續流出（見模組 5）構成壓制，預期港股高開後上行動能受限。</li>
+</ul>
+
+<h2>2. 宏觀與資產</h2>
+<p><strong>結論：長端利率維持高位且曲線陡峭化（10Y-3M +91.2bp，非倒掛），美元指數微跌，黃金原油震盪，VIX 期貨回落顯示恐慌情緒緩和，但現貨 VIX 仍處 21 附近。</strong></p>
+
+<ul>
+<li>美債收益率：10Y 4.894%、5Y 4.693%、3M 3.982%，10Y-3M 利差 +91.2bp，長短利差為正斜率，<strong>不可稱「倒掛」</strong>；2Y 數據暫缺，無法判斷 2s10s。</li>
+<li>美元指數 DXY 101.745，-0.13%（/pct，as_of 2026-11-02）。</li>
+<li>WTI 原油 96.263，-0.20%；COMEX 黃金 3,968.34，-0.03%。</li>
+<li>VIX 現貨 21.15（+8.91%，as_of 2026-11-02），VIX 期貨 20.25（-0.64%），<strong>以期貨為盤後方向代理</strong>，顯示短期恐慌情緒回落。</li>
+<li>VHSI 本期數據暫缺。</li>
+</ul>
+
+<h2>3. ADR 盤前折價</h2>
+
+<!-- auto table marker -->
+<table><thead><tr><th>股票</th><th>ADR常規收盤(USD)</th><th>ADS:普通股</th><th>折算(HKD/普通股)</th><th>折溢價(常規盤)</th><th>ADR盤後(USD)</th><th>盤後折算</th><th>盤後折溢價</th><th>港股參考收(HKD)(來源)</th></tr></thead><tbody>
+<tr><td>騰訊控股</td><td>50.38</td><td>1:1</td><td>395.30</td><td>+0.79%</td><td>50.26</td><td>394.36</td><td>+0.55%</td><td>392.20（tencent_daily_k[2026-11-02]）</td></tr>
+<tr><td>阿里巴巴-W</td><td>101.50</td><td>1:8</td><td>99.55</td><td>+0.10%</td><td>101.89</td><td>99.93</td><td>+0.49%</td><td>99.45（tencent_daily_k[2026-11-02]）</td></tr>
+<tr><td>美團-W</td><td>18.75</td><td>1:2</td><td>73.56</td><td>+0.70%</td><td>18.82</td><td>73.83</td><td>+1.07%</td><td>73.05（tencent_daily_k[2026-11-02]）</td></tr>
+<tr><td>京東集團-SW</td><td>26.30</td><td>1:2</td><td>103.18</td><td>+1.55%</td><td>26.28</td><td>103.12</td><td>+1.49%</td><td>101.60（tencent_daily_k[2026-11-02]）</td></tr>
+<tr><td>百度集團-SW</td><td>76.90</td><td>1:8</td><td>75.42</td><td>-0.30%</td><td>77.07</td><td>75.59</td><td>-0.08%</td><td>75.65（tencent_daily_k[2026-11-02]）</td></tr>
+<tr><td>網易-S</td><td>115.49</td><td>1:5</td><td>181.23</td><td>+2.10%</td><td>115.17</td><td>180.73</td><td>+1.82%</td><td>177.50（tencent_daily_k[2026-11-02]）</td></tr>
+<tr><td>拼多多</td><td>暫缺</td><td>1:4</td><td>暫缺</td><td>—</td><td>—</td><td>—</td><td>—</td><td>無港股對標</td></tr>
+</tbody></table>
+
+<blockquote>USDHKD = 7.8463（08:30:28，中間價口徑）；折算價 = ADR(USD) × USDHKD ÷ (ADS:普通股比率)，比率随拆股變化（騰訊1:1、阿里1:8、美團1:2、京東1:2、百度1:8、網易1:5），拆合股後需核對 config.ADR_MAP.ratio。拼多多無港股對標，僅作中概代理，不計折溢價。</blockquote>
+<!-- auto table marker -->
+
+<p><strong>結論：六檔核心 ADR 同口徑比較下，常規盤平均溢價 +0.82% → 盤後平均溢價 +0.89%，變化 +0.067pp，</strong>基本持平<strong>（變化不足 0.15pp），整體折溢價結構穩定，未見明顯擴大或收窄；拼多多無港股對標，不計入均值。</strong></p>
+
+<ul>
+<li>騰訊（TCEHY）：常規盤溢價 +0.79%→ 盤後 +0.55%，溢價收窄 0.24pp。</li>
+<li>阿里巴巴（BABA）：常規盤 +0.10% → 盤後 +0.49%，溢價擴大 0.39pp。</li>
+<li>美團（MPNGY）：常規盤 +0.70% → 盤後 +1.07%，溢價擴大 0.37pp（OTC 無正式盤後，數值僅供參考）。</li>
+<li>京東（JD）：常規盤 +1.55% → 盤後 +1.49%，溢價微收窄。</li>
+<li>百度（BIDU）：常規盤折價 -0.30%（即溢價） → 盤後 -0.08%，溢價收窄。</li>
+<li>網易（NTES）：常規盤 +2.10% → 盤後 +1.82%，溢價收窄。</li>
+<li>KWEB 盤後 0.00%、FXI 盤後 +0.12%，中概整體盤後企稳。</li>
+</ul>
+
+<h2>4. 夜期與期指</h2>
+
+<!-- auto table marker -->
+<table><thead><tr><th>項目</th><th>數值</th></tr></thead><tbody>
+<tr><td>恒指期貨最新</td><td>23,537.48（182.48 / +0.78%）</td></tr>
+<tr><td>期貨數據時點</td><td>2026-11-03 02:59:50</td></tr>
+<tr><td>恒指現貨收盤</td><td>23,393.32（+0.42%，as_of 2026-11-02）</td></tr>
+<tr><td>期現基差</td><td>+144.16 點</td></tr>
+<tr><td>持倉量(OI)</td><td>恒指期貨未平倉合約(OI)無確認的免費字段，本期暫缺</td></tr>
+</tbody></table>
+<!-- auto table marker -->
+
+<p><strong>結論：恒指期貨夜盤收 23,537（+0.78%），較現貨收盤 23,393 升水 144 點，隱含高開約 144 點，OI 數據暫缺。</strong></p>
+
+<ul>
+<li>期貨最新 23,537.48（02:59 HKT），現貨收盤 23,393.32，基差 +144.16 點。</li>
+<li>升水幅度相當於近 5 日平均振幅 289 點的 0.5 倍，屬中等跳空。</li>
+<li>對今日開盤指向：夜期升水支撐高開，但升水已充分反映美股盤後正向變化，開盤後需關注是否回補基差或繼續擴大。</li>
+</ul>
+
+<h2>5. 南向資金</h2>
+
+<!-- auto table marker -->
+<table><thead><tr><th>交易日</th><th>滬港股通</th><th>深港股通</th><th>合計</th><th>恒指漲跌</th></tr></thead><tbody>
+<tr><td>2026-10-20</td><td>-8.49</td><td>-8.74</td><td>-17.23</td><td>-1.32%</td></tr>
+<tr><td>2026-10-21</td><td>-22.98</td><td>-21.37</td><td>-44.35</td><td>-0.90%</td></tr>
+<tr><td>2026-10-22</td><td>-32.25</td><td>-59.93</td><td>-92.18</td><td>-3.03%</td></tr>
+<tr><td>2026-10-23</td><td>-25.99</td><td>9.29</td><td>-16.70</td><td>+0.69%</td></tr>
+<tr><td>2026-10-26</td><td>-7.32</td><td>-13.44</td><td>-20.75</td><td>+0.51%</td></tr>
+<tr><td>2026-10-27</td><td>-9.00</td><td>-3.38</td><td>-12.38</td><td>-0.73%</td></tr>
+<tr><td>2026-10-28</td><td>0.56</td><td>-8.60</td><td>-8.04</td><td>+0.23%</td></tr>
+<tr><td>2026-10-29</td><td>7.82</td><td>-41.40</td><td>-33.59</td><td>-0.59%</td></tr>
+<tr><td>2026-10-30</td><td>-22.61</td><td>-12.98</td><td>-35.60</td><td>+1.46%</td></tr>
+<tr><td>2026-11-02</td><td>-28.37</td><td>-16.32</td><td>-44.69</td><td>+0.42%</td></tr>
+</tbody></table>
+
+<blockquote>口徑：億元人民幣（東財 datacenter 淨買入口徑，百萬元÷100）（幣種未逐一核實，見 README 已知限制）；源：eastmoney_datacenter_RPT_MUTUAL_DEAL_HISTORY；本表與下方南向圖<strong>同一窗口</strong>（近 10 個交易日）。</blockquote>
+<!-- auto table marker -->
+
+<p><strong>結論：11/2 單日淨流出 44.69 億人民幣，滬股通 -28.37 億、深股通 -16.32 億；連續 10 個交易日淨流出 5 日累計流出 134.3 億，承接力明顯偏弱。</strong></p>
+
+<ul>
+<li>歷史序列顯示自 10/20 起未曾單日轉正流入，屬罕見連續流出區間。</li>
+<li>風險提示：南向連續流出為高開低走、反彈乏力的關鍵背景因子（見）。</li>
+</ul>
+
+<h2>6. 權重板塊速覽</h2>
+
+<!-- auto table marker -->
+<table><thead><tr><th>股票</th><th>收盤</th><th>漲跌幅</th><th>成交額(億港元)</th><th>成交量(股)</th></tr></thead><tbody>
+<tr><td>小米集團-W(01810)</td><td>28.100</td><td>+6.12%</td><td>75.4</td><td>270,210,653</td></tr>
+<tr><td>快手-W(01024)</td><td>27.440</td><td>+3.47%</td><td>9.4</td><td>34,374,535</td></tr>
+<tr><td>阿里巴巴-W(09988)</td><td>99.450</td><td>+2.47%</td><td>62.8</td><td>63,384,125</td></tr>
+<tr><td>騰訊控股(00700)</td><td>392.200</td><td>+2.24%</td><td>88.8</td><td>22,621,767</td></tr>
+<tr><td>美團-W(03690)</td><td>73.050</td><td>+2.02%</td><td>25.1</td><td>34,295,830</td></tr>
+<tr><td>香港交易所(00388)</td><td>372.800</td><td>+1.47%</td><td>12.4</td><td>3,318,356</td></tr>
+<tr><td>安踏體育(02020)</td><td>75.400</td><td>+1.41%</td><td>4.0</td><td>5,260,146</td></tr>
+<tr><td>京東集團-SW(09618)</td><td>101.600</td><td>+1.20%</td><td>5.1</td><td>5,026,908</td></tr>
+<tr><td>中國平安(02318)</td><td>50.300</td><td>+1.13%</td><td>26.5</td><td>52,286,361</td></tr>
+<tr><td>中國移動(00941)</td><td>80.250</td><td>+0.31%</td><td>16.3</td><td>20,246,052</td></tr>
+<tr><td>友邦保險(01299)</td><td>75.400</td><td>+0.00%</td><td>27.3</td><td>35,973,851</td></tr>
+<tr><td>百度集團-SW(09888)</td><td>75.650</td><td>-0.07%</td><td>11.7</td><td>15,598,496</td></tr>
+<tr><td>創科實業(00669)</td><td>132.400</td><td>-0.68%</td><td>6.2</td><td>4,638,434</td></tr>
+<tr><td>中國海洋石油(00883)</td><td>24.520</td><td>-0.73%</td><td>36.5</td><td>149,525,071</td></tr>
+<tr><td>建設銀行(00939)</td><td>10.140</td><td>-1.17%</td><td>32.4</td><td>317,204,283</td></tr>
+<tr><td>滙豐控股(00005)</td><td>133.700</td><td>-1.47%</td><td>26.0</td><td>19,527,696</td></tr>
+<tr><td>工商銀行(01398)</td><td>7.775</td><td>-1.52%</td><td>21.2</td><td>270,017,737</td></tr>
+<tr><td>中國銀行(03988)</td><td>5.860</td><td>-4.64%</td><td>23.7</td><td>397,888,284</td></tr>
+</tbody></table>
+
+<blockquote>恒指整市成交額：2026-11-02 為 2,048 億港元；量能縮放請对比 hsi_history 逐日 amount_yi_hkd（個股成交額與整市口徑不同，勿混用）。</blockquote>
+<!-- auto table marker -->
+
+<p><strong>結論：科網板塊受 ADR 溢價穩定、美股盤後反彈支撐，預期高開企稳；金融股受美股金融板塊強勢帶動但港銀股昨日普跌，開盤分化；內房、消費缺乏明顯催化劑，跟隨大盤震盪。</strong></p>
+
+<ul>
+<li>科網：騰訊、阿里、美團、小米（1810 +6.12%）昨日領漲，ADR 盤後溢價持穩，KWEB/FXI 盤後企稳，高開後關注 23,540 附近阻力（見模組 10）。</li>
+<li>金融：美股 XLF +1.86%，但滙控（5 -1.47%）、三大行（939/1398/3988 全跌）、友邦（1299 平）昨日走弱，平安（2318 +1.13%）相對抗跌，開盤或呈現「外強內弱」分化。</li>
+<li>能源：中海油（883 -0.73%）跟隨油價震盪。</li>
+<li>消費：美團（3690 +2.03%）、安踏（2020 +1.41%）昨日領漲，ADR 盤後溢價擴大，短線動能較佳。</li>
+</ul>
+
+<h2>7. 港股今日焦點</h2>
+<p><strong>結論：亞太市場普遍偏軟，日經 -0.33%（已收盤）、韓國 -3.00%（今日盤中截至 00:29 UTC）、台灣 -2.49%（10/30 收盤，數據陳舊）；A 股三大指數今日盤中集體上漲（上證 +1.08%、深證 +1.63%、創業板 +1.87%），內資風險偏好修復對港股形成支撐。</strong></p>
+
+<ul>
+<li>重點觀察（推測）：</li>
+</ul>
+<p>1. 恒指高開後能否站上 23,540（近 5 日高點/箱體上沿），突破則指向 23,850 熊證重貨帶。</p>
+<p>2. 南向資金連續流出能否緩和，若單日轉正流入將顯著提升高開高走概率。</p>
+<p>3. 科網權重股（700/9988/3690/1810）成交額能否維持 80-90 億港元水平，量能萎縮則傾向區間震盪。</p>
+
+<h2>8. CCASS 核心權重持倉變動（精簡版）</h2>
+
+<!-- auto table marker -->
+<table><thead><tr><th>股票</th><th>參與者（ID）</th><th>持股(股)</th><th>增減(股)</th><th>增減%</th><th>佔比</th></tr></thead><tbody>
+<tr><td>00700</td><td>CITIBANK N.A.（C00010）｜花旗（代客通道）</td><td>598,665,179</td><td>-2,894,329</td><td>-0.48%</td><td>6.58%</td></tr>
+<tr><td>00700</td><td>THE HONGKONG AND SHANGHAI BANKING（C00019）｜匯豐（代客通道）</td><td>2,920,062,519</td><td>+1,798,821</td><td>+0.06%</td><td>32.11%</td></tr>
+<tr><td>00700</td><td>MORGAN STANLEY HONG KONG SECURITIES LTD（B01274）｜摩根士丹利</td><td>314,792,670</td><td>-1,102,941</td><td>-0.35%</td><td>3.46%</td></tr>
+<tr><td>00700</td><td>GOLDMAN SACHS (ASIA) SECURITIES LTD（B01451）｜高盛</td><td>364,676,366</td><td>-952,291</td><td>-0.26%</td><td>4.01%</td></tr>
+<tr><td>09988</td><td>CITIBANK N.A.（C00010）｜花旗（代客通道）</td><td>2,722,437,027</td><td>+4,734,277</td><td>+0.17%</td><td>13.67%</td></tr>
+<tr><td>09988</td><td>THE HONGKONG AND SHANGHAI BANKING（C00019）｜匯豐（代客通道）</td><td>6,498,480,834</td><td>-4,150,281</td><td>-0.06%</td><td>32.65%</td></tr>
+<tr><td>09988</td><td>CHINA SECURITIES DEPOSITORY AND CLEARING（A00004）｜中國結算（港股通·深通道）</td><td>973,599,930</td><td>-4,075,474</td><td>-0.42%</td><td>4.89%</td></tr>
+<tr><td>09988</td><td>CHINA SECURITIES DEPOSITORY AND CLEARING（A00003）｜中國結算（港股通·滬通道）</td><td>963,107,435</td><td>-3,997,190</td><td>-0.41%</td><td>4.83%</td></tr>
+<tr><td>03690</td><td>THE HONGKONG AND SHANGHAI BANKING（C00019）｜匯豐（代客通道）</td><td>2,035,633,895</td><td>-54,609,412</td><td>-2.61%</td><td>32.96%</td></tr>
+<tr><td>03690</td><td>STANDARD CHARTERED BANK (HONG KONG) LTD（C00039）｜渣打（代客通道）</td><td>189,233,826</td><td>-5,015,074</td><td>-2.58%</td><td>3.06%</td></tr>
+<tr><td>03690</td><td>CITIBANK N.A.（C00010）｜花旗（代客通道）</td><td>476,885,145</td><td>+3,223,628</td><td>+0.68%</td><td>7.72%</td></tr>
+<tr><td>03690</td><td>BANK OF CHINA (HONG KONG) LTD（C00033）</td><td>115,053,984</td><td>+2,017,156</td><td>+1.78%</td><td>1.86%</td></tr>
+<tr><td>00005</td><td>THE HONGKONG AND SHANGHAI BANKING（C00019）｜匯豐（代客通道）</td><td>1,652,409,118</td><td>-1,783,942</td><td>-0.11%</td><td>9.64%</td></tr>
+<tr><td>00005</td><td>UBS SECURITIES HONG KONG LTD（B01161）｜UBS</td><td>211,789,488</td><td>+860,500</td><td>+0.41%</td><td>1.23%</td></tr>
+<tr><td>00005</td><td>CHINA SECURITIES DEPOSITORY AND CLEARING（A00003）｜中國結算（港股通·滬通道）</td><td>1,432,064,091</td><td>+647,025</td><td>+0.04%</td><td>8.35%</td></tr>
+<tr><td>00005</td><td>CHINA SECURITIES DEPOSITORY AND CLEARING（A00004）｜中國結算（港股通·深通道）</td><td>96,642,603</td><td>-579,200</td><td>-0.60%</td><td>0.56%</td></tr>
+<tr><td>00939</td><td>THE HONGKONG AND SHANGHAI BANKING（C00019）｜匯豐（代客通道）</td><td>34,048,055,630</td><td>+90,648,909</td><td>+0.27%</td><td>14.16%</td></tr>
+<tr><td>00939</td><td>CHINA SECURITIES DEPOSITORY AND CLEARING（A00004）｜中國結算（港股通·深通道）</td><td>5,043,011,190</td><td>-34,248,000</td><td>-0.68%</td><td>2.09%</td></tr>
+<tr><td>00939</td><td>CITIBANK N.A.（C00010）｜花旗（代客通道）</td><td>8,194,808,797</td><td>-31,468,951</td><td>-0.38%</td><td>3.40%</td></tr>
+<tr><td>00939</td><td>UBS SECURITIES HONG KONG LTD（B01161）｜UBS</td><td>1,095,574,842</td><td>+22,702,106</td><td>+2.12%</td><td>0.45%</td></tr>
+<tr><td>01398</td><td>CHINA SECURITIES DEPOSITORY AND CLEARING（A00004）｜中國結算（港股通·深通道）</td><td>6,396,100,934</td><td>+25,037,000</td><td>+0.39%</td><td>7.36%</td></tr>
+<tr><td>01398</td><td>BANK OF CHINA (HONG KONG) LTD（C00033）</td><td>1,951,654,455</td><td>-22,943,396</td><td>-1.16%</td><td>2.24%</td></tr>
+<tr><td>01398</td><td>CHINA SECURITIES DEPOSITORY AND CLEARING（A00003）｜中國結算（港股通·滬通道）</td><td>29,083,137,577</td><td>-21,955,007</td><td>-0.07%</td><td>33.50%</td></tr>
+<tr><td>01398</td><td>THE HONGKONG AND SHANGHAI BANKING（C00019）｜匯豐（代客通道）</td><td>24,625,975,874</td><td>+16,604,081</td><td>+0.07%</td><td>28.37%</td></tr>
+<tr><td>00941</td><td>CITIBANK N.A.（C00010）｜花旗（代客通道）</td><td>184,303,392</td><td>-2,654,578</td><td>-1.42%</td><td>0.84%</td></tr>
+<tr><td>00941</td><td>CHINA SECURITIES DEPOSITORY AND CLEARING（A00004）｜中國結算（港股通·深通道）</td><td>855,466,787</td><td>+1,759,500</td><td>+0.21%</td><td>3.94%</td></tr>
+<tr><td>00941</td><td>CHINA SECURITIES DEPOSITORY AND CLEARING（A00003）｜中國結算（港股通·滬通道）</td><td>2,014,205,553</td><td>+687,500</td><td>+0.03%</td><td>9.28%</td></tr>
+<tr><td>00941</td><td>BANK OF CHINA (HONG KONG) LTD（C00033）</td><td>320,000,500</td><td>+472,401</td><td>+0.15%</td><td>1.47%</td></tr>
+<tr><td>02318</td><td>THE HONGKONG AND SHANGHAI BANKING（C00019）｜匯豐（代客通道）</td><td>3,004,626,361</td><td>-17,341,002</td><td>-0.57%</td><td>40.34%</td></tr>
+<tr><td>02318</td><td>CITIBANK N.A.（C00010）｜花旗（代客通道）</td><td>646,108,202</td><td>+6,899,065</td><td>+1.08%</td><td>8.67%</td></tr>
+<tr><td>02318</td><td>CHINA SECURITIES DEPOSITORY AND CLEARING（A00004）｜中國結算（港股通·深通道）</td><td>274,659,792</td><td>+5,693,000</td><td>+2.12%</td><td>3.68%</td></tr>
+<tr><td>02318</td><td>MORGAN STANLEY HONG KONG SECURITIES LTD（B01274）｜摩根士丹利</td><td>140,432,611</td><td>+4,957,879</td><td>+3.66%</td><td>1.88%</td></tr>
+</tbody></table>
+
+<blockquote>差分區間：2026-10-30 → 2026-11-02；此表由程式按兩日快照差分產生，是模塊 8 的信號來源。</blockquote>
+<blockquote>術語口徑：<code>A00003/A00004</code> 均為中國證券登記結算（CSDC），分別是<strong>港股通滬/深兩條結算通道</strong>的托管记录，代表内地投资者经港股通（南向）持有的股份，<strong>不是「北向」</strong>；同一股票出现两行 CSDC 属正常。正文引用增减持时必须带 ID，避免与同名行混淆。</blockquote>
+<!-- auto table marker -->
+
+<p><strong>結論：10/30→11/02 兩日差分顯示，南向資金（中國結算 A00003/A00004）在核心權重股中呈現分化：騰訊 A00003 +57.2 萬股（+0.56%）、阿里 A00003 -399.7 萬股（-0.41%）、A00004 -407.5 萬股（-0.42%）、美團 A00003 +150 萬股（+0.32%）、工行 A00003 -219.6 萬股（-0.08%）、A00004 +250.4 萬股（+0.39%）、中行 A00003 -202.3 萬股（-0.07%）、A00004 -342.5 萬股（-0.68%）、平安 A00004 +569.3 萬股（+2.12%）。整體看，南向在部分龍頭（騰訊、美團、平安）增倉，但在阿里、中行減倉，方向不一。</strong></p>
+
+<ul>
+<li>關鍵變動：</li>
+<li>00700：A00003 +57.2 萬、CITI -289.4 萬、HSBC +179.9 萬。</li>
+<li>09988：A00003 -399.7 萬、A00004 -407.5 萬、CITI +473.4 萬、UBS +367.5 萬。</li>
+<li>03690：HSBC -5,461 萬（-2.61%）、A00003 +149.9 萬、CITI +322.4 萬。</li>
+<li>01398：A00004 +2,503.7 萬、A00003 -219.6 萬、BOCHK -2,294.3 萬。</li>
+<li>02318：A00004 +569.3 萬、CITI +689.9 萬、MS +495.8 萬。</li>
+</ul>
+
+<h2>9. 牛熊證街貨分布分析</h2>
+<p><strong>結論：牛熊街貨比 45.2%：54.8%，熊證佔優；牛證重貨帶 22,400-22,499（距現貨 944 點下方），熊證重貨帶 23,800-23,899（距現貨 456 點上方）；六日街貨雙雙遞增（牛 +13.8%、熊 +17.8%），顯示雙向投機升溫，但熊證增速更快，上方壓力較大。</strong></p>
+
+<ul>
+<li>殺牛/殺熊風險位：回落至 22,450 附近可觸發牛證止損（殺牛）；上破 23,850 可觸發熊證止損（殺熊）。</li>
+<li>總街貨口徑：牛證 5,973 張 vs 熊證 4,699.9 張（/bear_total_oi），單帶口徑熊證重貨帶 1,142.9 > 牛證 933.5，<strong>以程序表格措辭為準：熊證重貨帶在現貨上方 456 點，短期阻力較實；牛證重貨帶在現貨下方 944 點，短期支撐力度一般。</strong></li>
+</ul>
+
+<h2>10. 關鍵支持/阻力位</h2>
+<p><strong>結論：綜合技術位與牛熊重貨帶，阻力依次為 23,538（箱體上沿）、23,543（近 5 日高）、23,850（熊證重貨帶）；支持依次為 23,254（MA10）、23,249（箱體下沿）、23,157（MA5）、22,928（近 5 日低）。</strong></p>
+
+<ul>
+<li>箱體區間 23,249–23,538（/box_high）即為開盤首 30 分鐘關鍵震盪範圍。</li>
+<li>突破 23,543 看 23,850；失守 23,249 看 23,157/22,928。</li>
+</ul>
+
+<h2>11. 開盤預測總結</h2>
+
+<!-- auto table marker -->
+<table><thead><tr><th>派生指標（程式計算，模型不得重算）</th><th>數值</th></tr></thead><tbody>
+<tr><td>七巨頭常規盤漲跌幅均值 %</td><td>-0.62</td></tr>
+<tr><td>七巨頭盤後漲跌幅均值 %</td><td>+0.08</td></tr>
+<tr><td>ADR 正式盤折溢價均值 %</td><td>+0.82</td></tr>
+<tr><td>ADR 盤後折溢價均值 %（覆蓋 6/有盤後之 ADR）</td><td>+0.89</td></tr>
+<tr><td>同口径比較（6 只同時有兩段報價）：常規盤 vs 盤後</td><td>+0.82% vs +0.89%（+0.07pp）</td></tr>
+<tr><td>KWEB 盤後 %</td><td>+0.00</td></tr>
+<tr><td>FXI 盤後 %</td><td>+0.12</td></tr>
+<tr><td>標普期貨 %</td><td>+0.20</td></tr>
+<tr><td>納指期貨 %</td><td>+0.40</td></tr>
+<tr><td>A50 期貨 %</td><td>-0.40</td></tr>
+<tr><td>VIX 期貨 %</td><td>-0.64</td></tr>
+<tr><td>恒指参考收盤（上一交易日）</td><td>23,393.32</td></tr>
+<tr><td>隱含跳空指向（夜期−參考收盤，點）</td><td>+144.2</td></tr>
+<tr><td>指向口徑</td><td>夜期最新 vs 上一交易日現貨收盤＝盤前窗口的隱含跳空指向</td></tr>
+<tr><td>夜期基差（點）</td><td>+144.2</td></tr>
+<tr><td>上一交易日收盤在當日區間位置（0=日低,1=日高）</td><td>0.45</td></tr>
+<tr><td>上一交易日自身路徑（2026-11-02）</td><td>平開高走</td></tr>
+<tr><td>其開盤跳空 / 收盤較開盤（點）</td><td>+7 / +92</td></tr>
+<tr><td>牛證重貨帶相對現貨（點；正=帶在現貨下方，回落可殺牛）</td><td>+944</td></tr>
+<tr><td>熊證重貨帶相對現貨（點；正=帶在現貨上方，上破可殺熊）</td><td>+456</td></tr>
+<tr><td>牛證六日街貨趨勢</td><td>整體增加（中間有回落，+13.8%）</td></tr>
+<tr><td>熊證六日街貨趨勢</td><td>整體增加（中間有回落，+17.8%）</td></tr>
+<tr><td>美債 10Y−3M（bp）</td><td>+91.2</td></tr>
+<tr><td>美債 5Y−10Y（bp）</td><td>-20.1</td></tr>
+<tr><td>美債 2Y（有無）</td><td>暫缺（無法判斷 2s10s）</td></tr>
+<tr><td>曲線狀態（程序判定）</td><td>10Y-3M = +91.2bp，<strong>正斜率（未倒挂）</strong>；正文不得寫「長短利差倒挂」；2Y 缺失 → 2s10s 無法判斷</td></tr>
+<tr><td>阻力階梯（由近到遠）</td><td>23,538（開盤箱体上沿，+145 點）、23,543（近5日最高，+150 點）、23,850（熊證重貨帶(23800-23899)，+456 點）</td></tr>
+<tr><td>支持階梯（由近到遠）</td><td>23,254（MA10，-139 點）、23,249（開盤箱体下沿，-144 點）、23,157（MA5，-237 點）、22,928（近5日最低，-465 點）</td></tr>
+<tr><td>南向 5 日合計（億）</td><td>-134.30</td></tr>
+<tr><td>南向連續天數/方向</td><td>≥10 日流出</td></tr>
+<tr><td>恒指 5 日漲跌幅 %</td><td>+0.78</td></tr>
+<tr><td>現價 vs MA5 %</td><td>+1.02</td></tr>
+<tr><td>近5日平均振幅（點）</td><td>289</td></tr>
+<tr><td>昨日振幅（點）/ 較均值 %</td><td>272 / -5.8</td></tr>
+<tr><td>恒指成交額（億港元）：昨日 / 近5日均</td><td>2,048 / 1,937</td></tr>
+<tr><td>量能比（昨日/近5日均）</td><td>1.06</td></tr>
+<tr><td>隱含跳空 ÷ 近5日平均振幅</td><td>0.50</td></tr>
+<tr><td>開盤方向票（多/空，差值）</td><td>4/1，差 3</td></tr>
+<tr><td>反轉共振計分（0-4）</td><td>2</td></tr>
+<tr><td>震盪共振計分（0-4）</td><td>1</td></tr>
+<tr><td>開盤箱体（程序口徑：参考收盤±0.5×近5日均振幅）</td><td>23,249–23,538</td></tr>
+<tr><td>散戶方向代理投票（≥2 票同向才算方向）</td><td>偏空（正式票 3 票 = {'偏空': 2, '中性': 1}，最大同向 2 票，达到 ≥2 票门槛）</td></tr>
+<tr><td>反向操作方向（记录反指用）</td><td>偏多（反指：做多/避低开）</td></tr>
+<tr><td>杠反 ETF 明细（份額差分就绪前仅作观察）</td><td>口径=units_chg_pct；多方均值 0.0 vs 空方均值 0.0（1 只多 / 2 只空）；计入正式票</td></tr>
+</tbody></table>
+
+<p><strong>散戶擁擠度三代理（程序判讀）：</strong></p>
+
+<ul>
+<li>① 牛熊證街貨占比（與模塊 9 同口径）：牛 45.2% vs 熊 54.8% → 散户偏空（附 bands 求和口径：牛 5,973.0 vs 熊 4,699.9；两个口径定义不同，不是结论翻转）；含发行商对冲、T+1 披露，纯度有限</li>
+<li>② 南向（港股通）最新 -44.69 億、連續 10 日流出 → 散户方向偏空（此为方向票；反向操作方向见表内「反向方向」列）。研报口径提示：南向的反向价值集中在<strong>买端</strong>（大幅流入后表现差），卖端更接近顺向 → 这一票纯度中等，最终胜率以我们自己的样本为准</li>
+<li>③ 杠反 ETF <strong>份額變化</strong>：多方工具 +0.00% vs 空方工具 +0.00%（1 多 / 2 空）→ 散户中性（正式票）</li>
+</ul>
+
+<p><strong>反轉/延續線索（程式按閾值生成）：</strong></p>
+
+<ul>
+<li>ADR 同口径比較（6 只同時有常規盤與延展報價）：常規盤均值 +0.82% vs 延展均值 +0.89% → 基本持平（变化不足 0.15pp），<strong>不得寫「明顯偏負/折價擴大」</strong>；（全樣本 7 只的常規盤均值 +0.82% 口径不同，不可直接對比）</li>
+<li>美股七巨頭常規盤（-）與盤後（+）方向相反 → 隔夜方向未獲盤后確認，高/低開後延續性存疑</li>
+<li>昨日振幅 272 點 < 近5日均值 289 點（波動收縮）→ 容易走出區間震盪，突破後才谈趋势</li>
+<li>南向連續 ≥10 日流出淨流出（5 日合計 -134.30 億）→ 承接力弱，反彈高度受限（高開低走概率上升）</li>
+<li>利率曲線：10Y-3M +91.2bp 為正 → 無「倒挂」一说（2Y 暫缺，2s10s 不判）</li>
+</ul>
+
+<p><strong>口徑與閾值（可复核）</strong></p>
+<ul>
+<li><code>開盤方向票</code>：A50 / ES / NQ / ADR延展时段均值 / KWEB / FXI 六个指标各自按符号投票；<code>差值</code>＝|多票−空票|，差值 ≤1 记 1 分（震荡计分）。</li>
+<li><code>隱含跳空</code>：仅在 <code>timing.is_pre_open=true</code> 时计算（夜期−港股参考收盤）；否则一律「暫缺」——非盘前窗时期货与现货同为当日数据，其差只是<strong>期现基差</strong>，不是开盘指向。</li>
+<li><code>隱含跳空 ÷ 近5日平均振幅</code> < 0.5 记 1 分（跳空不足以形成单边）。</li>
+<li><code>昨日振幅 < 近5日均值</code>（波动收缩）记 1 分；<code>恒指成交額 < 0.9×近5日均量</code>（缩量）记 1 分。两者构成震荡计分的其余两票。</li>
+<li><code>反轉共振計分</code>：①七巨头常规盘与延展时段方向相反 ②上一交易日收在区间极端位置（≤0.15 或 ≥0.85）③<strong>牛/熊证重货带落在现货 ±250 点内</strong>（这是「可触发距离」的明确阈值；超出 250 点只作背景、不计分也不计走向票）④南向连续 ≥3 日净流出或流入。每条 1 分。</li>
+<li><code>prob</code> 的口径：＝<code>path_probs[intraday]</code>，即<strong>基准情景那条路径</strong>的概率；要表达「低开/高开的总概率」请另外把两条相加写出来（例：低開高走 0.25 + 低開低走 0.40 = 0.65）。</li>
+<li>利率曲线只有<strong>当期水平</strong>（没有前值序列）→ 不得写「陡峭化/平坦化」这类变化判断，只能写正斜率/倒挂与利差水平；2Y 缺失时 2s10s 不判。</li>
+<li>非 <code>pre_open</code> 时窗：<strong>任何路径的触发/失效条件都不得引用夜期基差</strong>（那时夜期与现货同为当日数据，差值只是基差）；引用为「暫缺」的指标（如隱含跳空）也不得写进触发条件。</li>
+<li>震盪計分 0 ＝ 缺乏箱体拉锯证据（日内容易走单边），<strong>不等于趋势一定延续</strong>；反轉分高时提示方向可能反覆（例如低開後低開高走）。</li>
+<li>路径判定口径（回填也用同一口径）：<code>|開盤−前收| ≤30 點</code>＝平開/區間震盪；<code>|收盤−開盤| ≤30 點</code>＝日內無方向（區間震盪）；<code>>120 點</code> 才记明显单边。</li>
+<li>散戶方向代理投票（≥2 张<strong>正式票</strong>同向才算方向，否则中性不下注）：①牛熊證街貨<strong>占比</strong>（与模块 9 同口径；注意它与「重货带 bands 求和」是两个不同口径，数字不同不是结论翻转）②南向港股通（纯度中等，研报称反向价值集中在买端）③杠反 ETF（<strong>份额差分就绪前只观察、不计入正式票</strong>）。表内「反向操作方向」列才是反指要做的那一边，别把方向票当操作信号。</li>
+</ul>
+
+<p><strong>五條開盤路徑 + 中性背景的證據骨架（程序側，概率由模型填）：</strong></p>
+
+<table><thead><tr><th>路徑</th><th>開盤方向證據（程序側）</th><th>日內走向證據（程序側）</th><th>概率傾向（模型填）</th></tr></thead><tbody>
+<tr><td>高開高走</td><td>多頭開盤票 5：夜期隱含跳空 +144.20、納指期貨 +0.40、標普期貨 +0.20、ADR 盤後均值折溢價 +0.89、FXI 盤後 +0.12</td><td>上行日內票 1：七巨頭盤後均值轉漲</td><td>__</td></tr>
+<tr><td><strong>高開低走（反轉）</strong></td><td>多頭開盤票 5：夜期隱含跳空 +144.20、納指期貨 +0.40、標普期貨 +0.20、ADR 盤後均值折溢價 +0.89、FXI 盤後 +0.12</td><td>下行日內票 1：南向連續 ≥10 日流出</td><td>__</td></tr>
+<tr><td><strong>低開高走（反轉）</strong></td><td>空頭開盤票 1：A50期貨 -0.40</td><td>上行日內票 1：七巨頭盤後均值轉漲</td><td>__</td></tr>
+<tr><td>低開低走</td><td>空頭開盤票 1：A50期貨 -0.40</td><td>下行日內票 1：南向連續 ≥10 日流出</td><td>__</td></tr>
+<tr><td><strong>區間震盪（箱體拉鋸／平開）</strong></td><td>無明確開盤指向：昨日振幅 272 點 < 近5日均值 289 點、近5日平均振幅 289 點（約為箱體可用寬度）</td><td>雙向皆無持續動力（上行票 1 vs 下行票 1）</td><td>__</td></tr>
+<tr><td>中性/背景（<strong>不計入走向票</strong>）</td><td>熊證重貨帶在現貨上方 456 點（距離較遠，<strong>不計入走向票</strong>）、牛證重貨帶在現貨下方 944 點（距離較遠，<strong>不計入走向票</strong>）</td><td>—（不构成触发位，只是结构背景）</td><td>__</td></tr>
+</tbody></table>
+
+<blockquote>反轉共振計分 2/4；震盪共振計分 1/4（開盤票差 3、昨日振幅/近5日均值 -5.8%、量能/近5日 1.06 倍）。五條路徑的概率之和應≈100%；反轉＝高開低走 或 低開高走；區間震盪要寫出箱體上下沿（可用「参考收盤 ± 近5日平均振幅的一半」交叉校验模块 10 的支持阻力位）。</blockquote>
+<!-- auto table marker -->
+
+<p><strong>結論：預測 2026-11-03 高開（缺口 100~180 點），日內以「區間震盪」概率最高（40%），次為「高開低走」（30%），反轉總概率 40%，震盪概率 40%。</strong></p>
+
+<ul>
+<li><strong>高開高走（15%）</strong>：需夜期升水維持、南向資金單日轉流入、開盤 30 分鐘放量突破 23,543 並站穩。</li>
+<li><strong>高開低走（30%）</strong>：高開衝頂 23,540 附近遇阻（箱體上沿/近 5 日高），南向連續流出、波動收縮（昨日振幅 272 < 近 5 日均值 289）、美股七巨頭常規盤與盤後方向相反、ADR 溢價基本持平無新增增量，回落測試 23,250 箱體下沿/MA10。確認信號：開盤 30 分鐘成交額低於 50 億港元、恒指轉綠。失效：強勢收復 23,543 並放量。</li>
+<li><strong>低開高走（5%）</strong>：概率極低，除非夜期期指急挫（現無跡象）。</li>
+<li><strong>低開低走（5%）</strong>：概率極低。</li>
+<li><strong>區間震盪（40%）</strong>：開盤報 23,530-23,540 即在箱體上沿，上下沿分別為 23,538/23,249，振幅約 289 點。成立條件：開盤方向票多空接近平衡（ 4 vs down 1 但隱含跳空 0.5×平均振幅）、隱含跳空小於近 5 日平均振幅 0.5 倍、昨日振幅收縮、成交額未顯著放大。確認信號：開盤 30 分鐘在 23,250-23,540 窄幅整理。失效：單邊突破箱體並放量。</li>
+</ul>
+
+<ul>
+<li>反轉風險評分 2（≥2），明確指出「反轉（高開低走）概率上升」，引用線索：南向連續 ≥10 日流出、美股常規盤與盤後方向相反、昨日振幅收縮、ADR 同口徑基本持平。</li>
+<li>震盪評分 1（<2），但箱體邏輯自洽，給予 40% 概率。</li>
+</ul>
+
+<p><strong>今日重點觀察清單：</strong></p>
+<p>1. 開盤缺口幅度與成交額：高開 144 點對應箱體上沿，若成交額 < 50 億港元則傾向震盪/回落。</p>
+<p>2. 南向資金單日向向：連續 10 日流出能否終結，轉正為多頭關鍵確認。</p>
+<p>3. 科網權重股（700/9988/3690/1810）分時走勢：能否帶動指數突破 23,543。</p>
+<p>4. 熊證重貨帶 23,850 吸籌情況：若早盤快速逼近則殺熊動能強。</p>
+<p>5. A50 期貨與人民幣匯率：A50 回升、離岸人民幣走強將增強做多信心。</p>
+
+<p>【預測】direction=高開; ~180; intraday=區間震盪; path_probs=高開高走:0.15,高開低走:0.30,低開高走:0.05,低開低走:0.05,區間震盪:0.40; ; ; ; ; ; key_signal=night_futures</p>
+  </div>
+  <p class="note">本簡報由自動數據採集與模型生成，僅供研究參考，不構成投資建議。</p>
+</div>
+<script>
+echarts.init(document.getElementById('chart_street')).setOption({"tooltip": {"trigger": "axis", "axisPointer": {"type": "shadow"}, "formatter": "function(ps){var s='';ps.forEach(function(p){if(p.value!==0){s+=p.marker+p.seriesName+': '+Math.abs(p.value)+'<br>';}});return s||'該區間無街貨';}"}, "legend": {"data": ["牛證街貨", "熊證街貨"], "top": 0}, "grid": {"left": 80, "right": 80, "top": 32, "bottom": 40}, "xAxis": {"type": "value", "name": "街貨量", "axisLabel": {"formatter": "function(v){return Math.abs(v);}"}}, "yAxis": {"type": "category", "data": ["24400-24499", "24300-24399", "24200-24299", "24100-24199", "24000-24099", "23900-23999", "23800-23899", "23700-23799", "23600-23699", "23500-23599", "23400-23499", "23300-23399", "23200-23299", "23100-23199", "23000-23099", "22900-22999", "22800-22899", "22700-22799", "22600-22699", "22500-22599", "22400-22499", "22300-22399", "22200-22299"], "name": "收回價區間", "inverse": true, "axisLabel": {"interval": 0, "fontSize": 10}}, "series": [{"name": "牛證街貨", "type": "bar", "data": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 381.0, 97.5, 528.0, 914.4, 596.4, 666.2, 916.2, 933.5, 620.9, 318.9], "itemStyle": {"color": "#2563EB"}, "stack": "s", "markLine": {"silent": true, "symbol": "none", "lineStyle": {"color": "#111827", "type": "dashed", "width": 1}, "label": {"formatter": "現貨 23,393（落在 23300-23399 檔，線畫在檔位中心）", "position": "insideEndTop"}, "data": [{"yAxis": "23300-23399"}]}}, {"name": "熊證街貨", "type": "bar", "data": [-112.7, -136.2, -353.6, -154.6, -908.2, -378.4, -1142.9, -406.3, -507.5, -599.5, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0], "itemStyle": {"color": "#DC2626"}, "stack": "s"}]});
+echarts.init(document.getElementById('chart_trend')).setOption({"tooltip": {"trigger": "axis"}, "legend": {"data": ["恒指（左轴）", "恒生科技（右轴）"], "top": 0}, "grid": {"left": 60, "right": 66, "top": 44, "bottom": 30}, "title": {"text": "恒指 / 恒生科技近 12 日收盤", "subtext": "最新一期期現基差 +144.16 點（僅此一时点，非逐日序列）", "left": "center", "textStyle": {"fontSize": 13}, "subtextStyle": {"fontSize": 11, "color": "#6B7280"}}, "xAxis": {"type": "category", "data": ["2026-10-15", "2026-10-16", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23", "2026-10-26", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30", "2026-11-02"]}, "yAxis": [{"type": "value", "name": "恒指", "scale": true, "position": "left"}, {"type": "value", "name": "恒生科技", "scale": true, "position": "right", "splitLine": {"show": false}}], "series": [{"name": "恒指（左轴）", "type": "line", "data": [24062.72, 24186.83, 23867.74, 23651.87, 22934.68, 23093.37, 23211.81, 23041.32, 23094.83, 22958.65, 23294.42, 23393.32], "smooth": true, "yAxisIndex": 0, "itemStyle": {"color": "#2563EB"}}, {"name": "恒生科技（右轴）", "type": "line", "data": [4060.99, 4108.24, 4045.91, 3994.77, 3793.93, 3871.66, 3857.53, 3800.43, 3853.72, 3744.14, 3754.9, 3839.41], "smooth": true, "yAxisIndex": 1, "itemStyle": {"color": "#7C3AED"}}]});
+echarts.init(document.getElementById('chart_adr')).setOption({"tooltip": {"trigger": "axis"}, "legend": {"data": ["正式盤折溢價", "盤後折溢價"], "top": 0}, "grid": {"left": 60, "right": 30, "top": 32, "bottom": 40}, "xAxis": {"type": "category", "data": ["騰訊控股", "阿里巴巴-W", "美團-W", "京東集團-SW", "百度集團-SW", "網易-S"], "axisLabel": {"rotate": 20}}, "yAxis": {"type": "value", "name": "折溢價%"}, "series": [{"name": "正式盤折溢價", "type": "bar", "data": [0.79, 0.1, 0.7, 1.55, -0.3, 2.1], "itemStyle": {"color": "#64748B"}}, {"name": "盤後折溢價", "type": "bar", "data": [0.55, 0.49, 1.07, 1.49, -0.08, 1.82], "itemStyle": {"color": "#2563EB"}}]});
+echarts.init(document.getElementById('chart_ah')).setOption({"tooltip": {"trigger": "axis"}, "legend": {"data": ["常規盤漲跌幅", "盤後漲跌幅"], "top": 0}, "grid": {"left": 50, "right": 30, "top": 32, "bottom": 30}, "xAxis": {"type": "category", "data": ["NVDA", "AAPL", "MSFT", "GOOGL", "AMZN", "META", "TSLA"]}, "yAxis": {"type": "value", "name": "%"}, "series": [{"name": "常規盤漲跌幅", "type": "bar", "data": [-1.26, -1.83, -2.83, -0.3, 2.2, -1.34, 1.0], "itemStyle": {"color": "#0EA5E9"}}, {"name": "盤後漲跌幅", "type": "bar", "data": [1.04, -2.54, 0.49, 0.56, 0.56, 0.42, 0.02], "itemStyle": {"color": "#F59E0B"}}]});
+echarts.init(document.getElementById('chart_south')).setOption({"tooltip": {"trigger": "axis"}, "grid": {"left": 60, "right": 30, "top": 24, "bottom": 40}, "xAxis": {"type": "category", "data": ["2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23", "2026-10-26", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30", "2026-11-02"]}, "yAxis": {"type": "value", "name": "億元"}, "series": [{"name": "南向合計淨買入", "type": "bar", "data": [-17.23, -44.35, -92.18, -16.7, -20.75, -12.38, -8.04, -33.59, -35.6, -44.69], "itemStyle": {"color": "#16A34A"}, "markLine": {"silent": true, "symbol": "none", "lineStyle": {"color": "#9CA3AF", "type": "solid", "width": 1}, "label": {"formatter": "0（以上淨流入 / 以下淨流出）"}, "data": [{"yAxis": 0}]}}]});
+echarts.init(document.getElementById('chart_cbbc6')).setOption({"tooltip": {"trigger": "axis"}, "legend": {"data": ["牛證街貨", "熊證街貨"], "top": 0}, "grid": {"left": 60, "right": 30, "top": 32, "bottom": 40}, "xAxis": {"type": "category", "data": ["2026-10-26", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30", "2026-11-02"]}, "yAxis": {"type": "value", "name": "相對期指張數"}, "series": [{"name": "牛證街貨", "type": "line", "data": [7035.101822278375, 7101.859824566054, 7819.421805331513, 7468.77448276573, 7708.746482263086, 8007.291819812963], "smooth": true, "itemStyle": {"color": "#2563EB"}}, {"name": "熊證街貨", "type": "line", "data": [8244.115812595555, 8337.123131022236, 8711.34978846676, 9377.563100753468, 10147.899762455927, 9710.406439776125], "smooth": true, "itemStyle": {"color": "#DC2626"}}]});
+echarts.init(document.getElementById('chart_path')).setOption({"tooltip": {"trigger": "axis"}, "legend": {"data": ["開盤跳空", "收盤較開盤"], "top": 0}, "title": {"text": "近 11 日出現反轉路徑 3 次", "right": 10, "top": 26, "textStyle": {"fontSize": 12, "color": "#6B7280"}}, "grid": {"left": 60, "right": 30, "top": 52, "bottom": 40}, "xAxis": {"type": "category", "data": ["2026-10-16", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23", "2026-10-26", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30", "2026-11-02"]}, "yAxis": {"type": "value", "name": "點"}, "series": [{"name": "開盤跳空", "type": "bar", "data": [258.7, -196.8, 271.4, -138.1, 93.3, 63.6, 48.3, 42.7, -6.7, 52.6, 7.3], "itemStyle": {"color": "#0EA5E9"}}, {"name": "收盤較開盤", "type": "bar", "data": [-134.6, -122.3, -487.2, -579.1, 65.4, 54.9, -218.8, 10.8, -129.5, 283.1, 91.6], "itemStyle": {"color": "#F59E0B"}}]});
+</script>
+</body>
+</html>

@@ -1,0 +1,3789 @@
+{
+ "briefing_date": "2026-11-03",
+ "last_trade_date": "2026-11-02",
+ "collected_at_utc": "2026-11-03 00:31 UTC",
+ "us_market": {
+  "indices": {
+   "dji": {
+    "name": "道琼斯",
+    "last": 51983.9805,
+    "pct": 0.41,
+    "time_bj": "2026-11-03 05:51:02",
+    "change": 213.67,
+    "open": 52008.2305,
+    "high": 52424.9102,
+    "low": 51981.6602,
+    "high52w": 54744.3281,
+    "low52w": 45057.2812,
+    "volume": 522048265.0,
+    "volume_unit": "股",
+    "prev_close": 51770.3086,
+    "regular_close": 51983.9805,
+    "session_end_et": "Nov 2 04:50PM EST",
+    "as_of_et_date": "2026-11-02"
+   },
+   "spx": {
+    "name": "标普500指数",
+    "last": 7541.3999,
+    "pct": -0.51,
+    "time_bj": "2026-11-03 05:51:02",
+    "change": -38.67,
+    "open": 7610.8301,
+    "high": 7662.23,
+    "low": 7539.3799,
+    "high52w": 7844.52,
+    "low52w": 6316.9102,
+    "volume": 3558585949.0,
+    "volume_unit": "股",
+    "prev_close": 7580.0698,
+    "regular_close": 7541.3999,
+    "session_end_et": "Nov 2 04:50PM EST",
+    "as_of_et_date": "2026-11-02"
+   },
+   "ixic": {
+    "name": "纳斯达克",
+    "last": 25164.3631,
+    "pct": -1.07,
+    "time_bj": "2026-11-03 07:20:21",
+    "change": -272.6355,
+    "open": 25600.173,
+    "high": 25799.4558,
+    "low": 25145.9514,
+    "high52w": 27722.748,
+    "low52w": 20690.25,
+    "volume": 8002403957.0,
+    "volume_unit": "股",
+    "prev_close": 25436.9986,
+    "regular_close": 25164.3631,
+    "session_end_et": "Nov 02 06:20PM EST",
+    "as_of_et_date": "2026-11-02"
+   }
+  },
+  "sectors": {
+   "科技": {
+    "name": "SPDR科技ETF",
+    "last": 174.22,
+    "pct": -2.95,
+    "time_bj": "2026-11-03 08:29:54",
+    "change": -5.29,
+    "open": 180.4,
+    "high": 180.89,
+    "low": 173.91,
+    "high52w": 203.25,
+    "low52w": 126.452,
+    "volume": 15280979.0,
+    "volume_unit": "股",
+    "prev_close": 179.51,
+    "regular_close": 174.22,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "as_of_et_date": "2026-11-02",
+    "after_hours": {
+     "last": 174.68,
+     "pct": 0.26,
+     "change": 0.46,
+     "as_of_et": "Nov 02 07:28PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    }
+   },
+   "金融": {
+    "name": "SPDR金融ETF",
+    "last": 57.56,
+    "pct": 1.86,
+    "time_bj": "2026-11-03 08:27:34",
+    "change": 1.05,
+    "open": 56.96,
+    "high": 57.695,
+    "low": 56.87,
+    "high52w": 58.6,
+    "low52w": 47.483,
+    "volume": 41200101.0,
+    "volume_unit": "股",
+    "prev_close": 56.51,
+    "regular_close": 57.56,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "as_of_et_date": "2026-11-02",
+    "after_hours": {
+     "last": 57.5662,
+     "pct": 0.01,
+     "change": 0.01,
+     "as_of_et": "Nov 02 07:27PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    }
+   },
+   "能源": {
+    "name": "SPDR能源ETF",
+    "last": 67.25,
+    "pct": -3.96,
+    "time_bj": "2026-11-03 08:29:32",
+    "change": -2.77,
+    "open": 68.85,
+    "high": 69.14,
+    "low": 67.23,
+    "high52w": 69.86,
+    "low52w": 42.042,
+    "volume": 50871986.0,
+    "volume_unit": "股",
+    "prev_close": 70.02,
+    "regular_close": 67.25,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "as_of_et_date": "2026-11-02",
+    "after_hours": {
+     "last": 67.58,
+     "pct": 0.49,
+     "change": 0.33,
+     "as_of_et": "Nov 02 07:26PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    }
+   },
+   "可選消費": {
+    "name": "SPDR可选消费品ETF",
+    "last": 118.16,
+    "pct": 2.41,
+    "time_bj": "2026-11-03 08:29:16",
+    "change": 2.78,
+    "open": 116.89,
+    "high": 119.205,
+    "low": 116.81,
+    "high52w": 124.561,
+    "low52w": 104.957,
+    "volume": 11712135.0,
+    "volume_unit": "股",
+    "prev_close": 115.38,
+    "regular_close": 118.16,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "as_of_et_date": "2026-11-02",
+    "after_hours": {
+     "last": 118.54,
+     "pct": 0.32,
+     "change": 0.38,
+     "as_of_et": "Nov 02 07:13PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    }
+   },
+   "工業": {
+    "name": "SPDR工业ETF",
+    "last": 169.71,
+    "pct": 1.38,
+    "time_bj": "2026-11-03 08:23:32",
+    "change": 2.31,
+    "open": 169.04,
+    "high": 171.03,
+    "low": 168.74,
+    "high52w": 188.19,
+    "low52w": 145.706,
+    "volume": 9280918.0,
+    "volume_unit": "股",
+    "prev_close": 167.4,
+    "regular_close": 169.71,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "as_of_et_date": "2026-11-02",
+    "after_hours": {
+     "last": 170.0666,
+     "pct": 0.21,
+     "change": 0.36,
+     "as_of_et": "Nov 02 07:04PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    }
+   },
+   "必需消費": {
+    "name": "SPDR主要消费品ETF",
+    "last": 90.83,
+    "pct": 1.58,
+    "time_bj": "2026-11-03 08:29:54",
+    "change": 1.41,
+    "open": 89.84,
+    "high": 90.99,
+    "low": 89.74,
+    "high52w": 90.99,
+    "low52w": 73.504,
+    "volume": 24881276.0,
+    "volume_unit": "股",
+    "prev_close": 89.42,
+    "regular_close": 90.83,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "as_of_et_date": "2026-11-02",
+    "after_hours": {
+     "last": 91.01,
+     "pct": 0.2,
+     "change": 0.18,
+     "as_of_et": "Nov 02 07:27PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    }
+   },
+   "公用事業": {
+    "name": "SPDR公共事业ETF",
+    "last": 43.67,
+    "pct": 0.55,
+    "time_bj": "2026-11-03 08:29:34",
+    "change": 0.24,
+    "open": 43.31,
+    "high": 43.8,
+    "low": 43.24,
+    "high52w": 47.421,
+    "low52w": 39.03,
+    "volume": 29808738.0,
+    "volume_unit": "股",
+    "prev_close": 43.43,
+    "regular_close": 43.67,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "as_of_et_date": "2026-11-02",
+    "after_hours": {
+     "last": 43.78,
+     "pct": 0.25,
+     "change": 0.11,
+     "as_of_et": "Nov 02 07:29PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    }
+   },
+   "醫療保健": {
+    "name": "SPDR医疗保健ETF",
+    "last": 184.6,
+    "pct": -0.15,
+    "time_bj": "2026-11-03 08:26:12",
+    "change": -0.27,
+    "open": 184.685,
+    "high": 185.56,
+    "low": 183.38,
+    "high52w": 185.56,
+    "low52w": 140.917,
+    "volume": 14062582.0,
+    "volume_unit": "股",
+    "prev_close": 184.87,
+    "regular_close": 184.6,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "as_of_et_date": "2026-11-02",
+    "after_hours": {
+     "last": 185.34,
+     "pct": 0.4,
+     "change": 0.74,
+     "as_of_et": "Nov 02 07:26PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    }
+   },
+   "材料": {
+    "name": "SPDR材料ETF",
+    "last": 53.67,
+    "pct": 1.76,
+    "time_bj": "2026-11-03 08:29:53",
+    "change": 0.93,
+    "open": 53.228,
+    "high": 54.03,
+    "low": 53.13,
+    "high52w": 54.19,
+    "low52w": 41.401,
+    "volume": 18745901.0,
+    "volume_unit": "股",
+    "prev_close": 52.74,
+    "regular_close": 53.67,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "as_of_et_date": "2026-11-02",
+    "after_hours": {
+     "last": 53.8,
+     "pct": 0.24,
+     "change": 0.13,
+     "as_of_et": "Nov 02 07:14PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    }
+   }
+  },
+  "megacap": {
+   "NVDA": {
+    "name": "英伟达",
+    "last": 202.06,
+    "pct": -1.26,
+    "time_bj": "2026-11-03 08:29:53",
+    "change": -2.58,
+    "open": 207.53,
+    "high": 209.9769,
+    "low": 201.66,
+    "high52w": 243.37,
+    "low52w": 164.02,
+    "volume": 119173008.0,
+    "volume_unit": "股",
+    "prev_close": 204.64,
+    "regular_close": 202.06,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "as_of_et_date": "2026-11-02",
+    "after_hours": {
+     "last": 204.1618,
+     "pct": 1.04,
+     "change": 2.1,
+     "as_of_et": "Nov 02 07:29PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    }
+   },
+   "AAPL": {
+    "name": "苹果",
+    "last": 338.32,
+    "pct": -1.83,
+    "time_bj": "2026-11-03 08:29:54",
+    "change": -6.31,
+    "open": 342.67,
+    "high": 343.8,
+    "low": 335.82,
+    "high52w": 351.73,
+    "low52w": 242.89,
+    "volume": 64603281.0,
+    "volume_unit": "股",
+    "prev_close": 344.63,
+    "regular_close": 338.32,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "as_of_et_date": "2026-11-02",
+    "after_hours": {
+     "last": 329.73,
+     "pct": -2.54,
+     "change": -8.59,
+     "as_of_et": "Nov 02 07:29PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    }
+   },
+   "MSFT": {
+    "name": "微软",
+    "last": 507.12,
+    "pct": -2.83,
+    "time_bj": "2026-11-03 08:29:47",
+    "change": -14.79,
+    "open": 524.015,
+    "high": 529.63,
+    "low": 504.96,
+    "high52w": 551.15,
+    "low52w": 349.2,
+    "volume": 34731735.0,
+    "volume_unit": "股",
+    "prev_close": 521.91,
+    "regular_close": 507.12,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "as_of_et_date": "2026-11-02",
+    "after_hours": {
+     "last": 509.6199,
+     "pct": 0.49,
+     "change": 2.5,
+     "as_of_et": "Nov 02 07:29PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    }
+   },
+   "GOOGL": {
+    "name": "谷歌A类股",
+    "last": 278.99,
+    "pct": -0.3,
+    "time_bj": "2026-11-03 08:29:53",
+    "change": -0.85,
+    "open": 282.46,
+    "high": 287.0,
+    "low": 278.8,
+    "high52w": 408.39,
+    "low52w": 270.06,
+    "volume": 48493788.0,
+    "volume_unit": "股",
+    "prev_close": 279.84,
+    "regular_close": 278.99,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "as_of_et_date": "2026-11-02",
+    "after_hours": {
+     "last": 280.55,
+     "pct": 0.56,
+     "change": 1.56,
+     "as_of_et": "Nov 02 07:29PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    }
+   },
+   "AMZN": {
+    "name": "亚马逊",
+    "last": 245.63,
+    "pct": 2.2,
+    "time_bj": "2026-11-03 08:29:53",
+    "change": 5.28,
+    "open": 243.01,
+    "high": 253.81,
+    "low": 242.28,
+    "high52w": 287.2,
+    "low52w": 196.0,
+    "volume": 58304858.0,
+    "volume_unit": "股",
+    "prev_close": 240.35,
+    "regular_close": 245.63,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "as_of_et_date": "2026-11-02",
+    "after_hours": {
+     "last": 247.0,
+     "pct": 0.56,
+     "change": 1.37,
+     "as_of_et": "Nov 02 07:29PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    }
+   },
+   "META": {
+    "name": "Meta Platforms",
+    "last": 606.73,
+    "pct": -1.34,
+    "time_bj": "2026-11-03 08:29:42",
+    "change": -8.26,
+    "open": 614.44,
+    "high": 621.69,
+    "low": 606.41,
+    "high52w": 779.819,
+    "low52w": 519.735,
+    "volume": 19488470.0,
+    "volume_unit": "股",
+    "prev_close": 614.99,
+    "regular_close": 606.73,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "as_of_et_date": "2026-11-02",
+    "after_hours": {
+     "last": 609.3007,
+     "pct": 0.42,
+     "change": 2.57,
+     "as_of_et": "Nov 02 07:29PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    }
+   },
+   "TSLA": {
+    "name": "特斯拉",
+    "last": 403.82,
+    "pct": 1.0,
+    "time_bj": "2026-11-03 08:29:50",
+    "change": 4.01,
+    "open": 404.66,
+    "high": 414.23,
+    "low": 397.61,
+    "high52w": 498.83,
+    "low52w": 297.38,
+    "volume": 43118608.0,
+    "volume_unit": "股",
+    "prev_close": 399.81,
+    "regular_close": 403.82,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "as_of_et_date": "2026-11-02",
+    "after_hours": {
+     "last": 403.89,
+     "pct": 0.02,
+     "change": 0.07,
+     "as_of_et": "Nov 02 07:29PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    }
+   }
+  },
+  "session_end_et": "Nov 2 04:50PM EST",
+  "source": "sina_gb",
+  "status": "ok",
+  "session_state": "盘后"
+ },
+ "us_futures": {
+  "futures": {
+   "標普500期貨": {
+    "last": 7589.453,
+    "high": 7591.5,
+    "low": 7571.5,
+    "time": "08:29:53",
+    "date": "2026-11-03",
+    "prev": 7574.5,
+    "open": 7584.0,
+    "volume": 0.0,
+    "name": "标普500指数期货",
+    "change": 14.953,
+    "pct": 0.2
+   },
+   "納斯達克期貨": {
+    "last": 28240.175,
+    "high": 28284.5,
+    "low": 28132.0,
+    "time": "08:30:02",
+    "date": "2026-11-03",
+    "prev": 28127.5,
+    "open": 28201.0,
+    "volume": 0.0,
+    "name": "纳斯达克指数期货",
+    "change": 112.675,
+    "pct": 0.4
+   },
+   "道瓊斯期貨": {
+    "last": 52173.26,
+    "high": 52186.0,
+    "low": 52097.0,
+    "time": "08:29:53",
+    "date": "2026-11-03",
+    "prev": 52133.0,
+    "open": 52156.0,
+    "volume": 0.0,
+    "name": "道琼斯指数期货",
+    "change": 40.26,
+    "pct": 0.08
+   },
+   "VIX期貨": {
+    "last": 20.25,
+    "high": 20.55,
+    "low": 20.25,
+    "time": "08:27:31",
+    "date": "2026-11-03",
+    "prev": 20.38,
+    "open": 20.35,
+    "volume": 0.0,
+    "name": "VIX恐慌指数期货",
+    "change": -0.13,
+    "pct": -0.64
+   },
+   "富時A50期貨": {
+    "last": 12811.0,
+    "high": 12921.0,
+    "low": 12811.0,
+    "time": "05:14:58",
+    "date": "2026-11-03",
+    "prev": 12863.0,
+    "open": 12861.0,
+    "volume": 1036786.0,
+    "name": "富时中国A50期货",
+    "change": -52.0,
+    "pct": -0.4
+   }
+  },
+  "note": "期指為近 24 小時連續報價（含美股盤後與亞洲時段），常規盤收盤後的方向延續以它為準",
+  "oi_note": "新浪 hf_ 字段未確認持倉量(OI)，本期暫缺",
+  "source": "sina_hf",
+  "status": "ok"
+ },
+ "us_afterhours": {
+  "rows": [
+   {
+    "ticker": "NVDA",
+    "name": "英伟达",
+    "close": 202.06,
+    "close_pct": -1.26,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "after_hours": {
+     "last": 204.1618,
+     "pct": 1.04,
+     "change": 2.1,
+     "as_of_et": "Nov 02 07:29PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    },
+    "sources": [
+     "sina",
+     "stockanalysis"
+    ],
+    "cross_check_pct": 0.07
+   },
+   {
+    "ticker": "AAPL",
+    "name": "苹果",
+    "close": 338.32,
+    "close_pct": -1.83,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "after_hours": {
+     "last": 329.73,
+     "pct": -2.54,
+     "change": -8.59,
+     "as_of_et": "Nov 02 07:29PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    },
+    "sources": [
+     "sina",
+     "stockanalysis"
+    ],
+    "cross_check_pct": 0.018
+   },
+   {
+    "ticker": "MSFT",
+    "name": "微软",
+    "close": 507.12,
+    "close_pct": -2.83,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "after_hours": {
+     "last": 509.6199,
+     "pct": 0.49,
+     "change": 2.5,
+     "as_of_et": "Nov 02 07:29PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    },
+    "sources": [
+     "sina",
+     "stockanalysis"
+    ],
+    "cross_check_pct": 0.022
+   },
+   {
+    "ticker": "GOOGL",
+    "name": "谷歌A类股",
+    "close": 278.99,
+    "close_pct": -0.3,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "after_hours": {
+     "last": 280.55,
+     "pct": 0.56,
+     "change": 1.56,
+     "as_of_et": "Nov 02 07:29PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    },
+    "sources": [
+     "sina",
+     "stockanalysis"
+    ],
+    "cross_check_pct": 0.018
+   },
+   {
+    "ticker": "AMZN",
+    "name": "亚马逊",
+    "close": 245.63,
+    "close_pct": 2.2,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "after_hours": {
+     "last": 247.0,
+     "pct": 0.56,
+     "change": 1.37,
+     "as_of_et": "Nov 02 07:29PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    },
+    "sources": [
+     "sina",
+     "stockanalysis"
+    ],
+    "cross_check_pct": 0.008
+   },
+   {
+    "ticker": "META",
+    "name": "Meta Platforms",
+    "close": 606.73,
+    "close_pct": -1.34,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "after_hours": {
+     "last": 609.3007,
+     "pct": 0.42,
+     "change": 2.57,
+     "as_of_et": "Nov 02 07:29PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    },
+    "sources": [
+     "sina",
+     "stockanalysis"
+    ],
+    "cross_check_pct": 0.043
+   },
+   {
+    "ticker": "TSLA",
+    "name": "特斯拉",
+    "close": 403.82,
+    "close_pct": 1.0,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "after_hours": {
+     "last": 403.89,
+     "pct": 0.02,
+     "change": 0.07,
+     "as_of_et": "Nov 02 07:29PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    },
+    "sources": [
+     "sina",
+     "stockanalysis"
+    ],
+    "cross_check_pct": 0.012
+   },
+   {
+    "ticker": "KWEB",
+    "name": "中概网络股ETF",
+    "close": 23.35,
+    "close_pct": 2.68,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "after_hours": {
+     "last": 23.35,
+     "pct": 0.0,
+     "change": 0.0,
+     "as_of_et": "Nov 02 07:22PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    },
+    "sources": [
+     "sina",
+     "stockanalysis"
+    ],
+    "cross_check_pct": 0.0
+   },
+   {
+    "ticker": "FXI",
+    "name": "富时中股",
+    "close": 33.21,
+    "close_pct": 0.39,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "after_hours": {
+     "last": 33.25,
+     "pct": 0.12,
+     "change": 0.04,
+     "as_of_et": "Nov 02 07:27PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    },
+    "sources": [
+     "sina",
+     "stockanalysis"
+    ],
+    "cross_check_pct": 0.107
+   },
+   {
+    "ticker": "XLK",
+    "name": "SPDR科技ETF",
+    "close": 174.22,
+    "close_pct": -2.95,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "after_hours": {
+     "last": 174.68,
+     "pct": 0.26,
+     "change": 0.46,
+     "as_of_et": "Nov 02 07:28PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    },
+    "sources": [
+     "sina"
+    ]
+   },
+   {
+    "ticker": "XLF",
+    "name": "SPDR金融ETF",
+    "close": 57.56,
+    "close_pct": 1.86,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "after_hours": {
+     "last": 57.5662,
+     "pct": 0.01,
+     "change": 0.01,
+     "as_of_et": "Nov 02 07:27PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    },
+    "sources": [
+     "sina"
+    ]
+   },
+   {
+    "ticker": "XLE",
+    "name": "SPDR能源ETF",
+    "close": 67.25,
+    "close_pct": -3.96,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "after_hours": {
+     "last": 67.58,
+     "pct": 0.49,
+     "change": 0.33,
+     "as_of_et": "Nov 02 07:26PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    },
+    "sources": [
+     "sina"
+    ]
+   },
+   {
+    "ticker": "XLY",
+    "name": "SPDR可选消费品ETF",
+    "close": 118.16,
+    "close_pct": 2.41,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "after_hours": {
+     "last": 118.54,
+     "pct": 0.32,
+     "change": 0.38,
+     "as_of_et": "Nov 02 07:13PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    },
+    "sources": [
+     "sina"
+    ]
+   },
+   {
+    "ticker": "XLI",
+    "name": "SPDR工业ETF",
+    "close": 169.71,
+    "close_pct": 1.38,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "after_hours": {
+     "last": 170.0666,
+     "pct": 0.21,
+     "change": 0.36,
+     "as_of_et": "Nov 02 07:04PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    },
+    "sources": [
+     "sina"
+    ]
+   },
+   {
+    "ticker": "XLP",
+    "name": "SPDR主要消费品ETF",
+    "close": 90.83,
+    "close_pct": 1.58,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "after_hours": {
+     "last": 91.01,
+     "pct": 0.2,
+     "change": 0.18,
+     "as_of_et": "Nov 02 07:27PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    },
+    "sources": [
+     "sina"
+    ]
+   },
+   {
+    "ticker": "XLU",
+    "name": "SPDR公共事业ETF",
+    "close": 43.67,
+    "close_pct": 0.55,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "after_hours": {
+     "last": 43.78,
+     "pct": 0.25,
+     "change": 0.11,
+     "as_of_et": "Nov 02 07:29PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    },
+    "sources": [
+     "sina"
+    ]
+   },
+   {
+    "ticker": "XLV",
+    "name": "SPDR医疗保健ETF",
+    "close": 184.6,
+    "close_pct": -0.15,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "after_hours": {
+     "last": 185.34,
+     "pct": 0.4,
+     "change": 0.74,
+     "as_of_et": "Nov 02 07:26PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    },
+    "sources": [
+     "sina"
+    ]
+   },
+   {
+    "ticker": "XLB",
+    "name": "SPDR材料ETF",
+    "close": 53.67,
+    "close_pct": 1.76,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "after_hours": {
+     "last": 53.8,
+     "pct": 0.24,
+     "change": 0.13,
+     "as_of_et": "Nov 02 07:14PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    },
+    "sources": [
+     "sina"
+    ]
+   },
+   {
+    "ticker": "BABA",
+    "name": "阿里巴巴",
+    "close": 101.5,
+    "close_pct": 3.53,
+    "session_end_et": "Nov 02 04:02PM EST",
+    "after_hours": {
+     "last": 101.89,
+     "pct": 0.38,
+     "change": 0.39,
+     "as_of_et": "Nov 02 07:29PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    },
+    "sources": [
+     "sina",
+     "stockanalysis"
+    ],
+    "cross_check_pct": 0.069
+   },
+   {
+    "ticker": "JD",
+    "name": "京东",
+    "close": 26.3,
+    "close_pct": 2.41,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "after_hours": {
+     "last": 26.2846,
+     "pct": -0.06,
+     "change": -0.02,
+     "as_of_et": "Nov 02 07:24PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    },
+    "sources": [
+     "sina",
+     "stockanalysis"
+    ],
+    "cross_check_pct": 0.097
+   },
+   {
+    "ticker": "BIDU",
+    "name": "百度",
+    "close": 76.9,
+    "close_pct": 0.65,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "after_hours": {
+     "last": 77.07,
+     "pct": 0.22,
+     "change": 0.17,
+     "as_of_et": "Nov 02 07:26PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    },
+    "sources": [
+     "sina",
+     "stockanalysis"
+    ],
+    "cross_check_pct": 0.104
+   },
+   {
+    "ticker": "NTES",
+    "name": "网易",
+    "close": 115.49,
+    "close_pct": 1.63,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "after_hours": {
+     "last": 115.17,
+     "pct": -0.28,
+     "change": -0.32,
+     "as_of_et": "Nov 02 07:00PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    },
+    "sources": [
+     "sina",
+     "stockanalysis"
+    ],
+    "cross_check_pct": 0.0
+   },
+   {
+    "ticker": "PDD",
+    "name": "拼多多",
+    "close": 81.68,
+    "close_pct": 3.91,
+    "session_end_et": "Nov 02 04:00PM EST",
+    "after_hours": {
+     "last": 82.53,
+     "pct": 1.04,
+     "change": 0.85,
+     "as_of_et": "Nov 02 07:28PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    },
+    "sources": [
+     "sina",
+     "stockanalysis"
+    ],
+    "cross_check_pct": 0.012
+   },
+   {
+    "ticker": "TCEHY",
+    "name": "腾讯",
+    "close": 50.38,
+    "close_pct": 0.0,
+    "session_end_et": "Nov 2 04:00PM EST",
+    "after_hours": {
+     "last": 50.26,
+     "pct": 0.0,
+     "change": 0.0,
+     "as_of_et": "Nov 2 6:05PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    },
+    "sources": [
+     "sina"
+    ]
+   },
+   {
+    "ticker": "MPNGY",
+    "name": "美团",
+    "close": 18.75,
+    "close_pct": 0.0,
+    "session_end_et": "Nov 2 3:53PM EST",
+    "after_hours": {
+     "last": 18.82,
+     "pct": 0.0,
+     "change": 0.0,
+     "as_of_et": "Nov 2 6:17PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "source": "sina_gb_f21_24"
+    },
+    "sources": [
+     "sina"
+    ]
+   }
+  ],
+  "n_with_ah": 25,
+  "window_mix": {
+   "after_hours": 25
+  },
+  "note": "盤後價取自新浪 gb_ f[21..24]（實測可用），stockanalysis/yfinance 為互證與兜底；指數無盤後報價 → 指數層面用 hf_ES/hf_NQ/hf_YM 期指；OTC ADR（TCEHY/MPNGY）無正式盤後時段",
+  "status": "ok"
+ },
+ "rates_assets": {
+  "yields": {
+   "date": "2026-11-03",
+   "y10": 4.894000053405762,
+   "y5": 4.692999839782715,
+   "y3m": 3.9819998741149902,
+   "note": "FRED 主源逾時，改由 yfinance 提供（2Y 無對應符號，暫缺）"
+  },
+  "commodities": {
+   "WTI原油": {
+    "last": 96.263,
+    "high": 96.5,
+    "low": 96.21,
+    "time": "08:30:18",
+    "date": "2026-11-03",
+    "prev": 96.46,
+    "open": 96.3,
+    "volume": 0.0,
+    "name": "纽约原油",
+    "change": -0.197,
+    "pct": -0.2
+   },
+   "COMEX黃金": {
+    "last": 3968.34,
+    "high": 3968.8,
+    "low": 3952.8,
+    "time": "08:30:41",
+    "date": "2026-11-03",
+    "prev": 3969.6,
+    "open": 3960.5,
+    "volume": 0.0,
+    "name": "纽约黄金",
+    "change": -1.26,
+    "pct": -0.03
+   }
+  },
+  "vix": {
+   "last": 21.149999618530273,
+   "pct": 8.91,
+   "prev_close": 19.420000076293945,
+   "as_of": "2026-11-02",
+   "ticker": "^VIX",
+   "source": "yfinance_batch"
+  },
+  "dxy": {
+   "last": 101.74500274658203,
+   "pct": -0.13,
+   "prev_close": 101.87999725341797,
+   "as_of": "2026-11-02",
+   "ticker": "DX-Y.NYB",
+   "source": "yfinance_batch"
+  },
+  "source": {
+   "yields": "yfinance",
+   "commodities": "sina_hf",
+   "VIX": "yfinance_batch",
+   "DXY": "yfinance_batch"
+  }
+ },
+ "adr": {
+  "rows": [
+   {
+    "name": "騰訊控股",
+    "hk_code": "0700.HK",
+    "ticker": "TCEHY",
+    "adr": {
+     "name": "腾讯",
+     "last": 50.38,
+     "pct": 0.0,
+     "time_bj": "2026-11-03 05:08:01",
+     "change": 0.0,
+     "open": 49.84,
+     "high": 50.77,
+     "low": 49.84,
+     "high52w": 85.393,
+     "low52w": 48.13,
+     "volume": 8958224.0,
+     "volume_unit": "股",
+     "prev_close": 49.06,
+     "regular_close": 50.38,
+     "session_end_et": "Nov 2 04:00PM EST",
+     "as_of_et_date": "2026-11-02",
+     "after_hours": {
+      "last": 50.26,
+      "pct": 0.0,
+      "change": 0.0,
+      "as_of_et": "Nov 2 6:05PM EST",
+      "as_of_et_date": "2026-11-02",
+      "window": "after_hours",
+      "source": "sina_gb_f21_24"
+     }
+    },
+    "hk": {
+     "en_name": "TENCENT",
+     "name": "腾讯控股",
+     "open": 387.6,
+     "prev_close": 383.6,
+     "high": 397.6,
+     "low": 384.6,
+     "last": 392.2,
+     "change": 8.6,
+     "pct": 2.242,
+     "turnover": 8881214407.65,
+     "volume": 22621767.0,
+     "high52w": 654.376,
+     "low52w": 375.2,
+     "as_of_date": "2026-11-02",
+     "as_of_time": "16:08:20"
+    },
+    "hk_ref_close": 392.2,
+    "hk_ref_source": "tencent_daily_k[2026-11-02]",
+    "hk_ref_date": "2026-11-02",
+    "regular": {
+     "adr_usd": 50.38,
+     "implied_hkd": 395.3,
+     "discount_pct": 0.79
+    },
+    "implied_hkd": 395.3,
+    "discount_pct": 0.79,
+    "adr_close": 50.38,
+    "after_hours": {
+     "adr_usd": 50.26,
+     "implied_hkd": 394.36,
+     "discount_pct": 0.55,
+     "as_of_et": "Nov 2 6:05PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "ah_pct": 0.0
+    },
+    "discount_pct_ah": 0.55
+   },
+   {
+    "name": "阿里巴巴-W",
+    "hk_code": "9988.HK",
+    "ticker": "BABA",
+    "adr": {
+     "name": "阿里巴巴",
+     "last": 101.5,
+     "pct": 3.53,
+     "time_bj": "2026-11-03 08:30:13",
+     "change": 3.46,
+     "open": 101.98,
+     "high": 103.88,
+     "low": 101.485,
+     "high52w": 180.05,
+     "low52w": 91.99,
+     "volume": 10974291.0,
+     "volume_unit": "股",
+     "prev_close": 98.04,
+     "regular_close": 101.5,
+     "session_end_et": "Nov 02 04:02PM EST",
+     "as_of_et_date": "2026-11-02",
+     "after_hours": {
+      "last": 101.95,
+      "pct": 0.44,
+      "change": 0.45,
+      "as_of_et": "Nov 02 07:30PM EST",
+      "as_of_et_date": "2026-11-02",
+      "window": "after_hours",
+      "source": "sina_gb_f21_24"
+     }
+    },
+    "hk": {
+     "en_name": "BABA-W",
+     "name": "阿里巴巴－Ｗ",
+     "open": 97.05,
+     "prev_close": 97.05,
+     "high": 100.2,
+     "low": 97.05,
+     "last": 99.45,
+     "change": 2.4,
+     "pct": 2.473,
+     "turnover": 6284208740.95,
+     "volume": 63384125.0,
+     "high52w": 172.671,
+     "low52w": 88.65,
+     "as_of_date": "2026-11-02",
+     "as_of_time": "16:08:20"
+    },
+    "hk_ref_close": 99.45,
+    "hk_ref_source": "tencent_daily_k[2026-11-02]",
+    "hk_ref_date": "2026-11-02",
+    "regular": {
+     "adr_usd": 101.5,
+     "implied_hkd": 99.55,
+     "discount_pct": 0.1
+    },
+    "implied_hkd": 99.55,
+    "discount_pct": 0.1,
+    "adr_close": 101.5,
+    "after_hours": {
+     "adr_usd": 101.89,
+     "implied_hkd": 99.93,
+     "discount_pct": 0.49,
+     "as_of_et": "Nov 02 07:29PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "ah_pct": 0.38
+    },
+    "discount_pct_ah": 0.49
+   },
+   {
+    "name": "美團-W",
+    "hk_code": "3690.HK",
+    "ticker": "MPNGY",
+    "adr": {
+     "name": "美团",
+     "last": 18.75,
+     "pct": 0.0,
+     "time_bj": "2026-11-03 05:08:03",
+     "change": 0.0,
+     "open": 18.48,
+     "high": 18.91,
+     "low": 18.48,
+     "high52w": 27.54,
+     "low52w": 16.23,
+     "volume": 234952.0,
+     "volume_unit": "股",
+     "prev_close": 18.31,
+     "regular_close": 18.75,
+     "session_end_et": "Nov 2 3:53PM EST",
+     "as_of_et_date": "2026-11-02",
+     "after_hours": {
+      "last": 18.82,
+      "pct": 0.0,
+      "change": 0.0,
+      "as_of_et": "Nov 2 6:17PM EST",
+      "as_of_et_date": "2026-11-02",
+      "window": "after_hours",
+      "source": "sina_gb_f21_24"
+     }
+    },
+    "hk": {
+     "en_name": "MEITUAN-W",
+     "name": "美团－Ｗ",
+     "open": 71.2,
+     "prev_close": 71.6,
+     "high": 74.15,
+     "low": 70.8,
+     "last": 73.05,
+     "change": 1.45,
+     "pct": 2.025,
+     "turnover": 2506429449.22,
+     "volume": 34295830.0,
+     "high52w": 108.0,
+     "low52w": 63.65,
+     "as_of_date": "2026-11-02",
+     "as_of_time": "16:08:20"
+    },
+    "hk_ref_close": 73.05,
+    "hk_ref_source": "tencent_daily_k[2026-11-02]",
+    "hk_ref_date": "2026-11-02",
+    "regular": {
+     "adr_usd": 18.75,
+     "implied_hkd": 73.56,
+     "discount_pct": 0.7
+    },
+    "implied_hkd": 73.56,
+    "discount_pct": 0.7,
+    "adr_close": 18.75,
+    "after_hours": {
+     "adr_usd": 18.82,
+     "implied_hkd": 73.83,
+     "discount_pct": 1.07,
+     "as_of_et": "Nov 2 6:17PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "ah_pct": 0.0
+    },
+    "discount_pct_ah": 1.07
+   },
+   {
+    "name": "京東集團-SW",
+    "hk_code": "9618.HK",
+    "ticker": "JD",
+    "adr": {
+     "name": "京东",
+     "last": 26.3,
+     "pct": 2.41,
+     "time_bj": "2026-11-03 08:30:03",
+     "change": 0.62,
+     "open": 26.1,
+     "high": 26.58,
+     "low": 26.045,
+     "high52w": 34.3,
+     "low52w": 23.508,
+     "volume": 8511723.0,
+     "volume_unit": "股",
+     "prev_close": 25.68,
+     "regular_close": 26.3,
+     "session_end_et": "Nov 02 04:00PM EST",
+     "as_of_et_date": "2026-11-02",
+     "after_hours": {
+      "last": 26.31,
+      "pct": 0.04,
+      "change": 0.01,
+      "as_of_et": "Nov 02 07:30PM EST",
+      "as_of_et_date": "2026-11-02",
+      "window": "after_hours",
+      "source": "sina_gb_f21_24"
+     }
+    },
+    "hk": {
+     "en_name": "JD-SW",
+     "name": "京东集团－ＳＷ",
+     "open": 100.2,
+     "prev_close": 100.4,
+     "high": 102.1,
+     "low": 100.0,
+     "last": 101.6,
+     "change": 1.2,
+     "pct": 1.195,
+     "turnover": 509058035.5,
+     "volume": 5026908.0,
+     "high52w": 132.5,
+     "low52w": 92.55,
+     "as_of_date": "2026-11-02",
+     "as_of_time": "16:08:17"
+    },
+    "hk_ref_close": 101.6,
+    "hk_ref_source": "tencent_daily_k[2026-11-02]",
+    "hk_ref_date": "2026-11-02",
+    "regular": {
+     "adr_usd": 26.3,
+     "implied_hkd": 103.18,
+     "discount_pct": 1.55
+    },
+    "implied_hkd": 103.18,
+    "discount_pct": 1.55,
+    "adr_close": 26.3,
+    "after_hours": {
+     "adr_usd": 26.2846,
+     "implied_hkd": 103.12,
+     "discount_pct": 1.49,
+     "as_of_et": "Nov 02 07:24PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "ah_pct": -0.06
+    },
+    "discount_pct_ah": 1.49
+   },
+   {
+    "name": "百度集團-SW",
+    "hk_code": "9888.HK",
+    "ticker": "BIDU",
+    "adr": {
+     "name": "百度",
+     "last": 76.9,
+     "pct": 0.65,
+     "time_bj": "2026-11-03 08:30:03",
+     "change": 0.5,
+     "open": 77.7,
+     "high": 78.83,
+     "low": 76.83,
+     "high52w": 165.3,
+     "low52w": 76.73,
+     "volume": 2220675.0,
+     "volume_unit": "股",
+     "prev_close": 76.4,
+     "regular_close": 76.9,
+     "session_end_et": "Nov 02 04:00PM EST",
+     "as_of_et_date": "2026-11-02",
+     "after_hours": {
+      "last": 76.94,
+      "pct": 0.05,
+      "change": 0.04,
+      "as_of_et": "Nov 02 07:30PM EST",
+      "as_of_et_date": "2026-11-02",
+      "window": "after_hours",
+      "source": "sina_gb_f21_24"
+     }
+    },
+    "hk": {
+     "en_name": "BIDU-W",
+     "name": "百度集团－Ｗ",
+     "open": 74.1,
+     "prev_close": 75.7,
+     "high": 76.3,
+     "low": 73.5,
+     "last": 75.65,
+     "change": -0.05,
+     "pct": -0.066,
+     "turnover": 1172452365.6,
+     "volume": 15598496.0,
+     "high52w": 161.2,
+     "low52w": 73.5,
+     "as_of_date": "2026-11-02",
+     "as_of_time": "16:08:20"
+    },
+    "hk_ref_close": 75.65,
+    "hk_ref_source": "tencent_daily_k[2026-11-02]",
+    "hk_ref_date": "2026-11-02",
+    "regular": {
+     "adr_usd": 76.9,
+     "implied_hkd": 75.42,
+     "discount_pct": -0.3
+    },
+    "implied_hkd": 75.42,
+    "discount_pct": -0.3,
+    "adr_close": 76.9,
+    "after_hours": {
+     "adr_usd": 77.07,
+     "implied_hkd": 75.59,
+     "discount_pct": -0.08,
+     "as_of_et": "Nov 02 07:26PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "ah_pct": 0.22
+    },
+    "discount_pct_ah": -0.08
+   },
+   {
+    "name": "網易-S",
+    "hk_code": "9999.HK",
+    "ticker": "NTES",
+    "adr": {
+     "name": "网易",
+     "last": 115.49,
+     "pct": 1.63,
+     "time_bj": "2026-11-03 08:30:02",
+     "change": 1.85,
+     "open": 113.24,
+     "high": 116.34,
+     "low": 113.155,
+     "high52w": 147.23,
+     "low52w": 105.34,
+     "volume": 1076912.0,
+     "volume_unit": "股",
+     "prev_close": 113.64,
+     "regular_close": 115.49,
+     "session_end_et": "Nov 02 04:00PM EST",
+     "as_of_et_date": "2026-11-02",
+     "after_hours": {
+      "last": 115.49,
+      "pct": 0.0,
+      "change": 0.0,
+      "as_of_et": "Nov 02 07:30PM EST",
+      "as_of_et_date": "2026-11-02",
+      "window": "after_hours",
+      "source": "sina_gb_f21_24"
+     }
+    },
+    "hk": {
+     "en_name": "NTES",
+     "name": "网易",
+     "open": 179.0,
+     "prev_close": 176.7,
+     "high": 179.7,
+     "low": 174.4,
+     "last": 177.5,
+     "change": 0.8,
+     "pct": 0.453,
+     "turnover": 1628101439.2,
+     "volume": 9180690.0,
+     "high52w": 228.054,
+     "low52w": 167.155,
+     "as_of_date": "2026-11-02",
+     "as_of_time": "16:08:19"
+    },
+    "hk_ref_close": 177.5,
+    "hk_ref_source": "tencent_daily_k[2026-11-02]",
+    "hk_ref_date": "2026-11-02",
+    "regular": {
+     "adr_usd": 115.49,
+     "implied_hkd": 181.23,
+     "discount_pct": 2.1
+    },
+    "implied_hkd": 181.23,
+    "discount_pct": 2.1,
+    "adr_close": 115.49,
+    "after_hours": {
+     "adr_usd": 115.17,
+     "implied_hkd": 180.73,
+     "discount_pct": 1.82,
+     "as_of_et": "Nov 02 07:00PM EST",
+     "as_of_et_date": "2026-11-02",
+     "window": "after_hours",
+     "ah_pct": -0.28
+    },
+    "discount_pct_ah": 1.82
+   },
+   {
+    "name": "拼多多",
+    "hk_code": "Pinduoduo",
+    "ticker": "PDD",
+    "adr": {
+     "name": "拼多多",
+     "last": 81.68,
+     "pct": 3.91,
+     "time_bj": "2026-11-03 08:30:33",
+     "change": 3.07,
+     "open": 80.94,
+     "high": 83.15,
+     "low": 80.82,
+     "high52w": 139.12,
+     "low52w": 71.94,
+     "volume": 7554524.0,
+     "volume_unit": "股",
+     "prev_close": 78.61,
+     "regular_close": 81.68,
+     "session_end_et": "Nov 02 04:00PM EST",
+     "as_of_et_date": "2026-11-02",
+     "after_hours": {
+      "last": 82.8983,
+      "pct": 1.49,
+      "change": 1.22,
+      "as_of_et": "Nov 02 07:30PM EST",
+      "as_of_et_date": "2026-11-02",
+      "window": "after_hours",
+      "source": "sina_gb_f21_24"
+     }
+    },
+    "hk": null,
+    "hk_ref_close": null,
+    "hk_ref_source": null,
+    "hk_ref_date": null
+   }
+  ],
+  "usdhkd": {
+   "time": "08:30:28",
+   "last": 7.8463,
+   "bid": 7.8463,
+   "ask": 7.8469,
+   "prev_close": 7.8465,
+   "name": "美元兑港元即期汇率"
+  },
+  "ref_mode": "tencent_daily_k_then_sina",
+  "source": "sina_gb+rt_hk+tencent_k",
+  "status": "ok"
+ },
+ "futures": {
+  "futures": {
+   "last": 23537.48,
+   "high": 23598.0,
+   "low": 23348.0,
+   "time": "02:59:50",
+   "date": "2026-11-03",
+   "prev": 23355.0,
+   "open": 23372.0,
+   "volume": 16877.0,
+   "name": "恒生指数期货",
+   "change": 182.48,
+   "pct": 0.78
+  },
+  "hsi_cash": {
+   "en_name": "HSI",
+   "name": "恒生指数",
+   "open": 23301.74,
+   "prev_close": 23294.42,
+   "high": 23543.3,
+   "low": 23271.26,
+   "last": 23393.32,
+   "change": 98.9,
+   "pct": 0.42,
+   "turnover": 204840390.74,
+   "volume": 13785253999.0,
+   "high52w": 28056.1,
+   "low52w": 22518.0,
+   "as_of_date": "2026-11-02",
+   "as_of_time": "16:09:13"
+  },
+  "basis": 144.16,
+  "basis_suspect": false,
+  "cash_as_of": "2026-11-02",
+  "futures_as_of": "2026-11-03 02:59:50",
+  "oi_note": "恒指期貨未平倉合約(OI)無確認的免費字段，本期暫缺",
+  "note": "",
+  "status": "ok"
+ },
+ "southbound": {
+  "latest": {
+   "date": "2026-11-02",
+   "sh2hk": -28.37,
+   "sh2hk_deal": 478.79,
+   "index_change": 0.42,
+   "sz2hk": -16.32,
+   "sz2hk_deal": 272.39,
+   "total": -44.69,
+   "deal": 751.18
+  },
+  "today": {},
+  "history": [
+   {
+    "date": "2026-10-20",
+    "sh2hk": -8.49,
+    "sh2hk_deal": 483.34,
+    "index_change": -1.32,
+    "sz2hk": -8.74,
+    "sz2hk_deal": 281.78,
+    "total": -17.23,
+    "deal": 765.12
+   },
+   {
+    "date": "2026-10-21",
+    "sh2hk": -22.98,
+    "sh2hk_deal": 466.81,
+    "index_change": -0.9,
+    "sz2hk": -21.37,
+    "sz2hk_deal": 240.14,
+    "total": -44.35,
+    "deal": 706.95
+   },
+   {
+    "date": "2026-10-22",
+    "sh2hk": -32.25,
+    "sh2hk_deal": 610.99,
+    "index_change": -3.03,
+    "sz2hk": -59.93,
+    "sz2hk_deal": 370.98,
+    "total": -92.18,
+    "deal": 981.97
+   },
+   {
+    "date": "2026-10-23",
+    "sh2hk": -25.99,
+    "sh2hk_deal": 588.92,
+    "index_change": 0.69,
+    "sz2hk": 9.29,
+    "sz2hk_deal": 356.65,
+    "total": -16.7,
+    "deal": 945.57
+   },
+   {
+    "date": "2026-10-26",
+    "sh2hk": -7.32,
+    "sh2hk_deal": 385.81,
+    "index_change": 0.51,
+    "sz2hk": -13.44,
+    "sz2hk_deal": 235.48,
+    "total": -20.75,
+    "deal": 621.29
+   },
+   {
+    "date": "2026-10-27",
+    "sh2hk": -9.0,
+    "sh2hk_deal": 390.75,
+    "index_change": -0.73,
+    "sz2hk": -3.38,
+    "sz2hk_deal": 209.83,
+    "total": -12.38,
+    "deal": 600.57
+   },
+   {
+    "date": "2026-10-28",
+    "sh2hk": 0.56,
+    "sh2hk_deal": 448.43,
+    "index_change": 0.23,
+    "sz2hk": -8.6,
+    "sz2hk_deal": 221.94,
+    "total": -8.04,
+    "deal": 670.37
+   },
+   {
+    "date": "2026-10-29",
+    "sh2hk": 7.82,
+    "sh2hk_deal": 407.66,
+    "index_change": -0.59,
+    "sz2hk": -41.4,
+    "sz2hk_deal": 253.87,
+    "total": -33.59,
+    "deal": 661.53
+   },
+   {
+    "date": "2026-10-30",
+    "sh2hk": -22.61,
+    "sh2hk_deal": 481.06,
+    "index_change": 1.46,
+    "sz2hk": -12.98,
+    "sz2hk_deal": 260.84,
+    "total": -35.6,
+    "deal": 741.91
+   },
+   {
+    "date": "2026-11-02",
+    "sh2hk": -28.37,
+    "sh2hk_deal": 478.79,
+    "index_change": 0.42,
+    "sz2hk": -16.32,
+    "sz2hk_deal": 272.39,
+    "total": -44.69,
+    "deal": 751.18
+   }
+  ],
+  "realtime_source": "eastmoney_kamt_realtime",
+  "unit": "億元人民幣（東財 datacenter 淨買入口徑，百萬元÷100）",
+  "source": "eastmoney_datacenter_RPT_MUTUAL_DEAL_HISTORY",
+  "status": "ok",
+  "note": ""
+ },
+ "global": {
+  "asia": {
+   "日經225": {
+    "last": 63081.86,
+    "change": -208.25,
+    "pct": -0.33,
+    "prev_close": 63290.11,
+    "as_of": "2026-11-02 06:30 UTC",
+    "ticker": "100.N225",
+    "source": "eastmoney_push2",
+    "session_state": "已收盘"
+   },
+   "韓國KOSPI": {
+    "last": 5683.19,
+    "change": -175.89,
+    "pct": -3.0,
+    "prev_close": 5859.08,
+    "as_of": "2026-11-03 00:29 UTC",
+    "ticker": "100.KS11",
+    "source": "eastmoney_push2",
+    "session_state": "盘中未收盘"
+   },
+   "台灣加權": {
+    "last": 45211.828125,
+    "pct": -2.49,
+    "prev_close": 46368.328125,
+    "as_of": "2026-10-30",
+    "ticker": "^TWII",
+    "source": "yfinance_batch",
+    "session_state": "已收盘"
+   }
+  },
+  "a_share": {
+   "上證指數": {
+    "last": 3638.031,
+    "pct": 1.08,
+    "prev_close": 3599.0166,
+    "open": 3614.311,
+    "high": 3648.1327,
+    "low": 3594.7682,
+    "name": "上证指数"
+   },
+   "深證成指": {
+    "last": 11010.678,
+    "pct": 1.63,
+    "prev_close": 10833.784,
+    "open": 10897.496,
+    "high": 11112.64,
+    "low": 10813.155,
+    "name": "深证成指"
+   },
+   "創業板指": {
+    "last": 2458.698,
+    "pct": 1.87,
+    "prev_close": 2413.629,
+    "open": 2439.084,
+    "high": 2500.141,
+    "low": 2406.975,
+    "name": "创业板指"
+   }
+  },
+  "note": "",
+  "source": "eastmoney_push2+yfinance+sina"
+ },
+ "hk_stocks": {
+  "stocks": {
+   "00700": {
+    "name": "騰訊控股",
+    "last": 392.2,
+    "pct": 2.242,
+    "prev_close": 383.6,
+    "high": 397.6,
+    "low": 384.6,
+    "turnover_hkd": 8881214407.65,
+    "turnover_yi_hkd": 88.81,
+    "volume_share": 22621767.0,
+    "as_of_date": "2026-11-02"
+   },
+   "09988": {
+    "name": "阿里巴巴-W",
+    "last": 99.45,
+    "pct": 2.473,
+    "prev_close": 97.05,
+    "high": 100.2,
+    "low": 97.05,
+    "turnover_hkd": 6284208740.95,
+    "turnover_yi_hkd": 62.84,
+    "volume_share": 63384125.0,
+    "as_of_date": "2026-11-02"
+   },
+   "03690": {
+    "name": "美團-W",
+    "last": 73.05,
+    "pct": 2.025,
+    "prev_close": 71.6,
+    "high": 74.15,
+    "low": 70.8,
+    "turnover_hkd": 2506429449.22,
+    "turnover_yi_hkd": 25.06,
+    "volume_share": 34295830.0,
+    "as_of_date": "2026-11-02"
+   },
+   "09618": {
+    "name": "京東集團-SW",
+    "last": 101.6,
+    "pct": 1.195,
+    "prev_close": 100.4,
+    "high": 102.1,
+    "low": 100.0,
+    "turnover_hkd": 509058035.5,
+    "turnover_yi_hkd": 5.09,
+    "volume_share": 5026908.0,
+    "as_of_date": "2026-11-02"
+   },
+   "09888": {
+    "name": "百度集團-SW",
+    "last": 75.65,
+    "pct": -0.066,
+    "prev_close": 75.7,
+    "high": 76.3,
+    "low": 73.5,
+    "turnover_hkd": 1172452365.6,
+    "turnover_yi_hkd": 11.72,
+    "volume_share": 15598496.0,
+    "as_of_date": "2026-11-02"
+   },
+   "01810": {
+    "name": "小米集團-W",
+    "last": 28.1,
+    "pct": 6.118,
+    "prev_close": 26.48,
+    "high": 28.44,
+    "low": 26.82,
+    "turnover_hkd": 7537292984.35,
+    "turnover_yi_hkd": 75.37,
+    "volume_share": 270210653.0,
+    "as_of_date": "2026-11-02"
+   },
+   "00005": {
+    "name": "滙豐控股",
+    "last": 133.7,
+    "pct": -1.474,
+    "prev_close": 135.7,
+    "high": 135.1,
+    "low": 131.1,
+    "turnover_hkd": 2596302181.0,
+    "turnover_yi_hkd": 25.96,
+    "volume_share": 19527696.0,
+    "as_of_date": "2026-11-02"
+   },
+   "00939": {
+    "name": "建設銀行",
+    "last": 10.14,
+    "pct": -1.17,
+    "prev_close": 10.26,
+    "high": 10.52,
+    "low": 10.04,
+    "turnover_hkd": 3242782442.155,
+    "turnover_yi_hkd": 32.43,
+    "volume_share": 317204283.0,
+    "as_of_date": "2026-11-02"
+   },
+   "01398": {
+    "name": "工商銀行",
+    "last": 7.775,
+    "pct": -1.52,
+    "prev_close": 7.895,
+    "high": 8.18,
+    "low": 7.69,
+    "turnover_hkd": 2125002529.405,
+    "turnover_yi_hkd": 21.25,
+    "volume_share": 270017737.0,
+    "as_of_date": "2026-11-02"
+   },
+   "03988": {
+    "name": "中國銀行",
+    "last": 5.86,
+    "pct": -4.638,
+    "prev_close": 6.145,
+    "high": 6.23,
+    "low": 5.845,
+    "turnover_hkd": 2365957894.035,
+    "turnover_yi_hkd": 23.66,
+    "volume_share": 397888284.0,
+    "as_of_date": "2026-11-02"
+   },
+   "00941": {
+    "name": "中國移動",
+    "last": 80.25,
+    "pct": 0.312,
+    "prev_close": 80.0,
+    "high": 81.6,
+    "low": 79.95,
+    "turnover_hkd": 1631557133.1,
+    "turnover_yi_hkd": 16.32,
+    "volume_share": 20246052.0,
+    "as_of_date": "2026-11-02"
+   },
+   "02318": {
+    "name": "中國平安",
+    "last": 50.3,
+    "pct": 1.126,
+    "prev_close": 49.74,
+    "high": 51.4,
+    "low": 49.8,
+    "turnover_hkd": 2650987896.49,
+    "turnover_yi_hkd": 26.51,
+    "volume_share": 52286361.0,
+    "as_of_date": "2026-11-02"
+   },
+   "00883": {
+    "name": "中國海洋石油",
+    "last": 24.52,
+    "pct": -0.729,
+    "prev_close": 24.7,
+    "high": 25.0,
+    "low": 23.58,
+    "turnover_hkd": 3645406526.24,
+    "turnover_yi_hkd": 36.45,
+    "volume_share": 149525071.0,
+    "as_of_date": "2026-11-02"
+   },
+   "01299": {
+    "name": "友邦保險",
+    "last": 75.4,
+    "pct": 0.0,
+    "prev_close": 75.4,
+    "high": 78.0,
+    "low": 74.7,
+    "turnover_hkd": 2725574493.85,
+    "turnover_yi_hkd": 27.26,
+    "volume_share": 35973851.0,
+    "as_of_date": "2026-11-02"
+   },
+   "00388": {
+    "name": "香港交易所",
+    "last": 372.8,
+    "pct": 1.47,
+    "prev_close": 367.4,
+    "high": 375.2,
+    "low": 367.0,
+    "turnover_hkd": 1235633490.0,
+    "turnover_yi_hkd": 12.36,
+    "volume_share": 3318356.0,
+    "as_of_date": "2026-11-02"
+   },
+   "00669": {
+    "name": "創科實業",
+    "last": 132.4,
+    "pct": -0.675,
+    "prev_close": 133.3,
+    "high": 134.4,
+    "low": 131.3,
+    "turnover_hkd": 616793335.86,
+    "turnover_yi_hkd": 6.17,
+    "volume_share": 4638434.0,
+    "as_of_date": "2026-11-02"
+   },
+   "01024": {
+    "name": "快手-W",
+    "last": 27.44,
+    "pct": 3.469,
+    "prev_close": 26.52,
+    "high": 27.72,
+    "low": 26.5,
+    "turnover_hkd": 935562680.58,
+    "turnover_yi_hkd": 9.36,
+    "volume_share": 34374535.0,
+    "as_of_date": "2026-11-02"
+   },
+   "02020": {
+    "name": "安踏體育",
+    "last": 75.4,
+    "pct": 1.412,
+    "prev_close": 74.35,
+    "high": 75.95,
+    "low": 74.3,
+    "turnover_hkd": 396488924.88,
+    "turnover_yi_hkd": 3.96,
+    "volume_share": 5260146.0,
+    "as_of_date": "2026-11-02"
+   }
+  },
+  "source": "sina_rt_hk",
+  "status": "ok",
+  "unit_note": "turnover_yi_hkd 單位=億港元（個股口徑 f[11]/1e8）；volume_share 單位=股"
+ },
+ "hsi_history": {
+  "HSI": [
+   {
+    "date": "2026-10-15",
+    "close": 24062.72,
+    "open": 24119.14,
+    "high": 24162.71,
+    "low": 23945.84,
+    "amount_hkd": 224164565414.0,
+    "amount_yi_hkd": 2241.65
+   },
+   {
+    "date": "2026-10-16",
+    "close": 24186.83,
+    "open": 24321.45,
+    "high": 24392.3,
+    "low": 24087.23,
+    "amount_hkd": 178207245133.0,
+    "amount_yi_hkd": 1782.07
+   },
+   {
+    "date": "2026-10-20",
+    "close": 23867.74,
+    "open": 23990.05,
+    "high": 24035.0,
+    "low": 23846.99,
+    "amount_hkd": 190454582739.0,
+    "amount_yi_hkd": 1904.55
+   },
+   {
+    "date": "2026-10-21",
+    "close": 23651.87,
+    "open": 24139.11,
+    "high": 24139.11,
+    "low": 23620.1,
+    "amount_hkd": 176597304444.0,
+    "amount_yi_hkd": 1765.97
+   },
+   {
+    "date": "2026-10-22",
+    "close": 22934.68,
+    "open": 23513.79,
+    "high": 23513.79,
+    "low": 22879.11,
+    "amount_hkd": 256050949417.0,
+    "amount_yi_hkd": 2560.51
+   },
+   {
+    "date": "2026-10-23",
+    "close": 23093.37,
+    "open": 23027.98,
+    "high": 23231.63,
+    "low": 22803.77,
+    "amount_hkd": 249783590343.0,
+    "amount_yi_hkd": 2497.84
+   },
+   {
+    "date": "2026-10-26",
+    "close": 23211.81,
+    "open": 23156.96,
+    "high": 23259.13,
+    "low": 23009.79,
+    "amount_hkd": 175758489826.0,
+    "amount_yi_hkd": 1757.58
+   },
+   {
+    "date": "2026-10-27",
+    "close": 23041.32,
+    "open": 23260.14,
+    "high": 23313.92,
+    "low": 22983.99,
+    "amount_hkd": 178347926417.0,
+    "amount_yi_hkd": 1783.48
+   },
+   {
+    "date": "2026-10-28",
+    "close": 23094.83,
+    "open": 23083.99,
+    "high": 23157.4,
+    "low": 23023.04,
+    "amount_hkd": 181427944455.0,
+    "amount_yi_hkd": 1814.28
+   },
+   {
+    "date": "2026-10-29",
+    "close": 22958.65,
+    "open": 23088.14,
+    "high": 23184.09,
+    "low": 22928.27,
+    "amount_hkd": 189453187477.0,
+    "amount_yi_hkd": 1894.53
+   },
+   {
+    "date": "2026-10-30",
+    "close": 23294.42,
+    "open": 23011.29,
+    "high": 23400.02,
+    "low": 22947.96,
+    "amount_hkd": 214317819786.0,
+    "amount_yi_hkd": 2143.18
+   },
+   {
+    "date": "2026-11-02",
+    "close": 23393.32,
+    "open": 23301.74,
+    "high": 23543.3,
+    "low": 23271.26,
+    "amount_hkd": 204840390740.0,
+    "amount_yi_hkd": 2048.4
+   }
+  ],
+  "HSTECH": [
+   {
+    "date": "2026-10-15",
+    "close": 4060.99,
+    "open": 4082.06,
+    "high": 4103.99,
+    "low": 4042.05,
+    "amount_hkd": 58698154355.0,
+    "amount_yi_hkd": 586.98
+   },
+   {
+    "date": "2026-10-16",
+    "close": 4108.24,
+    "open": 4125.44,
+    "high": 4160.04,
+    "low": 4091.06,
+    "amount_hkd": 40120147808.0,
+    "amount_yi_hkd": 401.2
+   },
+   {
+    "date": "2026-10-20",
+    "close": 4045.91,
+    "open": 4055.52,
+    "high": 4083.66,
+    "low": 4026.9,
+    "amount_hkd": 43320982004.0,
+    "amount_yi_hkd": 433.21
+   },
+   {
+    "date": "2026-10-21",
+    "close": 3994.77,
+    "open": 4110.74,
+    "high": 4110.74,
+    "low": 3985.63,
+    "amount_hkd": 46560052698.0,
+    "amount_yi_hkd": 465.6
+   },
+   {
+    "date": "2026-10-22",
+    "close": 3793.93,
+    "open": 3949.02,
+    "high": 3949.02,
+    "low": 3781.15,
+    "amount_hkd": 72599511010.0,
+    "amount_yi_hkd": 726.0
+   },
+   {
+    "date": "2026-10-23",
+    "close": 3871.66,
+    "open": 3813.43,
+    "high": 3896.93,
+    "low": 3781.23,
+    "amount_hkd": 69278778137.0,
+    "amount_yi_hkd": 692.79
+   },
+   {
+    "date": "2026-10-26",
+    "close": 3857.53,
+    "open": 3888.14,
+    "high": 3888.14,
+    "low": 3806.25,
+    "amount_hkd": 37597738812.0,
+    "amount_yi_hkd": 375.98
+   },
+   {
+    "date": "2026-10-27",
+    "close": 3800.43,
+    "open": 3886.18,
+    "high": 3907.71,
+    "low": 3787.56,
+    "amount_hkd": 37648593557.0,
+    "amount_yi_hkd": 376.49
+   },
+   {
+    "date": "2026-10-28",
+    "close": 3853.72,
+    "open": 3829.97,
+    "high": 3876.54,
+    "low": 3819.71,
+    "amount_hkd": 38023308378.0,
+    "amount_yi_hkd": 380.23
+   },
+   {
+    "date": "2026-10-29",
+    "close": 3744.14,
+    "open": 3834.6,
+    "high": 3834.6,
+    "low": 3737.21,
+    "amount_hkd": 41001302276.0,
+    "amount_yi_hkd": 410.01
+   },
+   {
+    "date": "2026-10-30",
+    "close": 3754.9,
+    "open": 3720.49,
+    "high": 3809.71,
+    "low": 3706.3,
+    "amount_hkd": 50587917686.0,
+    "amount_yi_hkd": 505.88
+   },
+   {
+    "date": "2026-11-02",
+    "close": 3839.41,
+    "open": 3775.6,
+    "high": 3870.37,
+    "low": 3763.76,
+    "amount_hkd": 47820061650.0,
+    "amount_yi_hkd": 478.2
+   }
+  ]
+ },
+ "cbbc_street": {
+  "status": "ok",
+  "bull": [
+   [
+    23100,
+    381.0
+   ],
+   [
+    23000,
+    97.5
+   ],
+   [
+    22900,
+    528.0
+   ],
+   [
+    22800,
+    914.4
+   ],
+   [
+    22700,
+    596.4
+   ],
+   [
+    22600,
+    666.2
+   ],
+   [
+    22500,
+    916.2
+   ],
+   [
+    22400,
+    933.5
+   ],
+   [
+    22300,
+    620.9
+   ],
+   [
+    22200,
+    318.9
+   ]
+  ],
+  "bear": [
+   [
+    24400,
+    112.7
+   ],
+   [
+    24300,
+    136.2
+   ],
+   [
+    24200,
+    353.6
+   ],
+   [
+    24100,
+    154.6
+   ],
+   [
+    24000,
+    908.2
+   ],
+   [
+    23900,
+    378.4
+   ],
+   [
+    23800,
+    1142.9
+   ],
+   [
+    23700,
+    406.3
+   ],
+   [
+    23600,
+    507.5
+   ],
+   [
+    23500,
+    599.5
+   ]
+  ],
+  "date": "2026-11-02",
+  "history_asc": [
+   {
+    "date": "2026-10-26",
+    "bull": 7035.101822278375,
+    "bear": 8244.115812595555
+   },
+   {
+    "date": "2026-10-27",
+    "bull": 7101.859824566054,
+    "bear": 8337.123131022236
+   },
+   {
+    "date": "2026-10-28",
+    "bull": 7819.421805331513,
+    "bear": 8711.34978846676
+   },
+   {
+    "date": "2026-10-29",
+    "bull": 7468.77448276573,
+    "bear": 9377.563100753468
+   },
+   {
+    "date": "2026-10-30",
+    "bull": 7708.746482263086,
+    "bear": 10147.899762455927
+   },
+   {
+    "date": "2026-11-02",
+    "bull": 8007.291819812963,
+    "bear": 9710.406439776125
+   }
+  ],
+  "history_raw_order": "接口 sumBull/udates 的第 0 项＝最新一天",
+  "udates": [
+   "2026-11-02",
+   "2026-10-30",
+   "2026-10-29",
+   "2026-10-28",
+   "2026-10-27",
+   "2026-10-26"
+  ],
+  "ratio": "牛證 45.2% : 熊證 54.8%（數據日期 2026-11-02 收市後）",
+  "history": {
+   "order": "舊→新（最後一項＝最新交易日）",
+   "dates": [
+    "2026-10-26",
+    "2026-10-27",
+    "2026-10-28",
+    "2026-10-29",
+    "2026-10-30",
+    "2026-11-02"
+   ],
+   "bull": [
+    7035.101822278375,
+    7101.859824566054,
+    7819.421805331513,
+    7468.77448276573,
+    7708.746482263086,
+    8007.291819812963
+   ],
+   "bear": [
+    8244.115812595555,
+    8337.123131022236,
+    8711.34978846676,
+    9377.563100753468,
+    10147.899762455927,
+    9710.406439776125
+   ]
+  },
+  "bull_heavy": {
+   "band": "22400-22499",
+   "count": 933.5
+  },
+  "bear_heavy": {
+   "band": "23800-23899",
+   "count": 1142.9
+  },
+  "unit": "相對期指張數（恒生銀行官網口徑）",
+  "note": "牛證 45.2% : 熊證 54.8%（數據日期 2026-11-02 收市後）"
+ },
+ "ccass": {
+  "status": "ok",
+  "date": "2026-11-02",
+  "data": {
+   "00700": {
+    "top": [
+     {
+      "participant": "THE HONGKONG AND SHANGHAI BANKING",
+      "id": "C00019",
+      "shares": "2920062519",
+      "pct": "32.11%"
+     },
+     {
+      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+      "id": "A00003",
+      "shares": "622120473",
+      "pct": "6.84%"
+     },
+     {
+      "participant": "CITIBANK N.A.",
+      "id": "C00010",
+      "shares": "598665179",
+      "pct": "6.58%"
+     },
+     {
+      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+      "id": "A00004",
+      "shares": "472027059",
+      "pct": "5.19%"
+     },
+     {
+      "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
+      "id": "C00039",
+      "shares": "367645828",
+      "pct": "4.04%"
+     },
+     {
+      "participant": "GOLDMAN SACHS (ASIA) SECURITIES LTD",
+      "id": "B01451",
+      "shares": "364676366",
+      "pct": "4.01%"
+     },
+     {
+      "participant": "UBS SECURITIES HONG KONG LTD",
+      "id": "B01161",
+      "shares": "319652871",
+      "pct": "3.51%"
+     },
+     {
+      "participant": "MORGAN STANLEY HONG KONG SECURITIES LTD",
+      "id": "B01274",
+      "shares": "314792670",
+      "pct": "3.46%"
+     },
+     {
+      "participant": "BOCI SECURITIES LTD",
+      "id": "B01130",
+      "shares": "221630818",
+      "pct": "2.43%"
+     },
+     {
+      "participant": "BANK OF CHINA (HONG KONG) LTD",
+      "id": "C00033",
+      "shares": "103414939",
+      "pct": "1.13%"
+     }
+    ],
+    "total_rows": 424
+   },
+   "09988": {
+    "top": [
+     {
+      "participant": "THE HONGKONG AND SHANGHAI BANKING",
+      "id": "C00019",
+      "shares": "6498480834",
+      "pct": "32.65%"
+     },
+     {
+      "participant": "CITIBANK N.A.",
+      "id": "C00010",
+      "shares": "2722437027",
+      "pct": "13.67%"
+     },
+     {
+      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+      "id": "A00004",
+      "shares": "973599930",
+      "pct": "4.89%"
+     },
+     {
+      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+      "id": "A00003",
+      "shares": "963107435",
+      "pct": "4.83%"
+     },
+     {
+      "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
+      "id": "C00039",
+      "shares": "664253620",
+      "pct": "3.33%"
+     },
+     {
+      "participant": "UBS SECURITIES HONG KONG LTD",
+      "id": "B01161",
+      "shares": "594825635",
+      "pct": "2.98%"
+     },
+     {
+      "participant": "BANK OF CHINA (HONG KONG) LTD",
+      "id": "C00033",
+      "shares": "370152384",
+      "pct": "1.85%"
+     },
+     {
+      "participant": "INDUSTRIAL AND COMMERCIAL BANK OF CHINA",
+      "id": "C00040",
+      "shares": "301583929",
+      "pct": "1.51%"
+     },
+     {
+      "participant": "BNP PARIBAS",
+      "id": "C00093",
+      "shares": "188299594",
+      "pct": "0.94%"
+     },
+     {
+      "participant": "GOLDMAN SACHS (ASIA) SECURITIES LTD",
+      "id": "B01451",
+      "shares": "143244515",
+      "pct": "0.71%"
+     }
+    ],
+    "total_rows": 438
+   },
+   "03690": {
+    "top": [
+     {
+      "participant": "THE HONGKONG AND SHANGHAI BANKING",
+      "id": "C00019",
+      "shares": "2035633895",
+      "pct": "32.96%"
+     },
+     {
+      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+      "id": "A00004",
+      "shares": "693032913",
+      "pct": "11.22%"
+     },
+     {
+      "participant": "CITIBANK N.A.",
+      "id": "C00010",
+      "shares": "476885145",
+      "pct": "7.72%"
+     },
+     {
+      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+      "id": "A00003",
+      "shares": "467303640",
+      "pct": "7.56%"
+     },
+     {
+      "participant": "GOLDMAN SACHS (ASIA) SECURITIES LTD",
+      "id": "B01451",
+      "shares": "290339358",
+      "pct": "4.70%"
+     },
+     {
+      "participant": "THE CORE SECURITIES COMPANY LTD",
+      "id": "B01912",
+      "shares": "191413343",
+      "pct": "3.09%"
+     },
+     {
+      "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
+      "id": "C00039",
+      "shares": "189233826",
+      "pct": "3.06%"
+     },
+     {
+      "participant": "UBS SECURITIES HONG KONG LTD",
+      "id": "B01161",
+      "shares": "126502897",
+      "pct": "2.04%"
+     },
+     {
+      "participant": "BANK OF CHINA (HONG KONG) LTD",
+      "id": "C00033",
+      "shares": "115053984",
+      "pct": "1.86%"
+     },
+     {
+      "participant": "INDUSTRIAL AND COMMERCIAL BANK OF CHINA",
+      "id": "C00040",
+      "shares": "102540786",
+      "pct": "1.66%"
+     }
+    ],
+    "total_rows": 419
+   },
+   "00005": {
+    "top": [
+     {
+      "participant": "THE HONGKONG AND SHANGHAI BANKING",
+      "id": "C00019",
+      "shares": "1652409118",
+      "pct": "9.64%"
+     },
+     {
+      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+      "id": "A00003",
+      "shares": "1432064091",
+      "pct": "8.35%"
+     },
+     {
+      "participant": "HANG SENG BANK LTD",
+      "id": "C00018",
+      "shares": "504071137",
+      "pct": "2.94%"
+     },
+     {
+      "participant": "BANK OF CHINA (HONG KONG) LTD",
+      "id": "C00033",
+      "shares": "442775205",
+      "pct": "2.58%"
+     },
+     {
+      "participant": "CITIBANK N.A.",
+      "id": "C00010",
+      "shares": "395235923",
+      "pct": "2.30%"
+     },
+     {
+      "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
+      "id": "C00039",
+      "shares": "238448135",
+      "pct": "1.39%"
+     },
+     {
+      "participant": "UBS SECURITIES HONG KONG LTD",
+      "id": "B01161",
+      "shares": "211789488",
+      "pct": "1.23%"
+     },
+     {
+      "participant": "DBS BANK (HONG KONG) LTD",
+      "id": "C00015",
+      "shares": "102353675",
+      "pct": "0.59%"
+     },
+     {
+      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+      "id": "A00004",
+      "shares": "96642603",
+      "pct": "0.56%"
+     },
+     {
+      "participant": "BNP PARIBAS",
+      "id": "C00093",
+      "shares": "93184732",
+      "pct": "0.54%"
+     }
+    ],
+    "total_rows": 446
+   },
+   "00939": {
+    "top": [
+     {
+      "participant": "THE HONGKONG AND SHANGHAI BANKING",
+      "id": "C00019",
+      "shares": "34048055630",
+      "pct": "14.16%"
+     },
+     {
+      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+      "id": "A00003",
+      "shares": "31103460276",
+      "pct": "12.93%"
+     },
+     {
+      "participant": "CITIBANK N.A.",
+      "id": "C00010",
+      "shares": "8194808797",
+      "pct": "3.40%"
+     },
+     {
+      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+      "id": "A00004",
+      "shares": "5043011190",
+      "pct": "2.09%"
+     },
+     {
+      "participant": "BANK OF CHINA (HONG KONG) LTD",
+      "id": "C00033",
+      "shares": "2779600747",
+      "pct": "1.15%"
+     },
+     {
+      "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
+      "id": "C00039",
+      "shares": "2746063931",
+      "pct": "1.14%"
+     },
+     {
+      "participant": "INDUSTRIAL AND COMMERCIAL BANK OF CHINA",
+      "id": "C00040",
+      "shares": "1855929066",
+      "pct": "0.77%"
+     },
+     {
+      "participant": "CHINA MERCHANTS SECURITIES (HK) CO LTD",
+      "id": "B01148",
+      "shares": "1336083318",
+      "pct": "0.55%"
+     },
+     {
+      "participant": "HANG SENG BANK LTD",
+      "id": "C00018",
+      "shares": "1226431115",
+      "pct": "0.51%"
+     },
+     {
+      "participant": "UBS SECURITIES HONG KONG LTD",
+      "id": "B01161",
+      "shares": "1095574842",
+      "pct": "0.45%"
+     }
+    ],
+    "total_rows": 395
+   },
+   "01398": {
+    "top": [
+     {
+      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+      "id": "A00003",
+      "shares": "29083137577",
+      "pct": "33.50%"
+     },
+     {
+      "participant": "THE HONGKONG AND SHANGHAI BANKING",
+      "id": "C00019",
+      "shares": "24625975874",
+      "pct": "28.37%"
+     },
+     {
+      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+      "id": "A00004",
+      "shares": "6396100934",
+      "pct": "7.36%"
+     },
+     {
+      "participant": "CITIBANK N.A.",
+      "id": "C00010",
+      "shares": "6279990002",
+      "pct": "7.23%"
+     },
+     {
+      "participant": "BANK OF CHINA (HONG KONG) LTD",
+      "id": "C00033",
+      "shares": "1951654455",
+      "pct": "2.24%"
+     },
+     {
+      "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
+      "id": "C00039",
+      "shares": "1793983860",
+      "pct": "2.06%"
+     },
+     {
+      "participant": "INDUSTRIAL AND COMMERCIAL BANK OF CHINA",
+      "id": "C00040",
+      "shares": "1327556593",
+      "pct": "1.52%"
+     },
+     {
+      "participant": "UBS SECURITIES HONG KONG LTD",
+      "id": "B01161",
+      "shares": "932805003",
+      "pct": "1.07%"
+     },
+     {
+      "participant": "HANG SENG BANK LTD",
+      "id": "C00018",
+      "shares": "913599087",
+      "pct": "1.05%"
+     },
+     {
+      "participant": "GOLDMAN SACHS (ASIA) SECURITIES LTD",
+      "id": "B01451",
+      "shares": "781374237",
+      "pct": "0.90%"
+     }
+    ],
+    "total_rows": 402
+   },
+   "00941": {
+    "top": [
+     {
+      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+      "id": "A00003",
+      "shares": "2014205553",
+      "pct": "9.28%"
+     },
+     {
+      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+      "id": "A00004",
+      "shares": "855466787",
+      "pct": "3.94%"
+     },
+     {
+      "participant": "THE HONGKONG AND SHANGHAI BANKING",
+      "id": "C00019",
+      "shares": "756710156",
+      "pct": "3.48%"
+     },
+     {
+      "participant": "BANK OF CHINA (HONG KONG) LTD",
+      "id": "C00033",
+      "shares": "320000500",
+      "pct": "1.47%"
+     },
+     {
+      "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
+      "id": "C00039",
+      "shares": "221138405",
+      "pct": "1.01%"
+     },
+     {
+      "participant": "CITIBANK N.A.",
+      "id": "C00010",
+      "shares": "184303392",
+      "pct": "0.84%"
+     },
+     {
+      "participant": "UBS SECURITIES HONG KONG LTD",
+      "id": "B01161",
+      "shares": "126288502",
+      "pct": "0.58%"
+     },
+     {
+      "participant": "HANG SENG SECURITIES LTD",
+      "id": "B01284",
+      "shares": "111971669",
+      "pct": "0.51%"
+     },
+     {
+      "participant": "HANG SENG BANK LTD",
+      "id": "C00018",
+      "shares": "74098802",
+      "pct": "0.34%"
+     },
+     {
+      "participant": "INDUSTRIAL AND COMMERCIAL BANK OF CHINA",
+      "id": "C00040",
+      "shares": "69005050",
+      "pct": "0.31%"
+     }
+    ],
+    "total_rows": 391
+   },
+   "02318": {
+    "top": [
+     {
+      "participant": "THE HONGKONG AND SHANGHAI BANKING",
+      "id": "C00019",
+      "shares": "3004626361",
+      "pct": "40.34%"
+     },
+     {
+      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+      "id": "A00003",
+      "shares": "723763992",
+      "pct": "9.71%"
+     },
+     {
+      "participant": "CITIBANK N.A.",
+      "id": "C00010",
+      "shares": "646108202",
+      "pct": "8.67%"
+     },
+     {
+      "participant": "BANK OF CHINA (HONG KONG) LTD",
+      "id": "C00033",
+      "shares": "459926955",
+      "pct": "6.17%"
+     },
+     {
+      "participant": "UBS SECURITIES HONG KONG LTD",
+      "id": "B01161",
+      "shares": "419028565",
+      "pct": "5.62%"
+     },
+     {
+      "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+      "id": "A00004",
+      "shares": "274659792",
+      "pct": "3.68%"
+     },
+     {
+      "participant": "BNP PARIBAS",
+      "id": "C00093",
+      "shares": "253650158",
+      "pct": "3.40%"
+     },
+     {
+      "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
+      "id": "C00039",
+      "shares": "224026891",
+      "pct": "3.00%"
+     },
+     {
+      "participant": "ABCI SECURITIES CO LTD",
+      "id": "B01564",
+      "shares": "152587500",
+      "pct": "2.04%"
+     },
+     {
+      "participant": "MORGAN STANLEY HONG KONG SECURITIES LTD",
+      "id": "B01274",
+      "shares": "140432611",
+      "pct": "1.88%"
+     }
+    ],
+    "total_rows": 361
+   }
+  }
+ },
+ "ccass_diff": {
+  "status": "ok",
+  "moved": {
+   "00700": [
+    {
+     "participant": "CITIBANK N.A.",
+     "id": "C00010",
+     "shares": 598665179,
+     "delta": -2894329,
+     "delta_pct": -0.481,
+     "pct_of_total": "6.58%",
+     "prev_shares": 601559508
+    },
+    {
+     "participant": "THE HONGKONG AND SHANGHAI BANKING",
+     "id": "C00019",
+     "shares": 2920062519,
+     "delta": 1798821,
+     "delta_pct": 0.062,
+     "pct_of_total": "32.11%",
+     "prev_shares": 2918263698
+    },
+    {
+     "participant": "MORGAN STANLEY HONG KONG SECURITIES LTD",
+     "id": "B01274",
+     "shares": 314792670,
+     "delta": -1102941,
+     "delta_pct": -0.349,
+     "pct_of_total": "3.46%",
+     "prev_shares": 315895611
+    },
+    {
+     "participant": "GOLDMAN SACHS (ASIA) SECURITIES LTD",
+     "id": "B01451",
+     "shares": 364676366,
+     "delta": -952291,
+     "delta_pct": -0.26,
+     "pct_of_total": "4.01%",
+     "prev_shares": 365628657
+    },
+    {
+     "participant": "BOCI SECURITIES LTD",
+     "id": "B01130",
+     "shares": 221630818,
+     "delta": -802705,
+     "delta_pct": -0.361,
+     "pct_of_total": "2.43%",
+     "prev_shares": 222433523
+    },
+    {
+     "participant": "BANK OF CHINA (HONG KONG) LTD",
+     "id": "C00033",
+     "shares": 103414939,
+     "delta": 571944,
+     "delta_pct": 0.556,
+     "pct_of_total": "1.13%",
+     "prev_shares": 102842995
+    }
+   ],
+   "09988": [
+    {
+     "participant": "CITIBANK N.A.",
+     "id": "C00010",
+     "shares": 2722437027,
+     "delta": 4734277,
+     "delta_pct": 0.174,
+     "pct_of_total": "13.67%",
+     "prev_shares": 2717702750
+    },
+    {
+     "participant": "THE HONGKONG AND SHANGHAI BANKING",
+     "id": "C00019",
+     "shares": 6498480834,
+     "delta": -4150281,
+     "delta_pct": -0.064,
+     "pct_of_total": "32.65%",
+     "prev_shares": 6502631115
+    },
+    {
+     "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+     "id": "A00004",
+     "shares": 973599930,
+     "delta": -4075474,
+     "delta_pct": -0.417,
+     "pct_of_total": "4.89%",
+     "prev_shares": 977675404
+    },
+    {
+     "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+     "id": "A00003",
+     "shares": 963107435,
+     "delta": -3997190,
+     "delta_pct": -0.413,
+     "pct_of_total": "4.83%",
+     "prev_shares": 967104625
+    },
+    {
+     "participant": "UBS SECURITIES HONG KONG LTD",
+     "id": "B01161",
+     "shares": 594825635,
+     "delta": 3674707,
+     "delta_pct": 0.622,
+     "pct_of_total": "2.98%",
+     "prev_shares": 591150928
+    },
+    {
+     "participant": "GOLDMAN SACHS (ASIA) SECURITIES LTD",
+     "id": "B01451",
+     "shares": 143244515,
+     "delta": -1808241,
+     "delta_pct": -1.247,
+     "pct_of_total": "0.71%",
+     "prev_shares": 145052756
+    }
+   ],
+   "03690": [
+    {
+     "participant": "THE HONGKONG AND SHANGHAI BANKING",
+     "id": "C00019",
+     "shares": 2035633895,
+     "delta": -54609412,
+     "delta_pct": -2.613,
+     "pct_of_total": "32.96%",
+     "prev_shares": 2090243307
+    },
+    {
+     "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
+     "id": "C00039",
+     "shares": 189233826,
+     "delta": -5015074,
+     "delta_pct": -2.582,
+     "pct_of_total": "3.06%",
+     "prev_shares": 194248900
+    },
+    {
+     "participant": "CITIBANK N.A.",
+     "id": "C00010",
+     "shares": 476885145,
+     "delta": 3223628,
+     "delta_pct": 0.681,
+     "pct_of_total": "7.72%",
+     "prev_shares": 473661517
+    },
+    {
+     "participant": "BANK OF CHINA (HONG KONG) LTD",
+     "id": "C00033",
+     "shares": 115053984,
+     "delta": 2017156,
+     "delta_pct": 1.785,
+     "pct_of_total": "1.86%",
+     "prev_shares": 113036828
+    },
+    {
+     "participant": "GOLDMAN SACHS (ASIA) SECURITIES LTD",
+     "id": "B01451",
+     "shares": 290339358,
+     "delta": 1606256,
+     "delta_pct": 0.556,
+     "pct_of_total": "4.70%",
+     "prev_shares": 288733102
+    },
+    {
+     "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+     "id": "A00003",
+     "shares": 467303640,
+     "delta": 1499460,
+     "delta_pct": 0.322,
+     "pct_of_total": "7.56%",
+     "prev_shares": 465804180
+    }
+   ],
+   "00005": [
+    {
+     "participant": "THE HONGKONG AND SHANGHAI BANKING",
+     "id": "C00019",
+     "shares": 1652409118,
+     "delta": -1783942,
+     "delta_pct": -0.108,
+     "pct_of_total": "9.64%",
+     "prev_shares": 1654193060
+    },
+    {
+     "participant": "UBS SECURITIES HONG KONG LTD",
+     "id": "B01161",
+     "shares": 211789488,
+     "delta": 860500,
+     "delta_pct": 0.408,
+     "pct_of_total": "1.23%",
+     "prev_shares": 210928988
+    },
+    {
+     "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+     "id": "A00003",
+     "shares": 1432064091,
+     "delta": 647025,
+     "delta_pct": 0.045,
+     "pct_of_total": "8.35%",
+     "prev_shares": 1431417066
+    },
+    {
+     "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+     "id": "A00004",
+     "shares": 96642603,
+     "delta": -579200,
+     "delta_pct": -0.596,
+     "pct_of_total": "0.56%",
+     "prev_shares": 97221803
+    },
+    {
+     "participant": "BNP PARIBAS",
+     "id": "C00093",
+     "shares": 93184732,
+     "delta": -551065,
+     "delta_pct": -0.588,
+     "pct_of_total": "0.54%",
+     "prev_shares": 93735797
+    },
+    {
+     "participant": "CITIBANK N.A.",
+     "id": "C00010",
+     "shares": 395235923,
+     "delta": 522386,
+     "delta_pct": 0.132,
+     "pct_of_total": "2.30%",
+     "prev_shares": 394713537
+    }
+   ],
+   "00939": [
+    {
+     "participant": "THE HONGKONG AND SHANGHAI BANKING",
+     "id": "C00019",
+     "shares": 34048055630,
+     "delta": 90648909,
+     "delta_pct": 0.267,
+     "pct_of_total": "14.16%",
+     "prev_shares": 33957406721
+    },
+    {
+     "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+     "id": "A00004",
+     "shares": 5043011190,
+     "delta": -34248000,
+     "delta_pct": -0.675,
+     "pct_of_total": "2.09%",
+     "prev_shares": 5077259190
+    },
+    {
+     "participant": "CITIBANK N.A.",
+     "id": "C00010",
+     "shares": 8194808797,
+     "delta": -31468951,
+     "delta_pct": -0.383,
+     "pct_of_total": "3.40%",
+     "prev_shares": 8226277748
+    },
+    {
+     "participant": "UBS SECURITIES HONG KONG LTD",
+     "id": "B01161",
+     "shares": 1095574842,
+     "delta": 22702106,
+     "delta_pct": 2.116,
+     "pct_of_total": "0.45%",
+     "prev_shares": 1072872736
+    },
+    {
+     "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+     "id": "A00003",
+     "shares": 31103460276,
+     "delta": -20227000,
+     "delta_pct": -0.065,
+     "pct_of_total": "12.93%",
+     "prev_shares": 31123687276
+    },
+    {
+     "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
+     "id": "C00039",
+     "shares": 2746063931,
+     "delta": 16696476,
+     "delta_pct": 0.612,
+     "pct_of_total": "1.14%",
+     "prev_shares": 2729367455
+    }
+   ],
+   "01398": [
+    {
+     "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+     "id": "A00004",
+     "shares": 6396100934,
+     "delta": 25037000,
+     "delta_pct": 0.393,
+     "pct_of_total": "7.36%",
+     "prev_shares": 6371063934
+    },
+    {
+     "participant": "BANK OF CHINA (HONG KONG) LTD",
+     "id": "C00033",
+     "shares": 1951654455,
+     "delta": -22943396,
+     "delta_pct": -1.162,
+     "pct_of_total": "2.24%",
+     "prev_shares": 1974597851
+    },
+    {
+     "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+     "id": "A00003",
+     "shares": 29083137577,
+     "delta": -21955007,
+     "delta_pct": -0.075,
+     "pct_of_total": "33.50%",
+     "prev_shares": 29105092584
+    },
+    {
+     "participant": "THE HONGKONG AND SHANGHAI BANKING",
+     "id": "C00019",
+     "shares": 24625975874,
+     "delta": 16604081,
+     "delta_pct": 0.067,
+     "pct_of_total": "28.37%",
+     "prev_shares": 24609371793
+    },
+    {
+     "participant": "CITIBANK N.A.",
+     "id": "C00010",
+     "shares": 6279990002,
+     "delta": -11502322,
+     "delta_pct": -0.183,
+     "pct_of_total": "7.23%",
+     "prev_shares": 6291492324
+    },
+    {
+     "participant": "GOLDMAN SACHS (ASIA) SECURITIES LTD",
+     "id": "B01451",
+     "shares": 781374237,
+     "delta": 7416173,
+     "delta_pct": 0.958,
+     "pct_of_total": "0.90%",
+     "prev_shares": 773958064
+    }
+   ],
+   "00941": [
+    {
+     "participant": "CITIBANK N.A.",
+     "id": "C00010",
+     "shares": 184303392,
+     "delta": -2654578,
+     "delta_pct": -1.42,
+     "pct_of_total": "0.84%",
+     "prev_shares": 186957970
+    },
+    {
+     "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+     "id": "A00004",
+     "shares": 855466787,
+     "delta": 1759500,
+     "delta_pct": 0.206,
+     "pct_of_total": "3.94%",
+     "prev_shares": 853707287
+    },
+    {
+     "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+     "id": "A00003",
+     "shares": 2014205553,
+     "delta": 687500,
+     "delta_pct": 0.034,
+     "pct_of_total": "9.28%",
+     "prev_shares": 2013518053
+    },
+    {
+     "participant": "BANK OF CHINA (HONG KONG) LTD",
+     "id": "C00033",
+     "shares": 320000500,
+     "delta": 472401,
+     "delta_pct": 0.148,
+     "pct_of_total": "1.47%",
+     "prev_shares": 319528099
+    },
+    {
+     "participant": "UBS SECURITIES HONG KONG LTD",
+     "id": "B01161",
+     "shares": 126288502,
+     "delta": -384402,
+     "delta_pct": -0.303,
+     "pct_of_total": "0.58%",
+     "prev_shares": 126672904
+    },
+    {
+     "participant": "THE HONGKONG AND SHANGHAI BANKING",
+     "id": "C00019",
+     "shares": 756710156,
+     "delta": -53876,
+     "delta_pct": -0.007,
+     "pct_of_total": "3.48%",
+     "prev_shares": 756764032
+    }
+   ],
+   "02318": [
+    {
+     "participant": "THE HONGKONG AND SHANGHAI BANKING",
+     "id": "C00019",
+     "shares": 3004626361,
+     "delta": -17341002,
+     "delta_pct": -0.574,
+     "pct_of_total": "40.34%",
+     "prev_shares": 3021967363
+    },
+    {
+     "participant": "CITIBANK N.A.",
+     "id": "C00010",
+     "shares": 646108202,
+     "delta": 6899065,
+     "delta_pct": 1.079,
+     "pct_of_total": "8.67%",
+     "prev_shares": 639209137
+    },
+    {
+     "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+     "id": "A00004",
+     "shares": 274659792,
+     "delta": 5693000,
+     "delta_pct": 2.117,
+     "pct_of_total": "3.68%",
+     "prev_shares": 268966792
+    },
+    {
+     "participant": "MORGAN STANLEY HONG KONG SECURITIES LTD",
+     "id": "B01274",
+     "shares": 140432611,
+     "delta": 4957879,
+     "delta_pct": 3.66,
+     "pct_of_total": "1.88%",
+     "prev_shares": 135474732
+    },
+    {
+     "participant": "BANK OF CHINA (HONG KONG) LTD",
+     "id": "C00033",
+     "shares": 459926955,
+     "delta": 2832539,
+     "delta_pct": 0.62,
+     "pct_of_total": "6.17%",
+     "prev_shares": 457094416
+    },
+    {
+     "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
+     "id": "C00039",
+     "shares": 224026891,
+     "delta": 2551905,
+     "delta_pct": 1.152,
+     "pct_of_total": "3.00%",
+     "prev_shares": 221474986
+    }
+   ]
+  },
+  "prev_date": "2026-10-30",
+  "cur_date": "2026-11-02",
+  "unit": "股（CCASS 持股量差分）",
+  "note": "差分區間 2026-10-30 → 2026-11-02"
+ },
+ "li_etf": {
+  "status": "ok",
+  "rows": [
+   {
+    "code": "07552",
+    "name": "ＸＩ二南方恒科 \"XI2CSOPHSTECH",
+    "side": "short",
+    "last": 2.418,
+    "pct": -3.971,
+    "turnover_hkd": 701738430.4,
+    "turnover_yi_hkd": 7.02,
+    "avg_turnover_5d_yi_hkd": 2.33,
+    "turnover_ratio_vs_5d": 3.02,
+    "as_of_date": "2026-11-02",
+    "units": 814600000.0,
+    "nav": 2.443,
+    "prem_disc_pct": -1.02,
+    "units_prev": 814600000.0,
+    "units_prev_date": "2026-10-30",
+    "units_chg_pct": 0.0
+   },
+   {
+    "code": "07500",
+    "name": "ＦＩ二南方恒指 \"FI2 CSOP HSI",
+    "side": "short",
+    "last": 1.942,
+    "pct": -0.41,
+    "turnover_hkd": 161046879.0,
+    "turnover_yi_hkd": 1.61,
+    "avg_turnover_5d_yi_hkd": 0.97,
+    "turnover_ratio_vs_5d": 1.67,
+    "as_of_date": "2026-11-02",
+    "units": 1328000000.0,
+    "nav": 1.934,
+    "prem_disc_pct": 0.41,
+    "units_prev": 1328000000.0,
+    "units_prev_date": "2026-10-30",
+    "units_chg_pct": 0.0
+   },
+   {
+    "code": "07200",
+    "name": "ＦＬ二南方恒指 \"FL2 CSOP HSI",
+    "side": "long",
+    "last": 4.82,
+    "pct": 0.459,
+    "turnover_hkd": 214410804.6,
+    "turnover_yi_hkd": 2.14,
+    "avg_turnover_5d_yi_hkd": 0.56,
+    "turnover_ratio_vs_5d": 3.82,
+    "as_of_date": "2026-11-02",
+    "units": 575200000.0,
+    "nav": 4.831,
+    "prem_disc_pct": -0.23,
+    "units_prev": 575200000.0,
+    "units_prev_date": "2026-10-30",
+    "units_chg_pct": 0.0
+   }
+  ],
+  "note": "",
+  "unit_note": "turnover 單位=港元；units=已發行單位（個）；units_chg_pct=相對上一次快照",
+  "snapshot": {
+   "date": "2026-11-02",
+   "units": {
+    "07552": 814600000.0,
+    "07500": 1328000000.0,
+    "07200": 575200000.0
+   }
+  }
+ },
+ "save_li_etf_snapshot": {
+  "date": "2026-11-02",
+  "units": {
+   "07552": 814600000.0,
+   "07500": 1328000000.0,
+   "07200": 575200000.0
+  }
+ },
+ "timing": {
+  "collected_utc": "2026-11-03 00:31 UTC",
+  "collected_local": "2026-11-03 08:31（北京/港時間）",
+  "hk_phase": "pre_open",
+  "us_et_now": "2026-11-02 19:31 ET",
+  "us_phase": "us_afterhours",
+  "us_phase_note": "美股盤後時段進行中（19:31 ET）：盤後數值為進行中快照",
+  "cash_as_of": "2026-11-02",
+  "reference_date": "2026-11-02",
+  "target_date": "2026-11-03",
+  "is_pre_open": true,
+  "us_ah_date": "2026-11-02",
+  "ah_status": "live",
+  "ah_note": "注意：2026-11-02 的盤後時段仍在進行（ET 16:00–20:00），數值為進行中快照，非最終收市價",
+  "note": "標準盤前窗：預測對應今日開盤"
+ },
+ "derived": {
+  "open_bias": {
+   "us_megacap_close_pct_mean": -0.623,
+   "us_megacap_ah_pct_mean": 0.079,
+   "es_pct": 0.2,
+   "nq_pct": 0.4,
+   "a50_pct": -0.4,
+   "vix_fut_pct": -0.64,
+   "adr_discount_mean": 0.823,
+   "adr_discount_ah_mean": 0.89,
+   "adr_ah_coverage": 6,
+   "kweb_ah_pct": 0.0,
+   "fxi_ah_pct": 0.12,
+   "ext_window_mix": {
+    "after_hours": 25
+   },
+   "adr_common_n": 6,
+   "adr_discount_mean_common": 0.823,
+   "adr_common_delta": 0.067,
+   "implied_gap_pts": 144.2,
+   "implied_gap_note": "夜期最新 vs 上一交易日現貨收盤＝盤前窗口的隱含跳空指向",
+   "hk_reference_close": 23393.32
+  },
+  "ext_label": "盤後",
+  "last_day_close_position": 0.45,
+  "last_day_path": {
+   "gap_pts": 7.3,
+   "close_minus_open_pts": 91.6,
+   "path": "平開高走",
+   "date": "2026-11-02"
+  },
+  "box": {
+   "avg_range_5d_pts": 288.8,
+   "last_range_pts": 272.0,
+   "range_vs_avg5_pct": -5.8,
+   "range_shrinking": true,
+   "avg_turnover_5d_yi_hkd": 1936.8,
+   "last_turnover_yi_hkd": 2048.4,
+   "turnover_ratio_vs_5d": 1.06,
+   "turnover_shrinking": false,
+   "open_votes": {
+    "up": 4,
+    "down": 1,
+    "balance": 3
+   },
+   "implied_gap_vs_avg_range": 0.5,
+   "oscillation_score": 1,
+   "oscillation_clues": [
+    "昨日振幅 272 點 < 近5日均值 289 點（波動收縮）→ 容易走出區間震盪，突破後才谈趋势"
+   ],
+   "ref_close": 23393.32,
+   "box_low": 23249,
+   "box_high": 23538,
+   "box_note": "開盤箱体＝参考收盤 23,393 ± 0.5×近5日平均振幅（144 點）＝23,249–23,538（不是全日区間，別與 base_low/base_high 混用）"
+  },
+  "oscillation_score": 1,
+  "structure": {
+   "bull_heavy_band": "22400-22499",
+   "bear_heavy_band": "23800-23899",
+   "bull_heavy_mid": 22449.5,
+   "bear_heavy_mid": 23849.5,
+   "spot": 23393.32,
+   "basis": 144.16,
+   "bull_heavy_oi": null,
+   "bear_heavy_oi": null,
+   "bull_total_oi": 5973.0,
+   "bear_total_oi": 4699.9,
+   "dist_to_bull_heavy_pts": 943.8,
+   "dist_to_bear_heavy_pts": 456.2,
+   "bull_6d_trend": "整體增加（中間有回落，+13.8%）",
+   "bear_6d_trend": "整體增加（中間有回落，+17.8%）",
+   "bull_6d_net_pct": 13.8,
+   "bear_6d_net_pct": 17.8,
+   "bull_6d_up": true,
+   "bear_6d_up": true,
+   "bull_6d_strict": false,
+   "bear_6d_strict": false,
+   "bull_6d_from_to": [
+    7035.1,
+    8007.3
+   ],
+   "bear_6d_from_to": [
+    8244.1,
+    9710.4
+   ]
+  },
+  "flow": {
+   "south_5d_sum": -134.3,
+   "south_streak": null,
+   "south_streak_days": 10,
+   "south_streak_dir": "流出",
+   "south_streak_capped": true
+  },
+  "technicals": {
+   "hsi_5d_change_pct": 0.78,
+   "ma5": 23156.51,
+   "ma10": 23254.2,
+   "recent_high": 24392.3,
+   "recent_low": 22803.77,
+   "spot_vs_ma5_pct": 1.02
+  },
+  "retail_proxies": {
+   "votes": {
+    "cbbc": "偏空",
+    "south": "偏空",
+    "li_etf": "中性"
+   },
+   "watch": {},
+   "detail": [
+    "① 牛熊證街貨占比（與模塊 9 同口径）：牛 45.2% vs 熊 54.8% → 散户偏空（附 bands 求和口径：牛 5,973.0 vs 熊 4,699.9；两个口径定义不同，不是结论翻转）；含发行商对冲、T+1 披露，纯度有限",
+    "② 南向（港股通）最新 -44.69 億、連續 10 日流出 → 散户方向偏空（此为方向票；反向操作方向见表内「反向方向」列）。研报口径提示：南向的反向价值集中在**买端**（大幅流入后表现差），卖端更接近顺向 → 这一票纯度中等，最终胜率以我们自己的样本为准",
+    "③ 杠反 ETF **份額變化**：多方工具 +0.00% vs 空方工具 +0.00%（1 多 / 2 空）→ 散户中性（正式票）"
+   ],
+   "crowd": "偏空",
+   "contrarian_side": "偏多（反指：做多/避低开）",
+   "li_detail": {
+    "long_mean": 0.0,
+    "short_mean": 0.0,
+    "basis": "units_chg_pct",
+    "n_long": 1,
+    "n_short": 2,
+    "formal": true,
+    "note": ""
+   },
+   "n_votes": 3,
+   "agree": 2,
+   "vote_detail": {
+    "cbbc": "偏空",
+    "south": "偏空",
+    "li_etf": "中性"
+   },
+   "counts": {
+    "偏空": 2,
+    "中性": 1
+   },
+   "label": "偏空（正式票 3 票 = {'偏空': 2, '中性': 1}，最大同向 2 票，达到 ≥2 票门槛）"
+  },
+  "rates_curve": {
+   "y10": 4.894000053405762,
+   "y5": 4.692999839782715,
+   "y3m": 3.9819998741149902,
+   "y2": null,
+   "spread_10y3m_bp": 91.2,
+   "spread_5y10y_bp": -20.1,
+   "spread_2y10y_bp": null,
+   "can_judge_2s10s": false,
+   "curve_state": "10Y-3M = +91.2bp，**正斜率（未倒挂）**；正文不得寫「長短利差倒挂」；2Y 缺失 → 2s10s 無法判斷"
+  },
+  "ladder": {
+   "resistances": [
+    {
+     "level": 23538.0,
+     "label": "開盤箱体上沿",
+     "dist_pts": 144.7,
+     "dist_pct": 0.62
+    },
+    {
+     "level": 23543.3,
+     "label": "近5日最高",
+     "dist_pts": 150.0,
+     "dist_pct": 0.64
+    },
+    {
+     "level": 23849.5,
+     "label": "熊證重貨帶(23800-23899)",
+     "dist_pts": 456.2,
+     "dist_pct": 1.95
+    }
+   ],
+   "supports": [
+    {
+     "level": 23254.2,
+     "label": "MA10",
+     "dist_pts": -139.1,
+     "dist_pct": -0.59
+    },
+    {
+     "level": 23249.0,
+     "label": "開盤箱体下沿",
+     "dist_pts": -144.3,
+     "dist_pct": -0.62
+    },
+    {
+     "level": 23156.51,
+     "label": "MA5",
+     "dist_pts": -236.8,
+     "dist_pct": -1.01
+    },
+    {
+     "level": 22928.27,
+     "label": "近5日最低",
+     "dist_pts": -465.0,
+     "dist_pct": -1.99
+    }
+   ],
+   "spot": 23393.32
+  },
+  "reversal_risk_score": 2,
+  "reversal_clues": [
+   "ADR 同口径比較（6 只同時有常規盤與延展報價）：常規盤均值 +0.82% vs 延展均值 +0.89% → 基本持平（变化不足 0.15pp），**不得寫「明顯偏負/折價擴大」**；（全樣本 7 只的常規盤均值 +0.82% 口径不同，不可直接對比）",
+   "美股七巨頭常規盤（-）與盤後（+）方向相反 → 隔夜方向未獲盤后確認，高/低開後延續性存疑",
+   "昨日振幅 272 點 < 近5日均值 289 點（波動收縮）→ 容易走出區間震盪，突破後才谈趋势",
+   "南向連續 ≥10 日流出淨流出（5 日合計 -134.30 億）→ 承接力弱，反彈高度受限（高開低走概率上升）",
+   "利率曲線：10Y-3M +91.2bp 為正 → 無「倒挂」一说（2Y 暫缺，2s10s 不判）"
+  ]
+ },
+ "validation": {
+  "notes": [
+   "美股盤后可能仍在進行：本輪 AH 數值為進行中快照",
+   "美股時窗：美股盤後時段進行中（19:31 ET）：盤後數值為進行中快照"
+  ]
+ },
+ "prediction_review": {
+  "markdown": "## 附錄：開盤預測回填（程式自動統計，非模型推演）\n\n**累計統計（n=1）**：方向命中率 0.0%（0/1）；路徑命中率 0.0%（0/1）；跳空區間命中率 100.0%（1/1）；全日區間命中率 100.0%（1/1）；跳空預測平均絕對誤差 22.7 點；實際出現反轉（高開低走/低開高走）的比例 0.0%；反轉概率 Brier 0.1225（判定正確 1/1）；實際出現區間震盪的比例 0.0%；震盪概率 Brier 0.09（判定正確 1/1）\n\n| 預測日 | 預測方向 | 預測跳空(點) | 實際跳空(點) | 預測路徑 | 實際路徑 | 路徑 | 反轉概率 | 實際反轉 | 反轉Brier | 震盪概率 | 實際震盪 | 震盪Brier |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|\n| 2026-11-02 | 高開 | -20~+80 | +7 | 區間震盪 | 高開高走 | ✗ | 0.35 | 否 | 0.122 | 0.30 | 否 | 0.090 |\n\n> 口徑：實際跳空 = 預測日恒指開盤 − 上一交易日收盤（點）。平開判定 |gap|≤30 點，區間震盪判定 |gap|≤120 點。路徑判定：先按跳空定「高開/低開/平開」，再按「收盤 vs 開盤」定「高走/低走」，兩者組合為四條路徑；|收盤−開盤|≤30 點記為區間震盪。反轉 = 高開低走 或 低開高走；Brier 為反轉概率的均方误差（0 完美，越小越好）。\n\n## 附錄：散戶反指勝率（与散户拥挤方向相反）\n\n已評估 **1 條**散户单边拥挤信号（另有 1 條待评估、0 條因方向分歧记为中性不下注）：**与散户反向**胜率 1/1 = 100.0%；顺散户方向胜率 0/1 = 0.0%（两者互补，若反指胜率明显>50%，说明散户拥挤方向是反向指标）\n\n分方向看（样本小时仅记录）：散户偏空：反指命中 1/1（100.0%）\n\n> 口徑：散户方向由**代理投票**得出——① 牛熊證街貨占比（与模块 9 同口径；含发行商对冲、T+1）② 南向港股通（纯度中等，研报称反向价值集中在买端）③ 杠反 ETF 份額變化（份额差分就绪后才计入正式票，在此之前只用成交额放量做观察提示）。**≥2 张正式票同向**才记一个方向，否则中性、不下注、不进胜率样本。命中 = 目标交易日恒指收盘相对前收朝**散户方向的反面**变动。样本量小时只能当记录，不能当策略。\n\n| 信号日 | 目标交易日 | 散户方向（票源） | 反向操作方向 | 牛證街貨 | 熊證街貨 | 牛/熊 | 南向最新(億) | 恒指当日涨跌% | 反指是否命中 |\n|---|---|---|---|---|---|---|---|---|---|\n| 2026-11-02 | 2026-11-02 | 偏空（2 票同向） {'cbbc': '偏空', 'south': '偏空'} | 偏多（反指做多/回避杀跌） | 6290.7 | 5069.2 | 1.241 | -35.6 | +0.42 | ✓ |\n| 2026-11-03 | 2026-11-03 | 偏空（3 票同向） {'cbbc': '偏空', 'south': '偏空', 'li_etf': '中性'} | 偏多（反指做多/回避杀跌） | 5973.0 | 4699.9 | 1.271 | -44.69 | 待评估 | — |",
+  "stats": {
+   "n": 1,
+   "direction_hit": 0,
+   "direction_rate": 0.0,
+   "gap_range_hit": 1,
+   "gap_range_n": 1,
+   "gap_range_rate": 100.0,
+   "day_range_hit": 1,
+   "day_range_n": 1,
+   "day_range_rate": 100.0,
+   "gap_mae": 22.7,
+   "path_hit": 0,
+   "path_n": 1,
+   "path_rate": 0.0,
+   "reversal_actual_rate": 0.0,
+   "reversal_brier": 0.1225,
+   "reversal_call_hit": 1,
+   "reversal_call_n": 1,
+   "osc_actual_rate": 0.0,
+   "osc_brier": 0.09,
+   "osc_call_hit": 1,
+   "osc_call_n": 1
+  },
+  "retail_stats": {
+   "n": 1,
+   "contrarian_wins": 1,
+   "contrarian_rate": 100.0,
+   "by_crowd": {
+    "偏多": {
+     "n": 0,
+     "wins": 0,
+     "rate": null
+    },
+    "偏空": {
+     "n": 1,
+     "wins": 1,
+     "rate": 100.0
+    }
+   },
+   "follow_wins": 0,
+   "follow_rate": 0.0,
+   "pending": 1,
+   "neutral": 0
+  }
+ }
+}
