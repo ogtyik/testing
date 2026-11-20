@@ -21,6 +21,10 @@ _echarts/
 .tmp_out/
 .tmp_out*/
 .DS_Store
+
+# v4.2：本地回測快取（fetch_backtest_data.py / load_wind_hsi.py 產物，最大 16 萬根 bar，唔入庫）
+backtest_data/
+_multilevel_trades*.json
 Thumbs.db
 .idea/
 .vscode/

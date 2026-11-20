@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""五大技術系統對恒指的機械化判斷（取代舊版「關鍵支持/阻力位」的即興技術分析）。
+"""三系統技術判斷對恒指的機械化判斷（取代舊版「關鍵支持/阻力位」的即興技術分析）。
 
-五套系統各自成線，互不混用規則（技能分工：hunter＝純價格行為、dual-ma＝雙均線、
+三套系統各自成線，互不混用規則（v4.3 起 VCP／雙均線退用，分工備註：hunter＝純價格行為、dual-ma＝雙均線、
 jlaw＝VCP 趨勢突破、us-momentum＝動量、chanlun＝纏論結構）：
 
     ① 量價系統   ← 獵人交易系統（用戶要求簡報裡輸出名為「量價系統」；全白圖、位置先於方向）
@@ -9,14 +9,15 @@ jlaw＝VCP 趨勢突破、us-momentum＝動量、chanlun＝纏論結構）：
     ③ VCP 系統   ← Minervini/J.Law 波動收窄突破（做空側走「做空創新低」鏡像）
     ④ 動量系統   ←  Warrior 式動量（只交易「已經在動」的：突破/新高新低/回踩/假突破反轉）
     ⑤ 纏論系統   ←  筆 → 筆中樞 → 三買/三賣（背馳三口徑作記錄，見附錄）
-    ⑥ 五系統綜合 ←  多數票 ≥3 才下注，入場/止損/目標取同向系統的統計中位
+    ⑥ 三系統綜合 ←  多數票 ≥2 才下注，入場/止損/目標取同向系統的統計中位
 
 三條硬設計（這是整套東西能不能被審計的关键，改之前先讀）：
 
 1. **走前式重放（point-in-time）**：第 i 日的判斷只能用 bars[0..i]（含 i 这根**已收盤**日 K），
    倉在 i+1 那根建立。所有「過往勝率 / 累積贏輸點數」都是这样重放出來的，不是事后挑位。
    同一根 bar 內止損與目標都觸及時，**一律按止損先成交**（悲觀假設）。
-2. **五系統共用同一樣本窗口**（起點 = 雙均線的預熱要求），否則勝率之間不可比。
+2. **三系統共用同一樣本窗口**（`min_live_bars=250`，即 SMA250 預熱；退用嘅雙均線都係同一個理由），
+   否則勝率之間不可比。
 3. **全部參數凍結在本檔 P 常數表**，每個信號帶 rule_ids 回接技能出處；正文不得自己发明位。
 
 數據前提：恒指日 K（騰訊 fqkline，前復權，含成交額 but **無成交量**）。
@@ -32,8 +33,16 @@ from typing import Any, Callable, Optional
 # ---------------------------------------------------------------------------
 # 系統登記
 # ---------------------------------------------------------------------------
-SYSTEM_NAMES = ["量價系統", "雙均線系統", "VCP系統", "動量系統", "纏論系統"]
-COMPOSITE_NAME = "五系統綜合"
+# v4.3（用戶決定）：VCP 系統 與 雙均線系統 退出簡報任務。引擎與凍結參數照留喺倉內（P / ENGINE / CITES），
+# 日後想重開只要加返入 SYSTEM_NAMES；但而家佢哋唔再進入任何表格、回測統計、附錄、prompt、圖表或通知，
+# 亦唔再計入綜合層票數。退用理由（實測）：40 年日線下雙均線只有 26–28 筆、PF 0.59–0.66；
+# VCP 只有 24–35 筆（勝率 CI 10–36%），樣本太細，加埋 30m/5m 層幾乎無参与 → 擺喺每日簡報得製造噪音。
+SYSTEM_NAMES = ["量價系統", "動量系統", "纏論系統"]
+RETIRED_NAMES = ["雙均線系統", "VCP系統"]
+# 10A-2「逐日方向記帳」照舊列三個票數口徑（記帳係統計、唔係規則）；邊一個口徑等如而家嘅落單門檻，
+# 喺使用處由 P["composite"]["votes_min"] 動態標，唔喺度寫死 ≥3。
+_LEDGER_THRS = ("≥1 票", "≥2 票", "≥3 票")
+COMPOSITE_NAME = "三系統綜合"
 ALL_LINES = SYSTEM_NAMES + [COMPOSITE_NAME]
 
 # 規則出處（rule_id → 課堂/附錄出處）。輸出裡的「依據」列只准引用這些句子，
@@ -75,15 +84,15 @@ CITES = {
     "C.third": "三買＝突破中枢後回抽不回中枢；三賣鏡像（原著定義）",
     "C.beichi": "背馳三口徑（位移/線圖面積/DIF 峰），單口徑不得單獨引用（技能 §4）",
     "C.prov": "序列末尾的離開段一律按未完成處理（技能 §4 provisional）",
-    "X.no_cost": "机房規則（非課堂原話）：同 bar 止損優先、樣本未計手續費滑點、五系統同窗口可比",
+    "X.no_cost": "机房規則（非課堂原話）：同 bar 止損優先、樣本未計手續費滑點、三系統同窗口可比",
 }
 
 # ---------------------------------------------------------------------------
 # 凍結參數（改任何一個都要在 changelog 寫明改了哪個；對應技能要求「參數門表」）
 # ---------------------------------------------------------------------------
 P: dict[str, Any] = {
-    "start_i": 260,          # 走前式重放起點：五系統同窗口（<120/250 均線預熱不足會自行跳過）
-    "min_live_bars": 250,    # 少於此數不給五系統判斷（缺數據 → 降級，不補值）
+    "start_i": 260,          # 走前式重放起點：三系統同窗口（<120/250 均線預熱不足會自行跳過）
+    "min_live_bars": 250,    # 少於此數不給三系統判斷（缺數據 → 降級，不補值）
     "entry_valid_bars": 3,   # 掛單（限價/突破單）在之後幾根 K 線內有效
     "flat_gap_pts": 30.0,    # 與既有 DIS_FLAT_PT 對齊：小於此幅度的差當「持平」
     "atr_n": 14,
@@ -94,7 +103,7 @@ P: dict[str, Any] = {
         "ext": (1.0, 1.618, 2.618, 4.236), "ext_use": 1.0,
         "min_rr": 1.5, "impulse_min_atr": 1.2, "impulse_min_bars": 4,
         "stop_buf_atr": 0.15, "stop_max_atr": 2.2, "crash_stop_atr": 0.88,
-        "near_atr": 0.50, "zone_tol_atr": 0.35, "max_hold": 15, "score_min": 2,
+        "near_atr": 0.50, "zone_tol_atr": 0.35, "max_hold": 15, "score_min": 3,
         "fake_max_atr": 0.8,
     },
     "dual_ma": {
@@ -121,7 +130,9 @@ P: dict[str, Any] = {
         "near_atr": 0.80, "stop_buf_atr": 0.15, "min_rr": 1.5, "max_hold": 25,
         "div_gate": False,   # 背馳只記錄，不否決三買/三賣（三口徑本身存在分歧，見技能 §4）
     },
-    "composite": {"votes_min": 3, "max_hold": 15},
+    # v4.3：得返三套系統 → 門檻由 ≥3（全票）改做 ≥2（多數）。40 年實測：≥3 全票只得 7–8 筆（無統計力），
+    # ≥2 票先至有 167–178 筆可用樣本（推倉 +9,655 點 / 唔推倉 −1,313 點）。
+"composite": {"votes_min": 2, "max_hold": 15},
 }
 
 # 系統 → 引擎函數（在檔尾綁定，方便先行定義）
@@ -264,8 +275,13 @@ class Ctx:
         self.bars, self.p = bars, p
         c = [b["close"] for b in bars]
         self.closes, self.highs, self.lows = c, [b["high"] for b in bars], [b["low"] for b in bars]
+        # 注意：呢度要收齊**所有會俾引擎當 key 撳嘅窗口**。v4.2 踩過坑：只收 ma_fast 唔收 ma_slow，
+        # 日線 200 啱啱俾後面嘅字面值補到、睇唔出问题；30m 覆蓋成 8/40 之後 `sma[40]` KeyError，
+        # 被 safe_plan 吞咗 → 表上表現成「VCP 零單」，睇落似市場冇形態，其實係程式壞。
         ns = set(list(p["dual_ma"]["groups"]) + list(p["dual_ma"]["refs"]) +
-                 [5, 10, 20, p["vcp"]["ma_fast"], p["momentum"]["look"], 200, 250, p["atr_n"]])
+                 [5, 10, 20, p["vcp"]["ma_fast"], p["vcp"]["ma_slow"], p["momentum"]["look"],
+                 200, 250, p["atr_n"], p["amount_avg_n"], p.get("clock_win", 0)])
+        ns = {n for n in ns if isinstance(n, int) and n > 0}
         self.sma = {n: sma_series(c, n) for n in sorted(ns)}
         self.ema = {n: ema_series(c, n) for n in (9, 12, 20, 26,
                                                   *p["dual_ma"]["groups"])}
@@ -414,7 +430,7 @@ def flat(sys_name: str, setup: str, why: list[str], gates: dict, score: tuple,
 # ---------------------------------------------------------------------------
 def plan_hunter(bars: list[dict], cx: Ctx, i: int, prev_plan: Optional[dict] = None) -> dict:
     """全白圖：支持/阻力＋61.8 回調＋突破回測＋2B 假突破；無任何技术指标。"""
-    hp, name = P["hunter"], "量價系統"
+    hp, name = cx.p["hunter"], "量價系統"
     spot = cx.closes[i]
     a = cx.atr_at(i)
     pv = cx.pivots(i)
@@ -603,7 +619,7 @@ def plan_hunter(bars: list[dict], cx: Ctx, i: int, prev_plan: Optional[dict] = N
 # ---------------------------------------------------------------------------
 def dual_alignment(cx: Ctx, i: int) -> dict:
     """附錄 H.3 的規範順序比較（唔准排好序再看單調，否則亂序會被判成排列）。"""
-    dm = P["dual_ma"]
+    dm = cx.p["dual_ma"]
     g, ref = dm["groups"], dm["refs"]
     v = {}
     for n in g:
@@ -619,10 +635,16 @@ def dual_alignment(cx: Ctx, i: int) -> dict:
     if spread <= dm["conv_pct"]:
         return {"state": "密集", "spread_pct": round(spread, 2), "v": v,
                 "note": f"六線極差 {spread:.2f}% ≤{dm['conv_pct']}% → 密集成交區，排列結論讓位給密集"}
-    bull = (v["ema20"] >= v["sma20"] >= v["ema60"] >= v["sma60"] >= v["ema120"] >= v["sma120"]
-            and v["sma20"] >= v["ema60"] and v["sma60"] >= v["ema120"])
-    bear = (v["sma20"] >= v["ema20"] >= v["sma60"] >= v["ema60"] >= v["sma120"] >= v["ema120"]
-            and v["ema20"] <= v["sma60"] and v["ema60"] <= v["sma120"])
+    # ⚠️ 呢度以前寫死 ema20/sma20/ema60/sma60/ema120/sma120：只要把 groups 覆蓋成別嘅組合
+    #    （30m 層用 8/21/55），就 KeyError，而且俾 safe_plan 吞咗 → 表現成「雙均線日內零單／少量單」，
+    #    睇落似市場無形態，其實係程式壞。改成按 groups 排序生成規範鏈（對預設 20/60/120 完全等價：
+    #    原本附加嘅 sma20>=ema60、sma60>=ema120 已由鏈條隱含，無喪失任何條件）。
+    gs = sorted(g)
+    def _chain(keys):
+        vals = [v[k] for k in keys]
+        return all(x is not None and y is not None and x >= y for x, y in zip(vals, vals[1:]))
+    bull = _chain([f"{kind}{n}" for n in gs for kind in ("ema", "sma")])
+    bear = _chain([f"{kind}{n}" for n in gs for kind in ("sma", "ema")])
     state = "多頭排列" if bull else ("空頭排列" if bear else "混亂")
     return {"state": state, "spread_pct": round(spread, 2), "v": v,
             "note": "多頭/空頭排列按附錄 H.3 規範順序逐條判定；混亂=排列不成立"}
@@ -630,7 +652,7 @@ def dual_alignment(cx: Ctx, i: int) -> dict:
 
 def clock_band(cx: Ctx, i: int) -> dict:
     """附錄 H.4：對 log(close) 做回歸，g250 = 斜率×250，分五個時鐘帶。"""
-    dm, w = P["dual_ma"], P["dual_ma"]["clock_win"]
+    dm, w = cx.p["dual_ma"], cx.p["dual_ma"]["clock_win"]
     if i + 1 < w:
         return {"band": None, "g250": None, "r2": None, "note": "時鐘帶需 120 根"}
     ys = [math.log(cx.closes[j]) for j in range(i - w + 1, i + 1)]
@@ -644,7 +666,9 @@ def clock_band(cx: Ctx, i: int) -> dict:
     if sxx <= 0:
         return {"band": None, "g250": None, "r2": None, "note": "回歸退化"}
     slope = sxy / sxx
-    g250 = slope * 250
+    # 年化要用「呢個週期一年有幾多根」，唔可以寫死 250（日線一年）。30m ≈ 5,412 根/年、5m ≈ 32,472 根/年。
+    # 寫死 250 等於將 30m 嘅斜率當 250 根＝23 個交易日去年化，五個時鐘帶閾值全部失準。
+    g250 = slope * dm.get("ann_bars", 250)
     r2 = (sxy * sxy / (sxx * syy)) if syy > 0 else None
     b = dm["bands"]
     if g250 >= b["accel_up"]:
@@ -682,7 +706,7 @@ def deduction(cx: Ctx, i: int, n: int) -> dict:
 
 
 def plan_dual(bars: list[dict], cx: Ctx, i: int, prev_plan: Optional[dict] = None) -> dict:
-    name, dm = "雙均線系統", P["dual_ma"]
+    name, dm = "雙均線系統", cx.p["dual_ma"]
     if cx.sma.get(dm["groups"][-1], [None] * (i + 1))[i] is None:
         return flat(name, "均線預熱不足", [f"SMA{dm['groups'][-1]} 未就緒 → 按附錄 H.0 不給排列/時鐘結論"],
                     {"均線就緒": False}, (0, 3), ["M.align"])
@@ -806,7 +830,7 @@ def plan_dual(bars: list[dict], cx: Ctx, i: int, prev_plan: Optional[dict] = Non
 def vcp_state(cx: Ctx, i: int) -> dict:
     """整理形態：枢紐點、兩段收窄、形態期量能萎縮。VCP 檢測腳本在技能側只回看 30 天且偏嚴，
     這裡按本系統需要重寫為「樞紐 + 前/後半段波幅 + 量能萎縮」，並把口徑寫進輸出。"""
-    vp = P["vcp"]
+    vp = cx.p["vcp"]
     lb = vp["pivot_lb"]
     a = cx.atr_at(i)
     if a is None or i < lb + vp["ma_slow"]:
@@ -842,7 +866,7 @@ def vcp_state(cx: Ctx, i: int) -> dict:
 
 
 def plan_vcp(bars: list[dict], cx: Ctx, i: int, prev_plan: Optional[dict] = None) -> dict:
-    name, vp = "VCP系統", P["vcp"]
+    name, vp = "VCP系統", cx.p["vcp"]
     st = vcp_state(cx, i)
     if not st.get("ready"):
         return flat(name, "樣本不足", st.get("why") or ["日 K 不足 200+20 根 → VCP 形態無法判定"],
@@ -930,7 +954,7 @@ def plan_vcp(bars: list[dict], cx: Ctx, i: int, prev_plan: Optional[dict] = None
 # ④ 動量系統（Warrior adapted）
 # ---------------------------------------------------------------------------
 def plan_momentum(bars: list[dict], cx: Ctx, i: int, prev_plan: Optional[dict] = None) -> dict:
-    name, mp = "動量系統", P["momentum"]
+    name, mp = "動量系統", cx.p["momentum"]
     a = cx.atr_at(i)
     if a is None or i < mp["look"] * 2:
         return flat(name, "樣本不足", ["ATR/回溯窗口未就緒 → 動量條件無法判定"],
@@ -1117,7 +1141,7 @@ def _beichi(cx: Ctx, s_enter: dict, s_leave: dict) -> dict:
 
 
 def chan_structure(cx: Ctx, i: int) -> dict:
-    cp = P["chan"]
+    cp = cx.p["chan"]
     key = (i // 3, "chan")          # 每 3 根重算一次（筆/中枢的確認粒度本身就是分型級）
     cached = cx._cache.get(key)
     if cached is not None:
@@ -1167,7 +1191,7 @@ def chan_structure(cx: Ctx, i: int) -> dict:
 
 
 def plan_chan(bars: list[dict], cx: Ctx, i: int, prev_plan: Optional[dict] = None) -> dict:
-    name, cp = "纏論系統", P["chan"]
+    name, cp = "纏論系統", cx.p["chan"]
     s = chan_structure(cx, i)
     a = cx.atr_at(i) or (cx.closes[i] * 0.01)
     if not s.get("ready"):
@@ -1262,40 +1286,48 @@ ENGINE.update({"量價系統": plan_hunter, "雙均線系統": plan_dual, "VCP�
 
 
 # ---------------------------------------------------------------------------
-# ⑥ 五系統綜合
+# ⑥ 三系統綜合
 # ---------------------------------------------------------------------------
 def composite_plan(plans: dict[str, dict], i: int, cx: Ctx) -> dict:
     """多數票 ≥3 才下注；入場/止損/目標取同向系統的**中位數**（不是平均，抗離群值）。"""
-    cp = P["composite"]
+    cp = cx.p["composite"]
+    # 票數只數 SYSTEM_NAMES（三系統）→ 門檻 ≥2 係多數、≥3 係全票（全票喺 40 年樣本淨得 7–8 筆）
     votes = {n: (plans.get(n) or {}).get("side") or "觀望" for n in SYSTEM_NAMES}
     nl = sum(1 for v in votes.values() if v == "做多")
     ns = sum(1 for v in votes.values() if v == "做空")
     side = "做多" if (nl >= cp["votes_min"] and nl > ns) else ("做空" if (ns >= cp["votes_min"] and ns > nl) else "觀望")
     name = COMPOSITE_NAME
     detail = "／".join(f"{n.replace('系統','')}:{votes[n]}" for n in SYSTEM_NAMES)
-    why = [f"票數 多{nl}／空{ns}／觀望{5 - nl - ns}（門檻：≥{cp['votes_min']} 票且多於對向）→ {detail}"]
+    why = [f"票數 多{nl}／空{ns}／觀望{len(SYSTEM_NAMES) - nl - ns}"
+           f"（門檻：≥{cp['votes_min']} 票且多於對向）→ {detail}"]
     if side == "觀望":
         why.append("未達門檻 → 綜合層今日不下注（分歧本身就是信息，不硬湊方向）")
-        return flat(name, "票數不足", why, {"達到 ≥3 票": False, "多於對向票": False},
-                    (0, 5), ["X.no_cost"], levels={"票數": detail}, max_hold=cp["max_hold"],
+        return flat(name, "票數不足", why,
+                    {f"達到 ≥{cp['votes_min']} 票": False, "多於對向票": False},
+                    (0, len(SYSTEM_NAMES)), ["X.no_cost"], levels={"票數": detail},
+                    max_hold=cp["max_hold"],
                     extra={"votes": votes, "tally": {"long": nl, "short": ns}})
     agree = [plans[n] for n in SYSTEM_NAMES if votes[n] == side]
     entry = _median([a["entry"] for a in agree if a.get("entry") is not None])
     stop = _median([a["stop"] for a in agree if a.get("stop") is not None])
     target = _median([a["target"] for a in agree if a.get("target") is not None])
     if entry is None or stop is None or target is None:
-        return flat(name, "同向系統缺少可平均的價位", why, {"達到 ≥3 票": True}, (1, 2), ["X.no_cost"])
+        return flat(name, "同向系統缺少可平均的價位", why,
+                {f"達到 ≥{cp['votes_min']} 票": True},
+                (1, len(SYSTEM_NAMES)), ["X.no_cost"])
     up = side == "做多"
     risk = abs(entry - stop)
     if risk <= 0:
-        return flat(name, "止損與入場中位數重疊", why, {"達到 ≥3 票": True}, (1, 2), ["X.no_cost"])
+        return flat(name, "止損與入場中位數重疊", why,
+                {f"達到 ≥{cp['votes_min']} 票": True},
+                (1, len(SYSTEM_NAMES)), ["X.no_cost"])
     if abs(target - entry) < 1.2 * risk:      # 機房閘：中位目標太近就補到 1.2R
         target = entry + 1.2 * risk if up else entry - 1.2 * risk
         why.append("同向系統目標的中位數不足 1.2R → 按機房規則補到 1.2R（非課堂規則，已在規則列標明）")
     why.append(f"同向 {len(agree)} 個系統：{ '、'.join(a['sys'] for a in agree) }")
     why.append("入場/止損/目標 = 同向系統三檔位的中位數（機房口徑，非任何單一系統的規則）")
     return plan(name, side, entry, stop, target, f"多{nl}/空{ns} 多數票", why,
-                {"達到 ≥3 票": True, "多於對向票": (nl > ns) if up else (ns > nl)},
+                {f"達到 ≥{cp['votes_min']} 票": True, "多於對向票": (nl > ns) if up else (ns > nl)},
                 ((nl if up else ns), 5), ["X.no_cost"],
                 entry_type="stop" if any(a.get("entry_type") == "stop" for a in agree) else "limit",
                 max_hold=cp["max_hold"],
@@ -1426,7 +1458,7 @@ def walk_forward(cx: Ctx, start: int) -> dict:
     pending: dict[str, Optional[tuple]] = {name: None for name in ALL_LINES}
     unfilled = {name: 0 for name in ALL_LINES}
     plans_hist: dict[str, dict] = {name: {} for name in ALL_LINES}
-    engines = dict(ENGINE)
+    engines = {name: ENGINE[name] for name in SYSTEM_NAMES}   # v4.3：只跑在用的三套（退用系統唔再進入重放）
     for i in range(start, n):
         date = cx.bars[i]["date"]
         plans: dict[str, dict] = {}
@@ -1463,7 +1495,7 @@ def walk_forward(cx: Ctx, start: int) -> dict:
             # C) 新信號 → 掛單（最早 i+1 成交）
             if openp[name] is None and pending[name] is None and pl["side"] in ("做多", "做空"):
                 pl["_i"] = i
-                pending[name] = (pl, i + P["entry_valid_bars"])
+                pending[name] = (pl, i + cx.p["entry_valid_bars"])
         # D) 綜合層：多數票 → 掛單（最早 i+1 成交）
         comp = composite_plan(plans, i, cx)
         comp["sys"] = COMPOSITE_NAME
@@ -1492,7 +1524,7 @@ def walk_forward(cx: Ctx, start: int) -> dict:
         if (openp[COMPOSITE_NAME] is None and pending[COMPOSITE_NAME] is None
                 and comp["side"] in ("做多", "做空")):
             comp["_i"] = i
-            pending[COMPOSITE_NAME] = (comp, i + P["entry_valid_bars"])
+            pending[COMPOSITE_NAME] = (comp, i + cx.p["entry_valid_bars"])
     # 重放結束時仍打開的倉 → 帶出來，讓讀者知道「回測裡目前還持有邊一單」
     last = n - 1
     open_now = {}
@@ -1521,7 +1553,7 @@ def walk_forward(cx: Ctx, start: int) -> dict:
 def vote_ledger(plans_hist: dict[str, dict], bars: list[dict], start: int) -> dict:
     """逐日「方向記帳」：唔使等成交，只要有傾向就計次日收盤對收盤嘅方向與點數。
 
-    呢度先至係「五系統綜合過往勝率 + 累積贏輸點數」最有样本嘅講法：
+    呢度先至係「三系統綜合過往勝率 + 累積贏輸點數」最有样本嘅講法：
     落單式統計（stats_of）要求湊齊 3 票，喺恒指日線上極少觸發；逐日方向記帳
     每一天都有样本，同「散戶反指」嗰張表同一種統計。兩種都要俾，先唔會误导。
     """
@@ -1626,13 +1658,14 @@ def analyze(data: dict) -> dict:
     if len(bars) < P["min_live_bars"]:
         res.update(status="degraded",
                    note=(f"恒指日 K 只有 {len(bars)} 根，不足 {P['min_live_bars']} 根 → "
-                         "五系統判斷與勝率統計本期**不予輸出**（缺數據就降級，不用近似值補）"),
+                         "三系統判斷與勝率統計本期**不予輸出**（缺數據就降級，不用近似值補）"),
                    bars=len(bars))
         return res
     cx = Ctx(bars)
     i = len(bars) - 1
     plans: dict[str, dict] = {}
-    for name, fn in ENGINE.items():
+    for name in SYSTEM_NAMES:          # v4.3：只算在用嘅三套（退用系統唔進入今日判斷）
+        fn = ENGINE[name]
         pl = safe_plan(fn, cx, i, None, name)
         pl["sys"] = name
         pl["as_of"] = bars[i]["date"]
@@ -1665,7 +1698,7 @@ def analyze(data: dict) -> dict:
                           or (bars[i + 1]["date"] if i + 1 < len(bars) else bars[i]["date"]))
     out["spot"] = bars[i]["close"]
     out["notes"] = [
-        "五系統同用同一個走前式重放窗口（起點 " + wf["sample_start"] + "），勝率與累積點數才可横向比較",
+        "三系統同用同一個走前式重放窗口（起點 " + wf["sample_start"] + "），勝率與累積點數才可横向比較",
         "獵人系統喺簡報裡輸出名為「量價系統」（用戶要求）；該系統本身唔用任何指标",
         "纏論層只到筆＋筆中枢（線段層未實作），三買/三賣只喺已確認結構上出手；背馳三口徑並列入附錄",
         "動量系統喺港股指數上只能退化為日線口徑：個股層嘅 float/盤口/逐筆/VWAP 本機無源，相關條件標「無法評分」",
@@ -1679,7 +1712,7 @@ def analyze(data: dict) -> dict:
 # 實盤追蹤（與散戶反指同一套路：記錄 → 回填 → 勝率 → 附錄）
 # ---------------------------------------------------------------------------
 def record_signals(state: dict, res: dict) -> list[dict]:
-    """把今日五系統＋綜合的判斷落成實盤追蹤記錄。同日重跑不重複記。
+    """把今日三系統＋綜合的判斷落成實盤追蹤記錄。同日重跑不重複記。
 
     v4.1 保护（与 v3 对 run_phase 缺失的保护同一类）：实盘单的前提係「判断在先、成交在后」。
     用 `--from-data` 复跑旧快照时，快照里的 timing.target_date 可能已经等于（甚至早于）
@@ -1834,10 +1867,10 @@ def _score_txt(pl: dict) -> str:
 
 
 def table(res: dict, track: Optional[dict] = None, data: Optional[dict] = None) -> str:
-    """模組 10 的程序表。五系統＋綜合，一行一個：方向、位置、止損、目標、R:R、回測與實盤战绩。"""
+    """模組 10 的程序表。三系統＋綜合，一行一個：方向、位置、止損、目標、R:R、回測與實盤战绩。"""
     plans = res.get("plans") or {}
     spot = _f(res.get("spot"))
-    rows = ["### 10A｜五大系統今日判斷（程式按各系統自身規則推論，模型只准解讀、不得改寫數字）", "",
+    rows = ["### 10A｜三系統今日判斷（程式按各系統自身規則推論，模型只准解讀、不得改寫數字）", "",
             "| 系統 | 今日優勢 | 觸發方式 | 入場位 | 距現貨 | 止損位 | 目標位 | R:R | 條件滿足 | 回測勝率 | 回測累積點 | 實盤勝率 | 實盤累積點 |",
             "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for name in ALL_LINES:
@@ -1859,18 +1892,19 @@ def table(res: dict, track: Optional[dict] = None, data: Optional[dict] = None) 
             f"{sm.get('end')}，{sm.get('n_days')} 個交易日），第 i 日只能用 bars[0..i]，倉喺 i+1 建；"
             "同一根 K 線內止損與目標都觸及时**一律算止損**；未計手續費/滑點。"
             "實盤欄 = 本系統自上線日起逐日記錄、逐日回填嘅紙面單（樣本尚少，只作對照）。"
-            "五系統同窗口，先可以横比。勝率唔係承諾，樣本小嘅時候只能當記錄。")
+            "三系統同窗口，先可以横比。勝率唔係承諾，樣本小嘅時候只能當記錄。")
     # 10A-2 逐日方向記帳（落單式統計样本少嘅時候，呢張先至講得出「過往勝率與累積點」）
     lg = res.get("ledger") or {}
     if lg:
         rows2b = ["", "### 10A-2｜逐日方向記帳（唔使等成交：今日傾向 vs 次日收盤對收盤）", "",
                   "| 口徑 | 有傾向嘅日數 | 方向命中 | 命中率 | 累積點 | 平均每日(點) | 做多命中 | 做空命中 |",
                   "|---|---|---|---|---|---|---|---|"]
-        for thr in ("≥1 票", "≥2 票", "≥3 票"):
+        _entry_thr = f"≥{P['composite']['votes_min']} 票"
+        for thr in _LEDGER_THRS:
             v = lg.get(thr) or {}
             bs = v.get("by_side") or {}
             lg1, ls1 = bs.get("做多") or {}, bs.get("做空") or {}
-            rows2b.append(f"| {thr}（{'綜合落單門檻' if thr == '≥3 票' else '含單系統傾向'}） "
+            rows2b.append(f"| {thr}（{'綜合落單門檻' if thr == _entry_thr else '含單系統傾向'}） "
                           f"| {v.get('n')} | {v.get('hits')} | {_fmt_pct(v.get('hit_rate'))} "
                           f"| {_pts(v.get('cum_points'))} | {_pts(v.get('avg_pts'))} "
                           f"| {_fmt_pct(lg1.get('hit_rate'))}（{lg1.get('hits')}/{lg1.get('n')}） "
@@ -1882,7 +1916,7 @@ def table(res: dict, track: Optional[dict] = None, data: Optional[dict] = None) 
             rows2b.append(f"| {nm} | {p.get('n')} | {p.get('hits')} | {_fmt_pct(p.get('hit_rate'))} "
                           f"| {_pts(p.get('cum_points'))} | {_pts(round((p.get('cum_points') or 0) / p['n'], 1)) if p.get('n') else '—'} | — | — |")
         out += "\n" + "\n".join(rows2b)
-        out += ("\n\n> 點解要有呢張：落單式統計（10A 嗰兩欄）要湊齊 ≥3 票先至會開倉，喺恒指日線上樣本極少；"
+        out += ("\n\n> 點解要有呢張：落單式統計（10A 嗰兩欄）要湊齊綜合門檻票數先至會開倉，喺恒指日線上樣本極少；"
                 "呢張係**每個交易日都計**嘅方向記帳（收盤對收盤、無止損無目標），"
                 "所以先至講得出「綜合判斷嘅過往勝率與累積贏輸點數」。兩張口徑唔同，唔好混用。")
     # 10B 依據與失效
@@ -1932,7 +1966,7 @@ def _fail_condition(pl: dict) -> str:
 def appendix(res: dict, state: dict, track: Optional[dict] = None) -> str:
     track = track or track_stats(state)
     sm = res.get("sample") or {}
-    head = ("## 附錄：五大系統回測與實盤紀錄（程式自動統計，非模型推演）\n\n"
+    head = ("## 附錄：三系統技術判斷回測與實盤紀錄（程式自動統計，非模型推演）\n\n"
             + digest(res) + "\n"
             + track_digest(res, track) + "\n"
             + "- 逐日方向記帳：" + " ｜ ".join(
@@ -1940,7 +1974,7 @@ def appendix(res: dict, state: dict, track: Optional[dict] = None) -> str:
                 f"{((res.get('ledger') or {}).get(thr) or {}).get('hits')}/"
                 f"{((res.get('ledger') or {}).get(thr) or {}).get('n')} 日）/"
                 f"{_pts(((res.get('ledger') or {}).get(thr) or {}).get('cum_points'))} 點"
-                for thr in ("≥1 票", "≥2 票", "≥3 票") if (res.get("ledger") or {}).get(thr)) + "\n"
+                for thr in _LEDGER_THRS if (res.get("ledger") or {}).get(thr)) + "\n"
             f"- 樣本：{sm.get('start')} → {sm.get('end')}（{sm.get('n_days')} 個交易日，恒指日 K 前復權）\n"
             f"- 口徑：走前式重放；掛單有效期 {P['entry_valid_bars']} 根；同 bar 止損優先；未計成本；"
             f"指數量能一律用**成交額**代理\n")
@@ -1958,7 +1992,7 @@ def appendix(res: dict, state: dict, track: Optional[dict] = None) -> str:
                     f"| 多 {_fmt_pct(lg.get('win_rate'))}({lg.get('n')})／空 {_fmt_pct(sh.get('win_rate'))}({sh.get('n')}) "
                     f"| {((res.get('systems') or {}).get(name) or {}).get('unfilled_orders')} |")
     out = head + "\n".join(rows)
-    out += ("\n\n> 對照「散戶反指」呢一行：五系統同一段樣本、同一套成交假設，所以勝率與累積點可以直接横比；"
+    out += ("\n\n> 對照「散戶反指」呢一行：三系統同一段樣本、同一套成交假設，所以勝率與累積點可以直接横比；"
             "**累積點係恒指點數、未計成本**，換成實際牛熊證/期指會差一大截（期指一只點=50 港元、牛熊證有行權價與財務費用）。")
     # 每系統最近交易
     out += "\n\n### 各系統最近 5 筆重放交易\n"
@@ -1976,7 +2010,7 @@ def appendix(res: dict, state: dict, track: Optional[dict] = None) -> str:
     tk = track or {}
     ev_all = [r for r in (state.get("sys_signals") or []) if r.get("evaluated") and r.get("status") == "已結算"]
     pend = [r for r in (state.get("sys_signals") or []) if not r.get("evaluated")]
-    out += (f"\n\n## 附錄：五大系統**實盤紙面單**追蹤（上線後逐日記錄，同回測分開計）\n\n"
+    out += (f"\n\n## 附錄：三系統＋綜合**實盤紙面單**追蹤（上線後逐日記錄，同回測分開計）\n\n"
             f"已結算 {len(ev_all)} 張、待評估 {len(pend)} 張。\n")
     for name in ALL_LINES:
         t = tk.get(name) or {}
@@ -1995,7 +2029,7 @@ def appendix(res: dict, state: dict, track: Optional[dict] = None) -> str:
     out += ("\n\n> **紅線（一定要睇）**：① 以上全部係**規則重放**唔係實盤成交，冇計手續費、滑點、"
             "期指保證金與展期、牛熊證財務費用與被收回風險；② 每個系統嘅參數都係凍結值，"
             "換參數會換一套完全唔同嘅勝率（呢個正正說明勝率唔係穩定優勢）；③ 樣本只有 "
-            f"{sm.get('n_days')} 個交易日，五系統出手少嘅（例如 VCP/纏論）樣本更小，"
+            f"{sm.get('n_days')} 個交易日，三系統之中出手少嘅（例如纏論）樣本更小，"
             "統計上只可以當**記錄**，唔可以當優勢證明；④ 獵人系統本身唔承諾勝率（技能紅線 7），"
             "佢俾嘅係條件式計劃；⑤ 纏論線段層未實作、筆嘅划分存在多義（min_bi_len 4→10 筆數 242→6），"
             "所以纏論嗰一列對參數最敏感，睇結果時要先假設佢最唔穩。")
@@ -2013,20 +2047,22 @@ def digest(res: dict) -> str:
         pl = plans.get(name) or {}
         stt = ((res.get("systems") or {}).get(name) or {}).get("stats") or {}
         wr = f"{stt['win_rate']}%" if stt.get("n") else "無樣本"
-        parts.append(f"{name.replace('系統','')}={pl.get('side')}"
+        _lbl = "綜合" if name == COMPOSITE_NAME else name.replace("系統", "")
+        parts.append(f"{_lbl}={pl.get('side')}"
                      + (f"@{_lvl(pl.get('entry'))}" if pl.get("entry") else "")
                      + f"(回測{wr}/{_pts(stt.get('cum_points'))}點)")
-    return "**五系統今日判斷：** " + " ｜ ".join(parts)
+    return f"**{COMPOSITE_NAME}今日判斷：** " + " ｜ ".join(parts)
 
 
 def track_digest(res: dict, track: dict) -> str:
     parts = []
     for name in ALL_LINES:
         t = (track or {}).get(name) or {}
-        parts.append(f"{name.replace('系統','')}=" + (
+        _lbl = "綜合" if name == COMPOSITE_NAME else name.replace("系統", "")
+        parts.append(f"{_lbl}=" + (
             f"{t['win_rate']}%/{_pts(t.get('cum_points'))}點（{t['n']} 筆）" if t.get("n")
             else f"未結算（{t.get('pending') or 0} 筆待評估）"))
-    return "**五系統實盤累計：** " + " ｜ ".join(parts)
+    return f"**{COMPOSITE_NAME}實盤累計：** " + " ｜ ".join(parts)
 
 
 def params_note() -> str:
@@ -2036,9 +2072,9 @@ def params_note() -> str:
             f"{h['retr_over70'] * 100:.0f}%、目標只用延伸 {h['ext']}、R:R≥{h['min_rr']}、"
             f"止損距≤{h['stop_max_atr']}×ATR{P['atr_n']}、持有≤{h['max_hold']} 根、"
             f"共鳴計分≥{h['score_min']}\n"
-            f"雙均線：EMA/SMA {d['groups']}＋SMA{d['refs']}、密集門檻極差≤{d['conv_pct']}%、"
+            f"雙均線（v4.3 已退用，参数照留俾日後重開）：EMA/SMA {d['groups']}＋SMA{d['refs']}、密集門檻極差≤{d['conv_pct']}%、"
             f"時鐘帶 g250 閾值 {d['bands']}、回踩區≤{d['zone_atr']}×ATR、R:R≥{d['min_rr']}、持有≤{d['max_hold']} 根\n"
-            f"VCP：趨勢 {v['ma_fast']}/{v['ma_slow']} 同向、樞紐={v['pivot_lb']} 根收盤高且形成≥{v['pivot_age']} 天、"
+            f"VCP（v4.3 已退用）：趨勢 {v['ma_fast']}/{v['ma_slow']} 同向、樞紐={v['pivot_lb']} 根收盤高且形成≥{v['pivot_age']} 天、"
             f"收窄比≤{v['contract_ratio']}、整理高 {v['tight_atr_min']}–{v['tight_atr_max']}×ATR、"
             f"量能萎縮≤{v['vol_dry_max']}、突破≥{v['vol_break']}×、不追高>{v['chase_max_pct']}%、R:R≥{v['min_rr']}、持有≤{v['max_hold']} 根\n"
             f"動量：回溯 {m['look']} 根、突破量能≥{m['vol_break']}×、止損 {m['stop_atr']}×ATR、"

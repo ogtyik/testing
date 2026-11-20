@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 import logging
 import re
 import threading
@@ -1586,6 +1587,322 @@ def collect_cbbc_street(date_str: str) -> dict:
 
 
 # --------------------------------------------------------------------------
+def yahoo_daily(symbol: str = "^HSI", rng: str = "max") -> list[dict]:
+    """Yahoo 日線（本地回測用：`range=max` 可攞到幾十年；Runner/本机常被限流就有就冇，唔造假）。
+
+    與 `collect_hsi_history`（日產簡報用、騰訊為主）分開：呢個只俾回測腳本用，
+    帶 tz＝港股當地時區、单位＝點。回測要多源互證見 `scripts/fetch_backtest_data.py`。
+    """
+    url = (f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol.replace('^', '%5E')}"
+           f"?interval=1d&range={rng}&includePrePost=false")
+    r = requests.get(url, headers={**UA, "Accept": "application/json"}, timeout=30)
+    if r.status_code != 200:
+        raise RuntimeError(f"yahoo v8 http {r.status_code}")
+    res = ((r.json().get("chart") or {}).get("result") or [{}])[0]
+    ts, quote = res.get("timestamp") or [], ((res.get("indicators") or {}).get("quote") or [{}])[0]
+    try:
+        tz = zoneinfo.ZoneInfo("Asia/Hong_Kong")
+    except Exception:  # noqa: BLE001
+        tz = dt.timezone.utc
+    out = []
+    for k, t in enumerate(ts):
+        o, h, l, c = (_to_float((quote.get("open") or [None] * len(ts))[k]),
+                      _to_float((quote.get("high") or [None] * len(ts))[k]),
+                      _to_float((quote.get("low") or [None] * len(ts))[k]),
+                      _to_float((quote.get("close") or [None] * len(ts))[k]))
+        if None in (o, h, l, c) or h < l:
+            continue
+        d = dt.datetime.fromtimestamp(t, dt.timezone.utc).astimezone(tz).strftime("%Y-%m-%d")
+        out.append({"date": d, "open": o, "high": h, "low": l, "close": c,
+                    "volume": _to_float((quote.get("volume") or [None] * len(ts))[k])})
+    out.sort(key=lambda x: x["date"])
+    return out
+
+
+def sina_hsi_futures_daily() -> list[dict]:
+    """恒指**期貨**主連日線（新浪 `getGlobalFuturesDailyKLine?symbol=HSI`）。
+
+    2026-11-20 实测：2,534 根，**2016-11-21 → 今**（≈9 年），免費無 key、唔使跑 JS。
+    用途：本地回測想要比現貨更長的日線，或想互證「期貨口徑 vs 現貨口徑」（基差、换月）。
+    ⚠️ 口徑：呢度係**期貨**（含夜期結算價、未做換月調整 → 跨月有人为跳空），
+       唔係恒指現貨。做現貨策略時唔好用它做回測基准；兩者混用会污染結果。
+    """
+    url = ("https://stock2.finance.sina.com.cn/futures/api/jsonp.php/var%20t=/"
+           "GlobalFuturesService.getGlobalFuturesDailyKLine?symbol=HSI")
+    txt = requests.get(url, headers=UA, timeout=30).text
+    body = txt[txt.find("(") + 1:txt.rfind(")")]
+    arr = json.loads(body)
+    out: list[dict] = []
+    for r in arr or []:
+        o, h, l, c = (_to_float(r.get("open")), _to_float(r.get("high")),
+                      _to_float(r.get("low")), _to_float(r.get("close")))
+        d = str(r.get("date") or "")[:10]
+        if not d or None in (o, h, l, c) or h < l:
+            continue
+        out.append({"date": d, "open": o, "high": h, "low": l, "close": c,
+                    "volume": _to_float(r.get("volume")) or _to_float(r.get("amount"))})
+    out.sort(key=lambda x: x["date"])
+    return out
+
+
+# --------------------------------------------------------------------------
+# 30 分鐘現貨恒指（v4.2，多週期層用）
+# --------------------------------------------------------------------------
+def _yahoo_30m_raw(symbol: str = "^HSI", interval: str = "30m", days: str = "60d") -> list[dict]:
+    """Yahoo v8 chart API 直取（yfinance 被限流时的备份路；实测 200 时返回 828 根 30m）。"""
+    import datetime as _dt
+
+    url = (f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol.replace('^', '%5E')}"
+           f"?interval={interval}&range={days}&includePrePost=false&events=div%2Csplit")
+    r = requests.get(url, headers={**UA, "Accept": "application/json"}, timeout=25)
+    if r.status_code != 200:
+        raise RuntimeError(f"yahoo v8 http {r.status_code}")
+    res = ((r.json().get("chart") or {}).get("result") or [{}])[0]
+    ts, quote = res.get("timestamp") or [], ((res.get("indicators") or {}).get("quote") or [{}])[0]
+    try:
+        import zoneinfo
+        tz = zoneinfo.ZoneInfo("Asia/Hong_Kong")
+    except Exception:  # noqa: BLE001
+        tz = _dt.timezone.utc
+    out = []
+    for k, t in enumerate(ts):
+        o, h, l, c = (_to_float((quote.get("open") or [None] * len(ts))[k]),
+                      _to_float((quote.get("high") or [None] * len(ts))[k]),
+                      _to_float((quote.get("low") or [None] * len(ts))[k]),
+                      _to_float((quote.get("close") or [None] * len(ts))[k]))
+        if None in (o, h, l, c) or h < l:
+            continue
+        tt = _dt.datetime.fromtimestamp(t, _dt.timezone.utc).astimezone(tz)
+        out.append({"ts": tt.strftime("%Y-%m-%d %H:%M"), "date": tt.strftime("%Y-%m-%d"),
+                    "time": tt.strftime("%H:%M"), "open": o, "high": h, "low": l, "close": c,
+                    "volume": _to_float((quote.get("volume") or [None] * len(ts))[k])})
+    out.sort(key=lambda x: x["ts"])
+    return out
+
+
+def yf_intraday(symbol: str = "^HSI", interval: str = "30m", days: str = "60d") -> list[dict]:
+    """Yahoo 30m 现貨恒指：实測 2026-11-20 得 828 根（60 個交易日）。
+
+    只喺 GitHub Runner（境外）可靠；内地常被限流 → 上层会标 missing 并降级，不用近似值补。
+    时间一律转成**港股当地时区（Asia/Hong_Kong）**再落字，避免 UTC/HKT 混用（数据契约要求）。
+    """
+    import yfinance as yf
+
+    df = yf.Ticker(symbol).history(interval=interval, period=days, auto_adjust=False)
+    if df is None or df.empty:
+        return []
+    try:
+        import zoneinfo
+        tz = zoneinfo.ZoneInfo("Asia/Hong_Kong")
+    except Exception:  # noqa: BLE001
+        tz = None
+    out = []
+    for idx, row in df.iterrows():
+        try:
+            t = idx.to_pydatetime()
+        except Exception:  # noqa: BLE001
+            continue
+        if tz is not None:
+            t = (t.astimezone(tz) if t.tzinfo else tz.localize(t))
+        o, h, l, c = (_to_float(row.get("Open")), _to_float(row.get("High")),
+                      _to_float(row.get("Low")), _to_float(row.get("Close")))
+        if None in (o, h, l, c) or h < l:
+            continue
+        out.append({"ts": t.strftime("%Y-%m-%d %H:%M"), "date": t.strftime("%Y-%m-%d"),
+                    "time": t.strftime("%H:%M"), "open": o, "high": h, "low": l, "close": c,
+                    "volume": _to_float(row.get("Volume"))})
+    out.sort(key=lambda x: x["ts"])
+    return out
+
+
+TDX_PERIODS = {  # 本項目名稱 → (通達信 Period, 需要減嘅分鐘數（bar 結束→開始）, 實測深度 2026-11-20)
+    "1m": ("MIN_1", 1, "700 根 ≈ 2–3 個交易日"),
+    "5m": ("MIN_5", 5, "700 根 ≈ 11 個交易日"),
+    "15m": ("MIN_15", 15, "700 根 ≈ 1.5 個月"),
+    "30m": ("MIN_30", 30, "700 根 ≈ 64 個交易日"),
+    "60m": ("MIN_60", 60, "700 根 ≈ 5.5 個月"),
+    "daily": ("DAILY", 0, "700 根 ≈ 2.8 年（2024-01 → 今）"),
+    "weekly": ("WEEKLY", 0, "700 根 ≈ 13 年（2013 → 今）"),
+    "monthly": ("MONTHLY", 0, "443 根 = 恒指全歷史（1989/1990 → 今）"),
+}
+
+
+def tdx_hsi_kline(period: str = "30m", count: int = 700) -> list[dict]:
+    """可選備源 easy-tdx（通達信 MAC-EX）嘅恒指指數 K 線，市場 = `HK_INDEX`、code = `HSI`。
+
+    ⚠️ 必須用 `HK_INDEX`：`HK_MAIN_BOARD`（2,563 隻主板股票）入面冇指數，code=HSI 會返 0 根
+       ——用錯市場會誤判成「呢個源唔支持港股指數」。
+    ⚠️ 通達信 intraday 嘅 timestamp 係 **bar 結束時間**（10:00 嗰根＝09:30–10:00），
+       Yahoo 係 **開始時間** → 本函數統一減返對應分鐘數（日/周/月唔減）。
+    ⚠️ 指數量能：TDX 嘅 `amount` 對恒指係「**百萬港元**」量級（實測 356,666 ≈ 騰訊 3,566.7 億），
+       `vol` 口徑亦同騰訊唔同 → 只取 OHLC，量能唔跨源混用。
+    ⚠️ 服務器全係中國境內機房 IP（7709/7727）→ GitHub Runner（境外）可能連唔到；
+       未裝 easy-tdx 或未連上時返回 []，由調用方降级，唔好拿 approx 值補。
+    ⚠️ 單次上限 700 根、無 offset 參數 → 唔可以拼更長歷史（月/周線例外，本身已經好長）。
+    """
+    try:
+        from easy_tdx import ExMarket, MacExClient, Period  # 可選依賴
+    except Exception:  # noqa: BLE001
+        return []
+    spec = TDX_PERIODS.get(str(period).lower())
+    if not spec:
+        return []
+    per_name, shift_min, _depth = spec
+    per = getattr(Period, per_name, None)
+    if per is None:
+        return []
+    try:
+        with MacExClient.from_best_host() as c:
+            df = c.goods_kline(ExMarket.HK_INDEX, "HSI", per, count=min(int(count), 700))
+    except Exception:  # noqa: BLE001
+        return []
+    if df is None or len(df) == 0:
+        return []
+    return norm_tdx_rows(df.to_dict("records"), shift_min)
+
+
+def norm_tdx_rows(rows: list[dict], minutes: int = 30) -> list[dict]:
+    """通達信 bar（`datetime/open/high/low/close/vol`，時間戳＝**bar 結束時間**）→ 本項目 bar。
+
+    關鍵口徑转换：減返 `minutes` 分鐘變成套內統一嘅「bar 開始時間」（同 Yahoo 一致）。
+    呢一步做錯，缺口/前高/前低會全部錯一格，30m 統計會安靜地錯——所以拆出嚟俾測試直接打。
+    """
+    out: list[dict] = []
+    for row in rows or []:
+        ts = row.get("datetime") or row.get("ts")
+        o, h, l, cl = (_to_float(row.get("open")), _to_float(row.get("high")),
+                       _to_float(row.get("low")), _to_float(row.get("close") if row.get("close") is not None
+                                                            else row.get("closed")))
+        if ts is None or None in (o, h, l, cl) or h < l or min(o, h, l, cl) <= 0:
+            continue
+        try:
+            t = _pd_to_dt(ts) - dt.timedelta(minutes=int(minutes))
+        except Exception:  # noqa: BLE001
+            continue
+        out.append({"ts": t.strftime("%Y-%m-%d %H:%M"), "date": t.strftime("%Y-%m-%d"),
+                    "time": t.strftime("%H:%M"), "open": o, "high": h, "low": l, "close": cl,
+                    "volume": _to_float(row.get("vol") if row.get("vol") is not None else row.get("volume"))})
+    out.sort(key=lambda x: x["ts"])
+    return out
+
+
+def tdx_hsi_30m(count: int = 700, minutes: int = 30) -> list[dict]:
+    """舊名保留：30 分鐘恒指（内部委派 `tdx_hsi_kline`）。見該函數嘅口径與深度警告。"""
+    key = {1: "1m", 5: "5m", 15: "15m", 30: "30m", 60: "60m"}.get(int(minutes), "30m")
+    return tdx_hsi_kline(key, count)
+
+
+def _pd_to_dt(v):
+    """pandas Timestamp / str → naive datetime（TDX 嘅時間戳本来就係境內當地時間）。"""
+    if hasattr(v, "to_pydatetime"):
+        t = v.to_pydatetime()
+    else:
+        t = dt.datetime.strptime(str(v)[:16], "%Y-%m-%d %H:%M")
+    return t.replace(tzinfo=None)
+def collect_hsi_30m(days: str = "60d", minutes: int = 30, last_trade_date: Optional[str] = None) -> dict:
+    """模块 10 多週期层的 30m 序列（Yahoo yfinance 主源 → Yahoo v8 直取 → 腾讯 mkline 备份）。
+
+    Yahoo 对 intraday 有速率限制（本机实测：同一 IP 连续请求会 429/403），所以三条路各试一次，
+    中间退避 4s；全部失败就 status=missing 让上层降级（不用近似值补，见数据契约）。
+
+    ⚠️ 口径：这是**现货指数**的 30m，恒指**没有夜盘**，所以「跨日跳空」发生在 09:30 开市那一根；
+        日内还有一次 12:00→13:00 的午休跳空。恒指期货 30m 无免费源（实测 HSI=F/MHI=F 全空），
+        因此缺口与前高前低一律用现货口径，不与夜期混算。
+    """
+    if not config.USE_YF:
+        return {"status": "missing", "note": "USE_YF=0（本机/内网调试）→ 30m 层本期停用", "bars": []}
+    interval = f"{minutes}m"
+    tried, notes = [], []
+    bars: list[dict] = []
+    src = ""
+    for tag, fn in (("yahoo yfinance", lambda: yf_intraday("^HSI", interval, days)),
+                    ("yahoo v8 直取", lambda: _yahoo_30m_raw("^HSI", interval, days)),
+                    ("tencent mkline", lambda: tencent_mkline("hkHSI", minutes)),
+                    ("easy-tdx HK_INDEX(可選)", lambda: tdx_hsi_30m(700, minutes))):
+        tried.append(tag)
+        try:
+            got = fn() or []
+        except Exception as e:  # noqa: BLE001
+            got = []
+            notes.append(f"{tag}: {type(e).__name__}: {str(e)[:70]}")
+        if len(got) >= 30:
+            bars, src = got, tag
+            break
+        notes.append(f"{tag}: 只返 {len(got)} 根")
+        time.sleep(4)
+    if not bars:
+        return {"status": "missing", "reason": "no_30m_data",
+                "note": "30m 序列三条路都取不到（Yahoo 被限流 / 腾讯分钟线域名失败）→ "
+                        "多週期层本期降级，只用日線層；试过的源：" + "；".join(tried),
+                "detail": notes, "bars": []}
+    first, last = bars[0]["date"], bars[-1]["date"]
+    if last_trade_date:
+        kept = [b for b in bars if b["date"] <= last_trade_date]
+        if len(kept) >= 30:
+            bars = kept
+    sessions = sorted({b["date"] for b in bars})
+    return {"status": "ok", "source": src, "interval_min": minutes, "bars": bars,
+            "first": bars[0]["date"], "last": bars[-1]["date"], "n_bars": len(bars),
+            "n_sessions": len(sessions),
+            "tz": "Asia/Hong_Kong（港股当地时区）",
+            "note": (f"{len(bars)} 根 {minutes} 分鐘 bar，覆蓋 {len(sessions)} 個交易日"
+                     f"（{first} → {last}）；現貨指數口徑，無夜盤、12:00–13:00 午休有跳空"
+                     + ("；降级记录：" + "；".join(notes) if notes else ""))}
+
+
+def tencent_mkline(symbol: str = "hkHSI", minutes: int = 30, count: int = 480) -> list[dict]:
+    """腾讯分钟线备份源（本机实测 web3.ifzq 域名解析失败；境外 runner 上可能可用，故只当备份）。"""
+    url = (f"https://web.ifzq.gtimg.cn/appstock/app/kline/mkline?param={symbol},"
+           f"m{minutes},,{count}")
+    r = requests.get(url, headers=UA, timeout=20)
+    j = r.json()
+    node = (j.get("data") or {}).get(symbol) or {}
+    rows = node.get(f"m{minutes}") or []
+    out = []
+    for row in rows:
+        if len(row) < 5:
+            continue
+        ts = str(row[0])
+        d, t = ts[:8], ts[8:12]
+        if not (len(d) == 8 and len(t) == 4):
+            continue
+        o, c, h, l = (_to_float(row[1]), _to_float(row[2]), _to_float(row[3]), _to_float(row[4]))
+        if None in (o, c, h, l):
+            continue
+        ds = f"{d[:4]}-{d[4:6]}-{d[6:8]}"
+        out.append({"ts": f"{ds} {t[:2]}:{t[2:4]}", "date": ds, "time": f"{t[:2]}:{t[2:4]}",
+                    "open": o, "high": h, "low": l, "close": c, "volume": _to_float(row[5]) if len(row) > 5 else None})
+    out.sort(key=lambda x: x["ts"])
+    return out
+
+
+# --------------------------------------------------------------------------
+# 牛熊證檔位街貨的歷史快照（v4.2：輔助層要有历史才讲得出胜率）
+# --------------------------------------------------------------------------
+def collect_cbbc_bands_history(dates: list[str]) -> dict:
+    """按 sdate 回看恒生 cbbcBandChart，取最近 N 個交易日的重貨帶/攻擊目標原料。
+
+    實測（2026-11-20）：`sdate=2026-11-18` 会返回以 11-18 为最新一期的六日窗口 → 可以逐日回看。
+    成本：每天一个 HTTP 请求（默认 20 天）；取回后由上层缓存进 state，以后每天只补新增那一天。
+    """
+    out: dict[str, Any] = {}
+    ok = 0
+    for d in dates:
+        one = collect_cbbc_street(d)
+        if one.get("status") == "ok":
+            # 只留必要字段，避免 state.json 胀大（每档 100 点的两侧张数 + 占比 + 实际数据日）
+            out[d] = {"as_of": one.get("date"),
+                      "bull": [[b, v] for b, v in (one.get("bull") or [])][:30],
+                      "bear": [[b, v] for b, v in (one.get("bear") or [])][:30]}
+            ok += 1
+        else:
+            out[d] = {"as_of": None, "bull": [], "bear": [], "note": one.get("note") or "missing"}
+    return {"status": "ok" if ok else "missing", "n": ok, "by_date": out,
+            "unit": "相對期指張數（恒生官網口徑）",
+            "note": f"按 sdate 回看 {len(dates)} 天，成功 {ok} 天"}
+
+
+# --------------------------------------------------------------------------
 # 汇总
 # --------------------------------------------------------------------------
 def _validate_data(data: dict) -> list[str]:
@@ -1695,6 +2012,26 @@ def collect_all(briefing_date: dt.date, last_trade_date: str, state: dict) -> di
     th.start()
     ah = collect_us_afterhours()               # 新浪（主）+ stockanalysis（互证）+ yfinance（兜底）
     try:
+        # v4.2：30m 层先取，交易日历直接从 30m 的 session 推出来（不额外请求）；
+        # 牛熊檔位街貨按日缓存到 state["cbbc_bands"]，每天只补没缓存过的那几天。
+        h30 = (collect_hsi_30m(getattr(config, "HSI30_RANGE", "60d"),
+                               int(getattr(config, "HSI30_MINUTES", 30)), last_trade_date)
+               if getattr(config, "HSI30_ON", True)
+               else {"status": "missing", "note": "HSI30_ON=0 → 30m 層已關閉", "bars": []})
+        band_days = sorted({b["date"] for b in (h30.get("bars") or []) if b["date"] <= last_trade_date})
+        band_days = band_days[-int(getattr(config, "CBBC_BAND_DAYS", 20)):]
+        prev_bands = ((state or {}).get("cbbc_bands") or {})
+        need = [d for d in band_days if d not in prev_bands]
+        fresh = collect_cbbc_bands_history(need) if need else {"by_date": {}, "n": 0, "status": "cached"}
+        merged: dict[str, Any] = {d: prev_bands[d] for d in band_days if d in prev_bands}
+        merged.update(fresh.get("by_date") or {})
+        bands_hist = {"status": ("ok" if merged else fresh.get("status", "missing")),
+                      "by_date": merged, "n": len(merged), "fetched_now": fresh.get("n", 0),
+                      "cached_from_state": len(band_days) - len(need),
+                      "dates": band_days,
+                      "unit": fresh.get("unit") or "相對期指張數（恒生官網口徑）",
+                      "note": (f"輔助層要回溯嘅交易日 {len(band_days)} 天：本次新抓 {fresh.get('n', 0)} 天、"
+                               f"用 state 缓存 {len(band_days) - len(need)} 天")}
         data = {
             "briefing_date": briefing_date.isoformat(),
             "last_trade_date": last_trade_date,
@@ -1712,6 +2049,9 @@ def collect_all(briefing_date: dt.date, last_trade_date: str, state: dict) -> di
             # 恒指走势 + 阴阳烛；近5日/近6日类计算各自按窗口取数，加长不影响这些计算。
             "hsi_history": collect_hsi_history(int(getattr(config, "HSI_HIST_BARS", 260)), last_trade_date,
                                                int(getattr(config, "SYSTEMS_HIST_BARS", 0))),
+            # v4.2：30 分鐘現貨恒指（多週期層）+ 牛熊檔位街貨的歷史快照（輔助層要有历史才講得出胜率）
+            "hsi_30m": h30,
+            "cbbc_bands_hist": bands_hist,
             "cbbc_street": collect_cbbc_street(last_trade_date),
         }
         th.join(timeout=140)   # 正常路径等 CCASS；超时则按暂缺处理，不阻断简报

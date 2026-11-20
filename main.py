@@ -40,7 +40,7 @@ try:
 except ImportError:  # 未装 python-dotenv 时退化为「只读系统环境变量」，不阻断运行
     load_dotenv = None
 
-from briefing import config, derived, llm, predict, prompt, render, sources, systems, timing, verify
+from briefing import config, derived, intraday, llm, predict, prompt, render, sources, systems, timing, verify
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("main")
@@ -143,8 +143,14 @@ def save_state(state: dict, data: dict) -> None:
     state["predictions"] = (state.get("predictions") or [])[-60:]
     # v3.8.2：散户反指记录同样要裁剪（每天约 300B，不设限会一直涨）
     state["retail_signals"] = (state.get("retail_signals") or [])[-400:]
-    # v4.1：五大系統實盤單記錄（每天 6 條，每條 ~350B）
+    # v4.3：三系統＋綜合實盤單記錄（每天 4 條，每條 ~350B；舊期可能有 6 條）
     state["sys_signals"] = (state.get("sys_signals") or [])[-400:]
+    # v4.2：牛熊證檔位街貨的按日快照缓存（多週期層的輔助層要有历史才講得出胜率）。
+    # 只留最近 60 個交易日（30m 本身就只能回溯 60 日，留更多无用），每天約 1.5KB。
+    bands = ((data.get("cbbc_bands_hist") or {}).get("by_date") or {})
+    if bands:
+        merged = {**(state.get("cbbc_bands") or {}), **bands}
+        state["cbbc_bands"] = {k: merged[k] for k in sorted(merged)[-60:]}
 
     # 4) 数据源连续缺失计数（v2 新增）：连续 3 期同源缺失 → 告警
     state["source_streak"] = _streaks(state, data)
@@ -167,10 +173,14 @@ _HEALTH_KEYS = {
     "hsi_history": lambda d: "ok" if (d.get("hsi_history") or {}).get("HSI") else "missing",
     "ccass": lambda d: (d.get("ccass") or {}).get("status"),
     "cbbc": lambda d: (d.get("cbbc_street") or {}).get("status"),
-    # v4.1：五大系統（ok / degraded / error / missing=開關關掉）
+    # v4.3：三系統（ok / degraded / error / missing=開關關掉）
     "systems": lambda d: ((d.get("systems") or {}).get("status")
                           if (d.get("systems") or {}).get("status") in ("ok", "degraded", "error")
                           else ("off" if not (d.get("systems") or {}) else "missing")),
+    # v4.2：30m 現貨序列（源被限流會连续 missing → 第 3 期開始告警，用戶要知多週期層仲有冇數據）
+    "hsi_30m": lambda d: (d.get("hsi_30m") or {}).get("status") or ("off" if not (d.get("hsi_30m") or {}) else "missing"),
+    "cbbc_bands_hist": lambda d: (d.get("cbbc_bands_hist") or {}).get("status") or "off",
+    "intraday": lambda d: (d.get("intraday") or {}).get("status") or "off",
 }
 
 
@@ -208,7 +218,7 @@ MODULE_TITLE_KEYS = [
     ("港股今日焦點", ["焦點"]),
     ("CCASS 持倉變動", ["CCASS"]),
     ("牛熊證街貨分布", ["牛熊"]),
-    ("五大技術系統", ["五大"]),
+    ("三系統技術判斷", ["三系統"]),
     ("開盤預測總結", ["預測總結", "開盤預測"]),
 ]
 
@@ -302,10 +312,14 @@ def main() -> int:
     # v3：回填/统计属于「附录」性质的功能，绝不能因为它自己的 bug 把整份简报带崩
     # （实测 10-30 19:05 那次：review_markdown 对 actual_gap=None 格式化 → TypeError，采集 138s 白跑）
     try:
-        newly = predict.backfill(state, hsi_hist)
-        if newly:
-            log.info("prediction backfilled: %d 条（%s）", len(newly),
-                     "、".join(p["date"] for p in newly))
+        # v4.2：用戶要求移除【預測】結構化行 → 默认不再解析/回填/落库/渲染「開盤預測回填」。
+        # predict.backfill / stats / review_markdown 及它們的測試**保留但停用**：设 PREDICTION_LINE=1
+        # 可整体恢复（state["predictions"] 里的历史记录不会消失，只是不再新增）。
+        if config.PREDICTION_LINE:
+            newly = predict.backfill(state, hsi_hist)
+            if newly:
+                log.info("prediction backfilled: %d 条（%s）", len(newly),
+                         "、".join(p["date"] for p in newly))
         # v3.5：散户拥挤（牛熊证街货 + 南向港股通）信号 → 记录「与散户反向」的胜率，长期对照
         r_new = predict.backfill_retail(state, hsi_hist)
         if r_new:
@@ -321,17 +335,20 @@ def main() -> int:
         except Exception as e:  # noqa: BLE001
             log.warning("散戶反指附錄生成失敗：%s", e)
             _rmd = ""
-        data["prediction_review"] = {"markdown": predict.review_markdown(state) + _rmd,
-                                     "stats": predict.stats(state),
-                                     "retail_stats": predict.retail_stats(state)}
-    except Exception as e:  # noqa: BLE001
-        log.exception("預測回填/統計異常（不阻斷發稿）")
         data["prediction_review"] = {
-            "markdown": "## 附錄：開盤預測回填\n\n本期回填統計生成失敗（"
-                        f"{type(e).__name__}: {e}），已記錄到 health.json。\n",
-            "stats": {"n": 0, "error": f"{type(e).__name__}: {e}"}}
+            # 键名保留（render / 测试都吃这个键），但内文已不再含「開盤預測回填」
+            "markdown": ((predict.review_markdown(state) + "\n\n") if config.PREDICTION_LINE else "") + _rmd,
+            "retail_stats": predict.retail_stats(state)}
+        if config.PREDICTION_LINE:
+            data["prediction_review"]["stats"] = predict.stats(state)
+    except Exception as e:  # noqa: BLE001
+        log.exception("回填/統計異常（不阻斷發稿）")
+        data["prediction_review"] = {
+            "markdown": ("## 附錄：散戶反指回填\n\n本期回填統計生成失敗（"
+                         f"{type(e).__name__}: {e}），已記錄到 health.json。\n"),
+            "error": f"{type(e).__name__}: {e}"}
 
-    # 2.6 v4.1：五大技術系統（取代舊版模組 10 嘅即興技術分析）
+    # 2.6 v4.3：三系統技術判斷（VCP／雙均線已退用；一樣取代舊版模組 10 嘅即興技術分析）
     #     引擎離線跑、只用 data["hsi_history"]；單個系統拋錯只會讓該系統變「觀望」（safe_plan 兜底），
     #     整段再包一層 try，避免新模組把整份簡報帶崩（v3.2.1 的教訓：附錄性質的功能不得殺正文）。
     if getattr(config, "SYSTEMS_ON", True):
@@ -339,30 +356,51 @@ def main() -> int:
             res = systems.analyze(data)
             data["systems"] = res
             if res.get("status") != "ok":
-                log.warning("五大系統降級：%s", res.get("note") or res.get("status"))
+                log.warning("三系統降級：%s", res.get("note") or res.get("status"))
             else:
                 bars = ((data.get("hsi_history") or {}).get("HSI_LONG")
                         or (data.get("hsi_history") or {}).get("HSI") or [])
                 moved = systems.settle_signals(state, bars)
                 if moved:
                     done = [r for r in moved if r.get("status") == "已結算"]
-                    log.info("五系統實盤單推進 %d 筆（其中結算 %d 筆）：%s", len(moved), len(done),
+                    log.info("三系統實盤單推進 %d 筆（其中結算 %d 筆）：%s", len(moved), len(done),
                              "、".join(f"{r['sys']}|{r['side']}|{r.get('points')}點|{r.get('reason')}"
                                        for r in done[:6]) or "無新結算")
                 new = systems.record_signals(state, res)
                 tr = systems.track_stats(state)
                 res["track"] = tr
-                log.info("五系統今日判斷：%s",
-                         systems.digest(res).replace("**五系統今日判斷：** ", ""))
+                log.info("三系統今日判斷：%s",
+                         systems.digest(res).replace(f"**{systems.COMPOSITE_NAME}今日判斷：** ", ""))
                 if new:
-                    log.info("五系統實盤記錄新增 %d 條（目標交易日 %s）", len(new), res.get("target_date"))
+                    log.info("三系統實盤記錄新增 %d 條（目標交易日 %s）", len(new), res.get("target_date"))
                 data["systems_appendix"] = systems.appendix(res, state, tr)
                 data["prediction_review"]["systems_stats"] = {
                     n: (res.get("systems") or {}).get(n, {}).get("stats") for n in systems.ALL_LINES}
                 data["prediction_review"]["systems_track"] = tr
         except Exception as e:  # noqa: BLE001
-            log.exception("五大系統計算異常（不阻斷發稿）")
+            log.exception("三系統計算異常（不阻斷發稿）")
             data["systems"] = {"status": "error", "note": f"{type(e).__name__}: {e}"}
+
+    # 2.7 v4.2：多週期層（日線定趨勢與位置 → 30m 搵切入點；裂口 + 牛熊重貨區做當日方向輔助；
+    #     推倉 vs 唔推倉兩組對照）。只吃 data["systems"] 的日線判斷 + data["hsi_30m"]；
+    #     30m 取不到就整段降級（10D 寫「本期不可用」），日線層 10A–10C 不受影響。
+    if getattr(config, "SYSTEMS_ON", True) and getattr(config, "HSI30_ON", True):
+        try:
+            res30 = intraday.analyze(data, data.get("systems"))
+            data["intraday"] = res30
+            data["intraday_appendix"] = intraday.appendix(res30)
+            if res30.get("status") == "ok":
+                data["prediction_review"]["intraday_stats"] = {
+                    nm: {m: (res30.get("systems") or {}).get(nm, {}).get(m, {}).get("stats")
+                         for m in intraday.MODES} for nm in systems.SYSTEM_NAMES}
+                log.info("30m 多週期層（推倉 vs 唔推倉）：%s",
+                         intraday.digest(res30).replace("**30m 層（推倉 vs 唔推倉）：** ", ""))
+            else:
+                log.warning("30m 多週期層降級：%s", res30.get("note"))
+        except Exception as e:  # noqa: BLE001
+            log.exception("多週期層計算異常（不阻斷發稿）")
+            data["intraday"] = {"status": "error", "note": f"{type(e).__name__}: {e}"}
+            data["intraday_appendix"] = ""
 
     # 3. 生成
     out_dir = config.OUTPUT_DIR / today.isoformat()
@@ -403,8 +441,10 @@ def main() -> int:
                          + "、".join(_miss) +
                          "。已输出过的模块一律不要再写；每个模块以 `## N. 标题` 开头；"
                          "模块 3 若被截断，请把那只股票的这一行写完；"
-                         "最后必须输出 `【預測】direction=…; gap_range=…; intraday=…; path_probs=…; "
-                         "reversal_prob=…; osc_prob=…; base_low=…; base_high=…; prob=…; key_signal=…` 一行。")
+                          + ("最后必须输出 `【預測】direction=…; gap_range=…; intraday=…; path_probs=…; "
+                             "reversal_prob=…; osc_prob=…; base_low=…; base_high=…; prob=…; key_signal=…` 一行。"
+                             if config.PREDICTION_LINE else
+                             "**不要输出 `【預測】…` 这种用分号串起来的字段行**（用户 2026-11-20 已要求移除，程序不再解析）。"))
                 r2 = llm.generate_briefing(prompt.SYSTEM_PROMPT, _cont)
                 add = (r2.content or "").strip()
                 if add:
@@ -439,7 +479,7 @@ def main() -> int:
             hist = (data.get("hsi_history") or {}).get("HSI") or []
             if hist:
                 ref_close = hist[-1].get("close") or ref_close
-            pr = predict.extract_prediction(content, pr_date, ref_close)
+            pr = predict.extract_prediction(content, pr_date, ref_close) if config.PREDICTION_LINE else None
             if pr:
                 pr["run_phase"] = tm.get("hk_phase")
                 pr["run_target_date"] = pr_date
@@ -511,8 +551,9 @@ def main() -> int:
                 state.setdefault("predictions", []).append(pr)
                 log.info("prediction stored: %s", pr)
             else:
-                data.setdefault("validation", {}).setdefault("notes", []).append(
-                    "模型未輸出【預測】結構化行 → 本期無法拉回測統計")
+                if config.PREDICTION_LINE:
+                    data.setdefault("validation", {}).setdefault("notes", []).append(
+                        "模型未輸出【預測】結構化行 → 本期無法拉回測統計")
         except Exception as e:  # noqa: BLE001
             log.exception("預測解析異常（不阻斷發稿）")
             data.setdefault("validation", {}).setdefault("notes", []).append(
@@ -567,7 +608,8 @@ def main() -> int:
     health["missing_modules"] = data.get("validation", {}).get("missing_modules", [])
     health["number_check"] = data.get("validation", {}).get("number_check", [])
     health["afterhours_count"] = (data.get("us_afterhours") or {}).get("n_with_ah")
-    health["prediction_stats"] = data.get("prediction_review", {}).get("stats")
+    if config.PREDICTION_LINE:
+        health["prediction_stats"] = data.get("prediction_review", {}).get("stats")
     streak = state.get("source_streak") or {}
     health["source_streak"] = streak
     alerts = _streak_alerts(streak)
@@ -593,7 +635,7 @@ def main() -> int:
     if health["missing_modules"]:
         print("輸出校驗: 缺少模組", "、".join(health["missing_modules"]))
     ps = health.get("prediction_stats") or {}
-    if ps.get("n"):
+    if config.PREDICTION_LINE and ps.get("n"):
         print(f"預測回填: n={ps['n']} 方向命中 {ps.get('direction_rate')}% "
               f"跳空區間命中 {ps.get('gap_range_rate')}% MAE {ps.get('gap_mae')} 點")
         if ps.get("path_n"):

@@ -181,13 +181,33 @@ RATES_USE_FRED = os.environ.get("RATES_USE_FRED", "0") == "1"
 # 加长不影响；只有「恒指/恒生科技走勢」对比图会裁到最近 60 根，避免 260 点挤在一起。
 HSI_HIST_BARS = int(os.environ.get("HSI_HIST_BARS", "260"))
 HSI_TREND_CHART_BARS = int(os.environ.get("HSI_TREND_CHART_BARS", "60"))
-# ---------- v4.1：五大技術系統所需的历史长度 ----------
+# ---------- v4.3：三系統技術判斷所需的历史长度（VCP／雙均線已退用，窗口照用 250 根預熱） ----------
 # 双均线系统要 SMA250＋EMA120（预热 ≈ 120+250+60），VCP 要 200 日均线；走前式重放还要留
 # 至少 120 根可交易样本 → 取 900 根（腾讯 fqkline 实测可得：2023-03-23 → 今天）。
 # 注意：这根「长序列」只给 systems.py 用，**不进模型 prompt**（prompt.py 里剔除），
 # 图表仍只用 HSI_HIST_BARS 根，避免把一年叠加图的蜡烛压糊。
 SYSTEMS_HIST_BARS = int(os.environ.get("SYSTEMS_HIST_BARS", "900"))
 SYSTEMS_ON = os.environ.get("SYSTEMS_ON", "1") == "1"
+
+# ---------- v4.2：【預測】結構化行 · 用戶要求全面移除 ----------
+# 2026-11-20 用戶：「這個可以不要：【預測】direction=低開; ~-40; intraday=…; ; ; ; ; ; key_signal=…」
+# → 模型不再输出该行，程序不再解析/回填/落库，简报与 Discord 也不再出现「開盤路徑 / 預測準確度」。
+# `briefing/predict.py` 里与预测相关的函数与测试**保留但停用**（PREDICTION_LINE=1 可一键恢复历史统计，
+# 已落在 state["predictions"] 的旧记录不会被删，只是不再新增、不再渲染）。
+PREDICTION_LINE = os.environ.get("PREDICTION_LINE", "0") == "1"
+
+# ---------- v4.2：30 分鐘層（日線定趨勢與位置 → 30m 找切入點）----------
+# 可用源实测（2026-11-20）：Yahoo ^HSI 30m = 828 根、可回溯 60 个交易日；
+# 腾讯分钟线在本机 DNS 不通（web3.ifzq 解析失败，只能当备份）；东财 30m 对恒指返回 0 根；
+# 恒指**期货** 30m 无免费源（HSI=F / MHI=F 皆空）→ 30m 与缺口一律用现货指数口径，不用期指。
+HSI30_ON = os.environ.get("HSI30_ON", "1") == "1"
+HSI30_RANGE = os.environ.get("HSI30_RANGE", "60d")          # Yahoo intraday 上限就是 60d
+HSI30_MINUTES = int(os.environ.get("HSI30_MINUTES", "30"))  # 30 分鐘 bar
+# 牛熊證檔位街貨的歷史快照（輔助層要回溯才有胜可言）。恒生接口支持按 sdate 回看，
+# 每次多打 N 个请求；取回后缓存进 state["cbbc_bands"]，之后每天只补新的那一天。
+# 默认对齐 30m 窗口（60 个交易日）：首次约 60 个请求（实测每个 0.3–1.2s，一次性成本），
+# 之后每天只多 1 个。嫌慢可降到 20，只是輔助層样本会跟着变少（表内会写明）。
+CBBC_BAND_DAYS = int(os.environ.get("CBBC_BAND_DAYS", "60"))
 # 叠加图（恒指一年 + 牛熊街货横线）默认聚焦最近多少根（v3.9.4）：260 根全画时每根只有约 4px，
 # 街货横线与重货带会被蜡烛压糊。默认只画最近 N 根（120 ≈ 半年），滑块/滚轮仍可拉回整年。
 HSI_OVERLAY_ZOOM_BARS = int(os.environ.get("HSI_OVERLAY_ZOOM_BARS", "120"))

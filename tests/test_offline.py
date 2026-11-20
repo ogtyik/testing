@@ -549,7 +549,8 @@ pat = _notify._digest_line(_md, "path")
 check("Discord 时窗摘要", bool(win) and "盤前窗" in win)
 check("Discord 路径摘要含反轉概率", pat and "高開低走" in pat and "反轉概率 55%" in pat)
 emb = _notify._build_embed("# 标题\n\n## 1. 隔夜美股盤後分析\n内容 A\n\n" + _md, "2026-10-30")
-check("Embed 带路径字段", any("開盤路徑" in f["name"] for f in emb["fields"]))
+check("v4.2：Embed 不再带「開盤路徑」字段（预测行已按用户要求移除）",
+      not any("開盤路徑" in f["name"] for f in emb["fields"]))
 check("Embed 描述含时窗", "採集時窗" in emb["description"])
 
 # 9) Discord 多附件（v3.2：按用户要求把 briefing.html 一起发）
@@ -604,34 +605,38 @@ check("「稀疏」与单带数据矛盾会被指出", any("稀疏" in x and "1,
 check("无低点数据时「創近期新低」会被指出", any("近期新低" in x for x in _n9))
 check("措辞合规时不再乱报（10-31 实际预测行应零提示）", _n10 == [])
 
-print("== v3.6.1：Discord 必带「開盤路徑」字段（程序解析优先、正则兜底、缺失有占位）==")
+print("== v3.6.1 / v4.2：Discord 的「開盤路徑」字段（v4.2 起預設移除，PREDICTION_LINE=1 可恢复）==")
+from briefing import config as _cfg42  # noqa: E402
 _pred61 = {"date": "2026-11-02", "direction": "低開", "gap_low": -300.0, "gap_high": -100.0,
            "intraday": "低開低走",
            "path_probs": {"高開高走": 0.10, "高開低走": 0.10, "低開高走": 0.25,
                           "低開低走": 0.40, "區間震盪": 0.15},
            "reversal_prob": 0.35, "osc_prob": 0.15,
            "base_low": 22850.0, "base_high": 23100.0, "key_signal": "nq_futures"}
+check("v4.2 預設：用戶要求移除【預測】行 → embed 不再出現「開盤路徑」字段",
+      _cfg42.PREDICTION_LINE is False
+      and not any("開盤路徑" in f["name"] for f in _notify0._build_embed(_full, "2026-10-31", _pred61)["fields"]))
+_cfg42.PREDICTION_LINE = True
 _e61 = _notify0._build_embed(_full, "2026-10-31", _pred61)
 _pf = [f for f in _e61["fields"] if "開盤路徑" in f["name"]]
-check("有 開盤路徑 字段", bool(_pf))
+check("PREDICTION_LINE=1 時該字段回來（保留而非删碼，方便日後恢复統計）", bool(_pf))
 check("内容是程序解析结果（目标日/跳空/路径/概率/关键驱动）",
       _pf and all(x in _pf[0]["value"] for x in
                   ("目標交易日 2026-11-02", "跳空 -300~-100 點", "低開低走", "震盪 15%", "關鍵驅動 nq_futures")))
 check("该字段排在最前（不会被长正文挤掉）", "開盤路徑" in _e61["fields"][0]["name"])
 _e62 = _notify0._build_embed(_full, "2026-10-31")
-check("模型没写预测行时也有该字段并说明无法解析",
-      any("開盤路徑" in f["name"] for f in _e62["fields"])
-      and any("無法解析" in f["value"] for f in _e62["fields"]))
+check("开启时模型没写预测行也有占位说明", any("無法解析" in f["value"] for f in _e62["fields"]))
+_cfg42.PREDICTION_LINE = False
 _jp = _notify0._digest_line('前文\n{"direction": "低開", "gap_range": "-350~-150", "intraday": "低開低走", '
                             '"reversal_prob": 0.4, "base_low": 22800, "base_high": 23200}\n后文', "path")
-check("JSON 写法的预测行也能被摘要（正则兜底）", bool(_jp) and "低開低走" in _jp)
+check("JSON 写法的预测行也能被摘要（正则兜底，函数保留）", bool(_jp) and "低開低走" in _jp)
 _tot61 = sum(len(f["name"]) + len(f["value"]) for f in _e61["fields"]) + len(_e61["description"])
 _long = _full + "\n\n## 6. 權重板塊速覽\n" + ("板块结论内容" * 800)
 _e63 = _notify0._build_embed(_long, "2026-10-31", _pred61)
 _tot63 = sum(len(f["name"]) + len(f["value"]) for f in _e63["fields"]) + len(_e63["description"])
 check("Embed 总长不超 Discord 4096（短正文）", _tot61 <= 4096)
-check("长正文下路径字段仍在、总长仍≤4096",
-      any("開盤路徑" in f["name"] for f in _e63["fields"]) and _tot63 <= 4096)
+check("长正文下总长仍≤4096，且省掉路徑字段后正文结论字段拿回更多预算",
+      _tot63 <= 4096 and sum(1 for f in _e63["fields"] if f["name"].startswith("📌")) >= 4)
 
 print("== v3.7：散户代理口径（占比 / 方向票 vs 反向票 / 杠反仅观察）+ 中文段路径剔除 + 截断检测 ==")
 _d77 = {"briefing_date": "2026-10-31", "timing": {"target_date": "2026-11-02"},
@@ -964,7 +969,7 @@ check("图片放附件第一位，md/html 跟在后面（消息里图最显眼�
       "files.insert(0, png_fp)" in _main96
       and _main96.index("files.insert(0, png_fp)") > _main96.index('files = [out_dir / "briefing.md"]'))
 
-print("\n== v4.1：五大技術系統（取代舊版支持/阻力位）＋勝率/累積點記錄 ==")
+print("\n== v4.3：三系統技術判斷（VCP／雙均線已退用）＋勝率/累積點記錄 ==")
 import datetime as _dt41  # noqa: E402
 import math as _mt41      # noqa: E402
 import random as _rnd41   # noqa: E402
@@ -994,11 +999,18 @@ _b41 = _mk_bars()
 _nx41 = (_dt41.date(2024, 1, 2) + _dt41.timedelta(days=len(_b41))).isoformat()   # 模擬「下一交易日」
 _d41 = {"hsi_history": {"HSI": _b41}, "timing": {"target_date": _nx41}}
 _r41 = _sys41.analyze(_d41)
-check("五系統引擎離線可跑（唔靠網絡、唔靠第三方库）", _r41["status"] == "ok" and len(_b41) == 600)
-check("五系統名單與用戶要求一致（獵人→輸出名叫量價系統）",
-      _sys41.SYSTEM_NAMES == ["量價系統", "雙均線系統", "VCP系統", "動量系統", "纏論系統"]
-      and _sys41.COMPOSITE_NAME == "五系統綜合")
-check("六條線（五系統＋綜合）都有今日判斷欄位",
+check("三系統引擎離線可跑（唔靠網絡、唔靠第三方库）", _r41["status"] == "ok" and len(_b41) == 600)
+check("v4.3：SYSTEM_NAMES 得返三套（獵人→輸出名叫量價系統），綜合改名三系統綜合、門檻 ≥2 票",
+      _sys41.SYSTEM_NAMES == ["量價系統", "動量系統", "纏論系統"]
+      and _sys41.COMPOSITE_NAME == "三系統綜合"
+      and _sys41.P["composite"]["votes_min"] == 2
+      and _sys41.RETIRED_NAMES == ["雙均線系統", "VCP系統"])
+check("退用系統嘅引擎與凍結參數仍然留倉（參數鍵係 dual_ma/vcp，日後可重開），但唔准進入判斷/統計",
+      all(nm in _sys41.ENGINE for nm in _sys41.RETIRED_NAMES)
+      and "dual_ma" in _sys41.P and "vcp" in _sys41.P
+      and all(nm not in _r41["plans"] and nm not in (_r41.get("systems") or {})
+          and nm not in _sys41.SYSTEM_NAMES for nm in _sys41.RETIRED_NAMES))
+check("四條線（三系統＋綜合）都有今日判斷欄位",
       all(k in _r41["plans"] for k in _sys41.ALL_LINES)
       and all(_r41["plans"][k].get("side") in ("做多", "做空", "觀望") for k in _sys41.ALL_LINES))
 _bad41 = []
@@ -1052,7 +1064,7 @@ check("每筆回測單嘅入場日都嚴格晚於信號日（倉喺 i+1 建）",
 # —— 實盤追蹤（散戶反指同一套路：記錄 → 回填 → 統計 → 附錄）——
 _st41 = {"sys_signals": []}
 _added = _sys41.record_signals(_st41, _r41)
-check("record_signals 為六條線各留一筆實盤記錄", len(_added) == len(_sys41.ALL_LINES)
+check("record_signals 為四條線各留一筆實盤記錄", len(_added) == len(_sys41.ALL_LINES)
       and all(r["status"] == "pending" for r in _added))
 check("同一個信號日重跑唔會重複入庫（冪等）", _sys41.record_signals(_st41, _r41) == []
       and len(_st41["sys_signals"]) == len(_sys41.ALL_LINES))
@@ -1093,10 +1105,13 @@ check("模組 10 注入表含 10A/10B/10C 與六條線", "10A" in _tab41 and "10
       and all(n in _tab41 for n in _sys41.ALL_LINES))
 check("表內白紙黑字寫明係重放、未計成本", "走前式重放" in _tab41 and "未計手續費" in _tab41)
 _apx41 = _sys41.appendix(_r41, _st41b, _tk41)
-check("附錄帶今日判斷行、實盤累計行、紅線段",
-      "五系統今日判斷" in _apx41 and "五系統實盤累計" in _apx41 and "紅線" in _apx41)
-check("參數表把五套系統嘅門檻都攤開（可復算）",
-      all(s in _sys41.params_note() for s in ("61.8", "g250", "min_bi_len", "樞紐", "3 票同向")))
+check("附錄帶今日判斷行、實盤累計行、紅線段（標籤用 COMPOSITE_NAME）",
+      f"**{_sys41.COMPOSITE_NAME}今日判斷：**" in _apx41
+      and f"**{_sys41.COMPOSITE_NAME}實盤累計：**" in _apx41 and "紅線" in _apx41
+      and "三綜合" not in _apx41)
+check("參數表攤開所有凍結門檻（可復算），退用系統要寫明已退用、票數門檻同步為 ≥2",
+      all(s in _sys41.params_note() for s in
+          ("61.8", "g250", "min_bi_len", "樞紐", "2 票同向", "已退用")))
 _d41b = sample_data()
 _d41b["systems"] = _r41
 _d41b["systems_appendix"] = _apx41
@@ -1104,39 +1119,41 @@ _d41b["prediction_review"] = {"markdown": "", "systems_track": _sys41.track_stat
 _tabs41 = render.build_tables(_d41b)
 check("build_tables 多出「系統」一張表（舊版模組 10 根本冇程序表）",
       "系統" in _tabs41 and "10A" in _tabs41["系統"])
-_c41 = ("## 10. 五大技術系統判斷（量價／雙均線／VCP／動量／纏論）\n正文解讀。\n\n"
+_c41 = ("## 10. 三系統技術判斷（量價／動量／纏論）＋綜合\n正文解讀。\n\n"
         "## 11. 開盤預測總結\nx\n")
 _out41, _miss41 = render.inject_tables(_c41, {"系統": _tabs41["系統"]})
-check("五系統表插到「## 10. 五大技術系統…」標題下面", "10A" in _out41 and not _miss41)
+check("三系統表插到「## 10. 三系統技術判斷…」標題下面（注入鍵對到新標題）",
+      "10A" in _out41 and not _miss41)
 check("注入塊照舊帶 PROGRAM-BLOCK 標記（Discord 摘要會切走證據段）",
       render._PROG_BEGIN in _out41 and render._PROG_END in _out41)
 _md41 = _out41 + "\n\n" + _apx41
 _e41 = _notify0._build_embed(_md41, "2026-11-20")
-check("Discord embed 多一個五系統字段（今日判斷＋實盤累計）",
-      any("五大技術系統" in f["name"] for f in _e41["fields"]))
-_f41 = next((f for f in _e41["fields"] if "五大技術系統" in f["name"]), None)
+check("Discord embed 有多一個三系統字段（今日判斷＋實盤累計）",
+      any("三系統技術判斷" in f["name"] for f in _e41["fields"]))
+_f41 = next((f for f in _e41["fields"] if "三系統技術判斷" in f["name"]), None)
 check("呢個字段同時帶「逐日方向記帳」同「實盤累計」兩行（綜合勝率/點數喺 Discord 都睇到）",
-      bool(_f41) and "逐日方向記帳" in _f41["value"] and "五系統實盤累計" in _f41["value"])
+      bool(_f41) and "逐日方向記帳" in _f41["value"] and "實盤累計" in _f41["value"])
 check("embed 總長仍在 Discord 上限 4096 之內",
       sum(len(f["name"]) + len(f["value"]) for f in _e41["fields"]) <= 4096)
 
 # —— 舊版技術分析已取消；prompt 唔再塞長序列 ——
 _p41 = _prompt41.build_user_prompt(_d41b)
 check("模型 prompt 里冇 900 根長序列（只俾程式用）", "HSI_LONG" not in _p41)
-check("prompt 已將模組 10 換成五大系統、並禁止自算支持阻力位",
-      "五大技術系統判斷" in _p41 and "旧版「關鍵支持/阻力位」已取消" in _p41)
+check("prompt 模組 10 已改成三系統、寫明 VCP／雙均線退用、共鳴≥3、綜合≥2 票，並禁止自算支持阻力位",
+      "三系統技術判斷" in _p41 and "已退出本簡報任務" in _p41 and "共鳴 ≥3" in _p41
+      and "門檻 ≥2 票" in _p41 and "旧版「關鍵支持/阻力位」已取消" in _p41)
 check("舊模組標題已從校驗表移除（唔會再要求模型寫支持/阻力）",
-      "關鍵支持/阻力位" not in _main96 and "五大技術系統" in _main96)
+      "關鍵支持/阻力位" not in _main96 and "三系統技術判斷" in _main96)
 _sr = _sys41.analyze({"hsi_history": {"HSI": _mk_bars(120)}, "timing": {}})
 check("日 K 唔夠 → 明確降級「唔輸出勝率」，唔使近似值補出一個方向",
       _sr["status"] == "degraded" and "不予輸出" in _sr["note"])
 _d41c = sample_data()
 _d41c["systems"] = _sr
 check("降級時表格位給嘅係說明而唔係假數字",
-      "五大系統本期不可用" in render.build_tables(_d41c).get("系統", ""))
+      "三系統本期不可用" in render.build_tables(_d41c).get("系統", ""))
 check("systems 進 health（缺數/降級睇得到）", '"systems":' in _main96)
 check("state 入面嘅實盤單有裁剪（防止 state.json 一直涨）", 'state["sys_signals"]' in _main96)
-check("五系統用同一個重放窗口，先可以横比勝率",
+check("三系統用同一個重放窗口，先可以横比勝率",
       all((_r41["systems"][k]["stats"] or {}).get("n_days") == _r41["sample"]["n_days"]
           for k in _sys41.ALL_LINES if (_r41["systems"][k]["stats"] or {}).get("n_days") is not None))
 _lg41 = _r41.get("ledger") or {}
@@ -1158,6 +1175,222 @@ check("觀望時綜合層都留低票數明細（reader 睇到边个投咗票）
       bool(((_r41["plans"][_sys41.COMPOSITE_NAME].get("extra") or {}).get("votes"))))
 check("舊版支持/阻力仍然保留俾模組 11 做箱體校驗，但已註明只用於箱体",
       "只用于模块 11 的箱体" in _p41)
+check("v4.2：prompt 已撤走【預測】結構化行要求，並明確禁止輸出呢種分號字段行",
+      "必須單獨一行輸出結構化預測" not in _p41 and "不要輸出任何" in _p41 and "key_signal=night_futures" not in _p41)
+check("v4.2：獵人系統共鳴門檻提到 ≥3（用戶要求）", _sys41.P["hunter"]["score_min"] == 3)
+check("v4.2：獵人要 3 個共鳴先至出手（4 個門都過先有信號；得 2-3 個就觀望）",
+      all(((_r41["plans"]["量價系統"]["score"] or [0, 0])[0] >= 3
+           or _r41["plans"]["量價系統"]["side"] == "觀望") for _ in [0]))
+check("v4.2：30 分鐘層開關與參數已登記喺 config",
+      hasattr(_cfg42, "HSI30_ON") and hasattr(_cfg42, "HSI30_MINUTES") and hasattr(_cfg42, "CBBC_BAND_DAYS"))
+
+print("== v4.2：多週期層（日線定方向 → 30m 切入；裂口＋重貨區輔助；推倉 vs 唔推倉對照）==")
+from briefing import intraday as _in42  # noqa: E402
+
+_T30 = ["09:30", "10:00", "10:30", "11:00", "11:30",
+        "13:00", "13:30", "14:00", "14:30", "15:00", "15:30"]
+
+
+def _split30(dbars):
+    """一根日 K → 11 根 30m（open→high→low→close 確定性路徑），隔月頭几日造開市裂口。"""
+    out, prev = [], None
+    for b in dbars:
+        o, h, l, c = b["open"], b["high"], b["low"], b["close"]
+        gap = 0.0
+        if prev:
+            gap = (h - o) * 0.12 if b["date"][8:10] in ("02", "05", "08", "11") else -(h - o) * 0.10
+        path = ([o] + [o + (h - o) * k / 4 for k in (1, 2, 3)] + [h]
+                + [h - (h - l) * k / 5 for k in (1, 2, 3, 4)] + [l]
+                + [l + (c - l) * k / 2 for k in (1, 2)])
+        path[0] = o + gap
+        for k in range(11):
+            a, z = path[min(k, len(path) - 1)], path[min(k + 1, len(path) - 1)]
+            out.append({"ts": f"{b['date']} {_T30[k]}", "date": b["date"], "time": _T30[k],
+                        "open": round(a, 2), "high": round(max(a, z) + 6, 2),
+                        "low": round(min(a, z) - 6, 2), "close": round(z, 2), "volume": 1.4e8})
+        prev = c
+    return out
+
+
+_db42 = _mk_bars(n=700, seed=11)
+_b30 = _split30(_db42)
+_bd42 = {}
+for _dte in sorted({b["date"] for b in _b30})[-14:]:
+    _spot = [b for b in _b30 if b["date"] == _dte][0]["open"]
+    _bd42[_dte] = {"as_of": _dte,
+                   "bull": [[f"{int((_spot - 400) // 100 * 100)}-{int((_spot - 400) // 100 * 100) + 99}", 520.0]],
+                   "bear": [[f"{int((_spot + 500) // 100 * 100)}-{int((_spot + 500) // 100 * 100) + 99}", 970.0]]}
+_data42 = {"hsi_history": {"HSI": _db42[-260:], "HSI_LONG": _db42},
+           "hsi_30m": {"status": "ok", "source": "synthetic", "interval_min": 30, "bars": _b30,
+                       "first": _b30[0]["date"], "last": _b30[-1]["date"], "n_bars": len(_b30),
+                       "n_sessions": len({b["date"] for b in _b30}), "tz": "Asia/Hong_Kong"},
+           "cbbc_bands_hist": {"status": "ok", "by_date": _bd42},
+           "timing": {"target_date": _nx41}}
+_rs42 = _sys41.analyze(_data42)
+_r30 = _in42.analyze(_data42, _rs42)
+check("30m 層離線可跑（合成序列、唔靠網絡）", _r30.get("status") == "ok")
+check("30m 層參數與日線層分開凍結（尺度相關門檻已重標，唔係照搬日線 20/60/120）",
+      _r30["params_30m"]["dual_ma_groups"] == (8, 21, 55) and _r30["params_30m"]["vcp_ma"] == (8, 40)
+      and _r30["params_30m"]["chan_min_bi_len"] == 4 and _r30["params_30m"]["entry_valid_bars"] == 4)
+_cnt_mismatch = [nm for nm in _sys41.SYSTEM_NAMES
+                 if _r30["systems"][nm]["唔推倉"]["stats"]["n"] != _r30["systems"][nm]["推倉"]["stats"]["n"]]
+check("推倉/唔推倉用同一批信號、筆數必須 1:1（否則對照無意義）", not _cnt_mismatch)
+_perday = {}
+for nm in _sys41.SYSTEM_NAMES:
+    for md in _in42.MODES:
+        for t in _r30["systems"][nm][md]["recent"]:
+            _perday[(nm, md, t["entry_date"])] = _perday.get((nm, md, t["entry_date"]), 0) + 1
+check("每個系統每個交易日最多一張 30m 單（唔跨日、唔重複）",
+      all(v <= 1 for v in _perday.values()))
+check("30m 單唔跨日：信號日＝入場日、出場時間唔早於入場時間",
+      all(t["signal_date"] == t["entry_date"] and (not t.get("exit_ts") or t["exit_ts"] >= t["entry_ts"])
+          for nm in _sys41.SYSTEM_NAMES for md in _in42.MODES for t in _r30["systems"][nm][md]["recent"]))
+_xc = (_r30.get("sample") or {}).get("xcheck") or {}
+check("30m 層自帶跨源互證（30m 最後一根 vs 同日日線收市），時間戳錯格/口徑錯會被抓出",
+      _xc.get("done") is True and _xc.get("consistent") is True
+      and "跨源互證" in _in42.table(_r30, _data42))
+_bad_xc = dict(_r30)
+_bad_xc["sample"] = dict(_r30["sample"])
+_bad_xc["sample"]["xcheck"] = {**_xc, "done": True, "consistent": False, "diff_pct": 1.8}
+check("互證過唔到時 10D 會公開寫「口徑可疑、本期結論只作參考」（唔准靜 quietly 錯）",
+      "口徑可疑" in _in42.table(_bad_xc, _data42))
+_t9 = {"side": "做多", "entry": 20000.0, "stop": 19900.0, "target": 20400.0, "sig_date": "2026-01-05",
+       "sig_ts": "2026-01-05 09:30", "entry_date": "2026-01-05", "entry_ts": "2026-01-05 10:00",
+       "bars_held": 3, "sys": "測試", "half_at": 20100.0, "halved": True, "stop_now": 20000.0,
+       "booked": 0.5 * 100.0, "rules": []}
+_c9 = _in42._close_30m(_t9, 20000.0, "止損（30m），剩餘保本出")
+check("減半＋推保本嘅點數算法：0.5 份喺 30m 前低/前高實現、0.5 份喺入場價保本 → 只賺半份價差",
+      abs(_c9["points"] - 50.0) < 1e-6 and _c9["scratch"] is True and _c9["win"] is True)
+check("呢類「保本出局」會被單獨標記（唔係真贏，唔可以只報胜率俾用戶睇）",
+      _c9["scratch"] and "保本出局" in _in42.table(_r30, _data42))
+_lg9 = _in42._close_30m({**_t9, "halved": False, "booked": 0.0, "stop_now": 19900.0}, 19900.0, "止損（30m）")
+check("未減半就打止損 → 正常計輸、唔算保本出局", _lg9["scratch"] is False and abs(_lg9["points"] + 100) < 1e-6)
+_g9 = _r30["aux"]["gap"]
+check("裂口輔助層有統計（先補率／補後延續率／跟隨一日累積點，按缺口大小分档）",
+      _g9["n"] > 0 and all(k in _g9 for k in ("filled_rate", "held_rate", "fill_then_continue_rate",
+                                              "follow_cum_points", "by_gap_atr")))
+check("牛熊重貨區輔助層只可以用「已披露」嘅快照（as_of 必須早於當日 → 無前瞻）",
+      all(_in42.cbbc_bias({"by_date": _bd42}, _d, 20000.0)["as_of"] < _d
+          for _d in sorted(_bd42)[-3:] if _in42.cbbc_bias({"by_date": _bd42}, _d,
+                                                          [b for b in _b30 if b["date"] == _d][0]["open"])))
+_tb30 = _in42.table(_r30, _data42)
+check("10D 表寫明 30m 只能回溯 60 日、並同時俾推倉與唔推倉兩組",
+      "60 個交易日" in _tb30 and "推倉手法對照" in _tb30 and "保本出局" in _tb30
+      and "剔走保本後嘅勝率" in _tb30)
+check("10D 同時俾出裂口與重貨區兩條輔助線嘅命中率/累積點",
+      "先補" in _tb30 and "優先攻擊方向" in _tb30 or "攻擊方向" in _tb30)
+_ap30 = _in42.appendix(_r30)
+check("30m 附錄帶 digest（Discord 靠呢一行抓 30m 對照）",
+      "30m 層（推倉 vs 唔推倉）" in _ap30 and "樣本：" in _ap30)
+_e30 = _notify0._build_embed(_full + "\n\n" + _ap30, "2026-10-31")
+check("Discord 多一個 30m 字段（推倉 vs 唔推倉、60 日样本）",
+      any("30 分鐘層" in f["name"] for f in _e30["fields"])
+      and sum(len(f["name"]) + len(f["value"]) for f in _e30["fields"]) <= 4096)
+_p42 = _prompt41.build_user_prompt({**_data42, "systems": _rs42, "intraday": _r30,
+                                 "prediction_review": {}, "briefing_date": "2026-11-20",
+                                 "timing": {"target_date": _nx41, "is_pre_open": True}})
+_sl42 = _prompt41._slim({**_data42, "systems": _rs42, "intraday": _r30,
+                         "systems_appendix": "x", "intraday_appendix": "y"})
+_i30s = ((_sl42.get("intraday") or {}).get("systems") or {})
+check("模型輸入剔走 30m 逐根序列、逐日檔位快照與附錄（體積＋防抄）",
+      "bars" not in (_sl42.get("hsi_30m") or {}) and "bars_已剔除" in (_sl42.get("hsi_30m") or {})
+      and "by_date" not in (_sl42.get("cbbc_bands_hist") or {})
+      and "systems_appendix" not in _sl42 and "intraday_appendix" not in _sl42
+      and all("recent" not in (mm or {}) for _nm in _i30s for mm in _i30s[_nm].values())
+      and len(str(_sl42)) < len(str(_data42)))
+check("模型輸入包埋 30m 今日計劃與推倉對照統計（得結論、得 stats）",
+      "intraday" in _p42 and "多週期" in _p42 and "推倉" in _p42)
+_r30x = _in42.analyze({**_data42, "hsi_30m": {"status": "missing", "note": "Yahoo 429 限流"}}, _rs42)
+check("30m 源斷咗要明確降級（唔准用日線冒充 30m）",
+      _r30x["status"] == "missing" and "本期不可用" in _in42.table(_r30x, _data42))
+check("日線層無方向當日，30m 層唔開單（用戶要求「先睇日線定趨勢」）",
+      all(((_r30["today"]["systems"][nm].get("side") == "觀望")
+           or (_r30["today"]["systems"][nm].get("half_at")))
+          for nm in _sys41.SYSTEM_NAMES))
+check("30m 今日計劃俾齊：日線三檔位＋30m 減半倉位＋收市了結規則",
+      all(any(k in (_r30["today"]["systems"][nm]) for k in ("half_at",))
+          or _r30["today"]["systems"][nm].get("note") for nm in _sys41.SYSTEM_NAMES)
+      and "16:00" in _tb30)
+
+import pathlib as _pathlib43  # noqa: E402
+print("== v4.2：Wind 本地集載入口径（結束時間→開始時間、1m 09:30 唔准退、成交額換億港元）==")
+import importlib.util as _ilu43  # noqa: E402
+import pandas as _pd43  # noqa: E402
+
+_spec43 = _ilu43.spec_from_file_location(
+    "load_wind_hsi", str(_pathlib43.Path(__file__).resolve().parent.parent / "scripts" / "load_wind_hsi.py"))
+_w43 = _ilu43.module_from_spec(_spec43)
+_spec43.loader.exec_module(_w43)
+_df43 = _pd43.DataFrame([
+    {"日期": "2026-11-19", "时间": "09:30:00", "开盘": 23049.65, "最高": 23049.65, "最低": 22772.21,
+     "收盘": 22841.62, "成交金额(港币)": 3.62e9, "成交量(股)": 2.49e8, "换手率(%)": 0.0, "均价": 22900.0},
+    {"日期": "2026-11-19", "时间": "10:00:00", "开盘": 22841.62, "最高": 22900.0, "最低": 22808.33,
+     "收盘": 22890.0, "成交金额(港币)": 2.79e10, "成交量(股)": 2.11e9, "换手率(%)": 0.2, "均价": 22860.0},
+])
+_b30 = _w43.min_sheet_to_bars(_df43, 30)
+check("Wind 30m 時間戳＝bar 結束時間 → 必須轉成開始時間（10:00 → 09:30）",
+      len(_b30) == 2 and _b30[1]["time"] == "09:30" and _b30[1]["end_time"] == "10:00")
+_b1 = _w43.min_sheet_to_bars(_df43, 1)
+check("Wind 1m 第一根標 09:30（開市競價）→ 減 1 分鐘要挾返 09:30，唔准變 09:29 污染缺口計算",
+      _b1[0]["time"] == "09:30")
+check("Wind 成交金額係港幣 → 一律換成億港元（同日線 amount_yi_hkd 口徑）",
+      abs(_b30[1]["amount_yi_hkd"] - 279.0) < 0.01 and _b30[1]["amount_hkd"] == 2.79e10)
+check("Wind vwap/成交量一併保留（做 5m 細節與量能門要用，唔好喺載入階段丟字段）",
+      _b30[1]["vwap"] == 22860.0 and _b30[1]["volume"] == 2.11e9)
+_ag43 = _w43.aggregate_daily(_b30)
+check("30m 聚合日 OHLC：開市攞最早嗰根、收市攞最尾嗰根、高低跨全日搵（唔可以攞錯邊界）",
+      _ag43["2026-11-19"]["open"] == 23049.65 and _ag43["2026-11-19"]["close"] == 22890.0
+      and _ag43["2026-11-19"]["high"] == 23049.65 and _ag43["2026-11-19"]["low"] == 22772.21)
+check("本地 Wind 集喺倉外（D:\\AI working place\\Doubao），測試唔依賴佢 → 只測轉換邏輯，避免 CI 綠咗係假綠",
+      _w43.MIN_XLSX is not None and "Doubao" in str(_w43.MIN_XLSX))
+
+print("== 回归：參數覆蓋後引擎唔准靜默拋異常（抓 vcp sma[40] / dual_ma ema20 呢類 KeyError）==")
+def _no_engine_error(bars, p, warm, step, tag):
+    cx = _sys41.Ctx(bars, p)
+    bad = {}
+    for i in range(warm, len(bars), step):
+        for nm in _sys41.SYSTEM_NAMES:
+            pl = _sys41.safe_plan(_sys41.ENGINE[nm], cx, i, None, nm)
+            if pl.get("setup") == "引擎異常":
+                bad[nm] = bad.get(nm, 0) + 1
+    check(f"{tag}：五個引擎喺全部取樣 bar 上都無「引擎異常」（異常會被 safe_plan 吞咗，表現成零單）",
+          not bad, )
+    if bad:
+        print("   異常計數:", bad)
+    return cx
+
+_cxD = _no_engine_error(_db42, _sys41.P, 260, 7, "日線 × systems.P")
+_b30g = _split30(_db42)
+for _b in _b30g:
+    _b.setdefault("amount_yi_hkd", 120.0)   # 引擎嘅量能門需要億港元字段（Wind 載入時已預換）
+    _b.setdefault("volume", 1.2e9)
+_cx30 = _no_engine_error(_b30g, _in42.p30_params(), 80, 1, "30m × p30_params")
+check("雙均線喺 30m 參數（groups=8/21/55）下要有排列判定，唔准返「資料不足」兜底",
+      _in42 and (_sys41.dual_alignment(_cx30, len(_cx30.bars) - 5) or {}).get("state") != "資料不足")
+check("時鐘帶年化必須用該週期一年嘅根數（30m ann_bars=5412），唔准寫死 250",
+      _in42.p30_params()["dual_ma"].get("ann_bars") == 5412)
+_cb = _sys41.clock_band(_cx30, len(_cx30.bars) - 5)
+check("30m 時鐘帶可算出 band（唔係 None/回歸退化）", bool(_cb.get("band")))
+check("VCP 喺 30m 參數下要出到形態判定（修咗 sma[ma_slow] 之後 30m 信號率 0% → 9.4%）",
+      any((_sys41.safe_plan(_sys41.ENGINE["VCP系統"], _cx30, i, None, "VCP系統") or {}).get("gates")
+          for i in range(len(_cx30.bars) - 40, len(_cx30.bars) - 5, 5)))
+check("dual_alignment 對非預設 groups 唔准 KeyError（一般化鏈條判定）",
+      _sys41.dual_alignment(_cx30, len(_cx30.bars) - 5).get("state") in
+      ("多頭排列", "空頭排列", "混亂", "密集", "資料不足"))
+check("減倉位（30m 前高/前低）要有地板：太近（<0.6×ATR）唔准當減倉位，否則一入場就減倉造出假贏單",
+      _in42.p30_params()["partial_floor_atr"] >= 1.0)
+
+print("== v4.3：純淨包首跑唔准崩喺最後一步 / 字段唔准寫死樣本日數 ==")
+from briefing import config as _cfg43  # noqa: E402
+check("config 導入時就建好 state/ 與 output/（乾淨 checkout 冇呢兩個目錄，save_state 先至唔會爆）",
+      _cfg43.STATE_DIR.exists() and _cfg43.OUTPUT_DIR.exists())
+_e43b = _notify0._build_embed(_out41 + "\n\n" + _apx41 + "\n\n" + _ap30, "2026-11-20")
+_names43 = [f["name"] for f in _e43b["fields"]]
+check("Discord 30 分鐘層字段唔准寫死「60 日样本」（樣本長度由源決定：Yahoo/TDX 60 日、本地 Wind 集 492 日）",
+      any("30 分鐘層" in n for n in _names43) and not any("60 日" in n for n in _names43))
+check("退用系統唔准出現喺任何 Discord 字段名/值（VCP／雙均線）",
+      all(("VCP" not in f["name"] and "雙均線" not in f["name"] and "VCP系統" not in f["value"]
+           and "雙均線系統" not in f["value"]) for f in _e43b["fields"]))
 
 print()
 if FAILED:

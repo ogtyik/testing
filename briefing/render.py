@@ -229,7 +229,7 @@ def build_tables(data: dict) -> dict[str, str]:
         from . import derived as _derived
         tables["預測"] = _derived.markdown_table(dv)
 
-    # ---- 模块 10（v4.1）：五大技術系統（取代舊版「關鍵支持/阻力位」） ----
+    # ---- 模块 10（v4.3）：三系統技術判斷（VCP／雙均線已退用）（取代舊版「關鍵支持/阻力位」） ----
     # 表格由 systems.py 按各系統自己的規則機械產生；模型只准解讀，不得改寫數字。
     sy = data.get("systems") or {}
     if sy:
@@ -239,11 +239,20 @@ def build_tables(data: dict) -> dict[str, str]:
                 tables["系統"] = _systems.table(
                     sy, (data.get("prediction_review") or {}).get("systems_track"), data)
             else:
-                tables["系統"] = ("### 10A｜五大系統本期不可用\n\n"
+                tables["系統"] = ("### 10A｜三系統本期不可用\n\n"
                                   + str(sy.get("note") or sy.get("status"))
                                   + "\n\n> 按資料契約：缺數據就降級說明，不用近似值補出一個方向。")
         except Exception as e:  # noqa: BLE001
-            log.warning("五系統表格生成失敗：%s", e)
+            log.warning("三系統表格生成失敗：%s", e)
+    # ---- 模块 10（v4.2）：多週期層 10D（日線 → 30m → 減半/保本/收市了結）----
+    # 同一張注入鍵（「系統」）拼喺一齊，避免多出一個注入點要靠關鍵字匹配模組標題。
+    i30 = data.get("intraday") or {}
+    if i30:
+        try:
+            from . import intraday as _intraday
+            tables["系統"] = (tables.get("系統") or "") + _intraday.table(i30, data)
+        except Exception as e:  # noqa: BLE001
+            log.warning("多週期表格生成失敗：%s", e)
     return tables
 
 
@@ -361,7 +370,7 @@ def strip_program_blocks(text: str) -> str:
 # 模块关键词 → 注入位置（按 ## 标题匹配）
 _INJECT_KEYS = [("美股", ["隔夜", "美股"]), ("夜期", ["夜期", "期指"]), ("南向", ["南向"]),
                 ("ADR", ["ADR"]), ("板塊", ["權重", "板塊"]), ("CCASS", ["CCASS"]),
-                ("系統", ["五大", "系統"]),        # v4.1：模組 10 換成五大技術系統
+                ("系統", ["三系統", "技術判斷"]),  # v4.3：VCP／雙均線退用 → 三系統＋綜合
                 ("預測", ["開盤預測", "預測總結"])]
 
 
@@ -511,10 +520,14 @@ def render_markdown(content: str, reasoning: str, data: dict, output_dir) -> Non
     review = (data.get("prediction_review") or {}).get("markdown")
     if review:
         md += "\n---\n\n" + review + "\n"
-    # v4.1：五大系統的回測／實盤附錄（含各系統最近交易與凍結參數）
+    # v4.3：三系統嘅回測／實盤附錄（含各系統最近交易與凍結參數）
     sapx = data.get("systems_appendix")
     if sapx:
         md += "\n---\n\n" + sapx + "\n"
+    # v4.2：30m 層最近重放單附錄（推倉 / 唔推倉 兩組）
+    iapx = data.get("intraday_appendix")
+    if iapx:
+        md += "\n---\n\n" + iapx + "\n"
     if reasoning.strip():
         md += ("\n---\n\n<details><summary>模型思考過程（推理鏈，可展開）</summary>\n\n```\n"
                + reasoning.strip() + "\n```\n\n</details>\n")
@@ -571,7 +584,7 @@ def render_html(data: dict, content: str, output_dir) -> None:
     content = _relabel_today(content.strip(), data.get("timing") or {})
     content, missed = inject_tables(content, tables)
     charts_js = _build_charts_js(data, tables)
-    # v4.1：附錄（預測回填 + 散戶反指 + 五大系統回測/實盤）以前只進 briefing.md，
+    # v4.3：附錄（預測回填 + 散戶反指 + 三系統回測/實盤）以前只進 briefing.md，
     #       網頁看不到 → 現在兩者都渲染。
     _apx = []
     _rev = (data.get("prediction_review") or {}).get("markdown")
@@ -579,6 +592,8 @@ def render_html(data: dict, content: str, output_dir) -> None:
         _apx.append(_rev)
     if data.get("systems_appendix"):
         _apx.append(data["systems_appendix"])
+    if data.get("intraday_appendix"):
+        _apx.append(data["intraday_appendix"])
     if _apx:
         content += "\n\n---\n\n" + "\n\n---\n\n".join(_apx)
     # v3.9：新增「恒指 × 牛熊街货档位」叠加图（放最前），原条形图保留在后面
@@ -642,7 +657,7 @@ def render_html(data: dict, content: str, output_dir) -> None:
     <div class="chart-box"><h3>南向資金逐日淨買入（合計；零軸以上=淨流入，以下=淨流出）</h3><div id="chart_south" class="chart"></div></div>
     <div class="chart-box"><h3>恒指牛熊街貨六日趨勢（舊→新；牛藍/熊紅，判殺牛/殺熊擁擠方向）</h3><div id="chart_cbbc6" class="chart"></div></div>
     <div class="chart-box"><h3>恒指逐日「開盤跳空」vs「收盤較開盤」（反轉判定口徑：跳空方向與日內方向相反，且兩者幅度均 &gt;30 點）</h3><div id="chart_path" class="chart"></div></div>
-    <div class="chart-box wide"><h3>五大技術系統累積贏輸點數（走前式重放，恒指點數；線在零軸以上=累計攞贏、以下=累計蝕。口徑與樣本窗見圖內標注）</h3><div id="chart_sys" class="chart tall"></div></div>
+    <div class="chart-box wide"><h3>三系統＋綜合累積贏輸點數（走前式重放，恒指點數；線在零軸以上=累計攞贏、以下=累計蝕。口徑與樣本窗見圖內標注）</h3><div id="chart_sys" class="chart tall"></div></div>
   </div>
   <div class="briefing">
 {body_html}
@@ -1301,15 +1316,15 @@ def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
         }))
     else:
         js.append(_empty_chart("chart_path", "恒指日 K（開/收）序列暫缺"))
-    # ---- 圖9（v4.1）：五大系統＋綜合嘅累積贏輸點數曲線（走前式重放） ----
+    # ---- 圖9（v4.3）：三系統＋綜合嘅累積贏輸點數曲線（走前式重放；VCP／雙均線已退用） ----
     sy = data.get("systems") or {}
     if sy.get("status") != "ok":
-        js.append(_empty_chart("chart_sys", "五大技術系統本期不可用：" +
+        js.append(_empty_chart("chart_sys", "三系統技術判斷本期不可用：" +
                                str(sy.get("note") or sy.get("status") or "未開啟（SYSTEMS_ON=0）")))
     else:
         from . import systems as _sys
-        _colors = {"量價系統": "#2563EB", "雙均線系統": "#059669", "VCP系統": "#D97706",
-                   "動量系統": "#DC2626", "纏論系統": "#7C3AED", _sys.COMPOSITE_NAME: "#111827"}
+        _colors = {"量價系統": "#2563EB", "動量系統": "#DC2626", "纏論系統": "#7C3AED",
+                   _sys.COMPOSITE_NAME: "#111827"}    # v4.3：雙均線／VCP 退用 → 唔再畫線
         series, legend = [], []
         for nm, col in _colors.items():
             eq = ((sy.get("systems") or {}).get(nm) or {}).get("equity") or []
@@ -1327,7 +1342,7 @@ def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
                 "tooltip": {"trigger": "axis"},
                 "legend": {"data": legend, "top": 0, "type": "scroll"},
                 "grid": {"left": 62, "right": 26, "top": 52, "bottom": 46},
-                "title": {"text": "五大系統累積贏輸點數（恒指點數，走前式重放）",
+                "title": {"text": "三系統＋綜合累積贏輸點數（恒指點數，走前式重放）",
                           "subtext": (f"樣本 {_sm.get('start')} → {_sm.get('end')}（{_sm.get('n_days')} 個交易日）"
                                       "｜未計手續費/滑點｜同一根 K 線內止損與目標都觸及時按止損計"
                                       "｜實盤紙面單統計見文末附錄"),
@@ -1339,7 +1354,7 @@ def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
                 "series": series,
             }))
         else:
-            js.append(_empty_chart("chart_sys", "本期五系統在樣本窗口內都沒有產生可成交嘅單"
+            js.append(_empty_chart("chart_sys", "本期三系統喺樣本窗口內都無產生可成交嘅單"
                                                 "（條件未成立 → 無曲線，唔係數據缺失）"))
     return "\n".join(js)
 
