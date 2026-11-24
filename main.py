@@ -111,6 +111,19 @@ def load_state() -> dict:
     return {}
 
 
+def _append_ledger(old: list, rows: dict, day: str) -> list:
+    """日內層紙面單台账：每日追加一筆（掛單/持倉/最近成交/角色累計），保留最近 120 日。
+
+    呢個係用戶要求嘅「記錄」：唔係承諾勝率，而係將每天出嘅單同結果留低，
+    一段時間後可以同回測對帳，睇見樣本內同樣本外係咪一致。
+    """
+    if not rows:
+        return old[-120:]
+    out = [r for r in old if r.get("day") != day]
+    out.append({"day": day, **rows})
+    return out[-120:]
+
+
 def save_state(state: dict, data: dict) -> None:
     """落库：南向（兜底快照）、CCASS 上一期快照（次日差分）、开盘预测（次日回填）。"""
     # 1) 南向：主源已自带逐日历史；这里只再存一份精简快照，供接口挂掉时兜底
@@ -179,6 +192,7 @@ _HEALTH_KEYS = {
                           else ("off" if not (d.get("systems") or {}) else "missing")),
     # v4.2：30m 現貨序列（源被限流會连续 missing → 第 3 期開始告警，用戶要知多週期層仲有冇數據）
     "hsi_30m": lambda d: (d.get("hsi_30m") or {}).get("status") or ("off" if not (d.get("hsi_30m") or {}) else "missing"),
+    "hsi_5m": lambda d: (d.get("hsi_5m") or {}).get("status") or ("off" if not (d.get("hsi_5m") or {}) else "missing"),
     "cbbc_bands_hist": lambda d: (d.get("cbbc_bands_hist") or {}).get("status") or "off",
     "intraday": lambda d: (d.get("intraday") or {}).get("status") or "off",
 }
@@ -381,9 +395,10 @@ def main() -> int:
             log.exception("三系統計算異常（不阻斷發稿）")
             data["systems"] = {"status": "error", "note": f"{type(e).__name__}: {e}"}
 
-    # 2.7 v4.2：多週期層（日線定趨勢與位置 → 30m 搵切入點；裂口 + 牛熊重貨區做當日方向輔助；
-    #     推倉 vs 唔推倉兩組對照）。只吃 data["systems"] 的日線判斷 + data["hsi_30m"]；
-    #     30m 取不到就整段降級（10D 寫「本期不可用」），日線層 10A–10C 不受影響。
+    # 2.7 v4.7：日內執行層（日線定方向 → 5m 搵切入 → 30m 定止損與盈虧比 → 只掛當日單）。
+    #     角色：動量順做（主）／獵人A順做／獵人B順做／獵人B反做（參考）。
+    #     方向判斷同時參考「恆指裂口」與「最近牛熊重貨區攻擊方向」（用戶 2026-11-24 指定）。
+    #     30m 取不到就整段降級（10D 寫「本期不可用」）；5m 取不到則降級用 30m 做切入層並標明。
     if getattr(config, "SYSTEMS_ON", True) and getattr(config, "HSI30_ON", True):
         try:
             res30 = intraday.analyze(data, data.get("systems"))
@@ -391,10 +406,16 @@ def main() -> int:
             data["intraday_appendix"] = intraday.appendix(res30)
             if res30.get("status") == "ok":
                 data["prediction_review"]["intraday_stats"] = {
-                    nm: {m: (res30.get("systems") or {}).get(nm, {}).get(m, {}).get("stats")
-                         for m in intraday.MODES} for nm in systems.SYSTEM_NAMES}
-                log.info("30m 多週期層（推倉 vs 唔推倉）：%s",
-                         intraday.digest(res30).replace("**30m 層（推倉 vs 唔推倉）：** ", ""))
+                    role: ((res30.get("roles") or {}).get(role) or {}).get("stats")
+                    for role in intraday.ROLES}
+                # 紙面單逐日累積（用戶要求「像散戶反指一樣有記錄」）
+                state["intraday_ledger"] = _append_ledger(
+                    state.get("intraday_ledger") or [], intraday.ledger_rows(res30),
+                    data["briefing_date"])
+                log.info("日內執行層（%sm 切入）：%s", res30.get("entry_timeframe"),
+                         intraday.digest(res30).replace("**日內層（", "").split("：** ")[-1])
+                if res30.get("degraded_5m"):
+                    log.warning("5m 分鐘線缺失 → 日內層降級用 30m 做切入層（口徑與往期 5m 唔可比）")
             else:
                 log.warning("30m 多週期層降級：%s", res30.get("note"))
         except Exception as e:  # noqa: BLE001

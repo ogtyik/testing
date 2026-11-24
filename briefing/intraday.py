@@ -26,7 +26,19 @@ from typing import Any, Optional
 from . import systems as S
 from .systems import CITES, COMPOSITE_NAME, SYSTEM_NAMES, _f, _lvl
 
-MODES = ("推倉", "唔推倉")
+# 用戶 2026-11-24 定案：日內層唔再分「推倉 vs 唔推倉」兩組統計，改成四個**角色**。
+# 依據（期貨 CFD 日內 738 日、60 日窗口實測）：
+#   動量順做 +62/筆 PF 2.11（分段穩定）→ 主
+#   獵人 A（2B 直接入）順做 +26/筆 PF 1.56 → 輔助（regime 依賴，分段 +14/+71/−17）
+#   獵人 B（回調＋共鳴≥3）順做 +12/筆 PF 1.22 → 弱
+#   獵人 B **反做** +64/筆 PF 2.54（三段全正、兩種反做定義都正）→ 只作參考，樣本內揀出
+ROLES = ("動量順做", "獵人A順做", "獵人B順做", "獵人B反做")
+ROLE_SPEC = {
+    "動量順做": {"sys": "動量系統", "flip": False, "hmode": None, "rank": "主"},
+    "獵人A順做": {"sys": "量價系統", "flip": False, "hmode": "A", "rank": "輔"},
+    "獵人B順做": {"sys": "量價系統", "flip": False, "hmode": "B", "rank": "輔"},
+    "獵人B反做": {"sys": "量價系統", "flip": True, "hmode": "B", "rank": "參考"},
+}
 NAME30 = "多週期"
 AUX_NAME = "輔助層（裂口＋牛熊重貨區）"
 
@@ -44,6 +56,17 @@ P30_DEFAULTS: dict[str, Any] = {
     "close_at_session_end": True,
     "aux_gap_min_atr": 0.25,   # 小于这个的开盘裂口当噪音，不进辅助层统计
     "aux_fill_window": 4,      # 判断「先补/测试裂口」的观察窗口（4 根 30m = 2 小时）
+    # ---- v4.7 執行規格（用戶 2026-11-24 定案；改任何一個都要同步 README 八·8）----
+    "rr_min": 2.0,             # 潛在盈虧比 <2 唔開單（用戶：盈虧比比勝率重要）
+    "target_ext": 2.5,         # 30m 結構目標唔夠 2R → 改用 2.5R 延伸（日內層 96% 單靠呢條）
+    "stop_floor_atr": 0.6,     # 30m 結構止損離入場至少 0.6×ATR30，否則唔算有效結構位
+    "stop_floor_pts": 20.0,    # 再加一條點數地板：日內止損太近會俾噪音掃走
+    "order_valid_sessions": 1, # **只掛當日**：未觸發即取消，翌日重新分析重新掛
+    "allow_overnight": True,   # 觸發後當日未達目標 → 可跨日持有到目標或止損
+    "entry_look5": 8,          # 5m 切入信號最多回看 8 根（搵最近一個同向 setup）
+    "session_bars_5m": 66,     # 5m：09:30–12:00(30) + 13:00–16:00(36) = 66 根/日
+    "momentum_max_waves": 2,   # 動量只做前兩個升/跌浪嘅回調（日線同日內都有數據支持）
+    "hunter_max_waves": None,  # 獵人**唔**加浪數門：日內實測冇幫助（+27→+26、+14→+12）
 }
 
 # 推倉手法的定义（写死，避免每天口径漂移）
@@ -100,6 +123,12 @@ def p30_params(overrides: Optional[dict] = None) -> dict:
     p["chan"]["max_hold"] = 16
     p["composite"]["votes_min"] = 2      # v4.3：三系統時代 ≥3 即全票，日內幾乎無單 → 用多數票
     p["composite"]["max_hold"] = 8
+    # v4.7：R:R 門檻與延伸目標（用戶規則）。日內層實測 96% 嘅單要靠 2.5R 延伸先至湊夠 2R。
+    for _k in ("hunter", "momentum", "chan"):
+        p[_k]["min_rr"] = P30_DEFAULTS["rr_min"]
+        p[_k]["target_ext"] = P30_DEFAULTS["target_ext"]
+    p["momentum"]["max_waves"] = P30_DEFAULTS["momentum_max_waves"]
+    p["hunter"]["max_waves"] = P30_DEFAULTS["hunter_max_waves"]
     if overrides:
         for k, v in overrides.items():
             if isinstance(v, dict) and isinstance(p.get(k), dict):
@@ -284,14 +313,16 @@ def aux_stats(gaps: list[dict], sess: dict, bars: list[dict], bands_hist: dict,
 # 30m 层的走前式重放：两种出场模式各跑一遍（同一条信号、同一批成交，只差在出场手法）
 # --------------------------------------------------------------------------
 def _partial_level(pl: dict, cx: S.Ctx, k: int, p: dict) -> Optional[float]:
-    """30m「短期前高/前低」：最近一个已确认的同向摆动极值；没有就用 entry ± 1×ATR30。"""
+    """30m「短期前高/前低」：最近一个已确认的同向摆动极值；没有就用 entry ± 1×ATR30。
+
+    地板：減倉位太近（實測 p10 得 3–4 點）會一入場就減倉，造出大量「只赚幾個點」嘅假贏單，
+    勝率俾呢啲 scratch 推到 70%+。所以減倉位至少要喺 0.6×ATR 之外。
+    """
     up = pl["side"] == "做多"
     pv = cx.pivots(k)
     ent = pl["entry"]
     a = cx.atr_at(k)
-    # 地板：減倉位太近（實測 p10 得 3–4 點）會一入場就減倉，造出大量「只赚幾個點」嘅假贏單，
-    # 勝率俾呢啲 scratch 推到 70%+。所以減倉位至少要喺 0.6×ATR 之外（唔够遠就改用 1×ATR）。
-    floor_pts = max(0.6 * (a or 0), 15.0)
+    floor_pts = max(p.get("stop_floor_atr", 0.6) * (a or 0), p.get("stop_floor_pts", 20.0))
     cand = [x["price"] for x in pv if x["kind"] == ("high" if up else "low")
             and ((x["price"] > ent + floor_pts) if up else (x["price"] < ent - floor_pts))]
     cand.sort(key=lambda x: abs(x - ent))
@@ -302,117 +333,219 @@ def _partial_level(pl: dict, cx: S.Ctx, k: int, p: dict) -> Optional[float]:
     return None
 
 
-def _open_trade(pl: dict, sig_date: str, sig_ts: str, p: dict) -> dict:
-    return {"side": pl["side"], "entry": pl["entry"], "stop": pl["stop"], "target": pl["target"],
-            "entry_date": sig_date, "entry_ts": sig_ts, "sig_date": sig_date, "sig_ts": sig_ts,
-            "bars_held": 0, "sys": pl["sys"], "setup": pl.get("setup"),
-            "half_at": pl.get("_half_at"), "halved": False, "stop_now": pl["stop"],
-            "booked": 0.0, "rules": pl.get("rules") or []}
+def _levels_30m(cx30: S.Ctx, k: int, entry: float, side: str, p: dict) -> Optional[tuple]:
+    """用 30m 結構位定止損與目標：做多 → 止損取entry 以下最近嘅確認低點、目標取 entry 以上最近嘅確認高點。
+
+    用戶規格：止損用 30m（5m 止損太近，實測 3–14 點俾噪音打散）；目標若唔夠 rr_min×風險
+    → 改用 target_ext×風險 延伸位（日內層實測 96% 嘅單都要靠呢條）。
+    """
+    up = side == "做多"
+    a = cx30.atr_at(k) or 0.0
+    floor = max(p["stop_floor_atr"] * a, p["stop_floor_pts"])
+    pv = cx30.pivots(k)
+    lows = [x["price"] for x in pv if x["kind"] == "low" and x["price"] < entry - floor]
+    highs = [x["price"] for x in pv if x["kind"] == "high" and x["price"] > entry + floor]
+    if up:
+        stop = max(lows, default=None)
+        tgt = min(highs, default=None)
+    else:
+        stop = min(highs, default=None)
+        tgt = max(lows, default=None)
+    if stop is None or tgt is None:
+        return None
+    return round(stop, 1), round(tgt, 1)
 
 
-def _close_30m(tr: dict, px: float, why: str) -> dict:
-    sign = 1.0 if tr["side"] == "做多" else -1.0
-    pts = sign * (px - tr["entry"]) + tr["booked"]
-    # 「保本出局」要单独计：減半後剩低嘅一半喺入場價止損 → 呢筆只賺咗減半嗰份嘅細價。
-    # 如果唔分开，勝率会被一大疊 +2/+7 點嘅 scratch 推高到 80%，读者会以为系统变强。
-    scratch = bool(tr["halved"] and abs(sign * (px - tr["entry"])) < max(1.0, abs(tr["entry"]) * 1e-5))
-    return {"sys": tr["sys"], "side": tr["side"], "signal_date": tr["sig_date"],
-            "signal_ts": tr["sig_ts"], "entry_date": tr["entry_date"], "entry_ts": tr["entry_ts"],
-            "entry": round(tr["entry"], 1), "exit": round(px, 1),
-            "exit_date": tr["entry_date"], "exit_ts": tr.get("exit_ts"),
-            "points": round(pts, 1), "win": pts > 0, "scratch": scratch,
-            "half_at": tr.get("half_at"), "booked": round(tr["booked"], 1),
-            "bars_held": tr["bars_held"],
-            "exit_reason": why, "halved": tr["halved"], "rules": tr["rules"]}
+def _role_signal(nm: str, cx: S.Ctx, k: int, want: str, hmode: Optional[str]) -> Optional[dict]:
+    """喺 5m/30m 序列第 k 根搵該角色想要方向嘅 setup；獵人再按 A（2B）／B（回調）分流。"""
+    if nm == "動量系統":
+        pl = S.safe_plan(S.ENGINE[nm], cx, k, None, nm)
+    else:
+        # 獵人 A 款唔要求共鳴（score_min=0），B 款要求共鳴 ≥3 → 用參數開關實現
+        pl = S.safe_plan(S.ENGINE[nm], cx, k, None, nm)
+    if not pl or pl.get("side") != want or not pl.get("entry"):
+        return None
+    st = pl.get("setup") or ""
+    if nm == "量價系統" and hmode:
+        is_2b = ("2B" in st) or ("假跌破" in st)
+        is_pull = ("突破回測" in st) or ("61.8" in st)
+        if hmode == "A" and not is_2b:
+            return None
+        if hmode == "B" and not is_pull:
+            return None
+    return pl
 
 
-def walk_30m(bars: list[dict], cx: S.Ctx, sess: dict[str, list[int]], gates: dict[str, dict],
-             aux_bias: dict[str, Optional[str]], p: dict, mode: str,
-             need_aux: bool = False) -> tuple[list[dict], dict[str, int]]:
-    """对每个交易日、每套系统只允许一张日内单（同系统不重叠；跨日不持仓）。
+def p5_params(overrides: Optional[dict] = None) -> dict:
+    """5 分鐘層參數：由 30m 版再按 5m 尺度重標（時鐘年化根數唔同）。"""
+    p = p30_params()
+    p["dual_ma"]["clock_win"] = 250
+    p["dual_ma"]["ann_bars"] = 32472          # 5m 一年 ≈ 66 根/日 × 492 日
+    p["session_bars"] = P30_DEFAULTS["session_bars_5m"]
+    p["min_live_bars"] = 200                  # 5m 預熱：200 根 ≈ 3 個交易日
+    p["momentum"]["look"] = 48                # 16 根 30m ≈ 2 日 → 48 根 5m
+    p["hunter"]["max_hold"] = 66
+    p["momentum"]["time_stop"] = 36
+    p["chan"]["min_bi_len"] = 3
+    if overrides:
+        for k, v in overrides.items():
+            if isinstance(v, dict) and isinstance(p.get(k), dict):
+                p[k].update(v)
+            else:
+                p[k] = v
+    return p
 
-    mode="推倉"：到 30m 前高/前低減半倉 + 推保本；mode="唔推倉"：固定止損/目標。
-    两种模式的**入场信号完全相同**，只差出场手法 → 差异可直接归因于推倉。
+
+# --------------------------------------------------------------------------
+# 當日方向：日線表決 ＋ 裂口 ＋ 牛熊重貨區（用戶要求三者都要參與方向判斷）
+# --------------------------------------------------------------------------
+def day_direction(sd: str, gates: dict, gap_rec: Optional[dict], cbbc: Optional[dict]) -> dict:
+    """淨表決 = 日線三系統方向加總；輔助線只做加權/標記，唔強行覆蓋日線。"""
+    net = 0
+    votes = {}
+    for nm in SYSTEM_NAMES:
+        s5 = ((gates.get(sd) or {}).get(nm) or {}).get("side")
+        v = 1 if s5 == "做多" else (-1 if s5 == "做空" else 0)
+        votes[nm] = s5 or "觀望"
+        net += v
+    d_side = "做多" if net > 0 else ("做空" if net < 0 else None)
+    g_side = (gap_rec or {}).get("side") if (gap_rec or {}).get("gap") else None
+    c_side = (cbbc or {}).get("side")
+    agree = sum(1 for x in (d_side, g_side, c_side) if x and x == d_side)
+    return {"daily_side": d_side, "daily_net": net, "votes": votes,
+            "gap_side": g_side, "cbbc_side": c_side,
+            "agree_with_daily": agree, "n_inputs": sum(1 for x in (d_side, g_side, c_side) if x),
+            "as_of_daily_bar": (gates.get(sd) or {}).get("_as_of_daily_bar")}
+
+
+# --------------------------------------------------------------------------
+# 角色式走前重放：盤前（用上一交易日收市前嘅資料）出當日掛單 → 日內成交 → 觸發後管理
+# --------------------------------------------------------------------------
+def walk_roles(b5: list[dict], s5: dict, cx5: S.Ctx, cx30: S.Ctx, s30: dict,
+               gates: dict, gaps_by_day: dict, cbbc_by_day: dict, p: dict) -> dict:
+    """每個角色每個交易日最多一張掛單；掛單只當日有效；觸發後可跨日持有到目標或止損。
+
+    前視保護：第 d 日嘅掛單只用 date < d 嘅分鐘線（5m 與 30m 都是）＋ date < d 嘅日線。
+    同一根 5m 內止損優先於目標（沿用日線層保守約定）。
     """
     trades: list[dict] = []
-    unfilled = {nm: 0 for nm in SYSTEM_NAMES}
-    signals = {nm: 0 for nm in SYSTEM_NAMES}      # 30m 引擎出過幾次同向信號（解釋「得幾多筆」）
-    gate_days = {nm: 0 for nm in SYSTEM_NAMES}    # 日線給得出方向的交易日數（出手率上限）
-    order = sorted(sess)
-    for sd in order:
-        ks = sess[sd]
+    orders_today: list[dict] = []
+    diag = {r: {"signals": 0, "filled": 0, "cancelled": 0, "rr_reject": 0, "no_level": 0,
+                "same_day": 0, "overnight": 0, "gate_days": 0} for r in ROLES}
+    open_pos: dict[str, dict] = {}
+    for sd in sorted(s5):
+        # 1) 收市後先處理「聽日」嘅掛單：用截至昨日收市嘅分鐘線
+        prev5 = [d for d in s5 if d < sd]
+        prev30 = [d for d in s30 if d < sd]
         dg = gates.get(sd) or {}
-        if len(ks) < 2:
-            continue
-        open_bar = ks[0]
-        for nm in SYSTEM_NAMES:
-            dplan = dg.get(nm) or {}
-            d_side = dplan.get("side")
-            if d_side not in ("做多", "做空"):
-                continue                      # 日線無方向 → 30m 唔做（用戶要求「先睇日線定趨勢」）
-            gate_days[nm] += 1
-            tr = pend = None
-            pend_expire = None
-            done_today = False               # 每套系統每個交易日最多一張單（兩組模式 1:1 對照先至有意義）
-            for k in range(ks[0], ks[-1] + 1):
-                pl = S.safe_plan(S.ENGINE[nm], cx, k, None, nm)
-                if pl and pl["side"] == d_side and pl.get("entry"):
-                    # 輔助層過濾：裂口/重貨區同日線相反時，用戶要求「輔助判斷當日方向」→ 记录但不强开
-                    if need_aux and aux_bias.get(sd) and aux_bias[sd] != d_side:
-                        pl = None
-                if tr is None and pend is not None:
-                    if k > pend_expire:
-                        pend = None
-                        unfilled[nm] += 1
-                    else:
-                        f = S.try_fill(pend, cx, k)
-                        if f:
-                            f["_half_at"] = _partial_level(pend, cx, k, p)
-                            tr = _open_trade(f, sd, bars[k]["ts"], p)
-                            pend = None
-                if tr is None and pend is None and not done_today and pl is not None \
-                        and pl["side"] == d_side and pl.get("entry"):
-                    pl["_i"] = k
-                    signals[nm] += 1
-                    pend, pend_expire = pl, k + p["entry_valid_bars"]
+        dd = day_direction(sd, gates, gaps_by_day.get(sd), cbbc_by_day.get(sd))
+        pend: dict[str, dict] = {}
+        if prev5 and prev30:
+            i5 = s5[prev5[-1]][-1]
+            i30 = s30[prev30[-1]][-1]
+            for role in ROLES:
+                spec = ROLE_SPEC[role]
+                nm, flip, hmode = spec["sys"], spec["flip"], spec["hmode"]
+                want = dd["daily_side"]
+                if not want:
+                    continue
+                diag[role]["gate_days"] += 1
+                if flip:
+                    want = "做空" if want == "做多" else "做多"
+                sig = None
+                for ii in range(i5, max(-1, i5 - p["entry_look5"]), -1):
+                    sig = _role_signal(nm, cx5, ii, want, hmode)
+                    if sig:
+                        break
+                if not sig:
+                    continue
+                diag[role]["signals"] += 1
+                entry = sig["entry"]
+                got = _levels_30m(cx30, i30, entry, want, p)
+                if not got:
+                    diag[role]["no_level"] += 1
+                    continue
+                stop, tgt_pivot = got
+                if (stop >= entry) if want == "做多" else (stop <= entry):
+                    diag[role]["no_level"] += 1
+                    continue
+                risk = abs(entry - stop)
+                if abs(tgt_pivot - entry) < p["rr_min"] * risk and p["target_ext"]:
+                    target = entry + p["target_ext"] * risk if want == "做多" else entry - p["target_ext"] * risk
+                    tsrc = f"{p['target_ext']}R延伸"
+                else:
+                    target = tgt_pivot
+                    tsrc = "30m結構位"
+                if risk <= 0 or abs(target - entry) < p["rr_min"] * risk:
+                    diag[role]["rr_reject"] += 1
+                    continue
+                pend[role] = {"role": role, "sys": nm, "side": want, "entry": round(entry, 1),
+                              "stop": stop, "target": target, "risk": risk,
+                              "rr": round(abs(target - entry) / risk, 2), "tsrc": tsrc,
+                              "signal_date": sd, "daily_side": dd["daily_side"],
+                              "gap_side": dd["gap_side"], "cbbc_side": dd["cbbc_side"],
+                              "setup": sig.get("setup"), "flip": flip, "hmode": hmode}
+        orders_today = list(pend.values())
+        # 2) 日內：先處理舊倉（可跨日），再嘗試成交今日新掛單
+        for k in s5[sd]:
+            b = b5[k]
+            for role in ROLES:
+                tr = open_pos.get(role)
+                if tr is None and role in pend:
+                    o = pend.pop(role)
+                    if (b["low"] <= o["entry"] <= b["high"]):
+                        diag[role]["filled"] += 1
+                        up = o["side"] == "做多"
+                        a30 = cx30.atr_at(s30[prev30[-1]][-1]) if prev30 else 0.0
+                        pl = {"side": o["side"], "entry": o["entry"]}
+                        half = _partial_level(pl, cx30, s30[prev30[-1]][-1], p) if prev30 else None
+                        open_pos[role] = {**o, "entry_date": sd, "entry_ts": b["ts"],
+                                          "stop_now": o["stop"], "half": half, "halved": False,
+                                          "booked": 0.0, "bars": 0}
                     continue
                 if tr is None:
                     continue
-                tr["bars_held"] += 1
-                b = bars[k]
                 up = tr["side"] == "做多"
                 sign = 1.0 if up else -1.0
-                # 1) 減半倉（只一次）
-                if mode == "推倉" and not tr["halved"] and tr["half_at"]:
-                    hit = (b["high"] >= tr["half_at"]) if up else (b["low"] <= tr["half_at"])
-                    if hit:
-                        tr["halved"] = True
-                        tr["booked"] += 0.5 * sign * (tr["half_at"] - tr["entry"])
-                        if p["breakeven_after_half"]:
-                            tr["stop_now"] = tr["entry"]
-                # 2) 止損（同 bar 內止損優先於目標 — 沿用日線層同一條保守約定）
+                if not tr["halved"] and tr["half"] and ((b["high"] >= tr["half"]) if up else (b["low"] <= tr["half"])):
+                    tr["halved"] = True
+                    tr["booked"] += 0.5 * sign * (tr["half"] - tr["entry"])
+                    tr["stop_now"] = tr["entry"]          # 推保本
                 stop_hit = (b["low"] <= tr["stop_now"]) if up else (b["high"] >= tr["stop_now"])
                 tgt_hit = (b["high"] >= tr["target"]) if up else (b["low"] <= tr["target"])
+                ex = why = None
                 if stop_hit:
-                    px = min(tr["stop_now"], b["open"]) if up else max(tr["stop_now"], b["open"])
-                    tr["exit_ts"] = b["ts"]
-                    trades.append(_close_30m(tr, px, "止損（30m）" + ("，剩餘保本出" if tr["halved"] else "")))
-                    tr, done_today = None, True
-                    continue
-                if tgt_hit and tr is not None:
-                    tr["exit_ts"] = b["ts"]
-                    trades.append(_close_30m(tr, tr["target"], "達目標（30m）"))
-                    tr, done_today = None, True
-                    continue
-                # 3) 收市強制了結（用戶：「或者當日結束了結」）
-                if k == ks[-1] and tr is not None and p["close_at_session_end"]:
-                    tr["exit_ts"] = b["ts"]
-                    trades.append(_close_30m(tr, b["close"], "收市了結（16:00）"))
-                    tr, done_today = None, True
-            # 日内单不得跨日留存；未成交嘅挂单也不带到下一日
-            if pend is not None:
-                unfilled[nm] += 1
-    return trades, unfilled, signals, gate_days
+                    ex, why = tr["stop_now"], "止損" + ("（剩餘保本出）" if tr["halved"] else "")
+                elif tgt_hit:
+                    ex = tr["target"]
+                    if sd == tr["entry_date"]:
+                        diag[role]["same_day"] += 1
+                        why = "當日達目標（推倉平倉）"
+                    else:
+                        diag[role]["overnight"] += 1
+                        why = "跨日持有後達目標"
+                tr["bars"] += 1
+                if ex is not None:
+                    pts = sign * (ex - tr["entry"]) + tr["booked"]
+                    scratch = bool(tr["halved"] and abs(sign * (ex - tr["entry"])) < 1.0)
+                    trades.append({"role": role, "sys": tr["sys"], "side": tr["side"],
+                                   "signal_date": tr["signal_date"], "entry_date": tr["entry_date"],
+                                   "entry_ts": tr["entry_ts"], "exit_date": sd, "exit_ts": b["ts"],
+                                   "entry": tr["entry"], "exit": round(ex, 1),
+                                   "stop": tr["stop"], "target": tr["target"],
+                                   "risk_pts": round(tr["risk"], 1),
+                                   "rr": tr["rr"], "tsrc": tr["tsrc"],
+                                   "points": round(pts, 1), "win": pts > 0, "scratch": scratch,
+                                   "halved": tr["halved"], "bars_held": tr["bars"],
+                                   "exit_reason": why, "flip": tr["flip"], "hmode": tr["hmode"],
+                                   "daily_side": tr["daily_side"], "gap_side": tr["gap_side"],
+                                   "cbbc_side": tr["cbbc_side"]})
+                    del open_pos[role]
+        # 3) 收市：未觸發嘅掛單一律取消（用戶：只掛當日）
+        for role in pend:
+            diag[role]["cancelled"] += 1
+    return {"trades": trades, "orders_today": orders_today, "diag": diag,
+            "still_open": list(open_pos.values())}
 
 
 # --------------------------------------------------------------------------
@@ -420,233 +553,233 @@ def walk_30m(bars: list[dict], cx: S.Ctx, sess: dict[str, list[int]], gates: dic
 # --------------------------------------------------------------------------
 def analyze(data: dict, sys_res: Optional[dict] = None) -> dict:
     h30 = (data.get("hsi_30m") or {})
+    h5 = (data.get("hsi_5m") or {})
     if h30.get("status") != "ok" or not h30.get("bars"):
         return {"status": "missing", "note": h30.get("note") or "hsi_30m 缺失 → 多週期層跳過",
                 "reason": h30.get("reason") or "no_30m_data"}
-    bars = clean_30m(h30["bars"])
+    bars30 = clean_30m(h30["bars"])
+    bars5 = clean_30m(h5.get("bars") or []) if h5.get("status") == "ok" else []
     hh = data.get("hsi_history") or {}
     d_bars = S.clean_bars(hh.get("HSI_LONG") or hh.get("HSI") or [])
-    if len(bars) < P30_DEFAULTS["min_live_bars"] or len(d_bars) < 260:
+    if len(bars30) < P30_DEFAULTS["min_live_bars"] or len(d_bars) < 260:
         return {"status": "degraded",
-                "note": (f"30m 只有 {len(bars)} 根 / 日線 {len(d_bars)} 根，未夠預熱 "
-                         f"（要 ≥{P30_DEFAULTS['min_live_bars']} 根 30m 與 260 根日線）→ 本期唔出 30m 統計"),
-                "sample": {"n_bars": len(bars), "n_daily": len(d_bars)}}
-    p = p30_params()
-    cx = S.Ctx(bars, p)
+                "note": (f"30m 只有 {len(bars30)} 根 / 日線 {len(d_bars)} 根，未夠預熱 "
+                         f"（要 ≥{P30_DEFAULTS['min_live_bars']} 根 30m 與 260 根日線）→ 本期唔出日內統計"),
+                "sample": {"n_bars": len(bars30), "n_daily": len(d_bars)}}
+    p30 = p30_params()
+    cx30 = S.Ctx(bars30, p30)
+    s30 = sessions_of(bars30)
+    # 5m 缺失 → 降級用 30m 做切入層（明確標出，唔准靜默當 5m 用）
+    degraded_5m = len(bars5) < 200          # 5m 未夠預熱 → 降級用 30m 做切入層（明確標出）
+    if degraded_5m:
+        cx5, s5, entry_tf = cx30, s30, 30
+    else:
+        p5 = p5_params()
+        cx5, s5, entry_tf = S.Ctx(bars5, p5), sessions_of(bars5), 5
     d_cx = S.Ctx(d_bars, S.P)
-    sess = sessions_of(bars)
-    order = sorted(sess)
+    order = sorted(s5)
     gates = daily_gate(d_bars, d_cx, order)
-    gaps = gap_records(bars, sess, p)
+    gaps = gap_records(bars30, s30, p30)
+    gaps_by_day = {g["date"]: g for g in gaps}
     bands_hist = data.get("cbbc_bands_hist") or {}
-    aux = aux_stats(gaps, sess, bars, bands_hist, gates, p)
-    # 当日（最后一个 session 之后要判断嘅一日 → 用最新已收盘资料出计划）
-    bias_by_day: dict[str, Optional[str]] = {}
-    for sd in order:
-        bz = cbbc_bias(bands_hist, sd, bars[sess[sd][0]]["open"])
-        bias_by_day[sd] = (bz or {}).get("side")
-    sessions = sorted({b["date"] for b in bars})
-    # 跨源互證：30m 最後一根收市 應該 ≈ 同日日線收市（Yahoo/TDX 邊個來源都適用）。
-    # 對唔上通常係「時間戳口徑錯一格」或「复權/盤後口徑不同」，呢種錯會直接毁掉缺口與前高前低，
-    # 所以寧可標出來，都唔好讓 10D 安靜地錯。
+    aux = aux_stats(gaps, s30, bars30, bands_hist, gates, p30)
+    cbbc_by_day = {sd: cbbc_bias(bands_hist, sd, bars30[s30[sd][0]]["open"]) for sd in sorted(s30)}
+    run = walk_roles(bars5 if not degraded_5m else bars30, s5, cx5, cx30, s30,
+                     gates, gaps_by_day, cbbc_by_day, p30)
+    # 跨源互證
     xchk = {"done": False}
     d_map = {b["date"]: b for b in d_bars}
-    last_sd = sessions[-1]
+    last_sd = sorted(s30)[-1]
     if last_sd in d_map:
-        c30 = bars[sess[last_sd][-1]]["close"]
+        c30 = bars30[s30[last_sd][-1]]["close"]
         cday = d_map[last_sd]["close"]
         diff = c30 - cday
         xchk = {"done": True, "session": last_sd, "close_30m": round(c30, 2), "close_daily": round(cday, 2),
-                "diff_pts": round(diff, 2),
-                "diff_pct": round(diff / cday * 100, 3) if cday else None,
+                "diff_pts": round(diff, 2), "diff_pct": round(diff / cday * 100, 3) if cday else None,
                 "consistent": bool(cday and abs(diff) / cday < 0.003),
                 "note": "30m 最後一根收市 vs 同日日線收市（兩個獨立源互證；>0.3% 即口徑可疑）"}
-    res: dict[str, Any] = {"status": "ok", "interval_min": int(h30.get("interval_min") or 30),
-                           "source": h30.get("source"), "tz": h30.get("tz"),
-                           "sample": {"n_bars": len(bars), "n_sessions": len(order),
-                                      "first": bars[0]["date"], "last": bars[-1]["date"],
-                                      "n_daily_bars": len(d_bars), "xcheck": xchk},
-                           "sessions": order[-3:], "params_30m": {
-                               "swing_atr": p["swing_atr"], "entry_valid_bars": p["entry_valid_bars"],
-                               "dual_ma_groups": p["dual_ma"]["groups"], "vcp_ma": (p["vcp"]["ma_fast"], p["vcp"]["ma_slow"]),
-                               "momentum_look": p["momentum"]["look"], "chan_min_bi_len": p["chan"]["min_bi_len"],
-                               "max_hold_日内": p["hunter"]["max_hold"]},
-                           "gaps": gaps[-8:], "aux": aux, "rules": {"推倉": PUSH_RULE, "唔推倉": FIXED_RULE}}
     per: dict[str, Any] = {}
-    for mode in MODES:
-        trs, unf, sig, gd = walk_30m(bars, cx, sess, gates, bias_by_day, p, mode)
-        for nm in SYSTEM_NAMES:
-            sub = [t for t in trs if t["sys"] == nm]
-            st = S.stats_of(sub, len(order))
-            sc = [t for t in sub if t.get("scratch")]
-            real = [t for t in sub if t["win"] and not t.get("scratch")]
-            pts = sorted(t["points"] for t in sub)
-            slot = per.setdefault(nm, {})
-            slot[mode] = {"stats": st, "unfilled": unf.get(nm, 0),
-                          "signals_30m": sig.get(nm, 0), "gate_days": gd.get(nm, 0),
-                          "recent": sub[-5:],
-                          "scratch_n": len(sc),
-                          "scratch_rate": round(len(sc) / len(sub) * 100, 1) if sub else None,
-                          # 剔走「減半後喺入場價保本出局」嘅 scratch 之後嘅勝率：先至係真贏嘅比例
-                          "win_rate_clean": (round(len(real) / (len(sub) - len(sc)) * 100, 1)
-                                             if (sub and len(sub) > len(sc)) else None),
-                          "median_points": round(pts[len(pts) // 2], 1) if pts else None,
-                          "halved_rate": round(sum(1 for t in sub if t.get("halved")) / len(sub) * 100, 1) if sub else None}
-    res["systems"] = per
-    res["n_trades_total"] = {m: sum((per[nm][m]["stats"] or {}).get("n", 0) for nm in SYSTEM_NAMES)
-                             for m in MODES}
-    res["n_unfilled_total"] = {m: sum(per[nm][m].get("unfilled", 0) for nm in SYSTEM_NAMES) for m in MODES}
-    # 今日计划（下一交易日）：日線方向 + 30m 结构位 + 兩條輔助線
-    last_sd = order[-1]
-    dg = gates.get(last_sd) or {}
-    ks = sess[last_sd]
-    piv = cx.pivots(ks[-1])
-    day_hi = max(b["high"] for b in bars[ks[0]:ks[-1] + 1])
-    day_lo = min(b["low"] for b in bars[ks[0]:ks[-1] + 1])
-    a30 = cx.atr_at(ks[-1])
-    plans: dict[str, Any] = {}
-    for nm in SYSTEM_NAMES:
-        pl = (sys_res or {}).get("plans", {}).get(nm) if sys_res else dg.get(nm)
-        side = (pl or {}).get("side")
-        if side not in ("做多", "做空"):
-            plans[nm] = {"side": "觀望", "note": "日線無方向 → 30m 唔開單"}
-            continue
-        up = side == "做多"
-        cand = [x["price"] for x in piv if x["kind"] == ("high" if up else "low")
-                and ((x["price"] > (pl.get("entry") or 0)) if up else (x["price"] < (pl.get("entry") or 9e9)))]
-        cand.sort(key=lambda x: abs(x - (pl.get("entry") or 0)))
-        half = cand[0] if cand else round((pl.get("entry") or day_hi) + ((a30 or 0) if up else -(a30 or 0)), 1)
-        plans[nm] = {"side": side, "daily_entry": pl.get("entry"), "daily_stop": pl.get("stop"),
-                     "daily_target": pl.get("target"), "rr": pl.get("rr"),
-                     "half_at": round(half, 1), "session_hi": round(day_hi, 1), "session_lo": round(day_lo, 1),
-                     "atr30": round(a30, 1) if a30 else None,
-                     "setup": (dg.get(nm) or {}).get("setup"),
-                     "note": (f"30m 減半倉位 = {'30m 前高' if up else '30m 前低'} {half:,.0f}；"
-                              f"減半後止損推到入場價保本；剩低跟目標 {(pl.get('target') or 0):,.0f}，"
-                              "未達都要 16:00 收市了結")}
-    res["today"] = {"session_date_last_done": last_sd, "as_of_daily_bar": dg.get("_as_of_daily_bar"),
-                    "systems": plans,
-                    "last_gap": gaps[-1] if gaps else None,
-                    "cbbc_bias": cbbc_bias(bands_hist, last_sd, bars[ks[0]]["open"]),
-                    "spot": bars[ks[-1]]["close"]}
+    for role in ROLES:
+        sub = [t for t in run["trades"] if t["role"] == role]
+        st = S.stats_of(sub, len(order))
+        sc = [t for t in sub if t.get("scratch")]
+        real = [t for t in sub if t["win"] and not t.get("scratch")]
+        pts = sorted(t["points"] for t in sub)
+        per[role] = {"stats": st, "recent": sub[-5:], "diag": run["diag"][role],
+                     "spec": ROLE_SPEC[role],
+                     "scratch_n": len(sc),
+                     "scratch_rate": round(len(sc) / len(sub) * 100, 1) if sub else None,
+                     "win_rate_clean": (round(len(real) / (len(sub) - len(sc)) * 100, 1)
+                                        if (sub and len(sub) > len(sc)) else None),
+                     "median_points": round(pts[len(pts) // 2], 1) if pts else None,
+                     "halved_rate": round(sum(1 for t in sub if t.get("halved")) / len(sub) * 100, 1) if sub else None}
+    res: dict[str, Any] = {
+        "status": "ok", "entry_timeframe": entry_tf,
+        "degraded_5m": degraded_5m,
+        "source": {"30m": h30.get("source"), "5m": (h5.get("source") if not degraded_5m else None)},
+        "tz": h30.get("tz"),
+        "sample": {"n_bars_30m": len(bars30), "n_sessions_30m": len(s30),
+                   "n_bars_5m": len(bars5), "n_sessions_5m": len(s5),
+                   "first": bars5[0]["date"] if bars5 else bars30[0]["date"],
+                   "last": (bars5[-1] if bars5 else bars30[-1])["date"],
+                   "n_days": len(order), "n_daily_bars": len(d_bars), "xcheck": xchk},
+        "params": {"rr_min": p30["rr_min"], "target_ext": p30["target_ext"],
+                   "stop_floor": f"{p30['stop_floor_atr']}×ATR30 或 {p30['stop_floor_pts']} 點",
+                   "order_valid": "只掛當日（未觸發即取消）", "overnight": p30["allow_overnight"],
+                   "momentum_max_waves": p30["momentum"]["max_waves"],
+                   "hunter_max_waves": p30["hunter"]["max_waves"]},
+        "roles": per, "today": run["orders_today"], "still_open": run["still_open"],
+        "gaps": gaps[-8:], "aux": aux,
+        "direction_last": day_direction(order[-1], gates, gaps_by_day.get(order[-1]),
+                                        cbbc_by_day.get(order[-1])),
+        "n_trades_total": sum((per[r]["stats"] or {}).get("n", 0) for r in ROLES)}
     return res
 
 
 def digest(res: dict) -> str:
     if not res or res.get("status") != "ok":
         return ""
-    per = res.get("systems") or {}
     bits = []
-    for nm in SYSTEM_NAMES:
-        slot = per.get(nm) or {}
-        f, g = slot.get("唔推倉") or {}, slot.get("推倉") or {}
-        if not f.get("stats") or f["stats"]["n"] == 0:
-            bits.append(f"{nm}=無單")
+    for role in ROLES:
+        st = ((res.get("roles") or {}).get(role) or {}).get("stats") or {}
+        if not st.get("n"):
+            bits.append(f"{role}=無單")
         else:
-            bits.append(f"{nm}={f['stats']['win_rate']}%/{f['stats']['cum_points']:+,.0f}→"
-                        f"推倉{g['stats']['win_rate']}%/{g['stats']['cum_points']:+,.0f}")
-    return "**30m 層（推倉 vs 唔推倉）：** " + " ｜ ".join(bits)
+            bits.append(f"{role}={st['win_rate']}%/{st['cum_points']:+,.0f}點")
+    tf = res.get("entry_timeframe")
+    return f"**日內層（{tf}m 切入／30m 止損，四角色）：** " + " ｜ ".join(bits)
 
 
 def table(res: dict, data: dict) -> str:
     if not res or res.get("status") != "ok":
-        return (f"\n\n### 10D｜多週期（日線定方向 → 30m 切入）\n\n"
+        return (f"\n\n### 10D｜多週期執行層\n\n"
                 f"> 本期不可用：{res.get('note') if res else '未計算'}。"
                 f"日線層（10A–10C）不受影響。\n")
-    out = ["", "### 10D｜多週期執行計劃（日線定趨勢與位置 → 30 分鐘搵切入點 → 減半／保本／收市了結）", ""]
-    out.append(f"> 30m 源：{res.get('source')}｜{res.get('tz')}｜{res['sample']['n_bars']} 根 "
-               f"{res['interval_min']} 分鐘 bar，覆蓋 {res['sample']['n_sessions']} 個交易日"
-               f"（{res['sample']['first']} → {res['sample']['last']}）。"
-               f"**30m 只能回溯 60 個交易日**（Yahoo 現貨 intraday 上限；恒指期貨 30m 無免費源），"
-               f"所以呢度嘅胜率只係短期記錄，長期統計以 10A 嘅日線層為準。")
-    out += ["", "| 系統 | 日線方向 | 日線入場/止損/目標 | 30m 減半倉位（前高/前低） | 減半後 | 剩低目標 | 尾市 |",
-            "|---|---|---|---|---|---|---|"]
-    for nm in SYSTEM_NAMES:
-        t = (res.get("today") or {}).get("systems", {}).get(nm) or {}
-        if t.get("side") not in ("做多", "做空"):
-            out.append(f"| {nm} | 觀望 | — | — | — | — | — |")
+    s = res["sample"]
+    out = ["", "### 10D｜日內執行層（日線定方向 → 5 分鐘搵切入 → 30 分鐘定止損與盈虧比 → 只掛當日單）", ""]
+    src5 = (res.get("source") or {}).get("5m")
+    out.append(f"> 切入層：**{res.get('entry_timeframe')} 分鐘**"
+               + ("（5m 缺失 → 已降級用 30m 做切入，數字唔同口徑，唔好同往期 5m 比較）"
+                  if res.get("degraded_5m") else "")
+               + f"｜30m 源 {(res.get('source') or {}).get('30m')}"
+               + (f"｜5m 源 {src5}" if src5 else "")
+               + f"｜30m {s['n_bars_30m']} 根／{s['n_sessions_30m']} 日"
+               + (f"｜5m {s['n_bars_5m']} 根／{s['n_sessions_5m']} 日" if s.get('n_bars_5m') else ""))
+    pm = res["params"]
+    out.append(f"> 執行規格：潛在盈虧比 ≥**{pm['rr_min']}**先開單；30m 結構目標唔夠就用 **{pm['target_ext']}R 延伸**；"
+               f"止損用 30m 結構位（地板 {pm['stop_floor']}）；**{pm['order_valid']}**；"
+               f"觸發後當日達標即推倉平倉，未達可跨日持有到目標或止損；同 bar 止損優先；未計手續費滑點。")
+    out.append(f"> 動量浪數上限：{pm['momentum_max_waves']}（日線同日內都有數據支持）；"
+               f"獵人浪數上限：{pm['hunter_max_waves'] or '唔設'}（日內實測冇幫助，所以唔設）。")
+    # 今日掛單
+    dl = res.get("direction_last") or {}
+    out += ["", f"**下一交易日方向判斷**：日線淨表決 **{dl.get('daily_side') or '無方向'}**"
+                f"（{dl.get('daily_net')}）｜裂口 {dl.get('gap_side') or '無有效缺口'}｜"
+                f"牛熊重貨區攻擊方向 {dl.get('cbbc_side') or '無快照'}｜"
+                f"三者同向 {dl.get('agree_with_daily')}/{dl.get('n_inputs')}。"
+                f"（日線只用 date < 當日 嘅收市資料；牛熊檔位用上游 T+1 已披露快照 → 無前瞻）"]
+    if res.get("today"):
+        out += ["", "**今日掛單（只當日有效，未觸發即取消）**", "",
+                "| 角色 | 定位 | 方向 | 入場 | 止損 | 目標 | 盈虧比 | 目標來源 | 依據 |",
+                "|---|---|---|---|---|---|---|---|---|"]
+        for o in res["today"]:
+            out.append(f"| {o['role']} | {ROLE_SPEC[o['role']]['rank']} | {o['side']} | {_lvl(o['entry'])} "
+                       f"| {_lvl(o['stop'])} | {_lvl(o['target'])} | {o['rr']}R | {o['tsrc']} | {o.get('setup') or '—'} |")
+    else:
+        out.append("\n> 今日無符合規格嘅掛單（日線無方向、或搵唔到 30m 結構位、或盈虧比唔夠 "
+                   f"{res['params']['rr_min']}）。**冇訊號＝唔做**，唔係漏咗。")
+    if res.get("still_open"):
+        out.append("\n**仍持有嘅跨日倉**：" + "；".join(
+            f"{o['role']} {o['side']} @{o['entry']:,.0f}（止損 {o['stop']:,.0f}／目標 {o['target']:,.0f}）"
+            for o in res["still_open"]))
+    # 角色戰績
+    out += ["", "**四角色戰績（同一批日線方向、同一條執行規格；樣本只有 "
+            f"{s['n_days']} 個交易日 → 屬短期記錄，唔係長期證據）**", "",
+            "| 角色 | 定位 | 筆 | 勝率 | 剔保本勝率 | 累積點 | 期望/筆 | 盈虧比 | 最大回撤 | 掛單成交/取消 | 減半觸發 | 保本出局 |",
+            "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    for role in ROLES:
+        r = (res.get("roles") or {}).get(role) or {}
+        st = r.get("stats") or {}
+        dg = r.get("diag") or {}
+        if not st.get("n"):
+            out.append(f"| {role} | {ROLE_SPEC[role]['rank']} | 0 | — | — | — | — | — | — "
+                       f"| {dg.get('filled', 0)}/{dg.get('cancelled', 0)} | — | — |")
             continue
-        out.append(f"| {nm} | {t['side']} | {_lvl(t.get('daily_entry'))} / {_lvl(t.get('daily_stop'))} / "
-                   f"{_lvl(t.get('daily_target'))} | {_lvl(t.get('half_at'))} | 止損推到入場價保本 | "
-                   f"{_lvl(t.get('daily_target'))} | 16:00 未達都要收市了結 |")
-    xc = (res.get("sample") or {}).get("xcheck") or {}
-    if xc.get("done"):
-        out.append(f"> **跨源互證**：30m 最後一根（{xc.get('session')}）收市 {S._lvl(xc.get('close_30m'))} "
-                   f"vs 同日日線收市 {S._lvl(xc.get('close_daily'))} → 差 {S._pts(xc.get('diff_pts'))} 點"
-                   f"（{xc.get('diff_pct')}%）→ "
-                   + ("**一致**（口徑無錯格）。" if xc.get("consistent")
-                      else "**不一致，口徑可疑**（時間戳錯格/复權/盤後口徑不同），本期 30m 結論只作參考。"))
-    # 辅助层
+        out.append(f"| {role} | {ROLE_SPEC[role]['rank']} | {st.get('n')} | {S._fmt_pct(st.get('win_rate'))} "
+                   f"| {S._fmt_pct(r.get('win_rate_clean'))} | {S._pts(st.get('cum_points'))} "
+                   f"| {S._pts(st.get('expectancy'))} | {S._fmt_pct(st.get('pl_ratio'))} "
+                   f"| {S._pts(st.get('max_drawdown_pts'))} | {dg.get('filled', 0)}/{dg.get('cancelled', 0)} "
+                   f"| {S._fmt_pct(r.get('halved_rate'))} | {r.get('scratch_n')}（{S._fmt_pct(r.get('scratch_rate'))}） |")
+    out += ["", "**出手率診斷（唔好將「冇單」當「系統冇用」）**", "",
+            "| 角色 | 日線有方向日數 | 搵到 setup | 30m 無結構位 | 盈虧比唔夠被拒 | 成交 | 當日取消 | 當日達標 | 跨日後達標 |",
+            "|---|---|---|---|---|---|---|---|---|"]
+    for role in ROLES:
+        dg = ((res.get("roles") or {}).get(role) or {}).get("diag") or {}
+        out.append(f"| {role} | {dg.get('gate_days', 0)} | {dg.get('signals', 0)} | {dg.get('no_level', 0)} "
+                   f"| {dg.get('rr_reject', 0)} | {dg.get('filled', 0)} | {dg.get('cancelled', 0)} "
+                   f"| {dg.get('same_day', 0)} | {dg.get('overnight', 0)} |")
+    # 輔助層账
     aux = res.get("aux") or {}
     gg, cb = aux.get("gap") or {}, aux.get("cbbc") or {}
-    out += ["", "**輔助層（當日優先方向）— 都有自己嘅账：**", ""]
-    out.append(f"- **裂口（現貨口徑，非夜期）**：{gg.get('n')} 個有效跳空（門槛 ≥{P30_DEFAULTS['aux_gap_min_atr']}×ATR30）。"
-               f"先補/測試裂口比率 **{gg.get('filled_rate')}%**；補完仲延續同一方向 **{gg.get('fill_then_continue_rate')}%**；"
-               f"收市仍企喺缺口同一側 **{gg.get('held_rate')}%**；「跟裂口方向做一日」平均統計："
-               f"命中率 {gg.get('follow_win_rate')}%／累積 {S._pts(gg.get('follow_cum_points'))} 點。")
-    for tag, v in (gg.get("by_gap_atr") or {}).items():
-        out.append(f"  - 缺口 {tag}：n={v['n']}，先補 {v['filled_rate']}%，延續 {v['held_rate']}%，"
-                   f"跟隨累積 {S._pts(v['follow_cum_points'])} 點")
-    out.append(f"- **牛熊證重貨區攻擊方向**（用上日已披露嘅檔位快照，恒生 T+1 → 無前瞻；"
-               f"回溯天數由 `CBBC_BAND_DAYS` 決定，本期 {res['sample']['n_sessions']} 日內有快照嘅日子先入样本）："
-               f"n={cb.get('n')}，跟「離現貨較近嗰邊」做一日：命中率 **{cb.get('hit_rate')}%**／"
-               f"累積 {S._pts(cb.get('cum_points'))} 點。同日線淨表決同向時先至計協同样本：n={cb.get('with_daily_agree_n')}、"
-               f"命中 {cb.get('with_daily_agree_hits')}。")
-    # 推倉对照
-    out += ["", "**推倉手法對照（同一批 30m 信號、同一日最多一張單、只差出場手法；60 日样本）**", ""]
-    out.append("| 系統 | 唔推倉：筆/勝率/累積點/期望 | 推倉：筆/勝率/累積點/期望 | 勝率變化 | 期望變化 "
-               "| 減半觸發率 | 保本出局 | 剔走保本後嘅勝率 | 點數中位 |")
-    out.append("|---|---|---|---|---|---|---|---|---|")
-    for nm in SYSTEM_NAMES:
-        slot = (res.get("systems") or {}).get(nm) or {}
-        f, g = slot.get("唔推倉") or {}, slot.get("推倉") or {}
-        fs, gs = f.get("stats") or {}, g.get("stats") or {}
-        dw = None if (fs.get("win_rate") is None or gs.get("win_rate") is None) else round(gs["win_rate"] - fs["win_rate"], 1)
-        de = None if (fs.get("expectancy") is None or gs.get("expectancy") is None) else round(gs["expectancy"] - fs["expectancy"], 1)
-        out.append(f"| {nm} | {fs.get('n')}／{S._fmt_pct(fs.get('win_rate'))}／{S._pts(fs.get('cum_points'))}／"
-                   f"{S._pts(fs.get('expectancy'))} | {gs.get('n')}／{S._fmt_pct(gs.get('win_rate'))}／"
-                   f"{S._pts(gs.get('cum_points'))}／{S._pts(gs.get('expectancy'))} | "
-                   f"{('+' if (dw or 0) > 0 else '')}{dw if dw is not None else '—'}pp | "
-                   f"{('+' if (de or 0) > 0 else '')}{de if de is not None else '—'} | "
-                   f"{S._fmt_pct(g.get('halved_rate'))} | {g.get('scratch_n') if g.get('scratch_n') is not None else '—'}"
-                   f"（{S._fmt_pct(g.get('scratch_rate'))}） | {S._fmt_pct(g.get('win_rate_clean'))} "
-                   f"| {S._pts(g.get('median_points'))} |")
-    out.append("")
-    diag = []
-    for nm in SYSTEM_NAMES:
-        slot = (res.get("systems") or {}).get(nm) or {}
-        f = slot.get("唔推倉") or {}
-        diag.append(f"{nm}：日線有方向 {f.get('gate_days', 0)}/{res['sample']['n_sessions']} 日 → "
-                    f"30m 同向信號 {f.get('signals_30m', 0)} 次 → 掛單未觸發 {f.get('unfilled', 0)} → 成交 {f.get('stats', {}).get('n', 0)} 筆")
-    out.append("**點解 30m 層得幾筆（出手率診斷，唔好當「系統冇用」）**：" + "；".join(diag) + "。")
-    out.append("")
-    out.append("> ⚠️ 睇推倉結果一定要睇埋最後三欄：「減半＋推保本」會造出大量**只賺幾個點嘅保本出局單**，"
-               "佢哋會計入「勝率」，令勝率由 30% 變 80% 但每筆期望只剩幾個點——嗰欄唔係系統變強，"
-               "係統計口径被出场手法扭曲。「剔走保本後嘅勝率」同「點數中位」先至係实质。"
-               "獵人系統 v2.1 嘅 XAU 量化附錄獨立實測同样：+1R 減半＋推保本將胜率 38.0%→52.0%，"
-               "但期望值只從 −0.071R→−0.011R（仲係負）；喺本来已正期望嘅組反而蝕 0.176R/筆。")
+    out += ["", "**方向輸入自己都要有账**：", ""]
+    out.append(f"- **恆指裂口（現貨口徑）**：{gg.get('n')} 個有效跳空。先補/測試 {gg.get('filled_rate')}%；"
+               f"補完仲延續 {gg.get('fill_then_continue_rate')}%；收市企喺同一側 {gg.get('held_rate')}%；"
+               f"「跟裂口方向做一日」命中率 {gg.get('follow_win_rate')}%／累積 {S._pts(gg.get('follow_cum_points'))} 點。"
+               f"⚠️ 期貨日線 2,271 日獨立實測：跟住做 51.8%/+2.8 點、反向做 48.0%/−2.8 點 → **裂口只能當描述，唔能當訊號**。")
+    out.append(f"- **牛熊證重貨區攻擊方向**（上游 T+1 已披露 → 無前瞻）：n={cb.get('n')}，"
+               f"跟「離現貨較近嗰邊」做一日：命中率 **{cb.get('hit_rate')}%**／累積 {S._pts(cb.get('cum_points'))} 點；"
+               f"同日線淨表決同向時 n={cb.get('with_daily_agree_n')}、命中 {cb.get('with_daily_agree_hits')}。")
+    xc = s.get("xcheck") or {}
+    if xc.get("done"):
+        out.append(f"- **跨源互證**：30m 最後一根（{xc.get('session')}）收市 {S._lvl(xc.get('close_30m'))} "
+                   f"vs 同日日線收市 {S._lvl(xc.get('close_daily'))} → 差 {S._pts(xc.get('diff_pts'))} 點"
+                   f"（{xc.get('diff_pct')}%）→ "
+                   + ("**一致**。" if xc.get("consistent") else "**不一致，口徑可疑**，本期日內結論只作參考。"))
+    out += ["", "> ⚠️ 三條必讀：①「剔保本勝率」先至係真贏比例——推倉會造出大量只賺幾個點嘅保本出局單，"
+               "名義勝率可以俾佢哋推到 55% 而剔保本後只剩 30%。"
+               "②**獵人B反做**係本輪樣本內揀出嘅反指（三段全正、勝率 CI 44.7–64.4%），"
+               "但每段只有 23–37 筆，未獨立驗證 → 只列作參考，唔係建議。"
+               "③分鐘級 CFD 數據訊噪比 0.91–0.98（30m 兩源方向翻轉率 27–37%），"
+               "日內層任何結論都屬初步；長期證據以 10A 日線層為準。"]
     return "\n".join(out)
 
 
 def appendix(res: dict) -> str:
     if not res or res.get("status") != "ok":
         return ""
-    lines = ["", "## 附錄：30 分鐘層最近重放單（程式自動統計）", ""]
+    s = res["sample"]
+    lines = ["", "## 附錄：日內層最近重放單（程式自動統計）", ""]
     lines.append(digest(res) + "\n")
-    lines.append(f"> 樣本：{res['sample']['first']} → {res['sample']['last']}"
-                 f"（{res['sample']['n_sessions']} 個交易日、{res['sample']['n_bars']} 根 30m）；"
-                 "每套系統每個交易日最多一張單；日線無方向當日唔開單；同 bar 止損優先；未計成本。")
-    for nm in SYSTEM_NAMES:
-        slot = (res.get("systems") or {}).get(nm) or {}
-        for mode in MODES:
-            rec = (slot.get(mode) or {}).get("recent") or []
-            if not rec:
-                continue
-            lines += ["", f"**{nm}｜{mode}**", ""]
-            lines.append("| 信號日 | 方向 | 入場(bar) | 出場(bar) | 點數 | 減半? | 出場原因 |")
-            lines.append("|---|---|---|---|---|---|---|")
-            for t in rec:
-                lines.append(f"| {t['signal_date']} | {t['side']} | {t['entry']:,.0f} "
-                             f"| {t['exit']:,.0f} | {S._pts(t['points'])} | {'✓' if t.get('halved') else '—'} "
-                             f"| {t['exit_reason']} |")
+    lines.append(f"> 樣本：{s['first']} → {s['last']}（{s['n_days']} 個交易日）；"
+                 f"切入 {res.get('entry_timeframe')}m／止損目標 30m；每角色每日最多一張掛單、"
+                 "掛單只當日有效；觸發後可跨日持有；同 bar 止損優先；未計成本。")
+    for role in ROLES:
+        rec = ((res.get("roles") or {}).get(role) or {}).get("recent") or []
+        if not rec:
+            continue
+        lines += ["", f"**{role}**（{ROLE_SPEC[role]['rank']}）", ""]
+        lines.append("| 信號日 | 入場日 | 方向 | 入場 | 出場 | 點數 | 減半? | 出場原因 |")
+        lines.append("|---|---|---|---|---|---|---|---|")
+        for t in rec:
+            lines.append(f"| {t['signal_date']} | {t['entry_date']} | {t['side']} | {t['entry']:,.0f} "
+                         f"| {t['exit']:,.0f} | {S._pts(t['points'])} | {'✓' if t.get('halved') else '—'} "
+                         f"| {t['exit_reason']} |")
     return "\n".join(lines)
+
+
+def ledger_rows(res: dict) -> dict:
+    """俾 main.py 寫落 state 逐日累積嘅「紙面單」記錄（用戶要求像散戶反指一樣有账）。"""
+    if not res or res.get("status") != "ok":
+        return {}
+    closed = [t for r in ROLES for t in ((res.get("roles") or {}).get(r, {}).get("recent") or [])]
+    return {"as_of": res["sample"]["last"],
+            "orders": [{k: o.get(k) for k in ("role", "side", "entry", "stop", "target", "rr", "tsrc")}
+                       for o in res.get("today") or []],
+            "open": [{k: o.get(k) for k in ("role", "side", "entry", "stop", "target")}
+                     for o in res.get("still_open") or []],
+            "closed_recent": [{k: t.get(k) for k in ("role", "side", "entry_date", "exit_date",
+                                                     "points", "exit_reason", "scratch")}
+                              for t in closed],
+            "role_stats": {r: {k: ((res.get("roles") or {}).get(r, {}).get("stats") or {}).get(k)
+                               for k in ("n", "win_rate", "cum_points", "expectancy")}
+                           for r in ROLES}}

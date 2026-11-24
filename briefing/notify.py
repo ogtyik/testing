@@ -326,11 +326,11 @@ def _build_embed(md_text: str, date: str, pred: Optional[dict] = None):
         fields.append({"name": "🎯 三系統技術判斷（量價／動量／纏論）＋綜合",
                        "value": val[:900], "inline": False})
         used += 940
-    # v4.2：30m 多週期層（日線 → 30m 切入；推倉 vs 唔推倉對照）
-    m_i30 = re.search(r"30m 層（推倉 vs 唔推倉）[^\n]*", md_text)
+    # v4.7：日內執行層（日線 → 5m 切入 → 30m 止損；四角色）
+    m_i30 = re.search(r"日內層（[^\n]*）：[^\n]*", md_text)
     if m_i30:
         # 唔喺標籤寫死日數：樣本長度由源決定（Yahoo/TDX 上限 60 日；本地 Wind 集可 492 日）
-        fields.append({"name": "⏱ 30 分鐘層（日線 → 30m → 5m，推倉 vs 唔推倉）",
+        fields.append({"name": "⏱ 日內執行層（5m 切入／30m 止損／四角色）",
                        "value": m_i30.group(0).replace("**", "")[:400], "inline": False})
         used += 420
     acc = _accuracy_line(md_text) if config.PREDICTION_LINE else None

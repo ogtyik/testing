@@ -244,7 +244,7 @@ def build_tables(data: dict) -> dict[str, str]:
                                   + "\n\n> 按資料契約：缺數據就降級說明，不用近似值補出一個方向。")
         except Exception as e:  # noqa: BLE001
             log.warning("三系統表格生成失敗：%s", e)
-    # ---- 模块 10（v4.2）：多週期層 10D（日線 → 30m → 減半/保本/收市了結）----
+    # ---- 模块 10（v4.7）：日內執行層 10D（日線 → 5m 切入 → 30m 止損/盈虧比 → 只掛當日單）----
     # 同一張注入鍵（「系統」）拼喺一齊，避免多出一個注入點要靠關鍵字匹配模組標題。
     i30 = data.get("intraday") or {}
     if i30:
@@ -524,7 +524,7 @@ def render_markdown(content: str, reasoning: str, data: dict, output_dir) -> Non
     sapx = data.get("systems_appendix")
     if sapx:
         md += "\n---\n\n" + sapx + "\n"
-    # v4.2：30m 層最近重放單附錄（推倉 / 唔推倉 兩組）
+    # v4.7：日內層最近重放單附錄（四角色：動量順做／獵人A順做／獵人B順做／獵人B反做）
     iapx = data.get("intraday_appendix")
     if iapx:
         md += "\n---\n\n" + iapx + "\n"

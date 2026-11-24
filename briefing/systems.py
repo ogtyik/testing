@@ -85,6 +85,10 @@ CITES = {
     "C.beichi": "背馳三口徑（位移/線圖面積/DIF 峰），單口徑不得單獨引用（技能 §4）",
     "C.prov": "序列末尾的離開段一律按未完成處理（技能 §4 provisional）",
     "X.no_cost": "机房規則（非課堂原話）：同 bar 止損優先、樣本未計手續費滑點、三系統同窗口可比",
+    "X.target_ext": "用戶規則（非課堂原話）：開單必須潛在盈虧比 ≥2；結構目標唔夠遠時改用 ext×風險 延伸位，"
+                   "而唔係直接放棄（盈虧比比勝率重要）",
+    "O.waves": "用戶實盤經驗（非課堂原話）：動量只做前兩個升浪／跌浪嘅回調，第三浪之後成功率降低 → 寧願唔做（跌浪同理）",
+    "H.waves": "用戶實盤經驗（非課堂原話）：同一條浪數上限套用到獵人（量價系統）——第 3 浪之後嘅回調唔做",
 }
 
 # ---------------------------------------------------------------------------
@@ -102,6 +106,8 @@ P: dict[str, Any] = {
         "retrace": 0.618, "retr_over70": 0.70,
         "ext": (1.0, 1.618, 2.618, 4.236), "ext_use": 1.0,
         "min_rr": 1.5, "impulse_min_atr": 1.2, "impulse_min_bars": 4,
+        "target_ext": None,   # v4.4：結構目標唔夠 min_rr 時改用幾多 R 延伸（None=唔開，直接放棄）
+        "max_waves": None,    # v4.6：None=唔限浪數；設 2 = 只做前兩個升/跌浪嘅回調（同動量同一條門）
         "stop_buf_atr": 0.15, "stop_max_atr": 2.2, "crash_stop_atr": 0.88,
         "near_atr": 0.50, "zone_tol_atr": 0.35, "max_hold": 15, "score_min": 3,
         "fake_max_atr": 0.8,
@@ -121,6 +127,7 @@ P: dict[str, Any] = {
     },
     "momentum": {
         "look": 20, "vol_break": 1.15, "time_stop": 3, "min_rr": 2.0,
+        "max_waves": None,      # v4.4：None=唔限浪數；設 2 = 只做前兩個升/跌浪嘅回調
         "stop_atr": 1.0, "buf_atr": 0.05, "gap_min_atr": 0.20,
         "rs_look": 20, "strong_atr": 2.2, "micro_bars": 2,
     },
@@ -128,6 +135,8 @@ P: dict[str, Any] = {
         "min_bi_len": 6, "fractal_mode": "strict_both", "gap_mode": "no_gap",
         "center_units": 3, "third_within": 2, "third_max_age": 12,
         "near_atr": 0.80, "stop_buf_atr": 0.15, "min_rr": 1.5, "max_hold": 25,
+        # v4.4 用戶規則開關（None=沿用舊行為；回測/簡報用 2.5 先至生效）
+        "target_ext": None,
         "div_gate": False,   # 背馳只記錄，不否決三買/三賣（三口徑本身存在分歧，見技能 §4）
     },
     # v4.3：得返三套系統 → 門檻由 ≥3（全票）改做 ≥2（多數）。40 年實測：≥3 全票只得 7–8 筆（無統計力），
@@ -574,6 +583,15 @@ def plan_hunter(bars: list[dict], cx: Ctx, i: int, prev_plan: Optional[dict] = N
         return flat(name, "止損位置無法落在入場另一側", ["結構與入場位關係不成立 → 放棄"],
                     gates, (0, 3), cand["rules"], levels=lvl, max_hold=hp["max_hold"])
     risk = abs(entry - stop)
+    # v4.6 用戶規則：同動量一樣，只做前 N 個升浪／跌浪嘅回調，第 N+1 浪之後唔做。
+    hw = hp.get("max_waves")
+    if hw:
+        w = wave_count(cx, i, cand["side"])
+        gates[f"喺前 {hw} 浪之內（第 {hw + 1} 浪後唔做）"] = bool(w <= hw)
+        if w > hw:
+            why.append(f"呢一段已行到第 {w} 浪（>上限 {hw}）→ 按用戶規則唔做第 {hw + 1} 浪之後嘅回調")
+            return flat(name, f"浪數已達 {w}（超過上限 {hw}）", why, gates, (0, 3),
+                        cand["rules"] + ["H.waves"], levels=lvl, max_hold=hp["max_hold"])
     # 目標只用四檔延伸，取「第一個满足 R:R≥1.5」的檔位；都唔满足 → 唔開單
     base = cand["leg"]["rng"] if cand["leg"] else risk
     target, ext_used = None, None
@@ -585,9 +603,20 @@ def plan_hunter(bars: list[dict], cx: Ctx, i: int, prev_plan: Optional[dict] = N
     if target is None:
         target = entry + hp["ext_use"] * base if up else entry - hp["ext_use"] * base
     if abs(target - entry) < hp["min_rr"] * risk:
-        why.append(f"最保守目標（延伸 1.0×{base:,.0f} 點）細過止損距離 {risk:,.0f} 點 → 按規則唔開單")
-        return flat(name, "R:R 不足 1.5", why, gates, (0, 3), ["H.rr15", "H.ext_targets"],
-                    levels=lvl, max_hold=hp["max_hold"])
+        # 用戶規則：結構目標唔夠遠唔代表放棄，改用 ext×風險 延伸位（盈虧比優先於勝率）。
+        # target_ext 未設（None）→ 維持舊行為：唔開單。
+        te = hp.get("target_ext")
+        if te and te >= hp["min_rr"]:
+            target, ext_used = (entry + te * risk if up else entry - te * risk), te
+            why.append(f"結構目標細過止損距離 {risk:,.0f} 點 → 改用 {te}R 延伸目標 {target:,.0f}"
+                       f"（用戶規則：結構位唔夠就用延伸位）")
+            rules_used = ["H.rr15", "H.ext_targets", "X.target_ext"]
+        else:
+            why.append(f"最保守目標（延伸 1.0×{base:,.0f} 點）細過止損距離 {risk:,.0f} 點 → 按規則唔開單")
+            return flat(name, "R:R 不足 1.5", why, gates, (0, 3), ["H.rr15", "H.ext_targets"],
+                        levels=lvl, max_hold=hp["max_hold"])
+    else:
+        rules_used = ["H.rr15", "H.ext_targets"]
     # 共鳴計分（信條 9：唔准用單一焦點）。只計「加分條件」，否決型門（跌破/突破）唔計分、只一票否決。
     ar = cx.amount_ratio(i)
     gates["成交額放量"] = bool(ar and ar >= 1.1)
@@ -608,7 +637,7 @@ def plan_hunter(bars: list[dict], cx: Ctx, i: int, prev_plan: Optional[dict] = N
         return flat(name, "共鳴條件不足", why, gates, (score, len(RES_KEYS)),
                     cand["rules"] + ["H.resonance"], levels=lvl, max_hold=hp["max_hold"])
     return plan(name, cand["side"], entry, stop, target, cand["setup"], why, gates,
-                (score, len(RES_KEYS)), cand["rules"] + ["H.rr15", "H.ext_targets", "H.resonance"],
+                (score, len(RES_KEYS)), cand["rules"] + rules_used + ["H.resonance"],
                 entry_type=cand["entry_type"], max_hold=hp["max_hold"],
                 extra={"levels": lvl, "atr": a, "ext_used": ext_used, "trend": trend,
                        "fake": fake, "fake_dn": fake_dn, "retest": retest, "leg": leg, "amount_ratio": ar})
@@ -953,6 +982,49 @@ def plan_vcp(bars: list[dict], cx: Ctx, i: int, prev_plan: Optional[dict] = None
 # ---------------------------------------------------------------------------
 # ④ 動量系統（Warrior adapted）
 # ---------------------------------------------------------------------------
+def wave_count(cx: Ctx, i: int, side: str) -> int:
+    """數「呢一段行情已經行咗幾個衝浪」，用已確認 pivot，可復算、唔靠人眼數浪。
+
+    升浪定義（做多適用）：按時間順序取 pivot 高點序列 H1..Hm，只有當
+      H_{k+1} > H_k  **且**  H_k 與 H_{k+1} 之間嘅回調低點 > 上一段嘅回調低點（higher low）
+    先算同一浪序列嘅延續；一旦斷就重新起計。回傳「最尾嗰段連續升浪嘅個數」。
+    跌浪鏡像（低點創新低 AND 反彈高點都創新低）。
+
+    ⚠️ 之前用「最近一個反向 pivot 之後數同向 pivot」→ 日線 zigzag 每 4 根就有一個 pivot，
+       結果永遠得 0 或 1，等於呢條門冇運作。呢個定義先至對應「第一浪、第二浪、第三浪」嘅講法。
+    """
+    pv = cx.pivots(i)
+    up = side == "做多"
+    same_kind = "high" if up else "low"
+    opp_kind = "low" if up else "high"
+    same = [x for x in pv if x["kind"] == same_kind]
+    opp = [x for x in pv if x["kind"] == opp_kind]
+    if len(same) < 2:
+        return len(same)
+
+    def _between(a, b):
+        return [x for x in opp if a["bar"] < x["bar"] < b["bar"]]
+
+    # 逐段判斷「k → k+1 係咪同一浪序列嘅延續」，再數最尾一段連續長度
+    cont = []
+    for k in range(len(same) - 1):
+        a, b = same[k], same[k + 1]
+        ok_same = (a["price"] < b["price"]) if up else (a["price"] > b["price"])
+        cur_opp, prev_opp = _between(a, b), (_between(same[k - 1], a) if k >= 1 else [])
+        ok_opp = True
+        if cur_opp and prev_opp:
+            ok_opp = ((max(x["price"] for x in cur_opp) > max(x["price"] for x in prev_opp)) if up
+                      else (min(x["price"] for x in cur_opp) < min(x["price"] for x in prev_opp)))
+        cont.append(bool(ok_same and ok_opp))
+    waves, run = 1, 1
+    for k in range(len(cont) - 1, -1, -1):
+        if cont[k]:
+            run += 1
+        else:
+            break
+    return min(run, len(same))
+
+
 def plan_momentum(bars: list[dict], cx: Ctx, i: int, prev_plan: Optional[dict] = None) -> dict:
     name, mp = "動量系統", cx.p["momentum"]
     a = cx.atr_at(i)
@@ -1018,6 +1090,16 @@ def plan_momentum(bars: list[dict], cx: Ctx, i: int, prev_plan: Optional[dict] =
         return flat(name, "無動量條件", why, gates=g, score=(sum(g.values()), 4), rule_ids=rules,
                     levels={"區間高": hh_prior, "區間低": ll_prior}, max_hold=mp["time_stop"])
     entry, stop = cand["entry"], cand["stop"]
+    # 用戶實盤經驗：動量只做前兩個升浪／跌浪嘅回調，第三浪之後成功率降低 → 寧願唔做。
+    mw = mp.get("max_waves")
+    if mw:
+        w = wave_count(cx, i, cand["side"])
+        g[f"喺前 {mw} 浪之內（第 {mw + 1} 浪後唔做）"] = bool(w <= mw)
+        if w > mw:
+            why.append(f"呢一段已行到第 {w} 浪（>上限 {mw}）→ 按用戶規則唔做第三浪之後嘅回調")
+            return flat(name, f"浪數已達 {w}（超過上限 {mw}）", why, gates=g,
+                        score=(sum(g.values()), len(g)), rule_ids=cand["rules"] + ["O.waves"],
+                        levels={"區間高": hh_prior, "區間低": ll_prior}, max_hold=mp["time_stop"])
     risk = abs(entry - stop)
     tgt = entry + mp["min_rr"] * risk if cand["side"] == "做多" else entry - mp["min_rr"] * risk
     score = sum(g.values())
@@ -1261,9 +1343,19 @@ def plan_chan(bars: list[dict], cx: Ctx, i: int, prev_plan: Optional[dict] = Non
             target = entry - max(base, 2 * abs(entry - stop))
             setup = f"三賣成立後向下突破單 {entry:,.0f}（回抽點已遠）"
     risk = abs(entry - stop)
-    if risk <= 0 or abs(target - entry) < cp["min_rr"] * risk:
-        why.append(f"以中枢邊界作失效位時 R:R 不足 {cp['min_rr']} → 放棄")
-        return flat(name, "R:R 不足", why, gates, (3, 4), ["C.third"], max_hold=cp["max_hold"])
+    chan_rules = ["C.third"]
+    if risk <= 0:
+        why.append("止損距離無效 → 放棄")
+        return flat(name, "R:R 不足", why, gates, (3, 4), chan_rules, max_hold=cp["max_hold"])
+    if abs(target - entry) < cp["min_rr"] * risk:
+        te = cp.get("target_ext")
+        if te and te >= cp["min_rr"]:
+            target = entry + te * risk if up else entry - te * risk
+            chan_rules = chan_rules + ["X.target_ext"]
+            why.append(f"中枢邊界目標唔夠 {cp['min_rr']}R → 改用 {te}R 延伸目標 {target:,.0f}")
+        else:
+            why.append(f"以中枢邊界作失效位時 R:R 不足 {cp['min_rr']} → 放棄")
+            return flat(name, "R:R 不足", why, gates, (3, 4), chan_rules, max_hold=cp["max_hold"])
     why.append(f"{t['kind']}成立：回抽{'低點' if up else '高點'} {t['back']['to']:,.0f} "
                f"{'未重回' if up else '未重回'}中枢上沿 {t['center']['ZG']:,.0f}" if up else
                f"{t['kind']}成立：回抽高點 {t['back']['to']:,.0f} 未重回中枢下沿 {t['center']['ZD']:,.0f}")

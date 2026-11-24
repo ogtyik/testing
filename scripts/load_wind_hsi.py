@@ -76,8 +76,12 @@ def daily_sheet_to_bars(path: Path) -> tuple[list[dict], dict]:
     hcol = next((cols[k] for k in cols if "高" in k or k.lower() == "high"), None)
     lcol = next((cols[k] for k in cols if "低" in k or k.lower() == "low"), None)
     ccol = next((cols[k] for k in cols if "收" in k or k.lower() == "close"), None)
-    acol = next((cols[k] for k in cols if "成交額" in k or "成交额" in k or "金额" in k
+    # ⚠️ Wind 匯出用繁中「成交金額(港元)」；之前只配簡中「成交额/金额」→ 匹配唔到、amount 全 None，
+    #    引擎嘅放量門喺 40 年回測入面就形同虛設（食 0），統計結果同線上簡報唔可比。兩邊都要配。
+    acol = next((cols[k] for k in cols if any(x in k for x in
+                 ("成交額", "成交额", "成交金额", "成交金額", "金額", "金额", "額", "额"))
                  or k.lower() in ("amount", "turnover")), None)
+    vcol = next((cols[k] for k in cols if "成交量" in k or k.lower() == "volume"), None)
     out = []
     for r in df.to_dict("records"):
         raw = r.get(dcol)
@@ -92,11 +96,17 @@ def daily_sheet_to_bars(path: Path) -> tuple[list[dict], dict]:
         if not d or None in (o, h, l, c) or h < l:
             continue
         amt = _num(r.get(acol)) if acol else None
+        vol = _num(r.get(vcol)) if vcol else None
+        # 港幣原值 → 億港元（引擎量能門吃億港元口徑，與日產簡報一致）
         out.append({"date": d, "open": o, "high": h, "low": l, "close": c,
+                    "volume": vol,
                     "amount_yi_hkd": (amt / 1e8) if (amt and amt > 1e6) else amt})
     out.sort(key=lambda x: x["date"])
+    n_amt = sum(1 for x in out if x.get("amount_yi_hkd") is not None)
+    first_amt = next((x["date"] for x in out if x.get("amount_yi_hkd") is not None), None)
     return out, {"sheet": sheet, "columns": list(map(str, df.columns)),
-                 "amount_col": str(acol) if acol else None}
+                 "amount_col": str(acol) if acol else None, "volume_col": str(vcol) if vcol else None,
+                 "rows_with_amount": n_amt, "first_date_with_amount": first_amt}
 
 
 def aggregate_daily(bars: list[dict]) -> dict[str, dict]:

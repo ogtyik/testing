@@ -1184,7 +1184,7 @@ check("v4.2：獵人要 3 個共鳴先至出手（4 個門都過先有信號；�
 check("v4.2：30 分鐘層開關與參數已登記喺 config",
       hasattr(_cfg42, "HSI30_ON") and hasattr(_cfg42, "HSI30_MINUTES") and hasattr(_cfg42, "CBBC_BAND_DAYS"))
 
-print("== v4.2：多週期層（日線定方向 → 30m 切入；裂口＋重貨區輔助；推倉 vs 唔推倉對照）==")
+print("== v4.7：日內執行層（日線定方向 → 5m 切入 → 30m 止損/盈虧比；四角色；裂口＋重貨區入方向判斷）==")
 from briefing import intraday as _in42  # noqa: E402
 
 _T30 = ["09:30", "10:00", "10:30", "11:00", "11:30",
@@ -1228,89 +1228,94 @@ _data42 = {"hsi_history": {"HSI": _db42[-260:], "HSI_LONG": _db42},
            "timing": {"target_date": _nx41}}
 _rs42 = _sys41.analyze(_data42)
 _r30 = _in42.analyze(_data42, _rs42)
-check("30m 層離線可跑（合成序列、唔靠網絡）", _r30.get("status") == "ok")
-check("30m 層參數與日線層分開凍結（尺度相關門檻已重標，唔係照搬日線 20/60/120）",
-      _r30["params_30m"]["dual_ma_groups"] == (8, 21, 55) and _r30["params_30m"]["vcp_ma"] == (8, 40)
-      and _r30["params_30m"]["chan_min_bi_len"] == 4 and _r30["params_30m"]["entry_valid_bars"] == 4)
-_cnt_mismatch = [nm for nm in _sys41.SYSTEM_NAMES
-                 if _r30["systems"][nm]["唔推倉"]["stats"]["n"] != _r30["systems"][nm]["推倉"]["stats"]["n"]]
-check("推倉/唔推倉用同一批信號、筆數必須 1:1（否則對照無意義）", not _cnt_mismatch)
+check("日內層離線可跑（合成序列、唔靠網絡）", _r30.get("status") == "ok")
+check("執行規格凍結：R:R≥2、結構位唔夠用 2.5R 延伸、動量限前 2 浪、獵人唔限浪數（日內實測冇幫助）",
+      _r30["params"]["rr_min"] == 2.0 and _r30["params"]["target_ext"] == 2.5
+      and _r30["params"]["momentum_max_waves"] == 2 and _r30["params"]["hunter_max_waves"] is None)
+check("四角色齊：動量順做／獵人A順做／獵人B順做／獵人B反做",
+      tuple(_r30["roles"]) == _in42.ROLES and len(_in42.ROLES) == 4)
+check("角色定位分級（獵人B反做只係參考，唔准同主力同等權重）",
+      _in42.ROLE_SPEC["獵人B反做"]["rank"] == "參考"
+      and _in42.ROLE_SPEC["動量順做"]["rank"] == "主"
+      and _in42.ROLE_SPEC["獵人B反做"]["flip"] is True)
+_all_tr = [x for role in _in42.ROLES for x in ((_r30["roles"][role].get("recent") or []))]
 _perday = {}
-for nm in _sys41.SYSTEM_NAMES:
-    for md in _in42.MODES:
-        for t in _r30["systems"][nm][md]["recent"]:
-            _perday[(nm, md, t["entry_date"])] = _perday.get((nm, md, t["entry_date"]), 0) + 1
-check("每個系統每個交易日最多一張 30m 單（唔跨日、唔重複）",
-      all(v <= 1 for v in _perday.values()))
-check("30m 單唔跨日：信號日＝入場日、出場時間唔早於入場時間",
-      all(t["signal_date"] == t["entry_date"] and (not t.get("exit_ts") or t["exit_ts"] >= t["entry_ts"])
-          for nm in _sys41.SYSTEM_NAMES for md in _in42.MODES for t in _r30["systems"][nm][md]["recent"]))
+for _x in _all_tr:
+    _perday[(_x["role"], _x["entry_date"])] = _perday.get((_x["role"], _x["entry_date"]), 0) + 1
+check("每個角色每個交易日最多一張單", all(v <= 1 for v in _perday.values()))
+check("掛單只當日有效 → 信號日＝入場日（翌日重新分析重新掛）",
+      all(x["signal_date"] == x["entry_date"] for x in _all_tr))
+check("觸發後可跨日持有：出場日不早於入場日",
+      all(x["exit_date"] >= x["entry_date"] for x in _all_tr))
+check("每筆都帶盈虧比與目標來源（2.5R延伸／30m結構位），先至核對到用戶規則有冇生效",
+      all(("rr" in x and "tsrc" in x) for x in _all_tr))
+check("保本出局單要被標記（推倉造出嘅假贏單唔准混入勝率）",
+      all("scratch" in x for x in _all_tr) and "剔保本勝率" in _in42.table(_r30, _data42))
+check("每筆都記低三個方向輸入（日線／裂口／重貨區），日後可以歸因",
+      all({"daily_side", "gap_side", "cbbc_side"} <= set(x) for x in _all_tr))
 _xc = (_r30.get("sample") or {}).get("xcheck") or {}
-check("30m 層自帶跨源互證（30m 最後一根 vs 同日日線收市），時間戳錯格/口徑錯會被抓出",
+check("日內層自帶跨源互證（30m 最後一根 vs 同日日線收市）",
       _xc.get("done") is True and _xc.get("consistent") is True
       and "跨源互證" in _in42.table(_r30, _data42))
 _bad_xc = dict(_r30)
 _bad_xc["sample"] = dict(_r30["sample"])
 _bad_xc["sample"]["xcheck"] = {**_xc, "done": True, "consistent": False, "diff_pct": 1.8}
-check("互證過唔到時 10D 會公開寫「口徑可疑、本期結論只作參考」（唔准靜 quietly 錯）",
+check("互證過唔到時 10D 會公開寫「口徑可疑」（唔准靜 quietly 錯）",
       "口徑可疑" in _in42.table(_bad_xc, _data42))
-_t9 = {"side": "做多", "entry": 20000.0, "stop": 19900.0, "target": 20400.0, "sig_date": "2026-01-05",
-       "sig_ts": "2026-01-05 09:30", "entry_date": "2026-01-05", "entry_ts": "2026-01-05 10:00",
-       "bars_held": 3, "sys": "測試", "half_at": 20100.0, "halved": True, "stop_now": 20000.0,
-       "booked": 0.5 * 100.0, "rules": []}
-_c9 = _in42._close_30m(_t9, 20000.0, "止損（30m），剩餘保本出")
-check("減半＋推保本嘅點數算法：0.5 份喺 30m 前低/前高實現、0.5 份喺入場價保本 → 只賺半份價差",
-      abs(_c9["points"] - 50.0) < 1e-6 and _c9["scratch"] is True and _c9["win"] is True)
-check("呢類「保本出局」會被單獨標記（唔係真贏，唔可以只報胜率俾用戶睇）",
-      _c9["scratch"] and "保本出局" in _in42.table(_r30, _data42))
-_lg9 = _in42._close_30m({**_t9, "halved": False, "booked": 0.0, "stop_now": 19900.0}, 19900.0, "止損（30m）")
-check("未減半就打止損 → 正常計輸、唔算保本出局", _lg9["scratch"] is False and abs(_lg9["points"] + 100) < 1e-6)
 _g9 = _r30["aux"]["gap"]
-check("裂口輔助層有統計（先補率／補後延續率／跟隨一日累積點，按缺口大小分档）",
+check("裂口有自己嘅账（先補率／補後延續率／跟隨一日累積點，按缺口大小分档）",
       _g9["n"] > 0 and all(k in _g9 for k in ("filled_rate", "held_rate", "fill_then_continue_rate",
                                               "follow_cum_points", "by_gap_atr")))
-check("牛熊重貨區輔助層只可以用「已披露」嘅快照（as_of 必須早於當日 → 無前瞻）",
+check("牛熊重貨區只可以用「已披露」快照（as_of 必須早於當日 → 無前瞻）",
       all(_in42.cbbc_bias({"by_date": _bd42}, _d, 20000.0)["as_of"] < _d
           for _d in sorted(_bd42)[-3:] if _in42.cbbc_bias({"by_date": _bd42}, _d,
                                                           [b for b in _b30 if b["date"] == _d][0]["open"])))
+_dl = _r30.get("direction_last") or {}
+check("方向判斷同時用日線表決＋裂口＋牛熊重貨區（用戶 2026-11-24 指定）",
+      {"daily_side", "gap_side", "cbbc_side", "agree_with_daily"} <= set(_dl))
 _tb30 = _in42.table(_r30, _data42)
-check("10D 表寫明 30m 只能回溯 60 日、並同時俾推倉與唔推倉兩組",
-      "60 個交易日" in _tb30 and "推倉手法對照" in _tb30 and "保本出局" in _tb30
-      and "剔走保本後嘅勝率" in _tb30)
-check("10D 同時俾出裂口與重貨區兩條輔助線嘅命中率/累積點",
-      "先補" in _tb30 and "優先攻擊方向" in _tb30 or "攻擊方向" in _tb30)
+check("10D 寫明執行規格（盈虧比≥2、2.5R 延伸、只掛當日單、跨日持有）",
+      "盈虧比" in _tb30 and "2.5R 延伸" in _tb30 and "只掛當日" in _tb30 and "跨日持有" in _tb30)
+check("10D 出齊四角色戰績與出手率診斷",
+      all(rl in _tb30 for rl in _in42.ROLES) and "出手率診斷" in _tb30)
+check("10D 同時俾出裂口與重貨區兩條方向輸入嘅命中率/累積點",
+      "先補" in _tb30 and "攻擊方向" in _tb30)
+check("10D 要公開講明裂口喺期貨日線獨立實測冇邊際（唔准只賣好消息）",
+      "唔能當訊號" in _tb30)
+check("10D 要公開講明獵人B反做係樣本內揀出、未獨立驗證",
+      "樣本內揀出" in _tb30)
 _ap30 = _in42.appendix(_r30)
-check("30m 附錄帶 digest（Discord 靠呢一行抓 30m 對照）",
-      "30m 層（推倉 vs 唔推倉）" in _ap30 and "樣本：" in _ap30)
-_e30 = _notify0._build_embed(_full + "\n\n" + _ap30, "2026-10-31")
-check("Discord 多一個 30m 字段（推倉 vs 唔推倉、60 日样本）",
-      any("30 分鐘層" in f["name"] for f in _e30["fields"])
+check("日內附錄帶 digest（Discord 靠呢一行抓四角色戰績）",
+      "日內層（" in _ap30 and "樣本：" in _ap30)
+_e30 = _notify0._build_embed(_full + chr(10) + chr(10) + _ap30, "2026-10-31")
+check("Discord 有日內執行層字段且唔超字",
+      any("日內執行層" in f["name"] for f in _e30["fields"])
       and sum(len(f["name"]) + len(f["value"]) for f in _e30["fields"]) <= 4096)
 _p42 = _prompt41.build_user_prompt({**_data42, "systems": _rs42, "intraday": _r30,
                                  "prediction_review": {}, "briefing_date": "2026-11-20",
                                  "timing": {"target_date": _nx41, "is_pre_open": True}})
 _sl42 = _prompt41._slim({**_data42, "systems": _rs42, "intraday": _r30,
                          "systems_appendix": "x", "intraday_appendix": "y"})
-_i30s = ((_sl42.get("intraday") or {}).get("systems") or {})
-check("模型輸入剔走 30m 逐根序列、逐日檔位快照與附錄（體積＋防抄）",
+check("模型輸入剔走逐根序列與逐日檔位快照（體積＋防抄）",
       "bars" not in (_sl42.get("hsi_30m") or {}) and "bars_已剔除" in (_sl42.get("hsi_30m") or {})
       and "by_date" not in (_sl42.get("cbbc_bands_hist") or {})
       and "systems_appendix" not in _sl42 and "intraday_appendix" not in _sl42
-      and all("recent" not in (mm or {}) for _nm in _i30s for mm in _i30s[_nm].values())
       and len(str(_sl42)) < len(str(_data42)))
-check("模型輸入包埋 30m 今日計劃與推倉對照統計（得結論、得 stats）",
-      "intraday" in _p42 and "多週期" in _p42 and "推倉" in _p42)
+check("模型輸入包埋四角色 stats 與今日掛單",
+      "intraday" in _p42 and "roles" in str(_sl42.get("intraday") or {})
+      and "today" in str(_sl42.get("intraday") or {}))
 _r30x = _in42.analyze({**_data42, "hsi_30m": {"status": "missing", "note": "Yahoo 429 限流"}}, _rs42)
 check("30m 源斷咗要明確降級（唔准用日線冒充 30m）",
       _r30x["status"] == "missing" and "本期不可用" in _in42.table(_r30x, _data42))
-check("日線層無方向當日，30m 層唔開單（用戶要求「先睇日線定趨勢」）",
-      all(((_r30["today"]["systems"][nm].get("side") == "觀望")
-           or (_r30["today"]["systems"][nm].get("half_at")))
-          for nm in _sys41.SYSTEM_NAMES))
-check("30m 今日計劃俾齊：日線三檔位＋30m 減半倉位＋收市了結規則",
-      all(any(k in (_r30["today"]["systems"][nm]) for k in ("half_at",))
-          or _r30["today"]["systems"][nm].get("note") for nm in _sys41.SYSTEM_NAMES)
-      and "16:00" in _tb30)
+check("5m 缺失 → 降級用 30m 做切入層並公開標明（唔准靜默當 5m 口徑）",
+      _r30["degraded_5m"] is True and _r30["entry_timeframe"] == 30
+      and "降級" in _in42.table(_r30, _data42))
+_ld = _in42.ledger_rows(_r30)
+check("紙面單台账結構齊（掛單/持倉/最近成交/角色累計）→ main 會逐日寫落 state",
+      {"as_of", "orders", "open", "closed_recent", "role_stats"} <= set(_ld)
+      and set(_ld["role_stats"]) == set(_in42.ROLES))
+check("日線無方向當日唔准出掛單（用戶要求「先睇日線定趨勢」）",
+      all((o["side"] in ("做多", "做空")) for o in (_r30.get("today") or [])))
 
 import pathlib as _pathlib43  # noqa: E402
 print("== v4.2：Wind 本地集載入口径（結束時間→開始時間、1m 09:30 唔准退、成交額換億港元）==")
@@ -1386,11 +1391,78 @@ check("config 導入時就建好 state/ 與 output/（乾淨 checkout 冇呢兩�
       _cfg43.STATE_DIR.exists() and _cfg43.OUTPUT_DIR.exists())
 _e43b = _notify0._build_embed(_out41 + "\n\n" + _apx41 + "\n\n" + _ap30, "2026-11-20")
 _names43 = [f["name"] for f in _e43b["fields"]]
-check("Discord 30 分鐘層字段唔准寫死「60 日样本」（樣本長度由源決定：Yahoo/TDX 60 日、本地 Wind 集 492 日）",
-      any("30 分鐘層" in n for n in _names43) and not any("60 日" in n for n in _names43))
+check("Discord 日內執行層字段唔准寫死「60 日样本」（樣本長度由源決定：Yahoo/TDX 60 日、本地 Wind 集 492 日）",
+      any("日內執行層" in n for n in _names43) and not any("60 日" in n for n in _names43))
 check("退用系統唔准出現喺任何 Discord 字段名/值（VCP／雙均線）",
       all(("VCP" not in f["name"] and "雙均線" not in f["name"] and "VCP系統" not in f["value"]
            and "雙均線系統" not in f["value"]) for f in _e43b["fields"]))
+
+print("== v4.4：用戶規則（浪數上限、R:R 唔夠用延伸位）與浪數定義回歸 ==")
+import copy as _copy44  # noqa: E402
+
+_fut44 = _mk_bars(n=900, seed=23)
+_cx44 = _sys41.Ctx(_fut44, _sys41.P)
+_wc44 = [_sys41.wave_count(_cx44, i, "做多") for i in range(300, 890, 7)]
+check("wave_count 唔准永遠得 0/1（舊定義喺密 pivot 下等於冇運作，U2 規則會靜默失效）",
+      max(_wc44) >= 2, )
+check("wave_count 對稱性：同一根嘅做多/做空浪數都係非負整數",
+      all(isinstance(w, int) and w >= 0 for w in _wc44)
+      and all(_sys41.wave_count(_cx44, i, "做空") >= 0 for i in range(300, 890, 21)))
+_p_ext = _copy44.deepcopy(_sys41.P)
+_p_ext["hunter"]["min_rr"] = 2.0
+_p_ext["hunter"]["ext"] = [0.05]          # 延伸梯收細 → 結構目標一定唔夠 2R → 必須行 fallback
+_p_ext["hunter"]["ext_use"] = 0.05
+_p_ext["hunter"]["target_ext"] = 2.5
+_p_ext["hunter"]["score_min"] = 0
+_cx_ext = _sys41.Ctx(_fut44, _p_ext)
+_hit = [_sys41.safe_plan(_sys41.ENGINE["量價系統"], _cx_ext, i, None, "量價系統")
+        for i in range(300, 890, 3)]
+_ext_plans = [p for p in _hit if "X.target_ext" in (p.get("rules") or [])]
+check("結構目標唔夠 min_rr 時改用 target_ext 延伸位（而唔係直接放棄），並登記 X.target_ext 引用",
+      len(_ext_plans) > 0 and all(abs(p["target"] - p["entry"]) >= 2.0 * p["risk_pts"] for p in _ext_plans))
+_p_off = _copy44.deepcopy(_sys41.P)
+_p_off["hunter"]["min_rr"] = 2.0
+_p_off["hunter"]["ext"] = [0.05]
+_p_off["hunter"]["ext_use"] = 0.05
+_p_off["hunter"]["target_ext"] = None     # 未設 → 維持舊行為
+_cx_off = _sys41.Ctx(_fut44, _p_off)
+_off = [_sys41.safe_plan(_sys41.ENGINE["量價系統"], _cx_off, i, None, "量價系統")
+        for i in range(300, 890, 3)]
+check("target_ext 未設（預設）→ 行為唔變：R:R 唔夠照樣唔開單（唔准默默改變現有簡報行為）",
+      all(p["side"] == "觀望" for p in _off)
+      and any(p.get("setup") == "R:R 不足 1.5" for p in _off))
+_p_wv = _copy44.deepcopy(_sys41.P)
+_p_wv["momentum"]["max_waves"] = 1
+_cx_wv = _sys41.Ctx(_fut44, _p_wv)
+_wv = [_sys41.safe_plan(_sys41.ENGINE["動量系統"], _cx_wv, i, None, "動量系統")
+       for i in range(300, 890, 3)]
+_rej = [p for p in _wv if str(p.get("setup", "")).startswith("浪數已達")]
+check("momentum.max_waves 生效：超過上限要明確拒絕並喺 setup 寫明浪數（唔准靜默通過）",
+      len(_rej) > 0 and all("O.waves" in (p.get("rules") or []) for p in _rej))
+check("兩條新規則已登記喺 CITES 白名單（模型引用唔准自造）",
+      all(k in _sys41.CITES for k in ("X.target_ext", "O.waves")))
+check("新規則預設關閉：systems.P 入面 target_ext/max_waves 都係 None（上線行為零變化，開關先啟用）",
+      _sys41.P["hunter"].get("target_ext") is None and _sys41.P["chan"].get("target_ext") is None
+      and _sys41.P["momentum"].get("max_waves") is None)
+
+check("獵人 max_waves 預設 None（上線行為零變化）", _sys41.P["hunter"].get("max_waves") is None)
+check("H.waves 已登記喺 CITES 白名單", "H.waves" in _sys41.CITES)
+_p_hw = _copy44.deepcopy(_sys41.P)
+_p_hw["hunter"]["max_waves"] = 1
+_p_hw["hunter"]["score_min"] = 0
+_cx_hw = _sys41.Ctx(_fut44, _p_hw)
+_hw = [_sys41.safe_plan(_sys41.ENGINE["量價系統"], _cx_hw, i, None, "量價系統")
+       for i in range(300, 890, 3)]
+_hw_rej = [p for p in _hw if str(p.get("setup", "")).startswith("浪數已達")]
+check("獵人浪數上限生效：超過上限要明確拒絕、setup 寫明浪數、並引用 H.waves",
+      len(_hw_rej) > 0 and all("H.waves" in (p.get("rules") or []) for p in _hw_rej))
+_p_hw0 = _copy44.deepcopy(_sys41.P)
+_p_hw0["hunter"]["score_min"] = 0
+_cx_hw0 = _sys41.Ctx(_fut44, _p_hw0)
+_hw0 = [_sys41.safe_plan(_sys41.ENGINE["量價系統"], _cx_hw0, i, None, "量價系統")
+        for i in range(300, 890, 3)]
+check("唔設上限時獵人唔准出現「浪數已達」拒絕（門未開就唔准悄悄生效）",
+      not any(str(p.get("setup", "")).startswith("浪數已達") for p in _hw0))
 
 print()
 if FAILED:

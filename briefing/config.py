@@ -201,6 +201,10 @@ PREDICTION_LINE = os.environ.get("PREDICTION_LINE", "0") == "1"
 # 腾讯分钟线在本机 DNS 不通（web3.ifzq 解析失败，只能当备份）；东财 30m 对恒指返回 0 根；
 # 恒指**期货** 30m 无免费源（HSI=F / MHI=F 皆空）→ 30m 与缺口一律用现货指数口径，不用期指。
 HSI30_ON = os.environ.get("HSI30_ON", "1") == "1"
+# v4.7：日內執行層嘅 5 分鐘切入層（Yahoo 5m 深度上限 ≈60 個交易日；easy-tdx 單次只有 700 根 ≈11 日）
+HSI5_ON = os.environ.get("HSI5_ON", "1") == "1"
+HSI5_RANGE = os.environ.get("HSI5_RANGE", "60d")
+HSI5_MINUTES = int(os.environ.get("HSI5_MINUTES", "5"))
 HSI30_RANGE = os.environ.get("HSI30_RANGE", "60d")          # Yahoo intraday 上限就是 60d
 HSI30_MINUTES = int(os.environ.get("HSI30_MINUTES", "30"))  # 30 分鐘 bar
 # 牛熊證檔位街貨的歷史快照（輔助層要回溯才有胜可言）。恒生接口支持按 sdate 回看，
