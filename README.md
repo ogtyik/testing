@@ -436,6 +436,11 @@ curl -X POST https://api.github.com/repos/OWNER/REPO/actions/workflows/daily-bri
 | 東方財富（妙想 MCP） | ❌ 問「恒生指數期貨 HSI 日K/5分鐘」→ 映射返**指數 HSI.HI**，冇期貨序列 | 搜尋端點對「恒指期货」只返 100.HSI(指數) |
 | 東方財富原始 API / 騰訊分鐘線 | ⚠️ **本機判唔死**（push2his.eastmoney.com 有 ProxyError、*.gtimg.cn 全 SSLError＝網絡干預） | 要線上跑 python scripts/probe_futures_minute.py 先至定案 |
 
+**點樣跑探測器（兩個方法，都唔會自動跑）**：
+1. 獨立 workflow：Actions → “Probe futures minute sources” → Run workflow（可選把結論發去 Discord；會落 artifact probe-futures-sources.log）。要定期跑就喺該 yml 取消 schedule 註釋。
+2. 跟每日簡報一齊跑：Actions → “Daily HK-US Stock Briefing” → Run workflow → probe_sources 揀 yes。呢個步驟 continue-on-error，探測失敗唔會拖垮簡報。
+⚠️ 常規每日跑**唔使**開探測：佢會多打 40+ 次外部請求，得返一次性調查用途。
+
 含義：**免費源攞唔到恒指期貨分鐘線**。所以日內層嘅切入層用現貨指數 5m（Yahoo，60 日，實測 4,199 根／每日 70 根／第一根 09:30），期貨側只提供**日線**（新浪，2,534 根）做方向與裂口參考；3 年期貨 CFD 分鐘集（本地）只用嚟做回測形態，並已標明佢訊噪比 0.91–0.98。要真做期貨分鐘級，需要付費源（HKEX Data Hub / Portara CQG / Databento / Kibot）。
 
 ## 九、目录结构

@@ -18,6 +18,12 @@ on:
         type: choice
         options: ['no', 'yes']
         default: 'no'
+      probe_sources:
+        description: '順帶跑期貨分鐘源探測（多打 40+ 次外部請求，平日常規跑請選 no）'
+        required: false
+        type: choice
+        options: ['no', 'yes']
+        default: 'no'
   # 外部定时器（如 console.cron-job.org）用 GitHub REST API 触发时，
   # 建议走 repository_dispatch：能把参数放进 JSON body，而不必拼在 URL 上。
   #   POST /repos/{owner}/{repo}/dispatches
@@ -77,6 +83,14 @@ jobs:
       - name: Offline tests（不联网；失败只提示，不阻塞手动简报）
         continue-on-error: true
         run: python tests/run_all.py
+
+      - name: Probe futures minute sources（opt-in；只寫入日誌，唔影響簡報成敗）
+        # 只有手動勾選 probe_sources=yes 先跑。探測器自帶控制組（^HSI 5m、ES=F 5m、
+        # 新浪期貨日線）：控制組 ✅ 而目標路 ❌ → 真冇數據；控制組都 ❌ → 網絡/端點問題。
+        # 用 continue-on-error：探測失敗唔應該拖垮今日份簡報。
+        if: github.event.client_payload.probe_sources == 'yes' || inputs.probe_sources == 'yes'
+        continue-on-error: true
+        run: python -u scripts/probe_futures_minute.py | tee probe-futures-sources.log
 
       - name: Run briefing generator
         env:
