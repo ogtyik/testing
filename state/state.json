@@ -95,9 +95,15 @@
       "total": 118.11,
       "sh2hk": 65.62,
       "sz2hk": 52.49
+    },
+    {
+      "date": "2026-11-24",
+      "total": 62.03,
+      "sh2hk": 35.05,
+      "sz2hk": 26.99
     }
   ],
-  "last_run": "2026-11-20",
+  "last_run": "2026-11-24",
   "retail_signals": [
     {
       "date": "2026-11-02",
@@ -489,6 +495,31 @@
       "south_latest": 118.11,
       "li": "turnover_ratio_vs_5d",
       "li_formal": false,
+      "evaluated": true,
+      "actual_change_pct": -0.12,
+      "contrarian_hit": true
+    },
+    {
+      "date": "2026-11-24",
+      "target_date": "2026-11-25",
+      "crowd": "偏多",
+      "votes": {
+        "cbbc": "偏空",
+        "south": "偏多",
+        "li_etf": "偏多"
+      },
+      "watch": {},
+      "n_votes": 3,
+      "agree": 2,
+      "contrarian_side": "偏空（反指：做空/避高开）",
+      "street_as_of": "2026-11-24",
+      "street_stale": false,
+      "bull_oi": 4865.9,
+      "bear_oi": 2193.2,
+      "oi_ratio": 2.219,
+      "south_latest": 62.03,
+      "li": "units_chg_pct",
+      "li_formal": true,
       "evaluated": false
     }
   ],
@@ -1666,11 +1697,11 @@
     }
   },
   "li_etf_prev": {
-    "date": "2026-11-20",
+    "date": "2026-11-24",
     "units": {
-      "07552": 810200000.0,
-      "07500": 1376800000.0,
-      "07200": 515200000.0
+      "07552": 673000000.0,
+      "07500": 1180800000.0,
+      "07200": 555200000.0
     }
   },
   "source_streak": {
@@ -1683,10 +1714,11 @@
     "southbound": 0,
     "global": 0,
     "hsi_history": 0,
-    "ccass": 1,
+    "ccass": 2,
     "cbbc": 0,
     "systems": 0,
     "hsi_30m": 0,
+    "hsi_5m": 0,
     "cbbc_bands_hist": 0,
     "intraday": 0
   },
@@ -1851,8 +1883,9 @@
         "H.resonance"
       ],
       "max_hold": 15,
-      "status": "pending",
-      "evaluated": false
+      "status": "無信號（該系統當日觀望）",
+      "evaluated": true,
+      "note": "不計入勝率樣本，只記錄該系統當日出手率"
     },
     {
       "sys": "動量系統",
@@ -1872,8 +1905,11 @@
         "O.momentum8"
       ],
       "max_hold": 3,
-      "status": "pending",
-      "evaluated": false
+      "status": "open",
+      "evaluated": false,
+      "entry_px": 22168.2,
+      "entry_date": "2026-11-23",
+      "i0": 898
     },
     {
       "sys": "纏論系統",
@@ -1894,8 +1930,11 @@
         "C.beichi"
       ],
       "max_hold": 25,
-      "status": "pending",
-      "evaluated": false
+      "status": "open",
+      "evaluated": false,
+      "entry_px": 22168.2,
+      "entry_date": "2026-11-23",
+      "i0": 898
     },
     {
       "sys": "三系統綜合",
@@ -1912,185 +1951,92 @@
         "X.no_cost"
       ],
       "max_hold": 15,
+      "status": "open",
+      "evaluated": false,
+      "entry_px": 22168.2,
+      "entry_date": "2026-11-23",
+      "i0": 898
+    },
+    {
+      "sys": "量價系統",
+      "signal_date": "2026-11-24",
+      "target_date": "2026-11-25",
+      "side": "觀望",
+      "entry": null,
+      "stop": null,
+      "target": null,
+      "rr": null,
+      "entry_type": "limit",
+      "setup": "共鳴條件不足",
+      "rules": [
+        "H.pos",
+        "H.two_pos",
+        "H.retest",
+        "H.stop_first",
+        "H.resonance"
+      ],
+      "max_hold": 15,
+      "status": "pending",
+      "evaluated": false
+    },
+    {
+      "sys": "動量系統",
+      "signal_date": "2026-11-24",
+      "target_date": "2026-11-25",
+      "side": "觀望",
+      "entry": null,
+      "stop": null,
+      "target": null,
+      "rr": null,
+      "entry_type": "limit",
+      "setup": "無動量條件",
+      "rules": [
+        "O.moving",
+        "O.rr2",
+        "O.time_stop"
+      ],
+      "max_hold": 3,
+      "status": "pending",
+      "evaluated": false
+    },
+    {
+      "sys": "纏論系統",
+      "signal_date": "2026-11-24",
+      "target_date": "2026-11-25",
+      "side": "觀望",
+      "entry": null,
+      "stop": null,
+      "target": null,
+      "rr": null,
+      "entry_type": "limit",
+      "setup": "無三買三賣",
+      "rules": [
+        "C.third"
+      ],
+      "max_hold": 25,
+      "status": "pending",
+      "evaluated": false
+    },
+    {
+      "sys": "三系統綜合",
+      "signal_date": "2026-11-24",
+      "target_date": "2026-11-25",
+      "side": "觀望",
+      "entry": null,
+      "stop": null,
+      "target": null,
+      "rr": null,
+      "entry_type": "limit",
+      "setup": "票數不足",
+      "rules": [
+        "X.no_cost"
+      ],
+      "max_hold": 15,
       "status": "pending",
       "evaluated": false
     }
   ],
   "cbbc_bands": {
-    "2026-08-27": {
-      "as_of": "2026-08-27",
-      "bull": [
-        [
-          -99,
-          0.0
-        ],
-        [
-          -199,
-          0.0
-        ],
-        [
-          -299,
-          0.0
-        ],
-        [
-          -399,
-          0.0
-        ],
-        [
-          -499,
-          0.0
-        ],
-        [
-          -599,
-          0.0
-        ],
-        [
-          -699,
-          0.0
-        ],
-        [
-          -799,
-          0.0
-        ],
-        [
-          -899,
-          0.0
-        ],
-        [
-          -999,
-          0.0
-        ]
-      ],
-      "bear": [
-        [
-          900,
-          0.0
-        ],
-        [
-          800,
-          0.0
-        ],
-        [
-          700,
-          0.0
-        ],
-        [
-          600,
-          0.0
-        ],
-        [
-          500,
-          0.0
-        ],
-        [
-          400,
-          0.0
-        ],
-        [
-          300,
-          0.0
-        ],
-        [
-          200,
-          0.0
-        ],
-        [
-          100,
-          0.0
-        ],
-        [
-          0,
-          0.0
-        ]
-      ]
-    },
-    "2026-08-28": {
-      "as_of": "2026-08-28",
-      "bull": [
-        [
-          -99,
-          0.0
-        ],
-        [
-          -199,
-          0.0
-        ],
-        [
-          -299,
-          0.0
-        ],
-        [
-          -399,
-          0.0
-        ],
-        [
-          -499,
-          0.0
-        ],
-        [
-          -599,
-          0.0
-        ],
-        [
-          -699,
-          0.0
-        ],
-        [
-          -799,
-          0.0
-        ],
-        [
-          -899,
-          0.0
-        ],
-        [
-          -999,
-          0.0
-        ]
-      ],
-      "bear": [
-        [
-          900,
-          0.0
-        ],
-        [
-          800,
-          0.0
-        ],
-        [
-          700,
-          0.0
-        ],
-        [
-          600,
-          0.0
-        ],
-        [
-          500,
-          0.0
-        ],
-        [
-          400,
-          0.0
-        ],
-        [
-          300,
-          0.0
-        ],
-        [
-          200,
-          0.0
-        ],
-        [
-          100,
-          0.0
-        ],
-        [
-          0,
-          0.0
-        ]
-      ]
-    },
     "2026-08-31": {
       "as_of": "2026-08-31",
       "bull": [
@@ -7136,6 +7082,253 @@
           583.9
         ]
       ]
+    },
+    "2026-11-23": {
+      "as_of": "2026-11-23",
+      "bull": [
+        [
+          21900,
+          1213.3
+        ],
+        [
+          21800,
+          1392.2
+        ],
+        [
+          21700,
+          687.2
+        ],
+        [
+          21600,
+          487.7
+        ],
+        [
+          21500,
+          630.2
+        ],
+        [
+          21400,
+          181.3
+        ],
+        [
+          21300,
+          150.2
+        ],
+        [
+          21200,
+          59.2
+        ],
+        [
+          21100,
+          34.4
+        ],
+        [
+          21000,
+          188.3
+        ]
+      ],
+      "bear": [
+        [
+          24100,
+          10.7
+        ],
+        [
+          24000,
+          105.3
+        ],
+        [
+          23900,
+          15.3
+        ],
+        [
+          23800,
+          37.4
+        ],
+        [
+          23700,
+          21.2
+        ],
+        [
+          23600,
+          213.5
+        ],
+        [
+          23500,
+          284.9
+        ],
+        [
+          23400,
+          28.1
+        ],
+        [
+          23300,
+          2.9
+        ],
+        [
+          23200,
+          556.5
+        ]
+      ]
+    },
+    "2026-11-24": {
+      "as_of": "2026-11-24",
+      "bull": [
+        [
+          22100,
+          122.5
+        ],
+        [
+          22000,
+          19.9
+        ],
+        [
+          21900,
+          1244.6
+        ],
+        [
+          21800,
+          1204.9
+        ],
+        [
+          21700,
+          616.0
+        ],
+        [
+          21600,
+          508.4
+        ],
+        [
+          21500,
+          749.9
+        ],
+        [
+          21400,
+          187.0
+        ],
+        [
+          21300,
+          150.1
+        ],
+        [
+          21200,
+          62.6
+        ]
+      ],
+      "bear": [
+        [
+          23700,
+          24.9
+        ],
+        [
+          23600,
+          193.8
+        ],
+        [
+          23500,
+          307.8
+        ],
+        [
+          23400,
+          52.4
+        ],
+        [
+          23300,
+          17.2
+        ],
+        [
+          23200,
+          758.3
+        ],
+        [
+          23100,
+          69.7
+        ],
+        [
+          23000,
+          98.1
+        ],
+        [
+          22900,
+          24.6
+        ],
+        [
+          22800,
+          646.4
+        ]
+      ]
     }
-  }
+  },
+  "intraday_ledger": [
+    {
+      "day": "2026-11-24",
+      "as_of": "2026-11-24",
+      "orders": [
+        {
+          "role": "獵人A順做",
+          "side": "做空",
+          "entry": 22386.4,
+          "stop": 22864.6,
+          "target": 21191.038085937504,
+          "rr": 2.5,
+          "tsrc": "2.5R延伸"
+        }
+      ],
+      "open": [],
+      "closed_recent": [
+        {
+          "role": "獵人A順做",
+          "side": "做空",
+          "entry_date": "2026-09-23",
+          "exit_date": "2026-09-23",
+          "points": 230.7,
+          "exit_reason": "當日達目標（推倉平倉）",
+          "scratch": false
+        },
+        {
+          "role": "獵人B順做",
+          "side": "做空",
+          "entry_date": "2026-10-23",
+          "exit_date": "2026-10-23",
+          "points": 53.7,
+          "exit_reason": "止損（剩餘保本出）",
+          "scratch": true
+        },
+        {
+          "role": "獵人B反做",
+          "side": "做多",
+          "entry_date": "2026-09-15",
+          "exit_date": "2026-09-15",
+          "points": -182.0,
+          "exit_reason": "止損",
+          "scratch": false
+        }
+      ],
+      "role_stats": {
+        "動量順做": {
+          "n": 0,
+          "win_rate": null,
+          "cum_points": 0.0,
+          "expectancy": null
+        },
+        "獵人A順做": {
+          "n": 1,
+          "win_rate": 100.0,
+          "cum_points": 230.7,
+          "expectancy": 230.7
+        },
+        "獵人B順做": {
+          "n": 1,
+          "win_rate": 100.0,
+          "cum_points": 53.7,
+          "expectancy": 53.7
+        },
+        "獵人B反做": {
+          "n": 1,
+          "win_rate": 0.0,
+          "cum_points": -182.0,
+          "expectancy": -182.0
+        }
+      }
+    }
+  ]
 }
