@@ -576,6 +576,30 @@
       "li": "turnover_ratio_vs_5d",
       "li_formal": false,
       "evaluated": false
+    },
+    {
+      "date": "2026-11-25",
+      "target_date": "2026-11-26",
+      "crowd": "中性",
+      "votes": {
+        "cbbc": "偏空",
+        "south": "偏多"
+      },
+      "watch": {
+        "li_etf": "偏多"
+      },
+      "n_votes": 2,
+      "agree": 1,
+      "contrarian_side": null,
+      "street_as_of": "2026-11-25",
+      "street_stale": false,
+      "bull_oi": 3298.5,
+      "bear_oi": 2743.9,
+      "oi_ratio": 1.202,
+      "south_latest": 64.34,
+      "li": "turnover_ratio_vs_5d",
+      "li_formal": false,
+      "evaluated": false
     }
   ],
   "predictions": [
@@ -1769,7 +1793,7 @@
     "southbound": 0,
     "global": 0,
     "hsi_history": 0,
-    "ccass": 0,
+    "ccass": 1,
     "cbbc": 0,
     "systems": 0,
     "hsi_30m": 0,

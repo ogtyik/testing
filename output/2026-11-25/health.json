@@ -9,7 +9,7 @@
   "southbound": "ok",
   "global": "ok",
   "hsi_history": "ok",
-  "ccass": "off",
+  "ccass": "missing",
   "cbbc": "ok",
   "systems": "off",
   "hsi_30m": "ok",
@@ -19,7 +19,7 @@
   "validation": [
     "ADR 所屬美股交易日 ['2026-11-24'] 與本期基準日 2026-11-25 不一致（可能美股休市或行情陈旧，請複核隔夜口徑）",
     "採集時刻不在盤前窗（採集時今日已收市：預測與回填對應下一交易日開盤）",
-    "美股時窗：美股盤前時段進行中（05:35 ET）：gb_ 的 f[21..24] 是盤前價"
+    "美股時窗：美股盤前時段進行中（09:10 ET）：gb_ 的 f[21..24] 是盤前價"
   ],
   "missing_modules": [],
   "number_check": [],
@@ -34,7 +34,7 @@
     "southbound": 0,
     "global": 0,
     "hsi_history": 0,
-    "ccass": 0,
+    "ccass": 1,
     "cbbc": 0,
     "systems": 0,
     "hsi_30m": 0,
