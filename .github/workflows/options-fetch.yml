@@ -96,6 +96,15 @@ jobs:
           sed -n '1,80p' probe.log
           echo "PROBE_DONE=1" >> "$GITHUB_ENV"
 
+      - name: Probe HKEX official derivatives reports (options OI)
+        continue-on-error: true
+        run: |
+          # 用戶提議嘅 hkex-tools 已實測不可用（PyPI 依賴唔存在嘅 `datatime`；--no-deps 裝到後
+          # 發現佢唔抓數、只解析你自己落返嚟嘅 hsif/hhif/dqe，而且 open_file() 有 self bug）。
+          # 呢步用 robots/sitemap 發現 HKEX 而家真正嘅報告路徑，唔再猜 URL。
+          python scripts/probe_hkex_reports.py > hkex-probe.log 2>&1 || true
+          sed -n '1,120p' hkex-probe.log
+
       - name: Snapshot current option chains (Yahoo, no key needed)
         id: snap
         continue-on-error: true
@@ -164,6 +173,7 @@ jobs:
           path: |
             options_data/
             probe.log
+            hkex-probe.log
             snapshot.log
           if-no-files-found: warn
           retention-days: 30

@@ -77,7 +77,10 @@ def yahoo_all_expirations(sym: str, max_exp: int) -> dict:
         crumb = ""
     s = urllib.parse.quote(sym, safe="")
     got = 0
+    have = {ch.get("expiration") for ch in base["chains"]}
     for ts in (base["expirations"] or [])[:max_exp]:
+        if ts in have:      # 2026-11-25 線上 artifact 發現：預設返回嗰個到期日會被重複加入 → 先去重
+            continue
         u = f"https://query2.finance.yahoo.com/v7/finance/options/{s}?date={ts}"
         if crumb:
             u += f"&crumb={urllib.parse.quote(crumb)}"
@@ -118,17 +121,27 @@ def aggregate(day: dict) -> dict:
     po = sum(x[1] for x in puts)
     cv = sum(x[2] for x in calls)
     pv = sum(x[2] for x in puts)
+    n_all = len(calls) + len(puts)
+    n_oi = sum(1 for x in calls + puts if x[1] > 0)
+    cov = round(n_oi / n_all, 4) if n_all else 0.0
+    # 2026-11-25 線上 artifact 同合約直比：AV 2026-11-20 對 BABA261218P00050000 報 OI 8,030，
+    # Yahoo 2026-11-25 報 0；P00055000 AV 4,221 vs Yahoo 0。全鏈只有 5% 合約有非零 OI。
+    # → 有非零值 ≠ 可用。覆蓋率低于 30% 就標記不可靠，wall/PCR 要當「疑似」而唔係事實。
     oi_live = co > 0 and po > 0
+    oi_reliable = oi_live and cov >= 0.30
     top_c = sorted(calls, key=lambda x: -(x[1] if oi_live else x[2]))[:5]
     top_p = sorted(puts, key=lambda x: -(x[1] if oi_live else x[2]))[:5]
     und = day.get("underlying")
-    return {"oi_available": oi_live,
+    return {"oi_available": oi_live, "oi_nonzero_coverage": cov, "oi_reliable": oi_reliable,
+            "oi_contracts_with_data": n_oi, "oi_contracts_total": n_all,
             "n_call_contracts": len(calls), "n_put_contracts": len(puts),
             "call_oi": (co if oi_live else None), "put_oi": (po if oi_live else None),
             "call_volume": cv, "put_volume": pv,
             "pcr_oi": (round(po / co, 4) if (oi_live and co) else None),
             "pcr_volume": round(pv / cv, 4) if cv else None,
-            "wall_basis": ("OI" if oi_live else "成交量（OI 欄位不可用，退化口径）"),
+            "wall_basis": ("OI" if oi_reliable else
+                           ("OI（⚠️覆蓋率過低，疑似唔完整）" if oi_live
+                            else "成交量（OI 欄位不可用，退化口径）")),
             "call_wall": top_c[0][0] if top_c else None,
             "put_wall": top_p[0][0] if top_p else None,
             "underlying": und,
@@ -184,6 +197,12 @@ def main() -> int:
         else:
             print(f"       OI：call {ag['call_oi']:,}／put {ag['put_oi']:,}  PCR(OI) {ag['pcr_oi']}  "
                   f"PCR(vol) {ag['pcr_volume']}")
+            if not ag["oi_reliable"]:
+                print(f"       ⚠️ **OI 覆蓋率只有 {ag['oi_nonzero_coverage']*100:.0f}%**"
+                      f"（{ag['oi_contracts_with_data']}/{ag['oi_contracts_total']} 張合約有非零 OI）。")
+                print("          同合約直比（AV 2026-11-20）：BABA261218P00050000 AV OI 8,030 vs Yahoo 0；")
+                print("          P00055000 AV 4,221 vs Yahoo 0 → Yahoo 嘅 OI 唔完整，下面嘅 wall/PCR 當**疑似**，"
+                      "唔好當持倉事實用。要真 OI 一定要 Alpha Vantage key 或券商 API。")
         print(f"       wall 口径：{ag['wall_basis']}｜call wall {ag['call_wall']}"
               f"（{ag['dist_call_wall_pct']}%）  put wall {ag['put_wall']}（{ag['dist_put_wall_pct']}%）")
         print(f"       top5 call {ag['top5_call']}  top5 put {ag['top5_put']}")

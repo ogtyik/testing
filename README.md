@@ -508,6 +508,10 @@ python tests/run_all.py     # 4 个离线套件 / 共 318 项断言（解析、�
   - **两种胜率口径都输出（重要）**：`stats_of`＝**落單式**（有入場/止損/目標，≥3 票先至开仓 → 恒指日线上样本极少）；`vote_ledger`＝**逐日方向記帳**（每个有倾向嘅交易日都计，收盘对收盘，同散戶反指同一種統計），按 ≥1/≥2/≥3 票三档给「命中率＋累积点数」，另附每套系统自身嘅逐日数字。表内明写两个口径不可混用。
   - **未做**：缠论线段层（原著特征序列多义，未实现）、日内分钟级信号（本機攞唔到恒指分钟序列，腾讯 mkline 域名解析不通）→ 五系统全部日線級，输出里已写明「日線近似」。
 
+- **v4.7.6（2026-11-25）**：線上期權 artifact 嘅**品質判定**＋**HKEX 報告探測器**。
+  - 線上 workflow 確實抓到嘢（BABA 鏈 13 個到期日／1,321 張合約、KWEB 13／672），但**同合約直比之後判定 Yahoo 嘅 OI 唔可用**：AV 2026-11-20 對 `BABA261218P00050000` 報 OI **8,030**，Yahoo 2026-11-25 報 **0**；`P00055000` AV 4,221 vs Yahoo 0。全鏈只有 **5%** 合約有非零 OI。我上一版講「加 --all-expirations 之後 OI 有真值」係錯，已更正。
+  - `snapshot_option_chains.py` 加 **OI 覆蓋率健康檢查**（`oi_nonzero_coverage`／`oi_reliable`，<30% 就標記 wall/PCR 為「疑似」並印出直比證據）；修**到期日重複** bug（線上 artifact 見 2026-11-27 出現兩次：預設返回嗰個到期日俾 `--all-expirations` 再加入一次）。
+  - 新增 `scripts/probe_hkex_reports.py`（用 robots.txt/sitemap 發現 HKEX 而家真正嘅報告路徑，唔再猜 URL）並接入 workflow。用戶提議嘅 `hkex-tools` 已實測**唔可用**：PyPI 0.0.1 依賴一個唔存在嘅包 `datatime` → 正常安裝直接失敗；`--no-deps` 裝到後睇源碼，佢**唔抓數**，只解析你自己落返嚟嘅定寬文字報告（`hsif`/`hhif`/`dqe`），而且 `open_file()` 冇 self 參數卻引用 self → 一叫就 NameError。openhkex 0.1.0 喺 PyPI 有列但本機 pip 俾代理/SSL 干預，要線上再試。
 - **v4.7.5（2026-11-25）**：**獨立期權數據 workflow**（用戶要求先線上跑一次）。
   - 新增 `.github/workflows/options-fetch.yml`（10 步、`workflow_dispatch` 7 個輸入）：探測源 → **每日 snapshot 當前期權鏈**（Yahoo，唔使 key）→ 有 `ALPHAVANTAGE_KEY` 就補歷史 PCR／Volume-OI／鏈 → 摘要 → artifact → **commit 返 `options_data/`** 使下次可續跑。免費層 25 次/日 → `--max-calls` 預設 20。
   - 新增 `scripts/snapshot_option_chains.py`：抓鏈並算 PCR(OI)／PCR(vol)／call wall／put wall／top5 行使價／到牆距離；按日期去重可重跑。
