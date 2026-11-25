@@ -1,0 +1,63 @@
+{
+ "2026-11-25": {
+  "oi_available": true,
+  "n_call_contracts": 334,
+  "n_put_contracts": 338,
+  "call_oi": 15903,
+  "put_oi": 2865,
+  "call_volume": 29377,
+  "put_volume": 42908,
+  "pcr_oi": 0.1802,
+  "pcr_volume": 1.4606,
+  "wall_basis": "OI",
+  "call_wall": 39.0,
+  "put_wall": 34.0,
+  "underlying": 21.15,
+  "dist_call_wall_pct": 84.4,
+  "dist_put_wall_pct": 60.76,
+  "top5_call": [
+   [
+    39.0,
+    5260
+   ],
+   [
+    57.0,
+    3162
+   ],
+   [
+    50.0,
+    1745
+   ],
+   [
+    64.0,
+    1225
+   ],
+   [
+    63.0,
+    966
+   ]
+  ],
+  "top5_put": [
+   [
+    34.0,
+    1690
+   ],
+   [
+    43.0,
+    321
+   ],
+   [
+    41.0,
+    287
+   ],
+   [
+    41.0,
+    201
+   ],
+   [
+    42.0,
+    92
+   ]
+  ]
+ }
+}
