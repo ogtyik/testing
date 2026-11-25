@@ -23,7 +23,16 @@ _echarts/
 .DS_Store
 
 # v4.2：本地回測快取（fetch_backtest_data.py / load_wind_hsi.py 產物，最大 16 萬根 bar，唔入庫）
-backtest_data/
+backtest_data/*
+# v4.8.3 例外：HKEX 期權 IV 每週種子（~109KB，scripts/build_iv_seed.py 壓出）要入庫，
+# 否則簡報算唔到「IV 喺過去 ~2.9 年嘅分位」，每日都係由零開始。
+!backtest_data/hkex_iv_weekly.json
+# v4.8.3：HKEX 原始 RP006 檔 2.5MB/日、回測落檔 461MB → 一律唔入庫。
+# 要入庫嘅係派生檔 options_data/hkex/iv_daily.csv 同 options_data/hkex/participant_oi.json
+# （每日 workflow 會 commit 呢兩個，先至積到到日頻 IV 同週頻持倉歷史）。
+options_data/hkex/RP006_*.json
+options_data/hkex_bt/
+options_data/snapshots/
 _multilevel_trades*.json
 Thumbs.db
 .idea/

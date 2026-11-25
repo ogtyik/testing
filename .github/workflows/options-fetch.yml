@@ -211,8 +211,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           mkdir -p options_data/snapshots options_data/agg
-          [ -f .gitignore ] && grep -q "options_data" .gitignore && \
-            echo "⚠️ .gitignore 入面有 options_data → 唔會 commit，續跑會失效。請移除嗰行。" || true
+          # v4.8.3：.gitignore 依家有**特定**排除（RP006_*.json／hkex_bt/／snapshots/），
+          # 唔係成個 options_data → 只喺「成個目錄被排除」時先警告。
+          [ -f .gitignore ] && grep -Eq "^options_data/?$" .gitignore && \
+            echo "⚠️ .gitignore 把成個 options_data 排除咗 → 唔會 commit，續跑會失效。請移除嗰行。" || true
           git add -f options_data || true
           if git diff --cached --quiet; then
             echo "冇新舊變化，唔 commit。"

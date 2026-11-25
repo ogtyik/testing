@@ -301,9 +301,12 @@ def _session_state(name: str, rec: dict, now_utc: dt.datetime) -> str:
 
 
 def parse_hf(raw: str) -> Optional[dict]:
-    """解析新浪 hf_ 期货字段：最新/最高/最低/昨收/今开/时间/日期/成交量。
+    """解析新浪 hf_ 期货字段：最新/最高/最低/昨收/今开/时间/日期/**持倉量**。
 
-    v2：补充涨跌幅（用 f[7] 昨收自算）与成交量 f[9]；OI 字段仍未确认（见 oi_note）。
+    v2：补充涨跌幅（用 f[7] 昨收自算）。
+    v4.8.3 更正：f[9] 係**未平仓量（持倉量）**唔係成交量。證據：恒指期貨 hf_HSI 即時
+    f[9]=95,850，同新浪期貨日線（GlobalFuturesService）同一個交易日嘅 `position`=95,850
+    完全一致，而嗰日 `volume`=8,429 → 之前把 f[9] 當成交量係錯標。
     """
     if not raw:
         return None
@@ -318,7 +321,8 @@ def parse_hf(raw: str) -> Optional[dict]:
         "high": _to_float(f[4]), "low": _to_float(f[5]),
         "time": f[6], "date": f[12] if len(f) > 12 else None,
         "prev": prev, "open": open_,
-        "volume": _to_float(f[9]) if len(f) > 9 else None,
+        # f[9] = 持倉量（OI）。⚠️ 唔好再叫 volume：ES/NQ 呢欄係 0（新浪唔提供），唔係「無成交」
+        "open_interest": _to_float(f[9]) if len(f) > 9 else None,
         # f[13] 是名称（f[-1] 在部分代码里是持仓/数字，取 f[-1] 会把名称解析成数字）
         "name": (f[13] if len(f) > 13 and not str(f[13]).isdigit() else (f[-1] if f and not str(f[-1]).isdigit() else None)),
     }
@@ -969,8 +973,84 @@ def collect_adr_premarket(last_trade_date: str, afterhours: Optional[dict] = Non
 # --------------------------------------------------------------------------
 # 模块 4：恒指期货（夜期）+ 期现基差
 # --------------------------------------------------------------------------
+SINA_FUT_KLINE = ("https://stock2.finance.sina.com.cn/futures/api/jsonp.php/var%20t=/"
+                  "GlobalFuturesService.getGlobalFuturesDailyKLine?symbol={sym}")
+VERDICT_FUT_OI = ("持倉量加減倉回測（新浪主連 2021-03-12 起，1,398 個交易日）：ΔOI1／ΔOI5／ΔOI20 對 "
+                  "1／7／20／60 日前瞻收益 Spearman IC 全部 |IC| ≤ 0.035、五分位唔單調 → 冇可用邊際")
+
+
+def collect_futures_oi(symbol: str = "HSI") -> dict:
+    """恒指期貨**主連日線持倉量（OI）**序列 → 加減倉與分位（模組 4／10 用）。
+
+    實測（2026-11-25 本地）：`position` 欄自 **2021-03-12** 起先有值（2016–2021 全部 0）
+    → 可用約 1,4xx 個交易日，呢個係硬限制。與本地 `恒指期貨_日K線_2016-2026.xlsx`
+    （同樣係新浪主連）2,529 個重疊日互證：收盤價 100% 相同、position 100% 相同。
+    ⚠️ 主連係**拼接**序列：換月會造成人造跳變（實測 11-24→11-25 position 27,519→55,183），
+    ΔOI 超過 25% 要標「疑換月」，唔准當真加倉。
+    ⚠️ 同一互證證明新浪 `hf_` 即時報價 f[9] 係**持倉量**唔係成交量（f[9]=95,850 == 日線 position）。
+    """
+    try:
+        r = requests.get(SINA_FUT_KLINE.format(sym=symbol), timeout=30,
+                         headers={"Referer": "https://finance.sina.com.cn/futures/quotes/HSI.shtml",
+                                  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
+        txt = r.text
+    except Exception as e:  # noqa: BLE001
+        return {"status": "error", "note": f"{type(e).__name__}（新浪期貨日線）"}
+    m = re.search(r"=\((\[.*\])\)", txt, re.S) or re.search(r"=(\[.*\])", txt, re.S)
+    if not m:
+        return {"status": "error", "note": "拆唔到 JSON（接口可能改格式或被攔）"}
+    try:
+        rows = json.loads(m.group(1))
+    except Exception as e:  # noqa: BLE001
+        return {"status": "error", "note": f"JSON 解析失敗 {type(e).__name__}"}
+    ser = []
+    for x in rows:
+        try:
+            oi = float(x.get("position") or 0)
+            cl = float(x.get("close") or 0)
+        except (TypeError, ValueError):
+            continue
+        if oi <= 0 or not x.get("date"):
+            continue          # 2021-03-12 之前 position 欄係 0 → 唔准入序列
+        ser.append({"date": x["date"], "close": cl,
+                    "volume": float(x.get("volume") or 0), "oi": oi})
+    if len(ser) < 30:
+        return {"status": "missing", "note": f"有效持倉量觀測只有 {len(ser)} 個交易日"}
+    ser.sort(key=lambda d: d["date"])
+    ois = [d["oi"] for d in ser]
+    last, prev = ser[-1], ser[-2]
+
+    def _chg(n: int):
+        return round(last["oi"] - ser[-1 - n]["oi"]) if len(ser) > n else None
+
+    def _px_chg(n: int):
+        base = ser[-1 - n]["close"]
+        return round((last["close"] / base - 1) * 100, 2) if base else None
+
+    d1, d5, d20 = _chg(1), _chg(5), _chg(20)
+    p5, p20 = _px_chg(5), _px_chg(20)
+    out = {"status": "ok", "source": "sina_global_futures_daily_kline", "symbol": symbol,
+           "as_of": last["date"], "n_obs": len(ser),
+           "first_date": ser[0]["date"], "last_date": ser[-1]["date"],
+           "oi": int(last["oi"]), "oi_prev": int(prev["oi"]),
+           "d1": d1, "d5": d5, "d20": d20,
+           "px_chg_5d": p5, "px_chg_20d": p20,
+           "oi_min": int(min(ois)), "oi_max": int(max(ois)),
+           "oi_pct_rank": round(sum(1 for v in ois if v <= last["oi"]) / len(ois) * 100, 1),
+           "tail": ser[-25:]}
+    if prev["oi"] and abs((last["oi"] - prev["oi"]) / prev["oi"]) > 0.25:
+        out["roll_suspect"] = (f"持倉量單日 {(last['oi'] - prev['oi']) / prev['oi'] * 100:+.0f}% "
+                               "→ 主連換月跳變，唔准當真加倉")
+    if p5 is not None and d5 is not None:
+        up, oi_up = p5 >= 0, d5 >= 0
+        out["quadrant_5d"] = ("升市增倉" if (up and oi_up) else "升市減倉" if up
+                              else "跌市增倉" if oi_up else "跌市減倉")
+    out["verdict"] = VERDICT_FUT_OI
+    return out
+
+
 def collect_futures_and_basis() -> dict:
-    """模块4：恒指期货（夜期）+ 期现基差。OI 无免费源，标记暂缺。"""
+    """模块4：恒指期货（夜期）+ 期现基差 + 主連持倉量（v4.8.3 起有免費源）。"""
     data = _safe(lambda: sina_fetch("hf_HSI,rt_hkHSI"), {})
     fut = parse_hf(data.get("hf_HSI"))
     hsi = parse_rt_hk(data.get("rt_hkHSI"))
@@ -989,11 +1069,19 @@ def collect_futures_and_basis() -> dict:
                 note = f"期貨時點 {fut['time']} 疑為日盤收盤價，基差僅供參考"
         except (ValueError, TypeError):
             pass
+    oi = _safe(collect_futures_oi, {})
+    if oi.get("status") != "ok":
+        oi_note = f"恒指期貨持倉量本期暫缺（{oi.get('note') or oi.get('status')}）"
+    else:
+        oi_note = (f"主連持倉量 {oi['oi']:,} 張（{oi['as_of']}；{oi['n_obs']} 個交易日歷史，"
+                   f"{oi['first_date']} 起）；1 日 {oi['d1']:+,}／5 日 {oi['d5']:+,}／"
+                   f"20 日 {oi['d20']:+,} 張；歷史分位 {oi['oi_pct_rank']}%"
+                   + (f"；⚠️ {oi['roll_suspect']}" if oi.get("roll_suspect") else ""))
     return {"futures": fut, "hsi_cash": hsi, "basis": basis,
             "basis_suspect": basis_suspect,
             "cash_as_of": (hsi or {}).get("as_of_date"),
             "futures_as_of": f"{(fut or {}).get('date')} {(fut or {}).get('time')}",
-            "oi_note": "恒指期貨未平倉合約(OI)無確認的免費字段，本期暫缺",
+            "oi": oi, "oi_note": oi_note,
             "note": note,
             "status": "ok" if fut else "missing"}
 
@@ -1271,11 +1359,20 @@ def collect_ccass(date_str: str) -> dict:
         import bs4
         s = requests.Session()
         s.headers.update(UA)
-        page = s.get("https://www3.hkexnews.hk/sdw/search/searchsdw.aspx", timeout=30)
-        vs = re.search(r'name="__VIEWSTATE" id="__VIEWSTATE" value="([^"]*)"', page.text)
-        vg = re.search(r'name="__VIEWSTATEGENERATOR" id="__VIEWSTATEGENERATOR" value="([^"]*)"', page.text)
+        page = None
+        for _try in range(3):          # v4.8.3：線上實測偶爾整批「搜索未返回結果」→ 首頁重試三次
+            try:
+                page = s.get("https://www3.hkexnews.hk/sdw/search/searchsdw.aspx", timeout=30)
+                if page.status_code == 200 and "__VIEWSTATE" in page.text:
+                    break
+            except Exception as e:  # noqa: BLE001
+                log.warning("CCASS 首頁第 %d 次失敗：%s", _try + 1, type(e).__name__)
+            time.sleep(3 * (_try + 1))
+        pt = page.text if page is not None else ""
+        vs = re.search(r'name="__VIEWSTATE" id="__VIEWSTATE" value="([^"]*)"', pt)
+        vg = re.search(r'name="__VIEWSTATEGENERATOR" id="__VIEWSTATEGENERATOR" value="([^"]*)"', pt)
         if not (vs and vg):
-            return {"status": "missing", "note": "無法獲取 CCASS 表單令牌"}
+            return {"status": "missing", "note": "無法獲取 CCASS 表單令牌（已重試 3 次）"}
 
         y, m, d = date_str.split("-")
         date_slash = f"{y}/{m}/{d}"
@@ -1298,18 +1395,28 @@ def collect_ccass(date_str: str) -> dict:
                 "txtShareholdingDate": date_slash, "txtStockCode": code, "txtStockName": "",
                 "txtParticipantID": "", "txtParticipantName": "", "txtSelPartID": "",
             }
-            r = s.post("https://www3.hkexnews.hk/sdw/search/searchsdw.aspx", data=data, timeout=40)
-            m_vs = re.search(r'name="__VIEWSTATE" id="__VIEWSTATE" value="([^"]*)"', r.text)
-            if m_vs:
-                viewstate = m_vs.group(1)
-            m_vg = re.search(r'name="__VIEWSTATEGENERATOR" id="__VIEWSTATEGENERATOR" value="([^"]*)"', r.text)
-            if m_vg:
-                viewgen = m_vg.group(1)
-
-            soup = bs4.BeautifulSoup(r.text, "lxml")
-            tbl = (soup.find("table", class_=re.compile("table-sort"))
-                   or soup.find("table", class_=re.compile("mobile-list"))
-                   or soup.find("table", {"id": "searchResult"}))
+            tbl = None
+            for _try in range(2):      # v4.8.3：單隻搜索偶爾俾人攔 → 每隻重試一次（受 deadline 管）
+                r = None
+                try:
+                    r = s.post("https://www3.hkexnews.hk/sdw/search/searchsdw.aspx", data=data, timeout=40)
+                except Exception as e:  # noqa: BLE001
+                    log.warning("CCASS %s 第 %d 次搜索失敗：%s", code, _try + 1, type(e).__name__)
+                if r is not None:
+                    m_vs = re.search(r'name="__VIEWSTATE" id="__VIEWSTATE" value="([^"]*)"', r.text)
+                    if m_vs:
+                        viewstate = m_vs.group(1)
+                    m_vg = re.search(r'name="__VIEWSTATEGENERATOR" id="__VIEWSTATEGENERATOR" value="([^"]*)"', r.text)
+                    if m_vg:
+                        viewgen = m_vg.group(1)
+                    soup = bs4.BeautifulSoup(r.text, "lxml")
+                    tbl = (soup.find("table", class_=re.compile("table-sort"))
+                           or soup.find("table", class_=re.compile("mobile-list"))
+                           or soup.find("table", {"id": "searchResult"}))
+                if tbl is not None:
+                    break
+                if time.time() < deadline:
+                    time.sleep(4)
             if not tbl:
                 results[code] = {"error": "no result table"}
                 continue

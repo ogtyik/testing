@@ -196,6 +196,10 @@ _HEALTH_KEYS = {
     "hsi_5m": lambda d: (d.get("hsi_5m") or {}).get("status") or ("off" if not (d.get("hsi_5m") or {}) else "missing"),
     "cbbc_bands_hist": lambda d: (d.get("cbbc_bands_hist") or {}).get("status") or "off",
     "intraday": lambda d: (d.get("intraday") or {}).get("status") or "off",
+    # v4.8.3：期權/大戶持倉模組同期貨主連持倉量要落 health——之前只喺 data.json 睇到，
+    # 線上出問題（HKEX 改頁、新浪欄位消失）時 health 睇唔到、streak 告警亦覆蓋唔到。
+    "options_pos": lambda d: (d.get("options_pos") or {}).get("status") or "off",
+    "futures_oi": lambda d: ((d.get("futures") or {}).get("oi") or {}).get("status") or "missing",
 }
 
 

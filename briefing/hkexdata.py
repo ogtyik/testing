@@ -29,6 +29,13 @@ log = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "options_data" / "hkex"
+# 精簡 IV 歷史種子（每週一點，2024-01 起）：由 scripts/build_iv_seed.py 從回測落檔壓出，
+# 目的係俾簡報可以算「IV 喺過去 ~2.9 年嘅分位」，唔使每日落 3MB × 幾年嘅 zip。
+SEED_PATH = ROOT / "backtest_data" / "hkex_iv_weekly.json"
+# 每日派生序列（一行＝一個底層一個交易日）：原始 RP006 檔 2.5MB/日，唔入庫；
+# 呢個 CSV 先至係要 commit 返 repo 嘅嘢——積落去先至有日頻 IV 歷史可以做分位與回測。
+IV_CSV = DATA / "iv_daily.csv"
+IV_CSV_COLS = ["date", "u", "n", "ref", "atm", "skew", "skew_basis", "cp_known"]
 RP006_URL = "https://www.hkex.com.hk/eng/market/rm/rm_dcrm/riskdata/srprices/RP006_{}.zip"
 PART_URL = ("https://www.hkex.com.hk/Market-Data/Statistics/Derivatives-Market/"
             "Market-Share-Data-on-HSI-Futures?sc_lang=en")
@@ -167,10 +174,64 @@ def collect_rp006(days: int = 3, end: str = "", underlyings: str = "HSI,PHS,TCH,
         f.write_text(json.dumps({"date": d.isoformat(), "zip_bytes": raw["zip_bytes"],
                                  "spot_ref": spot, "n_rows": len(rows), "rows": rows},
                                 ensure_ascii=False), encoding="utf-8")
+        append_iv_csv({"date": d.isoformat(), "rows": rows, "spot_ref": spot})
         got += 1
         if got >= days:
             break
     return {"status": "ok" if got or skipped else "missing", "new": got, "cached": skipped}
+
+
+def append_iv_csv(day: dict) -> int:
+    """把一個交易日嘅 ATM IV／Skew 寫入 `iv_daily.csv`（同日同底層覆蓋）。
+
+    原始 RP006 檔太大（2.5MB/日）唔適合 commit；呢份派生 CSV 先係每日要累積落庫嘅嘢。
+    """
+    surf = iv_surface([day])
+    rows = []
+    for u, rec in (surf.get("by_underlying") or {}).items():
+        for s in rec.get("series", []):
+            rows.append({"date": day["date"], "u": u, "n": s.get("n"), "ref": s.get("ref"),
+                         "atm": s.get("atm"), "skew": s.get("skew"),
+                         "skew_basis": s.get("skew_basis"), "cp_known": s.get("cp_known")})
+    if not rows:
+        return 0
+    seen = {r["date"] for r in rows}
+    old = []
+    if IV_CSV.exists():
+        with IV_CSV.open(encoding="utf-8") as fh:
+            old = [r for r in csv.DictReader(fh) if r.get("date") not in seen]
+    DATA.mkdir(parents=True, exist_ok=True)
+    with IV_CSV.open("w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=IV_CSV_COLS)
+        w.writeheader()
+        for r in old + rows:
+            w.writerow({k: r.get(k) for k in IV_CSV_COLS})
+    return len(rows)
+
+
+def load_iv_csv() -> dict:
+    """讀每日派生 CSV → {u: [{"date","atm","skew"}, ...]}（數值欄轉 float）。"""
+    if not IV_CSV.exists():
+        return {}
+    out: dict[str, list[dict]] = {}
+    try:
+        with IV_CSV.open(encoding="utf-8") as fh:
+            for r in csv.DictReader(fh):
+                try:
+                    atm = float(r["atm"]) if r.get("atm") not in (None, "", "None") else None
+                    skew = float(r["skew"]) if r.get("skew") not in (None, "", "None") else None
+                except (TypeError, ValueError, KeyError):
+                    continue
+                if atm is None or not r.get("date"):
+                    continue
+                out.setdefault(r["u"], []).append({"date": r["date"], "atm": atm, "skew": skew,
+                                                   "n": int(float(r["n"])) if r.get("n") else None})
+    except Exception as e:  # noqa: BLE001
+        log.warning("iv_daily.csv 讀取失敗：%s", e)
+        return {}
+    for u in out:
+        out[u].sort(key=lambda p: p["date"])
+    return out
 
 
 def load_rp006(days: int = 10) -> list[dict]:
@@ -181,6 +242,34 @@ def load_rp006(days: int = 10) -> list[dict]:
         except Exception:  # noqa: BLE001
             continue
     return out
+
+
+def load_iv_seed() -> dict:
+    """讀精簡 IV 歷史種子；冇檔／壞檔 → 空 dict（唔准當成分位存在）。"""
+    try:
+        d = json.loads(SEED_PATH.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except Exception as e:  # noqa: BLE001
+        log.warning("IV 種子讀取失敗：%s", e)
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def iv_history(u: str, seed: dict, surface: dict | None = None) -> list[dict]:
+    """種子（每週一點）＋ 每日派生 CSV（日頻）＋ 本期日檔，合併去重排序。
+
+    返回 [{"date","atm","skew"}, ...]；冇該底層 → 空列表。
+    """
+    pts: dict[str, dict] = {}
+    for src in (((seed.get("series") or {}).get(u) or {}).get("points", []),
+                load_iv_csv().get(u, []),
+                ((surface or {}).get("by_underlying", {}).get(u) or {}).get("series", [])):
+        for p in src:
+            if p.get("atm") and p.get("date"):
+                pts[p["date"]] = p
+    return [pts[k] for k in sorted(pts)]
+
 
 
 def ref_of(day: dict, u: str) -> tuple[float | None, str]:

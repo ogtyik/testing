@@ -127,6 +127,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add output/ state/ || true
+          # v4.8.3：HKEX 衍生品**派生檔**都要 commit（原始 RP006 zip 2.5MB/日已喺 .gitignore 排咗）。
+          # 冇呢兩個檔 → 參與者持倉永遠得返兩週、IV 分位永遠靠種子，積唔到日頻歷史。
+          git add -f options_data/hkex/iv_daily.csv options_data/hkex/participant_oi.json || true
           if git diff --cached --quiet; then
             echo "No changes to commit"
           else

@@ -170,6 +170,15 @@ def build_tables(data: dict) -> dict[str, str]:
             f"| 恒指現貨收盤 | {_f(cash.get('last'), 2)}（{_pf(cash.get('pct'))}，as_of {f4.get('cash_as_of') or '—'}） |\n"
             f"| 期現基差 | {basis_txt} |\n"
             f"| 持倉量(OI) | {f4.get('oi_note') or '暫缺'} |")
+        _oi = f4.get("oi") or {}
+        if _oi.get("status") == "ok":
+            tables["夜期"] += (
+                f"\n\n> 持倉量口徑：新浪**主連拼接**日線（非港交所分月合約），`position` 欄 2021-03-12 起先有值；"
+                f"最新 {int(_oi['oi']):,} 張喺自身歷史（{_oi['oi_min']:,}–{_oi['oi_max']:,} 張）嘅 "
+                f"{_oi['oi_pct_rank']}% 分位（⚠️ 分位喺**拼接序列**上計，受換月影響，只作粗參考）"
+                + (f"；5 日持倉 × 5 日價格象限＝**{_oi['quadrant_5d']}**" if _oi.get("quadrant_5d") else "")
+                + f"。⚠️ 換月會造成人造跳變，單日 |ΔOI|>25% 已標記。回測結論：{_oi.get('verdict', '')}。"
+                "持倉量變化只當**倉位狀態描述**，唔准當方向訊號。")
 
     # ---- 模块 5：南向资金 ----
     sb = data.get("southbound") or {}
@@ -240,8 +249,8 @@ def build_tables(data: dict) -> dict[str, str]:
         from . import derived as _derived
         tables["預測"] = _derived.markdown_table(dv)
 
-    # ---- 模块 10（v4.3）：三系統技術判斷（VCP／雙均線已退用）（取代舊版「關鍵支持/阻力位」） ----
-    # 表格由 systems.py 按各系統自己的規則機械產生；模型只准解讀，不得改寫數字。
+    # ---- 模块 10（v4.3，v4.8 起預設退用）：三系統技術判斷表格 ----
+    # SYSTEMS_ON=0 → data["systems"] 唔存在 → 唔產生「系統」表（避免留低一個空標題）。
     sy = data.get("systems") or {}
     if sy:
         try:
@@ -255,13 +264,15 @@ def build_tables(data: dict) -> dict[str, str]:
                                   + "\n\n> 按資料契約：缺數據就降級說明，不用近似值補出一個方向。")
         except Exception as e:  # noqa: BLE001
             log.warning("三系統表格生成失敗：%s", e)
-    # ---- 模块 10（v4.7）：日內執行層 10D（日線 → 5m 切入 → 30m 止損/盈虧比 → 只掛當日單）----
-    # 同一張注入鍵（「系統」）拼喺一齊，避免多出一個注入點要靠關鍵字匹配模組標題。
+    # ---- 模块 11（v4.7）：日內執行層 10D（日線 → 5m 切入 → 30m 止損/盈虧比 → 只掛當日單）----
+    # v4.8.3：三系統退用後呢張表唔再掛喺「系統」鍵下面（之前會變成附錄入面一個空「### 系統」標題），
+    # 改用「日內」鍵並注入到模組 11，模型先至可以照抄方向判斷一行、唔會誤寫「本期無 30 分鐘數據」。
     i30 = data.get("intraday") or {}
     if i30:
         try:
             from . import intraday as _intraday
-            tables["系統"] = (tables.get("系統") or "") + _intraday.table(i30, data)
+            key = "系統" if tables.get("系統") else "日內"
+            tables[key] = (tables.get(key) or "") + _intraday.table(i30, data)
         except Exception as e:  # noqa: BLE001
             log.warning("多週期表格生成失敗：%s", e)
     return tables
@@ -382,7 +393,10 @@ def strip_program_blocks(text: str) -> str:
 _INJECT_KEYS = [("美股", ["隔夜", "美股"]), ("夜期", ["夜期", "期指"]), ("南向", ["南向"]),
                 ("ADR", ["ADR"]), ("板塊", ["權重", "板塊"]),
                 ("期權", ["期權", "持倉"]),  # v4.8：三系統/CCASS 退用 → 期權與大戶持倉
-                ("預測", ["開盤預測", "預測總結"])]
+                ("預測", ["開盤預測", "預測總結"]),
+                # v4.8.3：10D 日內執行層注入到模組 11（之前掛喺「系統」鍵 → 永遠跌入附錄，
+                # 模型喺模組 10 睇唔到張表，就寫出「本期無 30 分鐘數據」呢種與 health 相反嘅講法）
+                ("日內", ["開盤預測", "預測總結"])]
 
 
 def _clean_content(text: str) -> str:

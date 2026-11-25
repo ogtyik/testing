@@ -311,12 +311,11 @@ def _build_embed(md_text: str, date: str, pred: Optional[dict] = None):
         fields.append({"name": "🔄 散戶反指勝率（記錄用）",
                        "value": m_rt.group(0).replace("**", "")[:600], "inline": False})
         used += 640
-    # v4.3：三系統技術判斷今日結論（VCP／雙均線已退用）（程式按各系統規則推論）＋實盤累計胜率/點數
-    # 標籤由 systems.digest 動態生成（COMPOSITE_NAME 前綴），正則容得下「系統綜合今日判斷」
-    # 標籤由 systems.digest 動態生成（而家係「三系統綜合今日判斷」）→ 正則容得下「綜合」兩個字
-    m_sy = re.search(r"\S*系統(綜合)?今日判斷[^\n]*", md_text)
-    m_tk = re.search(r"\S*系統(綜合)?實盤累計[^\n]*", md_text)
-    m_lg = re.search(r"逐日方向記帳[^\n]*", md_text)
+    # v4.3：三系統技術判斷今日結論＋實盤累計；v4.8 起三系統預設退用 → 只有 SYSTEMS_ON=1 先攞字段
+    # v4.8.3：唔再靠正则碰运气——開關關咗就唔應該出現呢個字段（之前正則喺模型殘留輸出時會誤抓）
+    m_sy = re.search(r"\S*系統(綜合)?今日判斷[^\n]*", md_text) if config.SYSTEMS_ON else None
+    m_tk = re.search(r"\S*系統(綜合)?實盤累計[^\n]*", md_text) if config.SYSTEMS_ON else None
+    m_lg = re.search(r"逐日方向記帳[^\n]*", md_text) if config.SYSTEMS_ON else None
     if m_sy:
         val = m_sy.group(0).replace("**", "")
         if m_lg:

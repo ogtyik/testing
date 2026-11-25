@@ -1160,20 +1160,30 @@ check("注入塊照舊帶 PROGRAM-BLOCK 標記（Discord 摘要會切走證據�
       render._PROG_BEGIN in _out41b and render._PROG_END in _out41b)
 _md41 = _out41 + "\n\n" + _apx41
 _e41 = _notify0._build_embed(_md41, "2026-11-20")
-check("Discord embed 有多一個三系統字段（今日判斷＋實盤累計）",
-      any("三系統技術判斷" in f["name"] for f in _e41["fields"]))
-_f41 = next((f for f in _e41["fields"] if "三系統技術判斷" in f["name"]), None)
-check("呢個字段同時帶「逐日方向記帳」同「實盤累計」兩行（綜合勝率/點數喺 Discord 都睇到）",
-      bool(_f41) and "逐日方向記帳" in _f41["value"] and "實盤累計" in _f41["value"])
+check("v4.8.3：SYSTEMS_ON 預設關 → Discord 唔再出「三系統技術判斷」字段（就算正文有殘留文字都唔抓）",
+      not any("三系統技術判斷" in f["name"] for f in _e41["fields"])
+      and not _notify0.config.SYSTEMS_ON)
+check("v4.8.3：期權與大戶持倉字段照舊出現（帶 digest 行）",
+      any("期權與大戶持倉" in f["name"] for f in
+          _notify0._build_embed(_md41 + "\n\n**期權與大戶持倉：** 恒指 ATM IV 分位 88.0%；上週持倉×價格：跌市增倉\n",
+                                "2026-11-20")["fields"]))
 check("embed 總長仍在 Discord 上限 4096 之內",
       sum(len(f["name"]) + len(f["value"]) for f in _e41["fields"]) <= 4096)
 
 # —— 舊版技術分析已取消；prompt 唔再塞長序列 ——
 _p41 = _prompt41.build_user_prompt(_d41b)
 check("模型 prompt 里冇 900 根長序列（只俾程式用）", "HSI_LONG" not in _p41)
-check("prompt 模組 10 已改成三系統、寫明 VCP／雙均線退用、共鳴≥3、綜合≥2 票，並禁止自算支持阻力位",
-      "三系統技術判斷" in _p41 and "已退出本簡報任務" in _p41 and "共鳴 ≥3" in _p41
-      and "門檻 ≥2 票" in _p41 and "旧版「關鍵支持/阻力位」已取消" in _p41)
+check("v4.8.3：prompt 模組 10 唔再要求三系統判斷/票數/入場止損目標（呢個殘留令模型自編價位）",
+      "共鳴 ≥3" not in _p41 and "門檻 ≥2 票" not in _p41
+      and "每个系统必须写六件事" not in _p41 and "三系統綜合**」一段" not in _p41)
+check("v4.8.3：prompt 模組 10 改做期權/持倉解讀四件事＋回測證據引用",
+      "期權與大戶持倉" in _p41 and "歷史分位" in _p41 and "IV−已實現" in _p41
+      and "持倉量×價格象限" in _p41 and "回測證據" in _p41
+      and "唔准再寫「量價系統" in _p41)
+check("v4.8.3：資料字典唔再描述 systems 欄位（冇嘅欄位寫落 prompt 就會誘導幻覺）",
+      "systems = 程式按三套技術系統" not in _p41 and "data 入面冇 systems 鍵" in _p41)
+check("v4.8.3：期貨 OI 已標明有免費源＋換月跳變警告（唔准再寫一律暫缺）",
+      "恒指期貨 OI 無免費源" not in _p41 and "roll_suspect" in _p41)
 check("舊模組標題已從校驗表移除（唔會再要求模型寫支持/阻力）",
       "關鍵支持/阻力位" not in _main96 and "三系統技術判斷" in _main96)
 _sr = _sys41.analyze({"hsi_history": {"HSI": _mk_bars(120)}, "timing": {}})
@@ -1550,6 +1560,121 @@ _hw0 = [_sys41.safe_plan(_sys41.ENGINE["量價系統"], _cx_hw0, i, None, "量�
 check("唔設上限時獵人唔准出現「浪數已達」拒絕（門未開就唔准悄悄生效）",
       not any(str(p.get("setup", "")).startswith("浪數已達") for p in _hw0))
 
+
+print("\n== v4.8.3（用戶 2026-11-25 線上 artifact 反饋）：三系統殘留清零／期權期貨要有分析／期貨 OI 其實有免費源 ==")
+import inspect as _insp483
+import json as _json483
+import pathlib as _pathlib483
+
+from briefing import hkexdata as _hk483, optionspos as _op483, sources as _src483
+
+# ① 期貨主連持倉量：新浪日線 position 欄（2021-03-12 起先有值）
+_rows483 = ([{"date": f"2021-03-{d:02d}", "open": 100 + d, "high": 101 + d, "low": 99 + d,
+              "close": 100 + d, "volume": 1000 + d, "position": 0 if d < 12 else 10000 + d * 10}
+             for d in range(1, 30)]
+            + [{"date": f"2021-04-{d:02d}", "open": 130 + d, "high": 131 + d, "low": 129 + d,
+                "close": 130 + d, "volume": 1200, "position": 11000 + d * 10} for d in range(1, 21)]
+            + [{"date": "2021-04-25", "open": 200, "high": 201, "low": 199,
+                "close": 200, "volume": 1300, "position": 26000}])
+
+
+class _FakeResp483:
+    text = "/*<script>*/\nvar t=(" + _json483.dumps(_rows483) + ");"
+
+
+_get483 = _src483.requests.get
+_src483.requests.get = lambda *a, **k: _FakeResp483()
+try:
+    _oi483 = _src483.collect_futures_oi()
+finally:
+    _src483.requests.get = _get483
+check("v4.8.3：position=0 嘅早期行唔准入序列（2021-03-12 先有值 → 硬限制照實講）",
+      _oi483["status"] == "ok" and _oi483["first_date"] == "2021-03-12" and _oi483["n_obs"] == 39)
+check("v4.8.3：ΔOI／分位／象限都算得出（模組 4 唔准再寫「OI 無免費源，本期暫缺」）",
+      _oi483["d1"] == 14800 and _oi483["oi_pct_rank"] == 100.0
+      and _oi483["quadrant_5d"] == "升市增倉")
+check("v4.8.3：單日 |ΔOI|>25% 要標換月跳變（主連拼接序列，唔准當真加倉）",
+      "換月" in (_oi483.get("roll_suspect") or ""))
+check("v4.8.3：parse_hf 把 f[9] 改名 open_interest（實測 f[9]==日線 position，之前當成交量係錯）",
+      '"open_interest"' in _insp483.getsource(_src483.parse_hf)
+      and '"volume": _to_float(f[9])' not in _insp483.getsource(_src483.parse_hf))
+
+# ② 期權／持倉解讀指標（程式算，模型照抄）
+_seed483 = {"series": {"HSI": {"points": [{"date": f"2024-01-{d:02d}", "atm": 15.0 + d * 0.1,
+                                           "skew": 3.0} for d in range(1, 29)]}}}
+_res483 = {"status": "ok",
+           "iv": {"by_underlying": {"HSI": {"ref_src": "期貨行 HSIX6", "series": [
+               {"date": "2026-11-25", "n": 2078, "ref": 22213.0, "atm": 24.88, "skew": 3.73,
+                "skew_basis": "標準（put 185／call 114）", "cp_known": 1973, "suspect": True}]}},
+               "warnings": []},
+           "participant": {"status": "ok", "weeks": ["Nov 9 2026 → Nov 13 2026",
+                                                     "Nov 16 2026 → Nov 20 2026"],
+                           "tables": {"long_oi": {"total": [129739, 154264],
+                                                  "pct_of_market": [89.5, 90.4], "moves": {}},
+                                      "short_oi": {"total": [127646, 151448],
+                                                   "pct_of_market": [88.06, 88.75], "moves": {}}},
+                           "spread_change": {}}}
+_data483 = {"hsi_history": {"HSI": [{"date": f"2026-11-{d:02d}", "close": 24000.0 - d * 60}
+                                    for d in range(1, 26)]}}
+_csv_real = _hk483.IV_CSV
+_hk483.IV_CSV = _pathlib483.Path("_tmp_iv_none.csv")      # 隔離真實派生檔，令分位可復算
+try:
+    _an483 = _op483._analysis(_res483, _data483, _seed483)
+finally:
+    _hk483.IV_CSV = _csv_real
+check("v4.8.3：IV 歷史分位／中位／4 週變化算得出（唔准靠模型心算分位）",
+      _an483["iv"]["HSI"]["atm_rank"] == 100.0 and _an483["iv"]["HSI"]["atm_med"] is not None
+      and _an483["iv"]["HSI"]["n_hist"] == 29)
+check("v4.8.3：IV−20 日已實現波動要有（恒指系數產品先計，個股留空唔准補）",
+      bool(_an483["iv"]["HSI"].get("rv20")) and _an483["iv"]["HSI"].get("iv_minus_rv") is not None)
+check("v4.8.3：日檔標咗口径可疑 → 分位表都要帶同一個標記",
+      _an483["iv"]["HSI"].get("suspect") is True)
+check("v4.8.3：參與者合計／淨差／市場 OI／同期現貨／象限一次過算好",
+      _an483["participant"]["net_chg"] == 723 and _an483["participant"]["mkt_oi"] == 170646
+      and _an483["participant"]["quadrant"] == "跌市增倉"
+      and _an483["participant"]["spot_chg_pct"] < 0)
+check("v4.8.3：兩項回測結論寫落表入面（模型抹唔走）",
+      len(_an483["verdicts"]) == 2 and "冇可用邊際" in _an483["verdicts"][0]
+      and "0 個" in _an483["verdicts"][1])
+_tabs483 = _op483.table(dict(_res483, analysis=_an483))
+check("v4.8.3：注入落簡報嘅期權表真係有多「解讀用指標」同「持倉合計與對照」兩塊",
+      "解讀用指標" in _tabs483 and "參與者持倉合計與對照" in _tabs483
+      and "跌市增倉" in _tabs483 and "回測證據" in _tabs483)
+
+# ③ iv_daily.csv 派生序列（每日 commit 返 repo，先至積到日頻歷史）
+_csv483 = _hk483.IV_CSV
+_tmp483 = _pathlib483.Path("_tmp_iv_daily.csv")
+_hk483.IV_CSV = _tmp483
+try:
+    _tmp483.write_text("date,u,n,ref,atm,skew,skew_basis,cp_known\n"
+                       "2026-11-25,HSI,2078,22213.0,24.88,3.73,標準,1973\n", encoding="utf-8")
+    _rd483 = _hk483.load_iv_csv()
+    check("v4.8.3：iv_daily.csv 讀得返（派生檔先係要 commit 嘅嘢，原始 RP006 2.5MB/日唔入庫）",
+          _rd483.get("HSI") and _rd483["HSI"][0]["atm"] == 24.88)
+    _mh483 = _hk483.iv_history("HSI", _seed483)
+    check("v4.8.3：iv_history 把種子（週頻）＋日頻 CSV 合併去重",
+          len(_mh483) == 29 and _mh483[-1]["date"] == "2026-11-25")
+finally:
+    _hk483.IV_CSV = _csv483
+    if _tmp483.exists():
+        _tmp483.unlink()
+
+# ④ 10D 日內表要注入到模組 11（之前掛「系統」鍵 → 永遠跌入附錄，模型就誤寫「本期無 30 分鐘數據」）
+from briefing import intraday as _int483
+
+_old_int483 = _int483.table
+_int483.table = lambda res, data: "\n\n### 10D｜日內執行層（stub）\n\n下一交易日方向判斷\n"
+try:
+    _t483 = render.build_tables({"intraday": {"status": "ok"}, "hsi_30m": {"status": "ok"},
+                                 "hsi_5m": {"status": "ok"}})
+finally:
+    _int483.table = _old_int483
+check("v4.8.3：三系統退用時唔再產生空「系統」表，10D 改用「日內」鍵",
+      "系統" not in _t483 and "日內" in _t483)
+_c483 = "## 10. 期權與大戶持倉\nx\n\n## 11. 開盤預測總結\ny\n"
+_o483, _m483 = render.inject_tables(_c483, {"日內": _t483["日內"]})
+check("v4.8.3：10D 表插到模組 11 標題下面（唔再靠附錄），模型先至引用到方向判斷",
+      "10D" in _o483.split("## 11.")[1] and not _m483)
 print()
 if FAILED:
     print(f"✗ {FAILED} 项失败")
