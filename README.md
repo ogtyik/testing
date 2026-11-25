@@ -508,6 +508,29 @@ python tests/run_all.py     # 4 个离线套件 / 共 318 项断言（解析、�
   - **两种胜率口径都输出（重要）**：`stats_of`＝**落單式**（有入場/止損/目標，≥3 票先至开仓 → 恒指日线上样本极少）；`vote_ledger`＝**逐日方向記帳**（每个有倾向嘅交易日都计，收盘对收盘，同散戶反指同一種統計），按 ≥1/≥2/≥3 票三档给「命中率＋累积点数」，另附每套系统自身嘅逐日数字。表内明写两个口径不可混用。
   - **未做**：缠论线段层（原著特征序列多义，未实现）、日内分钟级信号（本機攞唔到恒指分钟序列，腾讯 mkline 域名解析不通）→ 五系统全部日線級，输出里已写明「日線近似」。
 
+- **v4.8（2026-11-25）**：**簡報結構調整**（用戶指定）。
+  - **三系統技術分析（模組 10）預設退出簡報**：`SYSTEMS_ON` 預設改 0。引擎**保留**做內部用途——日內執行層 10D 嘅四角色仍然靠動量／量價引擎搵 setup。`_INJECT_KEYS` 移除「系統」注入鍵；`MODULE_TITLE_KEYS` 移除該節；prompt 指引標明退用並禁止模型輸出。
+  - **CCASS 核心權重持倉（模組 8）移除**：`CCASS_ON` 預設 0。原因：新學嘅 HKEX 方法攞唔到 CCASS 檔（衍生品條路冇 CCASS、猜嘅 5 條 CCASS 路徑全 404），而舊表單源實測常「無法獲取 CCASS 表單令牌／搜索未返回結果」。
+  - **日內層 10D 方向輸入改做三票多數**：日線動量（20 日回報符號，|r|<0.5% 當觀望）＋恆指裂口＋牛熊重貨區。教訓：頭一版改成「只有日線動量一票決定」之後，最後一日 daily_side=None → 四角色全部零掛單；用戶原設計係「裂口同牛熊**作為方向判斷**」，所以三者應投票而唔係只做標記。⚠️ **日內層統計口徑改變**，之前用三系統 gates 嘅記錄唔能同新口徑混比。
+  - 新增**模組 11 期權與大戶持倉**：`briefing/hkexdata.py`（取數庫層）＋ `briefing/optionspos.py`（報告層，table/digest/appendix）。表格由程序機械產生並注入（`tables["期權"]`），模型只准解讀；Discord 加「🧩 期權與大戶持倉」字段。
+  - **HKEX 採集并入每日簡報**（用戶要求唔另設排程）：`sources.collect_hkex_options()` 喺 `collect_all` 尾段執行，失敗只記 status、唔阻簡報出街。`HKEX_OPT_ON`/`HKEX_OPT_DAYS`/`HKEX_OPT_UNDERLYINGS` 可控。
+  - 新增 8 項測試（三系統唔再注入、期權表要出 ATM IV、要帶三個硬限制、方向性讀法只用「長−短」、注入位置、PROGRAM-BLOCK 標記保留等）。測試 398 → **402 項**。
+- **v4.7.8（2026-11-25）**：HKEX 兩條路落地（用戶要求先做 1 同 2）。
+  - 新增 `scripts/collect_hkex_participant_oi.py`（路 B，真 OI）：拆「Top 10 Exchange Participants' Long / Short Open Interest + Turnover」四張表 → 落 `options_data/hkex/participant_oi.json` → 印逐參與者加減倉。實測 2026-11-16→11-20 週：Top10 長倉 129,739→154,264 張（+18.9%）、佔市場 89.5%→90.4%；Participant 1 長倉 20.65%→**26.98%**（+6.33pp）同短倉 24.97%→**29.38%**（+4.41pp）**同時擴大** → 判讀係倉位規模擴大（做市／對沖），**唔係方向性睇多**。頁面只渲染最新兩週、冇週參數、冇 archive → **唔係歷史庫，要每週向前累積**。
+  - 新增 `scripts/analyze_hkex_iv.py`（路 A）：ATM IV／IV smile／skew／期限結構／跨底層對比／IV 日變化。實測 5 日（2026-11-18→11-24）：恒指 HSI ATM IV **24.62%**（5 日 19.3→24.6，+5.28 點）、恒指期貨期權 PHS 22.97%、小恒指 MHI 21.58%、騰訊 TCH **43.03%**、阿里 ALB **55.26%**（5 日 −12.67 點）。Skew：TCH +1.48（標準口径，put 37／call 22）、ALB +0.19（標準口径）、HSI +4.84／PHS +3.71／MHI +6.74（退化口径，未分 call/put）。
+  - 參考價來源分三級並標明：個股用 `SP` 行、指數用同期貨行（`HSIX6` = 22,371）、PHS 用別名 HSI。加咗**指數參考價互證**：發現 MHI 22,808 vs HSI 22,371 差 **1.95%** → 同一指數嘅期貨唔應該差咁多，即判「口径可疑」（好可能 `X` 唔係近月碼），MHI 嘅 ATM IV／Skew 唔准入結論。
+  - 新增技能 `hkex-derivatives-data`（本機 `Strata working place/`）：兩條可用路、產品碼與行數表、11 欄定義、端點發現方法（robots/sitemap/菜单/檔名模式，唔好猜 URL）、6 條紅線、已否定方案清單。
+  - workflow 加多兩步（而家 14 步）：參與者 OI 採集＋IV 面分析；artifact 收 `hkex-participant.log`/`hkex-iv.log`。
+- **v4.7.7（2026-11-25）**：**HKEX 免費官方衍生品檔打通**（用戶提議 hkex-tools 一路追落去）。
+  - 用戶提議嘅 `hkex-tools` 實測**唔可用**：PyPI 0.0.1 依賴唔存在嘅 `datatime` → 正常安裝失敗；`--no-deps` 裝到後發現佢**唔抓數**、只解析本地 `hsif/hhif/dqe` 定寬檔，而且 `open_file()` 冇 self 參數卻引用 self → 一叫就 NameError。`hkex-filing-scraper` 2.4.3 裝到，但佢打嘅係 `www1.hkexnews.hk`（披露易監管文件），同衍生品 OI 無關。
+  - 改用 **robots.txt／sitemap 發現路徑**（唔再猜 URL）→ 搵到真正入口並實測落得檔：
+    `https://www.hkex.com.hk/eng/market/rm/rm_dcrm/riskdata/srprices/RP006_YYMMDD.zip`
+    每日一份、命名可推、免費。2026-11-24 嗰份 2.96 MB，內含 `_f.raw`（期貨＋指數期權 14,100 行）同 `_o.raw`（個股期權 96,832 行）。產品覆蓋：HSI 恒指期貨與期權 2,092、PSE1 恒指期貨期權 1,922、MHI 小恒指 864、WK1 週度恒指期權 469、HHI/PSE2、PSE3/HSTECH、RMB、MSCI；個股期權 SOM 72,348＋SOM2 18,807＋WSO 2,972 → **騰訊 TCH 1,171 行、阿里 ALB 1,203 行**。
+  - 欄位 11 個：record type／合約代碼／產品碼／產品說明／底層碼／底層說明／貨幣／上期結算價／本期結算價／變動／**隱含波動率**。官方頁寫明「contains day-end settlement price and **implied volatility**」→ **呢個檔冇 OI**（我一度以為最後欄係 OI，用「92% 非整數、範圍 0–826」＋官方說明否定咗）。
+  - 深度（HEAD 探測）：2026-11-24／2026-10-01／2026-07-01／2026-01-02／2025-10-02／2024-01-02 全部 200；2023-01-04 404 → 大約 2024 年起。
+  - 另搵到真正嘅**大戶持倉**數據（免費、伺服器端渲染）：`Market-Data/Statistics/Derivatives-Market/Market-Share-Data-on-HSI-Futures` 含「Top 10 Exchange Participants' **Long Open Interest** (Contracts, End-period)」＋Short OI＋佔市場 OI 比例＋逐參與者占比。2026-11-16→11-20 兩週：Top10 長倉 129,739→154,264 張、佔市場 89.50%→90.40%；Participant 1 長倉 20.65%→**26.98%**、Participant 10 5.34%→3.03%。呢個先係「大戶增減倉」，但只到參與者層級、每週、恒指期貨。
+  - 新增 `scripts/collect_hkex_derivatives.py`（落檔→解壓→解析→按底層過濾→落 JSON；可續跑）。實測兩日：HSI 2,078／PHS 1,922／TCH 1,088／ALB 1,120 個期權系列，IV 中位 恒指 22.8%／騰訊 39.6%／阿里 50.7%。call/put 用**內在價值擬合推導**（官方 File Format 規格檔俾 JS 擋住），輸出標 `cp_basis`，擬合平手就留 None，唔准硬分類。
+  - workflow 加多一步「Collect HKEX official derivatives files」（而家 12 步），artifact 收 `options_data/hkex/` 同 `hkex-files.log`。
 - **v4.7.6（2026-11-25）**：線上期權 artifact 嘅**品質判定**＋**HKEX 報告探測器**。
   - 線上 workflow 確實抓到嘢（BABA 鏈 13 個到期日／1,321 張合約、KWEB 13／672），但**同合約直比之後判定 Yahoo 嘅 OI 唔可用**：AV 2026-11-20 對 `BABA261218P00050000` 報 OI **8,030**，Yahoo 2026-11-25 報 **0**；`P00055000` AV 4,221 vs Yahoo 0。全鏈只有 **5%** 合約有非零 OI。我上一版講「加 --all-expirations 之後 OI 有真值」係錯，已更正。
   - `snapshot_option_chains.py` 加 **OI 覆蓋率健康檢查**（`oi_nonzero_coverage`／`oi_reliable`，<30% 就標記 wall/PCR 為「疑似」並印出直比證據）；修**到期日重複** bug（線上 artifact 見 2026-11-27 出現兩次：預設返回嗰個到期日俾 `--all-expirations` 再加入一次）。

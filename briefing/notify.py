@@ -326,6 +326,11 @@ def _build_embed(md_text: str, date: str, pred: Optional[dict] = None):
         fields.append({"name": "🎯 三系統技術判斷（量價／動量／纏論）＋綜合",
                        "value": val[:900], "inline": False})
         used += 940
+    # v4.8：期權與大戶持倉（HKEX 免費官方數據）
+    m_opt = re.search(r"\*\*期權與大戶持倉：\*\*[^\n]*", md_text)
+    if m_opt:
+        fields.append({"name": "🧩 期權與大戶持倉（HKEX 官方）",
+                       "value": m_opt.group(0).replace("**", "")[:1000]})
     # v4.7：日內執行層（日線 → 5m 切入 → 30m 止損；四角色）
     m_i30 = re.search(r"日內層（[^\n]*）：[^\n]*", md_text)
     if m_i30:

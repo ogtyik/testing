@@ -187,7 +187,15 @@ HSI_TREND_CHART_BARS = int(os.environ.get("HSI_TREND_CHART_BARS", "60"))
 # 注意：这根「长序列」只给 systems.py 用，**不进模型 prompt**（prompt.py 里剔除），
 # 图表仍只用 HSI_HIST_BARS 根，避免把一年叠加图的蜡烛压糊。
 SYSTEMS_HIST_BARS = int(os.environ.get("SYSTEMS_HIST_BARS", "900"))
-SYSTEMS_ON = os.environ.get("SYSTEMS_ON", "1") == "1"
+# v4.8（用戶 2026-11-25）：三系統技術分析唔再入簡報 → 預設關。
+#       引擎本身保留：日內執行層（10D）四角色仍然用佢哋搵 setup。
+SYSTEMS_ON = os.environ.get("SYSTEMS_ON", "0") == "1"
+# v4.8：CCASS 核心權重持倉 → 新方法攞唔到、舊表單源常失敗 → 預設關
+CCASS_ON = os.environ.get("CCASS_ON", "0") == "1"
+# v4.8：HKEX 期權/參與者持倉採集（并入每日簡報跑，唔另設排程）
+HKEX_OPT_ON = os.environ.get("HKEX_OPT_ON", "1") == "1"
+HKEX_OPT_DAYS = int(os.environ.get("HKEX_OPT_DAYS", "3"))
+HKEX_OPT_UNDERLYINGS = os.environ.get("HKEX_OPT_UNDERLYINGS", "HSI,PHS,MHI,TCH,ALB")
 
 # ---------- v4.2：【預測】結構化行 · 用戶要求全面移除 ----------
 # 2026-11-20 用戶：「這個可以不要：【預測】direction=低開; ~-40; intraday=…; ; ; ; ; ; key_signal=…」

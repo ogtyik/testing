@@ -1242,6 +1242,20 @@ def collect_hsi_history(days: int = 8, last_trade_date: Optional[str] = None,
 # --------------------------------------------------------------------------
 # CCASS（best-effort）
 # --------------------------------------------------------------------------
+def collect_hkex_options(days: int = 3, underlyings: str = "HSI,PHS,MHI,TCH,ALB") -> dict:
+    """v4.8：每日簡報順便補 HKEX 期權檔＋參與者持倉（用戶要求唔另設排程）。
+    失敗唔阻住簡報出街 → 只記 status。"""
+    try:
+        from . import hkexdata
+        a = hkexdata.collect_rp006(days=days, underlyings=underlyings)
+        b = hkexdata.collect_participant()
+        st = "ok" if a.get("status") == "ok" and b.get("status") == "ok" else "degraded"
+        return {"status": st, "rp006": a, "participant": b}
+    except Exception as e:  # noqa: BLE001
+        log.warning("HKEX 期權採集失敗：%s", e)
+        return {"status": "error", "note": f"{type(e).__name__}: {e}"}
+
+
 def collect_ccass(date_str: str) -> dict:
     """模块8：CCASS 核心权重持仓（精简版）。
 
@@ -2067,7 +2081,8 @@ def collect_all(briefing_date: dt.date, last_trade_date: str, state: dict) -> di
 
     def _ccass_bg() -> None:
         try:
-            box["ccass"] = collect_ccass(last_trade_date)
+            box["ccass"] = collect_ccass(last_trade_date) if getattr(config, "CCASS_ON", False) \
+        else {"status": "off", "note": "v4.8 起預設關閉（新方法攞唔到、舊表單源常失敗）"}
         except Exception as e:  # noqa: BLE001
             box["ccass"] = {"status": "missing", "note": f"{type(e).__name__}: {e}"}
 
@@ -2121,6 +2136,11 @@ def collect_all(briefing_date: dt.date, last_trade_date: str, state: dict) -> di
             # v4.2：30 分鐘現貨恒指（多週期層）+ 牛熊檔位街貨的歷史快照（輔助層要有历史才講得出胜率）
             "hsi_30m": h30,
             "hsi_5m": h5,
+        # v4.8：HKEX 期權檔＋參與者持倉并入每日採集（用戶要求唔另設排程）
+        "hkex_options": (collect_hkex_options(int(getattr(config, "HKEX_OPT_DAYS", 3)),
+                                             getattr(config, "HKEX_OPT_UNDERLYINGS",
+                                                     "HSI,PHS,MHI,TCH,ALB"))
+                           if getattr(config, "HKEX_OPT_ON", True) else {"status": "off"}),
             "cbbc_bands_hist": bands_hist,
             "cbbc_street": collect_cbbc_street(last_trade_date),
         }
@@ -2131,7 +2151,8 @@ def collect_all(briefing_date: dt.date, last_trade_date: str, state: dict) -> di
         if th.is_alive():
             log.warning("CCASS 仍在執行，以 daemon 線程帶離（不阻塞進程退出）")
     # v2：CCASS 逐日差分（信号来源）
-    data["ccass_diff"] = ccass_diff(data.get("ccass") or {}, state.get("ccass_prev"))
+    data["ccass_diff"] = (ccass_diff(data.get("ccass") or {}, state.get("ccass_prev"))
+                          if getattr(config, "CCASS_ON", False) else {"status": "off"})
     # v3.6：杠反 ETF 散户代理（份额差分依赖上一次快照）
     data["li_etf"] = collect_li_etfs(state.get("li_etf_prev"))
     if (data["li_etf"] or {}).get("snapshot", {}).get("units"):

@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 import time
@@ -103,13 +104,59 @@ def try_report_files() -> None:
 
 
 def try_pypi_pkgs() -> None:
-    """線上再試一次 openhkex / hkex-tools（本機俾代理干預）。"""
+    """線上再試 PyPI 包（本機俾代理/SSL 干預）。重點唔係包本身，係**抽出佢用開嘅 HKEX API 端點**
+    再逐個直測——呢個先至係 hkex-filing-scraper 「直接打未公開 JSON API」思路嘅可用產出。"""
     import subprocess
-    for pkg in ("openhkex", "hkex-tools"):
+
+    pkgs = ("openhkex", "hkex-tools", "hkex-filing-scraper", "hkexscraper")
+    for pkg in pkgs:
         r = subprocess.run([sys.executable, "-m", "pip", "install", "--no-deps", pkg],
                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
-        ok = "Successfully installed" in (r.stdout or "") or "already satisfied" in (r.stdout or "")
-        row(f"pip install {pkg}", ok, ((r.stdout or r.stderr or "").strip().splitlines() or [""])[-1][:90])
+        out = (r.stdout or "") + (r.stderr or "")
+        ok = "Successfully installed" in out or "already satisfied" in out
+        row(f"pip install {pkg}", ok, out.strip().splitlines()[-1][:90] if out.strip() else "")
+
+    print("\n  【3b】從已裝包抽出 HKEX API 端點，再逐個直測")
+    import glob
+    import inspect
+    import site
+
+    roots = [site.getsitepackages()[0]] if site.getsitepackages() else []
+    needles = ("hkex", "filing", "scraper", "open_hkex", "openhkex")
+    pyfiles: list[str] = []
+    for rt in roots:
+        for pkg in ("hkex_scraper", "hkexfiling", "hkex_filing_scraper", "openhkex", "hkex"):
+            pyfiles += glob.glob(os.path.join(rt, pkg, "**", "*.py"), recursive=True)
+            pyfiles += glob.glob(os.path.join(rt, pkg + "*.py"))
+    urls: set[str] = set()
+    for f in pyfiles:
+        try:
+            txt = open(f, encoding="utf-8", errors="replace").read()
+        except Exception:  # noqa: BLE001
+            continue
+        for u in re.findall(r"https?://[A-Za-z0-9._/\-?=&%{}]+", txt):
+            if "hkex" in u.lower():
+                urls.add(u)
+    if not pyfiles:
+        print("    （冇裝到任何 HKEX 包 → 抽唔到端點）")
+    elif not urls:
+        print(f"    裝到 {len(pyfiles)} 個 .py 但抽唔到 HKEX URL")
+    else:
+        print(f"    抽到 {len(urls)} 個 HKEX URL（首 25）：")
+        for u in sorted(urls)[:25]:
+            print("     ", u[:120])
+        # 將含 api/gateway/json/data 嘅端點實際打一次
+        cand = [u for u in urls if re.search(r"(?i)(api|gateway|json|query|data|search)", u)][:12]
+        print(f"\n    直測其中 {len(cand)} 個 API 型端點：")
+        for u in cand:
+            u2 = re.sub(r"\{[^}]*\}", "", u).rstrip("?&=")
+            r = get(u2, 25, stream_head=True)
+            if r is None:
+                row(f"API {u2[:56]}", False, "連線失敗")
+                continue
+            ct = r.headers.get("content-type", "")
+            row(f"API {u2[:56]}", r.status_code == 200, f"http={r.status_code} {ct[:28]}")
+            time.sleep(0.6)
 
 
 def main() -> int:

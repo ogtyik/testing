@@ -1122,10 +1122,42 @@ check("build_tables 多出「系統」一張表（舊版模組 10 根本冇程�
 _c41 = ("## 10. 三系統技術判斷（量價／動量／纏論）＋綜合\n正文解讀。\n\n"
         "## 11. 開盤預測總結\nx\n")
 _out41, _miss41 = render.inject_tables(_c41, {"系統": _tabs41["系統"]})
-check("三系統表插到「## 10. 三系統技術判斷…」標題下面（注入鍵對到新標題）",
-      "10A" in _out41 and not _miss41)
+# v4.8（用戶 2026-11-25）：三系統技術分析退用 → 注入鍵改做「期權與大戶持倉」。
+check("v4.8：三系統表唔再注入（SYSTEMS_ON 預設關 → build_tables 唔出「系統」表）",
+      "系統" not in render._INJECT_KEYS)
+_op41 = {"status": "ok",
+         "iv": {"by_underlying": {"TCH": {"ref_src": "SP 行",
+                                          "series": [{"date": "2026-11-24", "n": 1088, "ref": 344.0,
+                                                     "atm": 43.03, "skew": 1.48,
+                                                     "skew_basis": "標準（put 37／call 22）",
+                                                     "cp_known": 1088}]}},
+                "warnings": []},
+         "participant": {"status": "ok", "weeks": ["Nov 9 2026 → Nov 13 2026",
+                                                   "Nov 16 2026 → Nov 20 2026"],
+                         "n_weeks_stored": 2,
+                         "tables": {"long_oi": {"total": [129739, 154264],
+                                                "pct_of_market": [89.5, 90.4],
+                                                "moves": {"Participant 1": {"from": 20.65, "to": 26.98,
+                                                                           "delta_pp": 6.33}}},
+                                    "short_oi": {"total": [127646, 151448],
+                                                 "pct_of_market": [88.06, 88.75],
+                                                 "moves": {"Participant 1": {"from": 24.97, "to": 29.38,
+                                                                            "delta_pp": 4.41}}}},
+                         "spread_change": {"Participant 1": 1.92}},
+         "iv_dates": ["2026-11-24"]}
+_tabs_op = render.build_tables(dict(_d41b, options_pos=_op41))
+check("v4.8：build_tables 要多出「期權」一張表",
+      "期權" in _tabs_op and "ATM IV" in _tabs_op["期權"])
+check("v4.8：期權表要帶住三個硬限制（匿名／每週／只恒指期貨），唔准只俾數字",
+      "匿名" in _tabs_op.get("期權", "") and "每週" in _tabs_op.get("期權", ""))
+check("v4.8：方向性讀法只用「長−短」欄，並寫明同時擴大唔係方向",
+      "長−短" in _tabs_op.get("期權", "") and "同時" in _tabs_op.get("期權", ""))
+_c41b = ("## 10. 期權與大戶持倉\n正文解讀。\n\n## 11. 開盤預測總結\nx\n")
+_out41b, _miss41b = render.inject_tables(_c41b, {"期權": _tabs_op["期權"]})
+check("v4.8：期權表插到「## 10. 期權與大戶持倉」標題下面",
+      "ATM IV" in _out41b and not _miss41b)
 check("注入塊照舊帶 PROGRAM-BLOCK 標記（Discord 摘要會切走證據段）",
-      render._PROG_BEGIN in _out41 and render._PROG_END in _out41)
+      render._PROG_BEGIN in _out41b and render._PROG_END in _out41b)
 _md41 = _out41 + "\n\n" + _apx41
 _e41 = _notify0._build_embed(_md41, "2026-11-20")
 check("Discord embed 有多一個三系統字段（今日判斷＋實盤累計）",

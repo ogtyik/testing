@@ -223,6 +223,17 @@ def build_tables(data: dict) -> dict[str, str]:
             tables["CCASS"] = ("\n".join(crows)
                                + "\n\n> " + (cd.get("note") or "本期無差分，僅靜態快照") + _CCASS_GLOSS)
 
+    # ---- 模块 11（v4.8）：期權與大戶持倉（HKEX 免費官方數據）----
+    # 表格由 hkexdata/optionspos 機械產生；模型只准解讀，不得改寫數字。
+    op = data.get("options_pos") or {}
+    if op:
+        try:
+            from . import optionspos as _op
+            tables["期權"] = _op.table(op)
+        except Exception:  # noqa: BLE001
+            log.exception("期權持倉表格產生失敗（該節會標『表格生成失敗』而非留空）")
+            tables["期權"] = "> ⚠️ 期權與大戶持倉表格生成失敗，本期該節數字不可信。"
+
     # ---- 模块 11：开盘路径判定的程序侧输入（高開低走/低開高走这类反转要靠这些） ----
     dv = data.get("derived") or {}
     if dv:
@@ -369,8 +380,8 @@ def strip_program_blocks(text: str) -> str:
 
 # 模块关键词 → 注入位置（按 ## 标题匹配）
 _INJECT_KEYS = [("美股", ["隔夜", "美股"]), ("夜期", ["夜期", "期指"]), ("南向", ["南向"]),
-                ("ADR", ["ADR"]), ("板塊", ["權重", "板塊"]), ("CCASS", ["CCASS"]),
-                ("系統", ["三系統", "技術判斷"]),  # v4.3：VCP／雙均線退用 → 三系統＋綜合
+                ("ADR", ["ADR"]), ("板塊", ["權重", "板塊"]),
+                ("期權", ["期權", "持倉"]),  # v4.8：三系統/CCASS 退用 → 期權與大戶持倉
                 ("預測", ["開盤預測", "預測總結"])]
 
 

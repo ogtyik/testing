@@ -105,6 +105,30 @@ jobs:
           python scripts/probe_hkex_reports.py > hkex-probe.log 2>&1 || true
           sed -n '1,120p' hkex-probe.log
 
+      - name: Collect HKEX official derivatives files (HSI / Tencent / Alibaba)
+        continue-on-error: true
+        run: |
+          # 2026-11-25 實測打通：HKEX 每日檔 RP006_YYMMDD.zip（命名可推、免費、唔使 key）
+          # 內含每行使價嘅結算價＋隱含波動率，覆蓋恒指期貨期權(PSE1/HSI/MHI/WK1)＋個股期權(TCH/ALB)
+          # ⚠️ 呢個檔冇 OI；要 per-strike 持倉量只能付费或券商 API
+          python scripts/collect_hkex_derivatives.py --days 3 --underlyings HSI,PHS,TCH,ALB,MHI \
+            > hkex-files.log 2>&1 || true
+          tail -30 hkex-files.log
+
+      - name: Collect HKEX participant open interest (weekly, real OI)
+        continue-on-error: true
+        run: |
+          # 路 B：Top 10 參與者長/短倉 OI（真 OI、免費、伺服器端渲染）
+          # 頁面只渲染最新兩週 → 要每週跑先至接成連續序列
+          python scripts/collect_hkex_participant_oi.py > hkex-participant.log 2>&1 || true
+          tail -40 hkex-participant.log
+
+      - name: Analyse HKEX option IV surface
+        continue-on-error: true
+        run: |
+          python scripts/analyze_hkex_iv.py --days 10 > hkex-iv.log 2>&1 || true
+          tail -45 hkex-iv.log
+
       - name: Snapshot current option chains (Yahoo, no key needed)
         id: snap
         continue-on-error: true
@@ -174,6 +198,9 @@ jobs:
             options_data/
             probe.log
             hkex-probe.log
+            hkex-files.log
+            hkex-participant.log
+            hkex-iv.log
             snapshot.log
           if-no-files-found: warn
           retention-days: 30

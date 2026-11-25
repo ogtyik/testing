@@ -40,7 +40,8 @@ try:
 except ImportError:  # 未装 python-dotenv 时退化为「只读系统环境变量」，不阻断运行
     load_dotenv = None
 
-from briefing import config, derived, intraday, llm, predict, prompt, render, sources, systems, timing, verify
+from briefing import (config, derived, intraday, llm, optionspos, predict, prompt,
+                     render, sources, systems, timing, verify)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("main")
@@ -230,9 +231,8 @@ MODULE_TITLE_KEYS = [
     ("南向資金", ["南向"]),
     ("權重板塊速覽", ["權重", "板塊"]),
     ("港股今日焦點", ["焦點"]),
-    ("CCASS 持倉變動", ["CCASS"]),
     ("牛熊證街貨分布", ["牛熊"]),
-    ("三系統技術判斷", ["三系統"]),
+    ("期權與大戶持倉", ["期權", "持倉"]),
     ("開盤預測總結", ["預測總結", "開盤預測"]),
 ]
 
@@ -399,7 +399,7 @@ def main() -> int:
     #     角色：動量順做（主）／獵人A順做／獵人B順做／獵人B反做（參考）。
     #     方向判斷同時參考「恆指裂口」與「最近牛熊重貨區攻擊方向」（用戶 2026-11-24 指定）。
     #     30m 取不到就整段降級（10D 寫「本期不可用」）；5m 取不到則降級用 30m 做切入層並標明。
-    if getattr(config, "SYSTEMS_ON", True) and getattr(config, "HSI30_ON", True):
+    if getattr(config, "HSI30_ON", True):   # v4.8：日內層唔再綁 SYSTEMS_ON（三系統展示已關，10D 要照跑）
         try:
             res30 = intraday.analyze(data, data.get("systems"))
             data["intraday"] = res30
@@ -422,6 +422,16 @@ def main() -> int:
             log.exception("多週期層計算異常（不阻斷發稿）")
             data["intraday"] = {"status": "error", "note": f"{type(e).__name__}: {e}"}
             data["intraday_appendix"] = ""
+
+    # v4.8：模組 11 期權與大戶持倉（HKEX 免費官方數據；缺檔就明確講缺，唔扮有）
+    try:
+        _op = optionspos.analyze(data)
+        data["options_pos"] = _op
+        data["options_pos_appendix"] = optionspos.appendix(_op)
+    except Exception as e:  # noqa: BLE001
+        log.exception("期權與大戶持倉模組異常（不阻斷發稿）")
+        data["options_pos"] = {"status": "error", "note": f"{type(e).__name__}: {e}"}
+        data["options_pos_appendix"] = ""
 
     # 3. 生成
     out_dir = config.OUTPUT_DIR / today.isoformat()

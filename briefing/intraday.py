@@ -414,19 +414,37 @@ def p5_params(overrides: Optional[dict] = None) -> dict:
 # --------------------------------------------------------------------------
 # 當日方向：日線表決 ＋ 裂口 ＋ 牛熊重貨區（用戶要求三者都要參與方向判斷）
 # --------------------------------------------------------------------------
-def day_direction(sd: str, gates: dict, gap_rec: Optional[dict], cbbc: Optional[dict]) -> dict:
-    """淨表決 = 日線三系統方向加總；輔助線只做加權/標記，唔強行覆蓋日線。"""
-    net = 0
-    votes = {}
-    for nm in SYSTEM_NAMES:
-        s5 = ((gates.get(sd) or {}).get(nm) or {}).get("side")
-        v = 1 if s5 == "做多" else (-1 if s5 == "做空" else 0)
-        votes[nm] = s5 or "觀望"
-        net += v
-    d_side = "做多" if net > 0 else ("做空" if net < 0 else None)
+def daily_momentum_side(bars: list[dict], i: int, n: int = 20, dead: float = 0.005) -> Optional[str]:
+    """日線動量方向（用戶 2026-11-25 定案：日內層方向改食「日線動量＋裂口＋牛熊重貨區」）。
+
+    口徑：用第 i 根**之前**（含 i）嘅 n 個交易日收市價變化；|變化| < dead 當觀望（唔硬表態）。
+    只用 bars[0..i] → 無前視。呢度唔用任何指標，就係最簡單嘅同向動量符號。
+    """
+    if i - n < 0 or i >= len(bars):
+        return None
+    c0, c1 = bars[i - n].get("close"), bars[i].get("close")
+    if not c0 or not c1:
+        return None
+    r = c1 / c0 - 1.0
+    if abs(r) < dead:
+        return None
+    return "做多" if r > 0 else "做空"
+
+
+def day_direction(sd: str, gates: dict, gap_rec: Optional[dict], cbbc: Optional[dict],
+                  mom_side: Optional[str] = None) -> dict:
+    """方向輸入 = 日線動量 ＋ 裂口 ＋ 牛熊重貨區（v4.8：唔再食三系統 gates）。
+
+    淨表決只由「日線動量」一票決定主方向；裂口同牛熊只做確認/背離標記，
+    唔強行覆蓋 —— 呢個同之前嘅紀律一致，只係把第一票由「三系統加總」換成「日線動量」。
+    """
     g_side = (gap_rec or {}).get("side") if (gap_rec or {}).get("gap") else None
     c_side = (cbbc or {}).get("side")
-    agree = sum(1 for x in (d_side, g_side, c_side) if x and x == d_side)
+    # 三票多數：日線動量／裂口／牛熊重貨區。任何一票缺資料就唔投票（唔准默認投贊成）。
+    votes = {"日線動量": mom_side or "觀望", "裂口": g_side or "觀望", "牛熊重貨區": c_side or "觀望"}
+    net = sum(1 if x == "做多" else (-1 if x == "做空" else 0) for x in (mom_side, g_side, c_side))
+    d_side = "做多" if net > 0 else ("做空" if net < 0 else None)
+    agree = sum(1 for x in (mom_side, g_side, c_side) if x and x == d_side)
     return {"daily_side": d_side, "daily_net": net, "votes": votes,
             "gap_side": g_side, "cbbc_side": c_side,
             "agree_with_daily": agree, "n_inputs": sum(1 for x in (d_side, g_side, c_side) if x),
@@ -437,7 +455,8 @@ def day_direction(sd: str, gates: dict, gap_rec: Optional[dict], cbbc: Optional[
 # 角色式走前重放：盤前（用上一交易日收市前嘅資料）出當日掛單 → 日內成交 → 觸發後管理
 # --------------------------------------------------------------------------
 def walk_roles(b5: list[dict], s5: dict, cx5: S.Ctx, cx30: S.Ctx, s30: dict,
-               gates: dict, gaps_by_day: dict, cbbc_by_day: dict, p: dict) -> dict:
+               gates: dict, gaps_by_day: dict, cbbc_by_day: dict, p: dict,
+               mom_by_day: Optional[dict] = None) -> dict:
     """每個角色每個交易日最多一張掛單；掛單只當日有效；觸發後可跨日持有到目標或止損。
 
     前視保護：第 d 日嘅掛單只用 date < d 嘅分鐘線（5m 與 30m 都是）＋ date < d 嘅日線。
@@ -453,7 +472,8 @@ def walk_roles(b5: list[dict], s5: dict, cx5: S.Ctx, cx30: S.Ctx, s30: dict,
         prev5 = [d for d in s5 if d < sd]
         prev30 = [d for d in s30 if d < sd]
         dg = gates.get(sd) or {}
-        dd = day_direction(sd, gates, gaps_by_day.get(sd), cbbc_by_day.get(sd))
+        dd = day_direction(sd, gates, gaps_by_day.get(sd), cbbc_by_day.get(sd),
+                             (mom_by_day or {}).get(sd))
         pend: dict[str, dict] = {}
         if prev5 and prev30:
             i5 = s5[prev5[-1]][-1]
@@ -601,6 +621,11 @@ def analyze(data: dict, sys_res: Optional[dict] = None) -> dict:
     d_cx = S.Ctx(d_bars, S.P)
     order = sorted(s5)
     gates = daily_gate(d_bars, d_cx, order)
+    _didx = {b["date"]: k for k, b in enumerate(d_bars)}
+    mom_by_day = {sd: daily_momentum_side(d_bars, _didx.get(sd, -1),
+                                            int(p30.get("mom_n", 20)),
+                                            float(p30.get("mom_dead", 0.005)))
+                  for sd in order}
     gaps = gap_records(bars30, s30, p30)
     gaps_by_day = {g["date"]: g for g in gaps}
     bands_hist = data.get("cbbc_bands_hist") or {}
