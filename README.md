@@ -508,6 +508,17 @@ python tests/run_all.py     # 4 个离线套件 / 共 318 项断言（解析、�
   - **两种胜率口径都输出（重要）**：`stats_of`＝**落單式**（有入場/止損/目標，≥3 票先至开仓 → 恒指日线上样本极少）；`vote_ledger`＝**逐日方向記帳**（每个有倾向嘅交易日都计，收盘对收盘，同散戶反指同一種統計），按 ≥1/≥2/≥3 票三档给「命中率＋累积点数」，另附每套系统自身嘅逐日数字。表内明写两个口径不可混用。
   - **未做**：缠论线段层（原著特征序列多义，未实现）、日内分钟级信号（本機攞唔到恒指分钟序列，腾讯 mkline 域名解析不通）→ 五系统全部日線級，输出里已写明「日線近似」。
 
+- **v4.7.5（2026-11-25）**：**獨立期權數據 workflow**（用戶要求先線上跑一次）。
+  - 新增 `.github/workflows/options-fetch.yml`（10 步、`workflow_dispatch` 7 個輸入）：探測源 → **每日 snapshot 當前期權鏈**（Yahoo，唔使 key）→ 有 `ALPHAVANTAGE_KEY` 就補歷史 PCR／Volume-OI／鏈 → 摘要 → artifact → **commit 返 `options_data/`** 使下次可續跑。免費層 25 次/日 → `--max-calls` 預設 20。
+  - 新增 `scripts/snapshot_option_chains.py`：抓鏈並算 PCR(OI)／PCR(vol)／call wall／put wall／top5 行使價／到牆距離；按日期去重可重跑。
+  - **實測更正（我頭一版判錯）**：Yahoo v7 預設只返回**最近一個到期日**，而嗰個係最新週權、OI 未落數 → 睇落 73 張合約得 1 張非零，我一度誤判「OI 欄位已廢」。加 `--all-expirations` 逐個到期日抓之後 OI 有真值：BABA call 2,277／put 4,092、PCR(OI) **1.80**、call wall 270（+218%）、put wall 25（−70%）。腳本保留 OI 健康檢查：全部 0 就標 `oi_available=false` 並留 null，**唔准把 0 當真持倉**。
+  - `fetch_options_history.py` 加 `--max-calls`/`--outdir`（呼叫預算用盡會印「由邊日續」）；`backtest_options_effect.py` 加 `--datadir` 並支援讀自己 snapshot 累積嘅序列（日數唔夠 20/60 日前瞻時明確拒絕出結論）。
+  - 本機網絡測試期間被干預（Yahoo v8 返 403、連線被重置）→ 最終驗證要靠線上跑。
+- **v4.7.4（2026-11-25）**：**恒指期貨持倉量回測** ＋ **期權回測管線**（用戶要求）。
+  - 新增 `scripts/backtest_futures_oi.py`：ΔOI 1/5/20 日、四象限（升市增倉／升市減倉／跌市增倉／跌市減倉）、ΔOI 五分位、IC(Spearman)，前瞻 1/7/20/60 個交易日；重疊窗口用 **block bootstrap** 算 CI。結果（2021-03-12→2026-11-19，1,398 日）：**全部 |IC| ≤ 0.035、五分位唔單調、組別差異全跨零** → 持倉量唔適合做恒指方向訊號。「跌市增倉」7/20 日方向一致（−0.22%／−0.58%）但 n=437、σ=6.4%，偵測 0.5pp 需 ~1,280 觀測 → 統計功率不足。
+  - 新增 `scripts/fetch_options_history.py`（Alpha Vantage 日頻 PCR 2008+、Volume/OI 比、指定日完整期權鏈；可續跑、缺日記 null）與 `scripts/backtest_options_effect.py`（PCR 水平／變化／z、V-OI、call wall／put wall 距離 → 前瞻 1/7/20/60 日，同一套 block bootstrap 紀律）。冒煙測試：BABA／KWEB 各 2,513 日價格已備，缺期權檔時明確報缺、唔冒充。
+  - 新增 `scripts/probe_options_sources.py`：實測確認 Yahoo 對 `^HSI`/`0700.HK`/`9988.HK`/`TCEHY` 全部 **0 個到期日**（http 200＋crumb 有效）→ Yahoo 冇港股期權；Alpha Vantage 只支持美股（`0700.HK` 回 Invalid symbol）；妙想／東方財富冇 HKEX 期權序列。
+  - 確認每日 workflow **冇抓任何期權數據**（`health.json`/`data.json` 無期權鍵）。
 - **v4.7.3（2026-11-24）**：修**30m 止損地板用法 bug**（用戶指出線上張單「止損 22,865 唔係前高、離好遠」而發現）。
   - 舊寫法把地板當**候選過濾**（`price > entry + floor`）→ 最近嘅結構高點（離 entry 41–50 點、略細於 0.6×ATR30=56.8）被剔走，跳去 478 點之外嘅下一個高點 → 一單風險 23,900 港元/張。
   - 改成：先揀**最近**結構位；距離不足地板就**推到 entry±floor**；最近結構位超過 `stop_cap_atr=2.0`×ATR30 → **明確拒絕**並計入新欄「止損太遠被拒」（拒絕要見帳，唔准同「無結構位」混做一堆）。
