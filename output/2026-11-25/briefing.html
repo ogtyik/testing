@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>港股盤前簡報 2026-11-25</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<script>if(!window.echarts){document.write('<scr'+'ipt src="https://registry.npmmirror.com/echarts/5/files/dist/echarts.min.js"><\/scr'+'ipt>');}</script>
+<script>if(!window.echarts){document.write('<scr'+'ipt src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.1/echarts.min.js"><\/scr'+'ipt>');}</script>
+<style>
+  body { font-family: -apple-system, "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif; margin: 0; background: #F9FAFB; color: #111827; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 22px; }
+  .charts { display: flex; flex-wrap: wrap; gap: 16px; margin: 20px 0; }
+  .chart-box { background: #fff; border: 1px solid #E5E7EB; border-radius: 8px; padding: 8px; flex: 1 1 46%; min-width: 340px; }
+  .chart-box h3 { font-size: 14px; margin: 6px 10px; color: #374151; }
+  .chart { width: 100%; height: 420px; }
+  .chart-box.wide { flex: 1 1 100%; }
+  .chart.tall { height: 520px; }
+  .briefing { background: #fff; border: 1px solid #E5E7EB; border-radius: 8px; padding: 16px 24px; line-height: 1.75; }
+  .briefing h2 { font-size: 18px; margin: 20px 0 8px; border-left: 4px solid #2563EB; padding-left: 10px; }
+  .briefing h3 { font-size: 15px; }
+  .briefing pre { background: #F3F4F6; padding: 10px 14px; border-radius: 6px; overflow-x: auto; }
+  .briefing code { background: #F3F4F6; padding: 1px 5px; border-radius: 4px; }
+  .briefing table { border-collapse: collapse; margin: 10px 0; font-size: 13px; width: 100%; }
+  .briefing th, .briefing td { border: 1px solid #E5E7EB; padding: 6px 8px; text-align: right; }
+  .briefing th:first-child, .briefing td:first-child { text-align: left; }
+  .briefing blockquote { margin: 0; padding: 4px 14px; border-left: 4px solid #D1D5DB; color: #6B7280; }
+  .note { color: #6B7280; font-size: 13px; }
+  .cerr { color: #B91C1C; font-size: 13px; padding: 16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>每日港股盤前簡報（2026-11-25 採集，預測 2026-11-26 交易日）</h1>
+  <p class="note">數據時點：港股 2026-11-24 收盤 ｜ 美股收市 Nov 24 04:54PM EST ｜ 採集 2026-11-25 05:14 UTC ｜ 採集時窗 intraday ｜ 預測對應交易日 2026-11-26 ｜ 生成：NVIDIA nemotron-3-ultra-550b-a55b</p>
+  <div class="charts">
+    <div class="chart-box wide"><h3>恒指日 K（約一年，陰陽燭）× 牛熊證街貨檔位：橫線＝收回價區間（線粗＝街貨多，口徑為「相對期指張數」），加粗虛線＝離現貨最近的街貨前三重貨帶＝攻擊目標；可拖動下方滑塊或滾輪放大看每一根</h3><div id="chart_overlay" class="chart tall"></div><p class="note">蠟燭圖＝恒指日 K（共 260 根，約一年；預設顯示最近 120 根，漲＝空心、跌＝實心；下方滑塊或滾輪可拉回整年看每一根）； 橫線＝**只画該側張數前三的重貨檔與攻擊目標（共 6 條）**，其餘 14 檔不画線：一年尺度下 100 點的檔位在圖上只隔約 6.1 像素，線多會互相壓字、也糊住蠟燭上的數字（要全画設 HSI_OVERLAY_LINE_MODE=all）； 底色帶＝該側張數前三的重貨帶（帶高約 140 點，該側最厚的一塊底色更深並有描邊）； 圖中因位置太近只画線未標字的档位：牛 21800-21899（1,205 張）； 牛證攻擊目標 21900-21999（1,245 張，距現貨 -231 點，回落至此易殺牛）； 熊證攻擊目標 22800-22899（646 張，距現貨 +669 點，上破至此易殺熊）； 牛證線（由高到低，張數）：22,100/122 · 22,000/20 · 21,900/1,245 · 21,800/1,205 · 21,700/616 · 21,600/508 · 21,500/750 · 21,400/187 · 21,300/150 · 21,200/63；熊證線（由高到低，張數）：23,700/25 · 23,600/194 · 23,500/308 · 23,400/52 · 23,300/17 · 23,200/758 · 23,100/70 · 23,000/98 · 22,900/25 · 22,800/646。 街貨口徑＝**相對期指張數**（按恒指期貨合約歸一，唔係牛熊證實際張數；恒生官網口徑）；數據為收市後 T+1 披露（數據日 2026-11-24），全场占比 牛證 46.7% : 熊證 53.3%（數據日期 2026-11-24 收市後）。位置描述只说明「哪边离得近」，不构成方向预测。</p></div>
+    <div class="chart-box"><h3>恒指牛熊證街貨分布（收回價指數區間 高→低，牛藍/熊紅）</h3><div id="chart_street" class="chart"></div></div>
+    <div class="chart-box"><h3>恒指 / 恒生科技收盤走勢（期現基差見圖內註記，只有最新一期）</h3><div id="chart_trend" class="chart"></div></div>
+    <div class="chart-box"><h3>ADR 折溢價：常規盤 vs 延展時段（口徑見表內標注）</h3><div id="chart_adr" class="chart"></div></div>
+    <div class="chart-box"><h3>美股七巨頭：常規盤漲幅 vs 延展時段漲幅</h3><div id="chart_ah" class="chart"></div></div>
+    <div class="chart-box"><h3>南向資金逐日淨買入（合計；零軸以上=淨流入，以下=淨流出）</h3><div id="chart_south" class="chart"></div></div>
+    <div class="chart-box"><h3>恒指牛熊街貨六日趨勢（舊→新；牛藍/熊紅，判殺牛/殺熊擁擠方向）</h3><div id="chart_cbbc6" class="chart"></div></div>
+    <div class="chart-box"><h3>恒指逐日「開盤跳空」vs「收盤較開盤」（反轉判定口徑：跳空方向與日內方向相反，且兩者幅度均 &gt;30 點）</h3><div id="chart_path" class="chart"></div></div>
+    <div class="chart-box wide"><h3>三系統＋綜合累積贏輸點數（走前式重放，恒指點數；線在零軸以上=累計攞贏、以下=累計蝕。口徑與樣本窗見圖內標注）</h3><div id="chart_sys" class="chart tall"></div></div>
+  </div>
+  <div class="briefing">
+<h2>1. 隔夜美股盤後分析</h2>
+
+<!-- auto table marker -->
+<table><thead><tr><th>品種</th><th>常規盤收盤</th><th>漲跌</th><th>漲跌幅</th><th>盤後最新</th><th>盤後漲跌幅</th><th>盤後時點(ET)</th></tr></thead><tbody>
+<tr><td>道瓊斯</td><td>50,018.70</td><td>423.39</td><td>+0.85%</td><td>指數無盤後報價</td><td>—</td><td>Nov 24 04:54PM EST</td></tr>
+<tr><td>標普500</td><td>7,201.09</td><td>-36.08</td><td>-0.50%</td><td>指數無盤後報價</td><td>—</td><td>Nov 24 04:54PM EST</td></tr>
+<tr><td>納斯達克</td><td>23,733.54</td><td>-356.02</td><td>-1.48%</td><td>指數無盤後報價</td><td>—</td><td>Nov 24 05:16PM EST</td></tr>
+<tr><td>NVDA</td><td>155.38</td><td>-9.67</td><td>-5.86%</td><td>151.95</td><td>-2.21%</td><td>Nov 24 07:59PM EST</td></tr>
+<tr><td>AAPL</td><td>354.07</td><td>4.99</td><td>+1.43%</td><td>353.88</td><td>-0.05%</td><td>Nov 24 07:59PM EST</td></tr>
+<tr><td>MSFT</td><td>496.13</td><td>3.63</td><td>+0.74%</td><td>495.30</td><td>-0.17%</td><td>Nov 24 07:59PM EST</td></tr>
+<tr><td>GOOGL</td><td>279.05</td><td>-3.05</td><td>-1.08%</td><td>278.89</td><td>-0.06%</td><td>Nov 24 07:59PM EST</td></tr>
+<tr><td>AMZN</td><td>252.29</td><td>-3.10</td><td>-1.21%</td><td>251.50</td><td>-0.31%</td><td>Nov 24 07:59PM EST</td></tr>
+<tr><td>META</td><td>589.82</td><td>-7.78</td><td>-1.30%</td><td>587.00</td><td>-0.48%</td><td>Nov 24 07:59PM EST</td></tr>
+<tr><td>TSLA</td><td>384.68</td><td>-0.78</td><td>-0.20%</td><td>383.52</td><td>-0.30%</td><td>Nov 24 07:59PM EST</td></tr>
+<tr><td>板塊:科技</td><td>157.09</td><td>-5.29</td><td>-3.26%</td><td>156.07</td><td>-0.65%</td><td>Nov 24 07:55PM EST</td></tr>
+<tr><td>板塊:金融</td><td>56.11</td><td>0.46</td><td>+0.83%</td><td>56.00</td><td>-0.20%</td><td>Nov 24 07:59PM EST</td></tr>
+<tr><td>板塊:能源</td><td>60.45</td><td>0.58</td><td>+0.97%</td><td>60.45</td><td>+0.00%</td><td>Nov 24 07:59PM EST</td></tr>
+<tr><td>板塊:可選消費</td><td>117.72</td><td>0.79</td><td>+0.68%</td><td>117.45</td><td>-0.23%</td><td>Nov 24 07:58PM EST</td></tr>
+<tr><td>板塊:工業</td><td>161.61</td><td>-0.86</td><td>-0.53%</td><td>162.14</td><td>+0.33%</td><td>Nov 24 07:53PM EST</td></tr>
+<tr><td>板塊:必需消費</td><td>91.88</td><td>1.50</td><td>+1.66%</td><td>91.83</td><td>-0.06%</td><td>Nov 24 07:58PM EST</td></tr>
+<tr><td>板塊:公用事業</td><td>43.40</td><td>0.08</td><td>+0.18%</td><td>43.40</td><td>+0.00%</td><td>Nov 24 07:51PM EST</td></tr>
+<tr><td>板塊:醫療保健</td><td>184.72</td><td>5.30</td><td>+2.95%</td><td>184.68</td><td>-0.02%</td><td>Nov 24 07:59PM EST</td></tr>
+<tr><td>板塊:材料</td><td>50.17</td><td>0.27</td><td>+0.54%</td><td>50.35</td><td>+0.36%</td><td>Nov 24 07:59PM EST</td></tr>
+<tr><td><strong>標普500期貨（ES）</strong>（連續報價，覆蓋盤后與亞洲時段）</td><td>7,159.75</td><td>-57.75</td><td>-0.80%</td><td>不適用（本身就是連續價）</td><td>—</td><td>2026-11-25 13:12:38（北京時間）</td></tr>
+<tr><td><strong>納指100期貨（NQ）</strong>（連續報價，覆蓋盤后與亞洲時段）</td><td>25,928.16</td><td>-347.59</td><td>-1.32%</td><td>不適用（本身就是連續價）</td><td>—</td><td>2026-11-25 13:12:36（北京時間）</td></tr>
+<tr><td><strong>道瓊斯期貨（YM）</strong>（連續報價，覆蓋盤后與亞洲時段）</td><td>49,814.78</td><td>-246.22</td><td>-0.49%</td><td>不適用（本身就是連續價）</td><td>—</td><td>2026-11-25 13:12:32（北京時間）</td></tr>
+<tr><td><strong>VIX 期貨（VX）</strong>（連續報價，覆蓋盤后與亞洲時段）</td><td>24.71</td><td>0.73</td><td>+3.05%</td><td>不適用（本身就是連續價）</td><td>—</td><td>2026-11-25 13:12:13（北京時間）</td></tr>
+<tr><td><strong>富時A50期貨（A50）</strong>（連續報價，覆蓋盤后與亞洲時段）</td><td>12,433.36</td><td>-167.64</td><td>-1.33%</td><td>不適用（本身就是連續價）</td><td>—</td><td>2026-11-25 13:12:38（北京時間）</td></tr>
+</tbody></table>
+
+<blockquote>比較口徑：期指（ES/NQ/YM）報的是<strong>期貨点位</strong>，與同名現貨指數点位不同（NQ=納指100 E-mini，不是納斯達克綜合指數 IXIC；本表 IXIC 與 NQ 相差数千点属正常），两者只能比<strong>涨跌幅方向</strong>，不能比点位高低。</blockquote>
+
+<blockquote>AH 列時間戳分布：after_hours=23；after_hours 為<strong>上一交易日 ET 16:00–20:00 的盤後終值</strong>，可作隔夜指向（若美股今日尚未收市，今日盤後要等明早才有）。</blockquote>
+<!-- auto table marker -->
+
+<p><strong>總判斷：美股三大指數常規盤收盤分化，道指上漲 0.85%，標普 500 下跌 0.50%，納指下跌 1.48%；盤後延續弱勢，科技權重股普遍下行，納指期貨（NQ）跌 1.32%，標普期貨（ES）跌 0.80%，富時 A50 期貨跌 1.33%，VIX 期貨升 3.05%，恐慌情緒升溫。對亞太市場傳導偏負面，預期港股高開低走或低開風險較大。</strong></p>
+
+<ul>
+<li><strong>三大指數常規盤收盤</strong>：道瓊斯 50,018.70（+0.85%），標普 500 7,201.09（-0.50%），納指 23,733.54（-1.48%），成交量均較前一日放大。</li>
+<li><strong>板塊表現</strong>：科技（XLK）常規盤 -3.26%，盤後再跌 0.65%；金融（XLF）常規盤 +0.83%，盤後 -0.20%；能源（XLE）常規盤 +0.97%，盤後持平；醫療（XLV）常規盤 +2.95%，盤後 -0.02%；必需消費（XLP）常規盤 +1.66%，盤後 -0.06%。科技領跌，防守板塊相對強勢。</li>
+<li><strong>權重股常規盤 vs 盤後（ /）</strong>：英偉達常規盤 -5.86%，盤後再跌 2.21%；蘋果常規盤 +1.43%，盤後 -0.05%；微軟常規盤 +0.74%，盤後 -0.17%；Meta 常規盤 -1.30%，盤後 -0.48%。大型科技股盤後普遍回吐，顯示獲利了結壓力。</li>
+<li><strong>期指方向</strong>：ES -0.80%、NQ -1.32%、YM -0.49%、VIX 期貨 +3.05%、A50 -1.33%。期指為近 24 小時連續報價，反映美股收盤後至亞洲時段的風險偏好下降。</li>
+<li><strong>盤後口徑</strong>：美股盤後已收市，數據為 2026-11-24 交易日最終值；美股時段處於休市，所見為最近一交易日收盤值。採集時刻 ET 2026-11-25 00:14。</li>
+</ul>
+
+<h2>2. 宏觀與資產</h2>
+<p><strong>結論：長端利率維持高位 10Y-3M 利差為正 73.6bp，無倒掛；美元指數回落，黃金原油雙雙下跌，VIX 期貨升至 24.71，風險厭惡情緒升溫。VHSI 暫缺。</strong></p>
+
+<ul>
+<li><strong>美債收益率</strong>：10Y 4.904%（y10），5Y 4.712%（y5），3M 4.168%（y3m），2Y 缺失（note）。10Y-3M 利差 +73.6bp，5Y-10Y -19.2bp，長端利率維持高位，收益率曲線陡峭化。</li>
+<li><strong>美元指數</strong>：103.81（last），跌 0.49%（pct），as_of 2026-11-24，已剔除 2026-11-25 未收盤 partial bar。</li>
+<li><strong>大宗商品</strong>：WTI 原油 80.74（last），跌 1.60%（pct）；COMEX 黃金 3,571.42（last），跌 0.55%（pct）。均創近期回調。</li>
+<li><strong>VIX</strong>：現貨 26.36（last），跌 0.98%（pct），as_of 2026-11-24；期貨 24.71，升 3.05%。現貨與期貨方向一致，恐慌指標處於相對高位。</li>
+</ul>
+
+<h2>3. ADR 盤前折價</h2>
+
+<!-- auto table marker -->
+<table><thead><tr><th>股票</th><th>ADR常規收盤(USD)</th><th>ADS:普通股</th><th>折算(HKD/普通股)</th><th>折溢價(常規盤)</th><th>ADR盤後(USD)</th><th>盤後折算</th><th>盤後折溢價</th><th>港股參考收(HKD)(來源)</th></tr></thead><tbody>
+<tr><td>騰訊控股</td><td>43.64</td><td>1:1</td><td>342.17</td><td>+0.17%</td><td>OTC ADR，無正式盤後時段，故僅有正式盤折溢價</td><td>—</td><td>—</td><td>341.60（tencent_daily_k[2026-11-24]）</td></tr>
+<tr><td>阿里巴巴-W</td><td>84.86</td><td>1:8</td><td>83.17</td><td>+1.18%</td><td>84.26</td><td>82.59</td><td>+0.47%</td><td>82.20（tencent_daily_k[2026-11-24]）</td></tr>
+<tr><td>美團-W</td><td>16.58</td><td>1:2</td><td>65.00</td><td>+1.25%</td><td>OTC ADR，無正式盤後時段，故僅有正式盤折溢價</td><td>—</td><td>—</td><td>64.20（tencent_daily_k[2026-11-24]）</td></tr>
+<tr><td>京東集團-SW</td><td>25.73</td><td>1:2</td><td>100.87</td><td>+3.94%</td><td>25.51</td><td>100.02</td><td>+3.06%</td><td>97.05（tencent_daily_k[2026-11-24]）</td></tr>
+<tr><td>百度集團-SW</td><td>63.51</td><td>1:8</td><td>62.25</td><td>-0.25%</td><td>63.20</td><td>61.94</td><td>-0.73%</td><td>62.40（tencent_daily_k[2026-11-24]）</td></tr>
+<tr><td>網易-S</td><td>100.43</td><td>1:5</td><td>157.49</td><td>+0.96%</td><td>99.76</td><td>156.44</td><td>+0.28%</td><td>156.00（tencent_daily_k[2026-11-24]）</td></tr>
+<tr><td>拼多多</td><td>暫缺</td><td>1:4</td><td>暫缺</td><td>—</td><td>—</td><td>—</td><td>—</td><td>無港股對標</td></tr>
+</tbody></table>
+
+<blockquote>USDHKD = 7.8408（13:12:15，中間價口徑）；折算價 = ADR(USD) × USDHKD ÷ (ADS:普通股比率)，比率随拆股變化（騰訊1:1、阿里1:8、美團1:2、京東1:2、百度1:8、網易1:5），拆合股後需核對 config.ADR_MAP.ratio。拼多多無港股對標，僅作中概代理，不計折溢價。</blockquote>
+<!-- auto table marker -->
+
+<p><strong>結論：核心 ADR 常規盤整體溢價收窄，同口徑 4 隻常規盤均值 +1.46%vs 延展盤均值 +0.77%，折溢價縮減 0.69pp；騰訊、美團為 OTC ADR 無盤後報價屬正常，改參考 KWEB/FXI 及納指期貨指向。</strong></p>
+
+<ul>
+<li><strong>逐隻常規盤折溢價（[*].）</strong>：騰訊 +0.17%（溢價）、阿里 +1.18%、美團 +1.25%、京東 +3.94%、百度 -0.25%（折價）、網易 +0.96%。拼多多無港股對標，不計入均值。</li>
+<li><strong>盤後折溢價（[*]. / discount_pct_ah）</strong>：阿里 0.47%（常規 1.18% → 盤後收窄）、京東 3.06%（常規 3.94% → 收窄）、百度 -0.73%（常規 -0.25% → 擴大）、網易 0.28%（常規 0.96% → 收窄）。騰訊、美團為 OTC ADR 無正式盤後時段（ah_note），屬正常現象。</li>
+<li><strong>同口徑比較</strong>：4 隻同時有兩段報價的股票，常規盤均值 +1.46% vs 延展盤均值 +0.77%，差值 -0.69pp，折溢價明顯收窄。</li>
+<li><strong>港股收盤基準（[*].hk_ref_close / hk_ref_source）</strong>：均採用 2026-11-24 腾訊日線收盤價，匯率 7.8408。</li>
+</ul>
+
+<h2>4. 夜期與期指</h2>
+
+<!-- auto table marker -->
+<table><thead><tr><th>項目</th><th>數值</th></tr></thead><tbody>
+<tr><td>恒指期貨最新</td><td>22,167.97（-23.03 / -0.10%）</td></tr>
+<tr><td>期貨數據時點</td><td>2026-11-25 13:12:46</td></tr>
+<tr><td>恒指現貨收盤</td><td>22,180.91（-0.17%，as_of 2026-11-25）</td></tr>
+<tr><td>期現基差</td><td>-12.94 點（標記 suspect，僅供參考）</td></tr>
+<tr><td>持倉量(OI)</td><td>恒指期貨未平倉合約(OI)無確認的免費字段，本期暫缺</td></tr>
+</tbody></table>
+<!-- auto table marker -->
+
+<p><strong>結論：恒指期貨 22,167.97，現貨 22,180.91，基差 -12.94 點，期貨貼水現貨；基差標記 suspect，期貨時間點疑為日盤收盤價，僅供參考。OI 暫缺。對下一交易日開盤指向：期貨貼水暗示開盤承壓，但基差結構非開盤指向。</strong></p>
+
+<ul>
+<li><strong>期現基差</strong>：-12.94 點，期貨低於現貨，貼水狀態。注意 指出期貨時點 13:12:46 疑為日盤收盤價，基差僅供參考。</li>
+<li><strong>持倉量</strong>：恒指期貨未平倉合約無確認免費字段，本期暫缺。</li>
+</ul>
+
+<h2>5. 南向資金</h2>
+
+<!-- auto table marker -->
+<table><thead><tr><th>交易日</th><th>滬港股通</th><th>深港股通</th><th>合計</th><th>恒指漲跌</th></tr></thead><tbody>
+<tr><td>2026-11-11</td><td>23.78</td><td>21.95</td><td>45.72</td><td>-0.98%</td></tr>
+<tr><td>2026-11-12</td><td>57.80</td><td>0.67</td><td>58.46</td><td>-1.26%</td></tr>
+<tr><td>2026-11-13</td><td>36.63</td><td>-13.30</td><td>23.33</td><td>-1.55%</td></tr>
+<tr><td>2026-11-16</td><td>-13.34</td><td>-28.93</td><td>-42.27</td><td>+0.49%</td></tr>
+<tr><td>2026-11-17</td><td>26.86</td><td>-4.83</td><td>22.04</td><td>-1.03%</td></tr>
+<tr><td>2026-11-18</td><td>22.99</td><td>4.51</td><td>27.51</td><td>-0.91%</td></tr>
+<tr><td>2026-11-19</td><td>19.73</td><td>19.86</td><td>39.59</td><td>-1.95%</td></tr>
+<tr><td>2026-11-20</td><td>65.62</td><td>52.49</td><td>118.11</td><td>-1.89%</td></tr>
+<tr><td>2026-11-23</td><td>-24.47</td><td>-71.80</td><td>-96.27</td><td>-0.12%</td></tr>
+<tr><td>2026-11-24</td><td>35.05</td><td>26.99</td><td>62.03</td><td>-0.73%</td></tr>
+</tbody></table>
+
+<blockquote>口徑：億元人民幣（東財 datacenter 淨買入口徑，百萬元÷100）（幣種未逐一核實，見 README 已知限制）；源：eastmoney_datacenter_RPT_MUTUAL_DEAL_HISTORY；本表與下方南向圖<strong>同一窗口</strong>（近 10 個交易日）。</blockquote>
+<!-- auto table marker -->
+
+<p><strong>結論：最新（2026-11-24）南向淨流入 62.03 億人民幣，連續 1 日流入；前一日（2026-11-23）淨流出 96.27 億，資金方向反覆，邊際轉正。</strong></p>
+
+<ul>
+<li><strong>逐日序列</strong>：近 10 日呈現「流入→流出」震盪，單日金額波動 40-118 億區間。2026-11-24 滬股通 +35.05、深股通 +26.99，合計 +62.03 億（單位：億元人民幣）。</li>
+<li><strong>趨勢判斷</strong>：連續流入天數 1 日，但前 5 日累計 +150.97 億，整體仍偏多，惟單日波動大，持續性待觀察。</li>
+</ul>
+
+<h2>6. 權重板塊速覽</h2>
+
+<!-- auto table marker -->
+<table><thead><tr><th>股票</th><th>收盤</th><th>漲跌幅</th><th>成交額(億港元)</th><th>成交量(股)</th></tr></thead><tbody>
+<tr><td>京東集團-SW(09618)</td><td>101.500</td><td>+4.58%</td><td>8.1</td><td>7,885,260</td></tr>
+<tr><td>小米集團-W(01810)</td><td>27.340</td><td>+3.17%</td><td>43.8</td><td>156,927,168</td></tr>
+<tr><td>快手-W(01024)</td><td>20.060</td><td>+1.67%</td><td>8.5</td><td>41,606,608</td></tr>
+<tr><td>安踏體育(02020)</td><td>81.300</td><td>+1.12%</td><td>2.6</td><td>3,186,760</td></tr>
+<tr><td>阿里巴巴-W(09988)</td><td>82.500</td><td>+0.36%</td><td>40.2</td><td>48,255,230</td></tr>
+<tr><td>中國平安(02318)</td><td>50.350</td><td>+0.30%</td><td>7.0</td><td>13,756,730</td></tr>
+<tr><td>友邦保險(01299)</td><td>74.100</td><td>+0.14%</td><td>7.2</td><td>9,665,518</td></tr>
+<tr><td>中國移動(00941)</td><td>78.850</td><td>+0.13%</td><td>5.5</td><td>6,927,735</td></tr>
+<tr><td>中國海洋石油(00883)</td><td>20.880</td><td>+0.10%</td><td>7.5</td><td>35,632,362</td></tr>
+<tr><td>中國銀行(03988)</td><td>6.165</td><td>-0.08%</td><td>6.9</td><td>111,917,380</td></tr>
+<tr><td>騰訊控股(00700)</td><td>341.200</td><td>-0.12%</td><td>44.3</td><td>12,913,272</td></tr>
+<tr><td>滙豐控股(00005)</td><td>130.000</td><td>-0.46%</td><td>8.6</td><td>6,597,717</td></tr>
+<tr><td>香港交易所(00388)</td><td>350.600</td><td>-0.57%</td><td>4.3</td><td>1,200,632</td></tr>
+<tr><td>建設銀行(00939)</td><td>10.190</td><td>-0.58%</td><td>14.9</td><td>145,863,838</td></tr>
+<tr><td>工商銀行(01398)</td><td>7.615</td><td>-0.91%</td><td>7.8</td><td>101,456,191</td></tr>
+<tr><td>百度集團-SW(09888)</td><td>61.650</td><td>-1.20%</td><td>5.4</td><td>8,638,304</td></tr>
+<tr><td>創科實業(00669)</td><td>133.800</td><td>-1.76%</td><td>9.4</td><td>6,920,603</td></tr>
+<tr><td>美團-W(03690)</td><td>62.350</td><td>-2.88%</td><td>26.0</td><td>40,277,252</td></tr>
+</tbody></table>
+
+<blockquote>恒指整市成交額：2026-11-24 為 2,126 億港元；量能縮放請对比 hsi_history 逐日 amount_yi_hkd（個股成交額與整市口徑不同，勿混用）。</blockquote>
+<!-- auto table marker -->
+
+<p><strong>結論：科網板塊內部分化，騰訊微跌、阿里微漲、美團顯著下跌、京東大漲；金融股普遍偏軟；能源、消費相對抗跌。結合隔夜美股科技弱勢、ADR 折溢價收窄，科網今日承壓，金融或企穩。</strong></p>
+
+<ul>
+<li><strong>科網（ 00700/09988/03690/09618/09888/09999/01810）</strong>：騰訊 -0.12%、阿里 +0.37%、美團 -2.88%、京東 +4.59%、百度 -1.20%、網易 +1.03%、小米 +3.17%。美團創 52 週新低（low52w），京東領漲。</li>
+<li><strong>金融（00005/00939/01398/03988/02318/01299/00388）</strong>：滙控 -0.46%、建行 -0.59%、工行 -0.91%、中行 -0.08%、平保 +0.30%、友邦 +0.14%、港交所 -0.57%。銀行股普遍微跌，保險相對強。</li>
+<li><strong>能源（00883/00941/02318 部分）</strong>：中海油 +0.10%、中移動 +0.13%、平保 +0.30%。防守屬性顯現。</li>
+<li><strong>消費（0941/02020/01024/01810）</strong>：中移動 +0.13%、安踏 +1.12%、快手 +1.67%、小米 +3.17%。內需消費股相對活躍。</li>
+</ul>
+
+<h2>7. 港股下一交易日焦點</h2>
+<p><strong>結論：亞太市場分化，日經盤中大跌 2.84%（session_state=盤中未收盤），A 股三大指數同步下跌（上證 -1.31%、深證 -1.72%、創業板 -2.33%），港股權重股早盤分化。下一交易日焦點：美團能否企穩 52 週低位、京東漲勢延續性、南向資金能否連續流入、夜期貼水修復情況。</strong></p>
+
+<ul>
+<li><strong>亞太指數</strong>：日經 225 56,979.82（last），跌 2.84%（pct），截至 2026-11-25 05:12 UTC（as_of），盤中未收盤（session_state）；韓國 KOSPI 漲 6.32%（as_of 2026-11-24，已收盤）；台灣加權漲 8.99%（數據異常僅供參考）。</li>
+<li><strong>A 股</strong>：上證 3,501.94（-1.31%）、深證 10,243.96（-1.72%）、創業板 2,225.87（-2.33%），全線下行。</li>
+<li><strong>港股盤中</strong>：見模組 6，成交額方面騰訊 44.34 億、阿里 40.22 億、美團 25.96 億、小米 43.84 億居前（turnover_yi_hkd）。</li>
+</ul>
+
+<h2>8. CCASS 核心權重持倉變動（精簡版）</h2>
+
+<!-- auto table marker -->
+<table><thead><tr><th>股票</th><th>參與者（ID）</th><th>持股(股)</th><th>增減(股)</th><th>增減%</th><th>佔比</th></tr></thead><tbody>
+<tr><td>00700 騰訊控股</td><td>THE HONGKONG AND SHANGHAI BANKING（C00019）｜匯豐（代客通道）</td><td>2,931,421,048</td><td>-15,035,451</td><td>-0.51%</td><td>32.23%</td></tr>
+<tr><td>00700 騰訊控股</td><td>CHINA SECURITIES DEPOSITORY AND CLEARING（A00003）｜中國結算（港股通·滬通道）</td><td>630,637,358</td><td>+11,060,963</td><td>+1.78%</td><td>6.93%</td></tr>
+<tr><td>00700 騰訊控股</td><td>STANDARD CHARTERED BANK (HONG KONG) LTD（C00039）｜渣打（代客通道）</td><td>346,604,650</td><td>-10,735,097</td><td>-3.00%</td><td>3.81%</td></tr>
+<tr><td>00700 騰訊控股</td><td>CHINA SECURITIES DEPOSITORY AND CLEARING（A00004）｜中國結算（港股通·深通道）</td><td>478,727,419</td><td>+5,612,516</td><td>+1.19%</td><td>5.26%</td></tr>
+<tr><td>09988 阿里巴巴-W</td><td>STANDARD CHARTERED BANK (HONG KONG) LTD（C00039）｜渣打（代客通道）</td><td>624,237,332</td><td>-17,790,526</td><td>-2.77%</td><td>3.13%</td></tr>
+<tr><td>09988 阿里巴巴-W</td><td>CHINA SECURITIES DEPOSITORY AND CLEARING（A00003）｜中國結算（港股通·滬通道）</td><td>993,951,573</td><td>+14,622,323</td><td>+1.49%</td><td>4.99%</td></tr>
+<tr><td>09988 阿里巴巴-W</td><td>CHINA SECURITIES DEPOSITORY AND CLEARING（A00004）｜中國結算（港股通·深通道）</td><td>925,398,421</td><td>-8,830,880</td><td>-0.94%</td><td>4.64%</td></tr>
+<tr><td>09988 阿里巴巴-W</td><td>BNP PARIBAS（C00093）</td><td>215,404,255</td><td>+7,972,207</td><td>+3.84%</td><td>1.08%</td></tr>
+<tr><td>03690 美團-W</td><td>CITIBANK N.A.（C00010）｜花旗（代客通道）</td><td>531,117,432</td><td>-9,220,758</td><td>-1.71%</td><td>8.60%</td></tr>
+<tr><td>03690 美團-W</td><td>CHINA SECURITIES DEPOSITORY AND CLEARING（A00003）｜中國結算（港股通·滬通道）</td><td>488,161,429</td><td>+8,853,381</td><td>+1.85%</td><td>7.90%</td></tr>
+<tr><td>03690 美團-W</td><td>UBS SECURITIES HONG KONG LTD（B01161）｜UBS</td><td>127,586,158</td><td>-7,047,477</td><td>-5.24%</td><td>2.06%</td></tr>
+<tr><td>03690 美團-W</td><td>CHINA SECURITIES DEPOSITORY AND CLEARING（A00004）｜中國結算（港股通·深通道）</td><td>712,075,107</td><td>+6,544,490</td><td>+0.93%</td><td>11.53%</td></tr>
+<tr><td>00005 滙豐控股</td><td>CITIBANK N.A.（C00010）｜花旗（代客通道）</td><td>381,770,853</td><td>-6,723,690</td><td>-1.73%</td><td>2.22%</td></tr>
+<tr><td>00005 滙豐控股</td><td>THE HONGKONG AND SHANGHAI BANKING（C00019）｜匯豐（代客通道）</td><td>1,657,533,383</td><td>+5,050,720</td><td>+0.31%</td><td>9.68%</td></tr>
+<tr><td>00005 滙豐控股</td><td>CHINA SECURITIES DEPOSITORY AND CLEARING（A00004）｜中國結算（港股通·深通道）</td><td>96,965,519</td><td>-2,332,090</td><td>-2.35%</td><td>0.56%</td></tr>
+<tr><td>00005 滙豐控股</td><td>CHINA SECURITIES DEPOSITORY AND CLEARING（A00003）｜中國結算（港股通·滬通道）</td><td>1,437,683,913</td><td>-1,481,450</td><td>-0.10%</td><td>8.39%</td></tr>
+<tr><td>00939 建設銀行</td><td>THE HONGKONG AND SHANGHAI BANKING（C00019）｜匯豐（代客通道）</td><td>34,328,460,188</td><td>+146,580,596</td><td>+0.43%</td><td>14.27%</td></tr>
+<tr><td>00939 建設銀行</td><td>CHINA SECURITIES DEPOSITORY AND CLEARING（A00003）｜中國結算（港股通·滬通道）</td><td>31,350,394,562</td><td>+33,116,000</td><td>+0.11%</td><td>13.03%</td></tr>
+<tr><td>00939 建設銀行</td><td>CITIBANK N.A.（C00010）｜花旗（代客通道）</td><td>7,988,680,840</td><td>-33,105,665</td><td>-0.41%</td><td>3.32%</td></tr>
+<tr><td>00939 建設銀行</td><td>CHINA SECURITIES DEPOSITORY AND CLEARING（A00004）｜中國結算（港股通·深通道）</td><td>4,986,509,549</td><td>-12,533,000</td><td>-0.25%</td><td>2.07%</td></tr>
+<tr><td>01398 工商銀行</td><td>THE HONGKONG AND SHANGHAI BANKING（C00019）｜匯豐（代客通道）</td><td>24,959,303,534</td><td>+107,609,624</td><td>+0.43%</td><td>28.75%</td></tr>
+<tr><td>01398 工商銀行</td><td>CHINA SECURITIES DEPOSITORY AND CLEARING（A00004）｜中國結算（港股通·深通道）</td><td>6,416,152,719</td><td>-30,135,984</td><td>-0.47%</td><td>7.39%</td></tr>
+<tr><td>01398 工商銀行</td><td>CHINA SECURITIES DEPOSITORY AND CLEARING（A00003）｜中國結算（港股通·滬通道）</td><td>28,656,662,089</td><td>-24,366,400</td><td>-0.09%</td><td>33.01%</td></tr>
+<tr><td>01398 工商銀行</td><td>GOLDMAN SACHS (ASIA) SECURITIES LTD（B01451）｜高盛</td><td>810,520,811</td><td>+20,857,001</td><td>+2.64%</td><td>0.93%</td></tr>
+<tr><td>00941 中國移動</td><td>CHINA SECURITIES DEPOSITORY AND CLEARING（A00003）｜中國結算（港股通·滬通道）</td><td>2,026,533,724</td><td>+4,436,500</td><td>+0.22%</td><td>9.33%</td></tr>
+<tr><td>00941 中國移動</td><td>CHINA SECURITIES DEPOSITORY AND CLEARING（A00004）｜中國結算（港股通·深通道）</td><td>871,098,072</td><td>+3,752,951</td><td>+0.43%</td><td>4.01%</td></tr>
+<tr><td>00941 中國移動</td><td>THE HONGKONG AND SHANGHAI BANKING（C00019）｜匯豐（代客通道）</td><td>759,295,191</td><td>-2,660,455</td><td>-0.35%</td><td>3.49%</td></tr>
+<tr><td>00941 中國移動</td><td>BANK OF CHINA (HONG KONG) LTD（C00033）</td><td>313,425,242</td><td>-2,544,456</td><td>-0.81%</td><td>1.44%</td></tr>
+<tr><td>02318 中國平安</td><td>THE HONGKONG AND SHANGHAI BANKING（C00019）｜匯豐（代客通道）</td><td>3,030,537,456</td><td>+13,676,059</td><td>+0.45%</td><td>40.69%</td></tr>
+<tr><td>02318 中國平安</td><td>CHINA SECURITIES DEPOSITORY AND CLEARING（A00004）｜中國結算（港股通·深通道）</td><td>289,440,046</td><td>-9,915,500</td><td>-3.31%</td><td>3.88%</td></tr>
+<tr><td>02318 中國平安</td><td>CITIBANK N.A.（C00010）｜花旗（代客通道）</td><td>655,311,908</td><td>+7,278,389</td><td>+1.12%</td><td>8.79%</td></tr>
+<tr><td>02318 中國平安</td><td>STANDARD CHARTERED BANK (HONG KONG) LTD（C00039）｜渣打（代客通道）</td><td>193,717,058</td><td>-7,121,869</td><td>-3.55%</td><td>2.60%</td></tr>
+</tbody></table>
+
+<blockquote>差分區間：2026-11-19 → 2026-11-24；此表由程式按兩日快照差分產生，是模塊 8 的信號來源。</blockquote>
+<blockquote>術語口徑：<code>A00003/A00004</code> 均為中國證券登記結算（CSDC），分別是<strong>港股通滬/深兩條結算通道</strong>的托管记录，代表内地投资者经港股通（南向）持有的股份，<strong>不是「北向」</strong>；同一股票出现两行 CSDC 属正常。正文引用增减持时必须带 ID，避免与同名行混淆。</blockquote>
+<!-- auto table marker -->
+
+<p><strong>結論：本期有增減倉差分，顯示參與者持股變化。重點：騰訊（00700）HSBC 減持 1,503.5 萬股（delta_pct -0.51%）、中結算 A00003 增持 1,106.1 萬股（+1.79%）；阿里（09988）渣打減持 1,779.1 萬股（-2.77%）、中結算 A00003 增持 1,462.2 萬股（+1.49%）；美團（03690）中結算 A00004 增持 654.4 萬股（+0.93%）、花旗減持 922.1 萬股（-1.71%）。</strong></p>
+
+<ul>
+<li><strong>解讀依據</strong>：僅此字段為可靠增減倉信號；靜態托管結構不代表方向。</li>
+<li><strong>關鍵變化（股數以萬為單位，delta_pct 為百分比）</strong>：</li>
+<li>00700：C00019 -1503.5（-0.51%）、A00003 +1106.1（+1.79%）、C00039 -1073.5（-3.00%）、A00004 +561.3（+1.19%）、B01274 -313.7（-0.99%）、C00033 +222.3（+2.15%）。</li>
+<li>09988：C00039 -1779.1（-2.77%）、A00003 +1462.2（+1.49%）、A00004 -883.1（-0.95%）、C00093 +797.2（+3.84%）、C00010 -358.3（-0.09%）、C00033 +238.6（+0.64%）。</li>
+<li>03690：C00010 -922.1（-1.71%）、A00003 +885.3（+1.85%）、B01161 -704.7（-5.24%）、A00004 +654.4（+0.93%）、C00039 -506.6（-2.57%）、B01451 +401.0（+1.41%）。</li>
+<li>00005：C00010 -672.4（-1.73%）、C00019 +505.1（+0.31%）、A00004 -233.2（-2.35%）、A00003 -148.1（-0.10%）、C00033 +129.3（+0.29%）、C00093 +44.7（+0.47%）。</li>
+<li>00939：C00019 +1465.8（+0.43%）、A00003 +331.2（+0.11%）、C00010 -331.1（-0.41%）、A00004 -125.3（-0.25%）、C00033 -115.2（-0.43%）、B01161 -36.4（-0.30%）。</li>
+<li>01398：C00019 +1076.1（+0.43%）、A00004 -301.4（-0.47%）、A00003 -243.7（-0.08%）、B01451 +208.6（+2.64%）、C00039 -205.8（-1.19%）、C00010 -149.6（-0.24%）。</li>
+<li>00941：A00003 +44.4（+0.22%）、A00004 +37.5（+0.43%）、C00019 -26.6（-0.35%）、C00033 -25.4（-0.81%）、C00010 -22.9（-1.27%）、C00093 +18.1（+2.46%）。</li>
+<li>02318：C00019 +136.8（+0.45%）、A00004 -99.2（-3.31%）、C00010 +72.8（+1.12%）、C00039 -71.2（-3.55%）、C00093 -51.9（-2.07%）、A00003 +35.2（+0.48%）。</li>
+</ul>
+
+<h2>9. 牛熊證街貨分布分析</h2>
+<p><strong>結論：牛證佔 46.7%、熊證 53.3%，熊證佔優；牛證重貨帶 21900-21999（1244.6 相對期指張數），距現貨 22,181 僅 -231 點，下破易觸發殺牛；熊證重貨帶 23200-23299（758.3），距現貨 +1,069 點（dist_to_bear_heavy_pts），上破阻力較遠。六日街貨趨勢：牛證整體減少 25.3%（bull_6d_net_pct），熊證減少 7.7%（bear_6d_net_pct），中間有反彈但未轉強。攻擊目標：熊證 22800-22899（646.4，+669 點）為短線靶子，牛證 21900-21999（1244.6，-231 點）為下行加速帶。</strong></p>
+
+<ul>
+<li><strong>街貨分布（ / bear）</strong>：牛證集中於 21200-22100，熊證集中於 22800-23700。單帶街貨：牛 21900-21999 1244.6 ≥ 熊 23200-23299 758.3；總街貨：牛 4865.9 < 熊 2193.2（band_oi_note），兩種口徑定義不同，勿混用。</li>
+<li><strong>六日趨勢</strong>：日期舊→新（2026-11-17 至 2026-11-24），牛證 8421→6287（-25.3%），熊證 7761→7166（-7.7%），均呈下降，中間有反彈。</li>
+<li><strong>重貨帶位置</strong>：牛證重貨帶中位 21949.5，距現貨 -231.4 點；熊證重貨帶中位 23249.5，距現貨 +1068.6 點。</li>
+<li><strong>攻擊目標（ / attack_bear）</strong>：牛證攻擊目標 21900-21999（-231 點），熊證攻擊目標 22800-22899（+669 點）。張數口徑為「相對期指張數」（恒生官網 T+1 披露）。</li>
+</ul>
+
+<h2>10. 三系統技術判斷（量價／動量／纏論）＋綜合</h2>
+
+<!-- auto table marker -->
+<h3>10A｜三系統今日判斷（程式按各系統自身規則推論，模型只准解讀、不得改寫數字）</h3>
+
+<table><thead><tr><th>系統</th><th>今日優勢</th><th>觸發方式</th><th>入場位</th><th>距現貨</th><th>止損位</th><th>目標位</th><th>R:R</th><th>條件滿足</th><th>回測勝率</th><th>回測累積點</th><th>實盤勝率</th><th>實盤累積點</th></tr></thead><tbody>
+<tr><td><strong>量價系統</strong></td><td>觀望</td><td>共鳴條件不足</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>2/5</td><td>26.0%（20/77）</td><td>-6,760</td><td>0.0%（0/1）</td><td>-55</td></tr>
+<tr><td><strong>動量系統</strong></td><td>觀望</td><td>無動量條件</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>1/4</td><td>42.3%（30/71）</td><td>+514</td><td>建立中</td><td>+0</td></tr>
+<tr><td><strong>纏論系統</strong></td><td>觀望</td><td>無三買三賣</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>1/4</td><td>80.0%（4/5）</td><td>+691</td><td>建立中</td><td>+0</td></tr>
+<tr><td><strong>三系統綜合</strong></td><td>觀望</td><td>票數不足</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>0/3</td><td>56.2%（9/16）</td><td>-776</td><td>建立中</td><td>+0</td></tr>
+</tbody></table>
+
+<blockquote><strong>統計口徑（重要）</strong>：回測欄 = 程式喺恒指日 K 上做<strong>走前式重放</strong>（2024-04-22 → 2026-11-24，639 個交易日），第 i 日只能用 bars[0..i]，倉喺 i+1 建；同一根 K 線內止損與目標都觸及时<strong>一律算止損</strong>；未計手續費/滑點。實盤欄 = 本系統自上線日起逐日記錄、逐日回填嘅紙面單（樣本尚少，只作對照）。三系統同窗口，先可以横比。勝率唔係承諾，樣本小嘅時候只能當記錄。</blockquote>
+
+<h3>10A-2｜逐日方向記帳（唔使等成交：今日傾向 vs 次日收盤對收盤）</h3>
+
+<table><thead><tr><th>口徑</th><th>有傾向嘅日數</th><th>方向命中</th><th>命中率</th><th>累積點</th><th>平均每日(點)</th><th>做多命中</th><th>做空命中</th></tr></thead><tbody>
+<tr><td>≥1 票（含單系統傾向）</td><td>324</td><td>158</td><td>48.8%</td><td>-1,355</td><td>-4</td><td>48.0%（86/179）</td><td>49.7%（72/145）</td></tr>
+<tr><td>≥2 票（綜合落單門檻）</td><td>32</td><td>20</td><td>62.5%</td><td>+4,135</td><td>+129</td><td>47.4%（9/19）</td><td>84.6%（11/13）</td></tr>
+<tr><td>≥3 票（含單系統傾向）</td><td>0</td><td>0</td><td>—</td><td>+0</td><td>—</td><td>—（0/0）</td><td>—（0/0）</td></tr>
+<tr><td><strong>各系統自身</strong>（1 票即傾向）</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+<tr><td>量價系統</td><td>271</td><td>134</td><td>49.4%</td><td>+3,337</td><td>+12</td><td>—</td><td>—</td></tr>
+<tr><td>動量系統</td><td>128</td><td>61</td><td>47.7%</td><td>-1,112</td><td>-9</td><td>—</td><td>—</td></tr>
+<tr><td>纏論系統</td><td>71</td><td>40</td><td>56.3%</td><td>+555</td><td>+8</td><td>—</td><td>—</td></tr>
+</tbody></table>
+
+<blockquote>點解要有呢張：落單式統計（10A 嗰兩欄）要湊齊綜合門檻票數先至會開倉，喺恒指日線上樣本極少；呢張係<strong>每個交易日都計</strong>嘅方向記帳（收盤對收盤、無止損無目標），所以先至講得出「綜合判斷嘅過往勝率與累積贏輸點數」。兩張口徑唔同，唔好混用。</blockquote>
+
+<h3>10B｜各系統今日嘅依據、未滿足條件與失效條件</h3>
+
+<table><thead><tr><th>系統</th><th>主要依據</th><th>未滿足嘅條件</th><th>失效條件（出現就要改口）</th><th>規則出處</th></tr></thead><tbody>
+<tr><td>量價系統</td><td>突破回測：舊阻力轉支持 21,623 回踩不破；現貨 22,220；支持 21,998／阻力 22,668；擺動結構 range</td><td>支持未被有效跌破✗；大級別同向✗；成交額放量✗；價格已到觸發區(±0.5×ATR)✗</td><td>共鳴條件不足</td><td>位置先於方向（獵人 L01，內聯 router 規則）；可操作位置只有兩類：支持/阻力 或 禁区（L09 [00:03:23]）；突破回測入場（L07-L08 檔：吸貨/洗倉與回測）；止蝕先係真真實實、先恁防守（L04 [01:32:58]/[01:33:51]）</td></tr>
+<tr><td>動量系統</td><td>近 20 根區間：高 24,872／低 21,998；今日收盤 22,220；成交額為 20 日均量 0.99 倍</td><td>量能擴張（≥1.15×20 日均量）✗；微回撤後反轉（動量未斷）✗</td><td>無動量條件</td><td>只交易「已經在動」的股票：買高、賣更高，不猜底（核心原則 2）；盈虧比至少 2:1，每筆先設止損（核心原則 4）；時間紀律：10:00 前未賺錢就收工（Pro）→ 日線近似為持有不超過 N 根</td></tr>
+<tr><td>纏論系統</td><td>筆 68 條／筆中樞 12 個（參數 min_bi_len=6、fractal=strict_both、gap=no_gap）→ 線段層未實作，本系統在筆層出信號；最近中樞：[ZD 23,737 , ZG 24,392]（4 筆，延伸）</td><td>最近一個結構是三買/三賣✗；回抽段已確認（非末尾未完成筆）✗；結構未失效（回抽未重回中枢）✗</td><td>無三買三賣</td><td>三買＝突破中枢後回抽不回中枢；三賣鏡像（原著定義）</td></tr>
+<tr><td>三系統綜合</td><td>票數 多0／空0／觀望3（門檻：≥2 票且多於對向）→ 量價:觀望／動量:觀望／纏論:觀望；未達門檻 → 綜合層今日不下注（分歧本身就是信息，不硬湊方向）</td><td>達到 ≥2 票✗；多於對向票✗</td><td>票數不足</td><td>机房規則（非課堂原話）：同 bar 止損優先、樣本未計手續費滑點、三系統同窗口可比</td></tr>
+</tbody></table>
+
+<h3>10C｜重放窗口入場、截至今日仍未平倉嘅單（計入勝率前要等它收口）</h3>
+
+<table><thead><tr><th>系統</th><th>方向</th><th>入場日</th><th>入場</th><th>止損</th><th>目標</th><th>已持有</th><th>未實現盈虧(點)</th></tr></thead><tbody>
+<tr><td>纏論系統</td><td>做空</td><td>2026-11-20</td><td>22,482</td><td>25,148</td><td>18,430</td><td>2 根</td><td>+263</td></tr>
+<tr><td>三系統綜合</td><td>做空</td><td>2026-11-18</td><td>23,274</td><td>24,586</td><td>20,649</td><td>4 根</td><td>+1,054</td></tr>
+</tbody></table>
+<h3>10D｜日內執行層（日線定方向 → 5 分鐘搵切入 → 30 分鐘定止損與盈虧比 → 只掛當日單）</h3>
+
+<blockquote>切入層：<strong>5 分鐘</strong>｜30m 源 yahoo yfinance｜5m 源 yahoo yfinance｜30m 767 根／59 日｜5m 4130 根／59 日</blockquote>
+<blockquote>執行規格：潛在盈虧比 ≥<strong>2.0</strong>先開單；30m 結構目標唔夠就用 <strong>2.5R 延伸</strong>；止損用 30m 結構位（地板 0.6×ATR30 或 20.0 點）；<strong>只掛當日（未觸發即取消）</strong>；觸發後當日達標即推倉平倉，未達可跨日持有到目標或止損；同 bar 止損優先；未計手續費滑點。</blockquote>
+<blockquote>動量浪數上限：2（日線同日內都有數據支持）；獵人浪數上限：唔設（日內實測冇幫助，所以唔設）。</blockquote>
+
+<p><strong>下一交易日方向判斷</strong>：日線淨表決 <strong>做空</strong>（-2）｜裂口 做多｜牛熊重貨區攻擊方向 做多｜三者同向 1/3。（日線只用 date < 當日 嘅收市資料；牛熊檔位用上游 T+1 已披露快照 → 無前瞻）</p>
+
+<p><strong>今日掛單（只當日有效，未觸發即取消）</strong></p>
+
+<table><thead><tr><th>角色</th><th>定位</th><th>方向</th><th>入場</th><th>止損</th><th>目標</th><th>盈虧比</th><th>目標來源</th><th>依據</th></tr></thead><tbody>
+<tr><td>獵人A順做</td><td>輔</td><td>做空</td><td>22,386</td><td>22,443</td><td>22,244</td><td>2.5R</td><td>2.5R延伸</td><td>2B 假突破：高點衝破 22,386 +1 點後收回其下</td></tr>
+</tbody></table>
+
+<p><strong>四角色戰績（同一批日線方向、同一條執行規格；樣本只有 59 個交易日 → 屬短期記錄，唔係長期證據）</strong></p>
+
+<table><thead><tr><th>角色</th><th>定位</th><th>筆</th><th>勝率</th><th>剔保本勝率</th><th>累積點</th><th>期望/筆</th><th>盈虧比</th><th>最大回撤</th><th>掛單成交/取消</th><th>減半觸發</th><th>保本出局</th></tr></thead><tbody>
+<tr><td>動量順做</td><td>主</td><td>1</td><td>100.0%</td><td>—</td><td>+27</td><td>+27</td><td>—</td><td>+0</td><td>1/2</td><td>100.0%</td><td>1（100.0%）</td></tr>
+<tr><td>獵人A順做</td><td>輔</td><td>2</td><td>100.0%</td><td>100.0%</td><td>+412</td><td>+206</td><td>—</td><td>+0</td><td>2/2</td><td>100.0%</td><td>0（0.0%）</td></tr>
+<tr><td>獵人B順做</td><td>輔</td><td>0</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>0/1</td><td>—</td><td>—</td></tr>
+<tr><td>獵人B反做</td><td>參考</td><td>0</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>0/4</td><td>—</td><td>—</td></tr>
+</tbody></table>
+
+<p><strong>出手率診斷（唔好將「冇單」當「系統冇用」）</strong></p>
+
+<table><thead><tr><th>角色</th><th>日線有方向日數</th><th>搵到 setup</th><th>30m 無結構位</th><th>止損太遠被拒</th><th>盈虧比唔夠被拒</th><th>成交</th><th>當日取消</th><th>當日達標</th><th>跨日後達標</th></tr></thead><tbody>
+<tr><td>動量順做</td><td>37</td><td>3</td><td>0</td><td>0</td><td>0</td><td>1</td><td>2</td><td>0</td><td>0</td></tr>
+<tr><td>獵人A順做</td><td>37</td><td>4</td><td>0</td><td>0</td><td>0</td><td>2</td><td>2</td><td>2</td><td>0</td></tr>
+<tr><td>獵人B順做</td><td>37</td><td>2</td><td>0</td><td>1</td><td>0</td><td>0</td><td>1</td><td>0</td><td>0</td></tr>
+<tr><td>獵人B反做</td><td>37</td><td>6</td><td>0</td><td>2</td><td>0</td><td>0</td><td>4</td><td>0</td><td>0</td></tr>
+</tbody></table>
+<blockquote>「止損太遠被拒」= 最近嘅 30m 結構位超過 2×ATR30。呢啲單唔開係<strong>特性唔係缺陷</strong>：結構位太遠代表風報比會被迫放大（線上試過一單止損 478 點＝每張 23,900 港元），不符合「盈虧比 ≥2 先開單」嘅精神。</blockquote>
+
+<p><strong>方向輸入自己都要有账</strong>：</p>
+
+<ul>
+<li><strong>恆指裂口（現貨口徑）</strong>：50 個有效跳空。先補/測試 30.0%；補完仲延續 12.0%；收市企喺同一側 80.0%；「跟裂口方向做一日」命中率 56.0%／累積 -361 點。⚠️ 期貨日線 2,271 日獨立實測：跟住做 51.8%/+2.8 點、反向做 48.0%/−2.8 點 → <strong>裂口只能當描述，唔能當訊號</strong>。</li>
+<li><strong>牛熊證重貨區攻擊方向</strong>（上游 T+1 已披露 → 無前瞻）：n=58，跟「離現貨較近嗰邊」做一日：命中率 <strong>50.0%</strong>／累積 +214 點；同日線淨表決同向時 n=37、命中 16。</li>
+<li><strong>跨源互證</strong>：30m 最後一根（2026-11-24）收市 22,220 vs 同日日線收市 22,220 → 差 +0 點（0.0%）→ <strong>一致</strong>。</li>
+</ul>
+
+<blockquote>⚠️ 三條必讀：①「剔保本勝率」先至係真贏比例——推倉會造出大量只賺幾個點嘅保本出局單，名義勝率可以俾佢哋推到 55% 而剔保本後只剩 30%。②<strong>獵人B反做</strong>係本輪樣本內揀出嘅反指（三段全正、勝率 CI 44.7–64.4%），但每段只有 23–37 筆，未獨立驗證 → 只列作參考，唔係建議。③分鐘級 CFD 數據訊噪比 0.91–0.98（30m 兩源方向翻轉率 27–37%），日內層任何結論都屬初步；長期證據以 10A 日線層為準。</blockquote>
+<!-- auto table marker -->
+
+<p><strong>結論：三系統今日均為「觀望」，綜合票數 多 0 / 空 0 / 觀望 3，未達 ≥2 票門檻，綜合判斷為觀望。共識在於「無明確進場條件」，分歧在於各系統觀望理由不同：量價缺共鳴、動量缺突破、纏論缺三買三賣。</strong></p>
+
+<h3>量價系統（獵人系統）</h3>
+<ul>
+<li><strong>方向</strong>：觀望</li>
+<li><strong>原因（why）</strong>：共鳴計分 2/5 < 3，條件未足；支持 21,998 / 阻力 22,668，擺動結構；入場位距現貨 597 點（>0.5×ATR），屬掛單等待；成交額為 20 日均量 0.99 倍。</li>
+<li><strong>失效條件</strong>：共鳴計分若升至 ≥3 且價格觸發入場區。</li>
+</ul>
+
+<h3>動量系統</h3>
+<ul>
+<li><strong>方向</strong>：觀望</li>
+<li><strong>原因（why）</strong>：近 20 根區間高 24,872 / 低 21,998，今日收盤 22,220；未創區間新高/新低、未放量、未見假突破 → 按核心原則不做。</li>
+<li><strong>失效條件</strong>：若出現區間新高/新低且放量。</li>
+</ul>
+
+<h3>纏論系統</h3>
+<ul>
+<li><strong>方向</strong>：觀望</li>
+<li><strong>原因（why）</strong>：筆 68 條、筆中樞 12 個，最近中樞 [ZD 23,737, ZG 24,392]（延伸）；最近的筆不是三買/三賣，線段層未實作，只認三買三賣。</li>
+<li><strong>失效條件</strong>：若出現確認的三買/三賣結構。</li>
+</ul>
+
+<h3>三系統綜合</h3>
+<ul>
+<li><strong>票數</strong>：多 0、空 0、觀望 3（composite_votes），門檻 ≥2 票且多於對向 → 綜合觀望。</li>
+<li><strong>中位數入場/止損/目標</strong>：無（均觀望）。</li>
+<li><strong>統計口徑對比</strong>：</li>
+<li><strong>落單式（10A）</strong>：達票數門檻才開倉，樣本較少。三系統綜合：n=16，勝率 56.2%，累積點 -775.9，期望 -48.5，獲利因子 0.84。</li>
+<li><strong>逐日方向記帳（10A-2）</strong>：每日記帳，無止損目標。三系統綜合：n=0，尚無實盤記錄。</li>
+</ul>
+<p>  - 兩者口徑不同，不可混用。</p>
+<ul>
+<li><strong>共識與分歧</strong>：共識均無進場訊號；分歧在於觀望理由——量價缺共鳴、動量缺突破、纏論缺結構。</li>
+</ul>
+
+<h3>多週期執行層（intraday，30m）</h3>
+<ul>
+<li><strong>今日計劃</strong>：僅「獵人A順做」（量價系統）給出做空方案：入場 22,386.4，止損 22,443.3，目標 22,244.3，R:R 2.5，日線方向做空 → 30m 短期前高減半倉位 → 止損推保本 → 餘下跟目標，未達 16:00 收市了結。數字照抄。</li>
+<li><strong>30m 樣本提示</strong>：僅 60 個交易日，短期記錄，唔同於 10A 日線長期統計。</li>
+<li><strong>推倉對照</strong>：須同時報「保本出局比例」與「剔走保本後勝率」，不可只報虛高勝率。</li>
+<li><strong>輔助線</strong>：</li>
+</ul>
+<p>1. 開市裂口（現貨口徑）：近期缺口 2026-11-24 做多 +243.5 點，已補但延續性假（day_move -407.6），小缺口偏向先補、大缺口偏向延續——以表內實際數字為準。</p>
+<p>2. 牛熊證重貨區優先攻擊方向：較近現貨為牛證帶（-231 點），當日靶子偏向下行攻擊牛證；命中率 50%（cbbc n=58），僅作方向參考。</p>
+
+<h2>11. 開盤預測總結</h2>
+
+<!-- auto table marker -->
+<table><thead><tr><th>派生指標（程式計算，模型不得重算）</th><th>數值</th></tr></thead><tbody>
+<tr><td>七巨頭常規盤漲跌幅均值 %</td><td>-1.07</td></tr>
+<tr><td>七巨頭盤後漲跌幅均值 %</td><td>-0.51</td></tr>
+<tr><td>ADR 正式盤折溢價均值 %</td><td>+1.21</td></tr>
+<tr><td>ADR 盤後折溢價均值 %（覆蓋 4/有盤後之 ADR）</td><td>+0.77</td></tr>
+<tr><td>同口径比較（4 只同時有兩段報價）：常規盤 vs 盤後</td><td>+1.46% vs +0.77%（-0.69pp）</td></tr>
+<tr><td>KWEB 盤後 %</td><td>-0.43</td></tr>
+<tr><td>FXI 盤後 %</td><td>+0.03</td></tr>
+<tr><td>標普期貨 %</td><td>-0.80</td></tr>
+<tr><td>納指期貨 %</td><td>-1.32</td></tr>
+<tr><td>A50 期貨 %</td><td>-1.33</td></tr>
+<tr><td>VIX 期貨 %</td><td>+3.05</td></tr>
+<tr><td>恒指参考收盤（上一交易日）</td><td>22,219.65</td></tr>
+<tr><td>隱含跳空指向（夜期−參考收盤，點）</td><td>暫缺</td></tr>
+<tr><td>指向口徑</td><td>非盤前窗口（intraday）：期貨與現貨同為當日數據，兩者之差只是期現基差，不能當作開盤指向</td></tr>
+<tr><td>夜期基差（點）</td><td>-12.9</td></tr>
+<tr><td>上一交易日收盤在當日區間位置（0=日低,1=日高）</td><td>0.08</td></tr>
+<tr><td>上一交易日自身路徑（2026-11-24）</td><td>高開低走</td></tr>
+<tr><td>其開盤跳空 / 收盤較開盤（點）</td><td>+244 / -408</td></tr>
+<tr><td>牛證重貨帶相對現貨（點；正=帶在現貨下方，回落可殺牛）</td><td>+231</td></tr>
+<tr><td>熊證重貨帶相對現貨（點；正=帶在現貨上方，上破可殺熊）</td><td>+1069</td></tr>
+<tr><td>牛證攻擊目標（張數前三中離現貨最近的一檔）</td><td>21900-21999｜1,244.6 張｜距現貨 -231 點</td></tr>
+<tr><td>熊證攻擊目標（張數前三中離現貨最近的一檔）</td><td>22800-22899｜646.4 張｜距現貨 +669 點</td></tr>
+<tr><td>牛熊街貨占比（網站披露，全场口径）</td><td>牛 46.7% : 熊 53.3%</td></tr>
+<tr><td>牛證六日街貨趨勢</td><td>整體減少（中間有反彈，-25.3%）</td></tr>
+<tr><td>熊證六日街貨趨勢</td><td>整體減少（中間有反彈，-7.7%）</td></tr>
+<tr><td>單帶 vs 總街貨（勿混用）</td><td>單帶街貨：牛 21900-21999＝1,244.6 ≥ 熊 23200-23299＝758.3；總街貨：牛 4,865.9 ≥ 熊 2,193.2。「單帶不稀疏」與「總量较少」是两件事，措辞不要混用</td></tr>
+<tr><td>美債 10Y−3M（bp）</td><td>+73.6</td></tr>
+<tr><td>美債 5Y−10Y（bp）</td><td>-19.2</td></tr>
+<tr><td>美債 2Y（有無）</td><td>暫缺（無法判斷 2s10s）</td></tr>
+<tr><td>曲線狀態（程序判定）</td><td>10Y-3M = +73.6bp，<strong>正斜率（未倒挂）</strong>；正文不得寫「長短利差倒挂」；2Y 缺失 → 2s10s 無法判斷</td></tr>
+<tr><td>阻力階梯（由近到遠）</td><td>22,389（開盤箱体上沿，+208 點）、22,630（MA5，+449 點）、22,850（熊證攻擊目標(22800-22899)，+669 點）、23,237（MA10，+1056 點）</td></tr>
+<tr><td>支持階梯（由近到遠）</td><td>22,050（開盤箱体下沿，-131 點）、21,998（近5日最低，-183 點）、21,950（牛證攻擊目標(21900-21999)，-231 點）、21,950（牛證重貨帶(21900-21999)，-231 點）</td></tr>
+<tr><td>南向 5 日合計（億）</td><td>+150.97</td></tr>
+<tr><td>南向連續天數/方向</td><td>1 日流入</td></tr>
+<tr><td>恒指 5 日漲跌幅 %</td><td>-5.48</td></tr>
+<tr><td>現價 vs MA5 %</td><td>-1.98</td></tr>
+<tr><td>近5日平均振幅（點）</td><td>339</td></tr>
+<tr><td>昨日振幅（點）/ 較均值 %</td><td>464 / +37.0</td></tr>
+<tr><td>恒指成交額（億港元）：昨日 / 近5日均</td><td>2,126 / 2,286</td></tr>
+<tr><td>量能比（昨日/近5日均）</td><td>0.93</td></tr>
+<tr><td>隱含跳空 ÷ 近5日平均振幅</td><td>暫缺</td></tr>
+<tr><td>開盤方向票（多/空，差值）</td><td>2/4，差 2</td></tr>
+<tr><td>反轉共振計分（0-4）</td><td>3</td></tr>
+<tr><td>震盪共振計分（0-4）</td><td>0</td></tr>
+<tr><td>開盤箱体（程序口徑：参考收盤±0.5×近5日均振幅）</td><td>22,050–22,389</td></tr>
+<tr><td>散戶方向代理投票（≥2 票同向才算方向）</td><td>偏空（正式票 3 票 = {'偏空': 2, '偏多': 1}，最大同向 2 票，达到 ≥2 票门槛）</td></tr>
+<tr><td>反向操作方向（记录反指用）</td><td>偏多（反指：做多/避低开）</td></tr>
+<tr><td>杠反 ETF 明细（份額差分就绪前仅作观察）</td><td>口径=units_chg_pct；多方均值 -23.775 vs 空方均值 -13.696（1 只多 / 2 只空）；计入正式票</td></tr>
+</tbody></table>
+
+<p><strong>散戶擁擠度三代理（程序判讀）：</strong></p>
+
+<ul>
+<li>① 牛熊證街貨占比（與模塊 9 同口径）：牛 46.7% vs 熊 53.3% → 散户偏空（附 bands 求和口径：牛 4,865.9 vs 熊 2,193.2；两个口径定义不同，不是结论翻转）；含发行商对冲、T+1 披露，纯度有限</li>
+<li>② 南向（港股通）最新 +62.03 億、連續 1 日流入 → 散户方向偏多（此为方向票；反向操作方向见表内「反向方向」列）。研报口径提示：南向的反向价值集中在<strong>买端</strong>（大幅流入后表现差），卖端更接近顺向 → 这一票纯度中等，最终胜率以我们自己的样本为准</li>
+<li>③ 杠反 ETF <strong>份額變化</strong>：多方工具 -23.77% vs 空方工具 -13.70%（1 多 / 2 空）→ 散户偏空（正式票）</li>
+</ul>
+
+<p><strong>反轉/延續線索（程式按閾值生成）：</strong></p>
+
+<ul>
+<li>ADR 同口径比較（4 只同時有常規盤與延展報價）：常規盤均值 +1.46% vs 延展均值 +0.77% → 同口径下延展較常規盤擴大 0.69pp；（全樣本 7 只的常規盤均值 +1.21% 口径不同，不可直接對比）</li>
+<li>美股常規盤與盤後同向 → 开盘方向延续性较强</li>
+<li>納指期貨 -1.32% 與 ADR 盤後均值折溢價 +0.77% 方向相反 → 大市与中概/科网权重背离，指数容易被权重股带偏</li>
+<li>基差為盤中口徑（basis_suspect=true），本期不用它判斷隔夜指向</li>
+<li>上一交易日（2026-11-24）本身即為「高開低走」（跳空 +244 點、收盤較開盤 -408 點）→ 反轉形態剛在盤中演練過，今日重復同一形态的概率上升</li>
+<li>現貨距牛證重貨帶 21900-21999 僅 231 點 → 一旦回落到該帶可能引發「殺牛」加速下跌（高開低走 / 低開低走的放大因子）</li>
+<li>利率曲線：10Y-3M +73.6bp 為正 → 無「倒挂」一说（2Y 暫缺，2s10s 不判）</li>
+</ul>
+
+<p><strong>口徑與閾值（可复核）</strong></p>
+<ul>
+<li><code>開盤方向票</code>：A50 / ES / NQ / ADR延展时段均值 / KWEB / FXI 六个指标各自按符号投票；<code>差值</code>＝|多票−空票|，差值 ≤1 记 1 分（震荡计分）。</li>
+<li><code>隱含跳空</code>：仅在 <code>timing.is_pre_open=true</code> 时计算（夜期−港股参考收盤）；否则一律「暫缺」——非盘前窗时期货与现货同为当日数据，其差只是<strong>期现基差</strong>，不是开盘指向。</li>
+<li><code>隱含跳空 ÷ 近5日平均振幅</code> < 0.5 记 1 分（跳空不足以形成单边）。</li>
+<li><code>昨日振幅 < 近5日均值</code>（波动收缩）记 1 分；<code>恒指成交額 < 0.9×近5日均量</code>（缩量）记 1 分。两者构成震荡计分的其余两票。</li>
+<li><code>反轉共振計分</code>：①七巨头常规盘与延展时段方向相反 ②上一交易日收在区间极端位置（≤0.15 或 ≥0.85）③<strong>牛/熊证重货带落在现货 ±250 点内</strong>（这是「可触发距离」的明确阈值；超出 250 点只作背景、不计分也不计走向票）④南向连续 ≥3 日净流出或流入。每条 1 分。</li>
+<li><code>prob</code> 的口径：＝<code>path_probs[intraday]</code>，即<strong>基准情景那条路径</strong>的概率；要表达「低开/高开的总概率」请另外把两条相加写出来（例：低開高走 0.25 + 低開低走 0.40 = 0.65）。</li>
+<li>利率曲线只有<strong>当期水平</strong>（没有前值序列）→ 不得写「陡峭化/平坦化」这类变化判断，只能写正斜率/倒挂与利差水平；2Y 缺失时 2s10s 不判。</li>
+<li>非 <code>pre_open</code> 时窗：<strong>任何路径的触发/失效条件都不得引用夜期基差</strong>（那时夜期与现货同为当日数据，差值只是基差）；引用为「暫缺」的指标（如隱含跳空）也不得写进触发条件。</li>
+<li>震盪計分 0 ＝ 缺乏箱体拉锯证据（日内容易走单边），<strong>不等于趋势一定延续</strong>；反轉分高时提示方向可能反覆（例如低開後低開高走）。</li>
+<li>路径判定口径（回填也用同一口径）：<code>|開盤−前收| ≤30 點</code>＝平開/區間震盪；<code>|收盤−開盤| ≤30 點</code>＝日內無方向（區間震盪）；<code>>120 點</code> 才记明显单边。</li>
+<li>散戶方向代理投票（≥2 张<strong>正式票</strong>同向才算方向，否则中性不下注）：①牛熊證街貨<strong>占比</strong>（与模块 9 同口径；注意它与「重货带 bands 求和」是两个不同口径，数字不同不是结论翻转）②南向港股通（纯度中等，研报称反向价值集中在买端）③杠反 ETF（<strong>份额差分就绪前只观察、不计入正式票</strong>）。表内「反向操作方向」列才是反指要做的那一边，别把方向票当操作信号。</li>
+</ul>
+
+<p><strong>五條開盤路徑 + 中性背景的證據骨架（程序側，概率由模型填）：</strong></p>
+
+<table><thead><tr><th>路徑</th><th>開盤方向證據（程序側）</th><th>日內走向證據（程序側）</th><th>概率傾向（模型填）</th></tr></thead><tbody>
+<tr><td>高開高走</td><td>多頭開盤票 2：ADR 盤後均值折溢價 +0.77、FXI 盤後 +0.03</td><td>上行日內票 0：無支持證據</td><td>__</td></tr>
+<tr><td><strong>高開低走（反轉）</strong></td><td>多頭開盤票 2：ADR 盤後均值折溢價 +0.77、FXI 盤後 +0.03</td><td>下行日內票 2：牛證重貨帶在現貨下方 231 點（回落可觸發殺牛）、七巨頭盤後均值續跌</td><td>__</td></tr>
+<tr><td><strong>低開高走（反轉）</strong></td><td>空頭開盤票 4：A50期貨 -1.33、納指期貨 -1.32、標普期貨 -0.80、KWEB 盤後 -0.43</td><td>上行日內票 0：無支持證據</td><td>__</td></tr>
+<tr><td>低開低走</td><td>空頭開盤票 4：A50期貨 -1.33、納指期貨 -1.32、標普期貨 -0.80、KWEB 盤後 -0.43</td><td>下行日內票 2：牛證重貨帶在現貨下方 231 點（回落可觸發殺牛）、七巨頭盤後均值續跌</td><td>__</td></tr>
+<tr><td><strong>區間震盪（箱體拉鋸／平開）</strong></td><td>無明確開盤指向：近5日平均振幅 339 點（約為箱體可用寬度）</td><td>雙向皆無持續動力（上行票 0 vs 下行票 2）</td><td>__</td></tr>
+<tr><td>中性/背景（<strong>不計入走向票</strong>）</td><td>熊證重貨帶在現貨上方 1069 點（距離較遠，<strong>不計入走向票</strong>）</td><td>—（不构成触发位，只是结构背景）</td><td>__</td></tr>
+</tbody></table>
+
+<blockquote>反轉共振計分 3/4；震盪共振計分 0/4（開盤票差 2、昨日振幅/近5日均值 37.0%、量能/近5日 0.93 倍）。五條路徑的概率之和應≈100%；反轉＝高開低走 或 低開高走；區間震盪要寫出箱體上下沿（可用「参考收盤 ± 近5日平均振幅的一半」交叉校验模块 10 的支持阻力位）。</blockquote>
+<!-- auto table marker -->
+
+<p><strong>預測對象：2026-11-26（周四）開盤。</strong></p>
+
+<p><strong>五條路徑機率與條件（derived 為判定輸入）：</strong></p>
+
+<table><thead><tr><th>路徑</th><th>機率</th><th>觸發條件</th><th>開盤後 30 分鐘確認信號</th><th>失效條件</th></tr></thead><tbody>
+<tr><td><strong>高開高走（趨勢延續）</strong></td><td>15%</td><td>夜期升水轉正、ADR 延展盤折溢價與期指同向偏多、南向連續流入、納指期貨轉升</td><td>開盤即站上箱體上沿 22,389、成交額放大、科網權重股領漲</td><td>開盤衝高回落跌破箱體中軸、夜期貼水擴大</td></tr>
+<tr><td><strong>高開低走（利好出盡/反轉）</strong></td><td>30%</td><td><strong>derived.reversal_risk_score=3</strong>（≥2），線索：上一交易日高開低走（last_day_path.path）、ADR 同口徑延展盤折溢價收窄 0.69pp、納指期貨 -1.32% 與 ADR 盤後均值 +0.77% 方向相反、現貨距牛證重貨帶僅 -231 點、利率曲線 10Y-3M 為正無倒掛支撐</td><td>開盤高開後 30 分鐘跌破開盤價、成交額萎縮、美團/騰訊領跌</td><td>開盤高開並持續上行、南向大幅流入</td></tr>
+<tr><td><strong>低開高走（逢低吸納/反轉）</strong></td><td>20%</td><td>夜期低開但基差未轉弱、熊證重貨帶在上方且熊證街貨遞增、南向連續流入、期指亞市時段回穩</td><td>低開後 30 分鐘收復開盤價、金融/能源板塊領漲、南向加速流入</td><td>低開繼續下探、跌破箱體下沿 22,050</td></tr>
+<tr><td><strong>低開低走（趨勢向下）</strong></td><td>20%</td><td>夜期貼水擴大、ADR 延展盤折價擴大、南向轉流出、納指期貨持續走弱、VIX 期貨升破 25</td><td>低開後 30 分鐘創新低、科網權重股放量下跌、成交額縮量</td><td>低開後快速收復、反彈站上箱體中軸</td></tr>
+<tr><td><strong>區間震盪（箱體拉鋸/平開）</strong></td><td>15%</td><td><strong>derived.box.oscillation_score=0</strong>（<2），但箱體上下沿 22,050–22,389（derived.box.box_low/high）、隱含跳空小於近 5 日平均振幅 0.5 倍、昨日振幅 464 點 > 近 5 日均值 339 點（非收縮）、成交額 2,126 億 < 近 5 日均量 2,286 億（縮量）</td><td>開盤在箱體內、30 分鐘內不破箱體上下沿、量能極度萎縮</td><td>突破箱體任一方向且放量</td></tr>
+</tbody></table>
+
+<p><strong>關鍵數據支撐：</strong></p>
+<ul>
+<li><strong>箱體區間</strong>：22,050–22,389（參考收盤 22,220 ± 0.5×近 5 日平均振幅 170 點），非全日區間。</li>
+<li><strong>階梯位</strong>：阻力 22,389（箱體上沿，+208 點）、22,630（MA5，+449）、22,850（熊證攻擊目標，+669）、23,237（MA10，+1,057）；支持 22,050（箱體下沿，-131）、21,998（近 5 日低，-183）、21,950（牛證攻擊目標，-231）、21,950（牛證重貨帶，-231）。</li>
+<li><strong>反轉風險</strong>：高開低走 / 低開高走 機率上升，引用線索見上表。</li>
+<li><strong>南向資金</strong>：最新 +62 億、連續 1 日流入，方向票偏多。</li>
+<li><strong>散戶反指</strong>：反指勝率 68.8%（11/16），散戶偏空（cbbc 偏空、li_etf 偏空、south 偏多 → 綜合偏空），反指方向偏多。</li>
+</ul>
+
+<p><strong>下一交易日重點觀察清單：</strong></p>
+<p>1. <strong>夜期與期指聯動</strong>：開盤前 30 分鐘夜期價格與期指基差修復情況，判斷高開/低開幅度。</p>
+<p>2. <strong>科網權重股開盤價</strong>：騰訊、阿里、美團、京東開盤價與 ADR 延展盤折溢價對比，驗證高開低走/低開高走。</p>
+<p>3. <strong>南向資金實時流向</strong>：開盤首小時滬深股通淨買入額，確認連續流入或轉向。</p>
+<p>4. <strong>牛熊證重貨帶攻擊</strong>：現貨距牛證重貨帶 21900-21999 僅 231 點，若早盤回落觸及，留意殺牛加速；熊證重貨帶 23200-23299 距 1,069 點，上破難度較大。</p>
+<p>5. <strong>三系統 30m 執行</strong>：獵人A順做做空方案（入場 22,386、止損 22,443、目標 22,244），若觸發入場則跟隨減半倉位推保本邏輯，否則觀望。</p>
+
+<hr>
+
+
+
+<h2>附錄：散戶反指勝率（与散户拥挤方向相反）</h2>
+
+<p>已評估 <strong>16 條</strong>散户单边拥挤信号（另有 2 條待评估、0 條因方向分歧记为中性不下注）：<strong>与散户反向</strong>胜率 11/16 = 68.8%；顺散户方向胜率 5/16 = 31.2%（两者互补，若反指胜率明显>50%，说明散户拥挤方向是反向指标）</p>
+
+<p>分方向看（样本小时仅记录）：散户偏多：反指命中 7/9（77.8%）；散户偏空：反指命中 4/7（57.1%）</p>
+
+<blockquote>口徑：散户方向由<strong>代理投票</strong>得出——① 牛熊證街貨占比（与模块 9 同口径；含发行商对冲、T+1）② 南向港股通（纯度中等，研报称反向价值集中在买端）③ 杠反 ETF 份額變化（份额差分就绪后才计入正式票，在此之前只用成交额放量做观察提示）。<strong>≥2 张正式票同向</strong>才记一个方向，否则中性、不下注、不进胜率样本。命中 = 目标交易日恒指收盘相对前收朝<strong>散户方向的反面</strong>变动。样本量小时只能当记录，不能当策略。</blockquote>
+<blockquote>⚠️ 出现连续两期牛熊街貨 as_of 相同的情况：T+1 披露滞后，该期的①号票沿用的是上期数值，统计里要按「未更新」看待。</blockquote>
+
+<table><thead><tr><th>信号日</th><th>目标交易日</th><th>散户方向（票源）</th><th>反向操作方向</th><th>牛證街貨</th><th>熊證街貨</th><th>牛/熊</th><th>南向最新(億)</th><th>恒指当日涨跌%</th><th>反指是否命中</th></tr></thead><tbody>
+<tr><td>2026-11-16</td><td>2026-11-16</td><td>偏多（3 票同向） {'cbbc': '偏多', 'south': '偏多', 'li_etf': '偏多'}｜街貨數據日 2026-11-13</td><td>偏空（反指做空/回避追高）</td><td>5626.6</td><td>2311.9</td><td>2.434</td><td>23.33</td><td>+0.49</td><td>✗</td></tr>
+<tr><td>2026-11-17</td><td>2026-11-17</td><td>偏多（3 票同向） {'cbbc': '偏多', 'south': '偏空', 'li_etf': '偏多'}｜街貨數據日 2026-11-16</td><td>偏空（反指做空/回避追高）</td><td>5192.3</td><td>3518.7</td><td>1.476</td><td>-42.27</td><td>-1.03</td><td>✓</td></tr>
+<tr><td>2026-11-18</td><td>2026-11-18</td><td>偏多（3 票同向） {'cbbc': '偏多', 'south': '偏多', 'li_etf': '偏多'}｜街貨數據日 2026-11-17</td><td>偏空（反指做空/回避追高）</td><td>6004.5</td><td>3020.9</td><td>1.988</td><td>22.04</td><td>-0.91</td><td>✓</td></tr>
+<tr><td>2026-11-19</td><td>2026-11-19</td><td>偏多（3 票同向） {'cbbc': '偏多', 'south': '偏多', 'li_etf': '偏多'}｜街貨數據日 2026-11-18</td><td>偏空（反指做空/回避追高）</td><td>6785.0</td><td>2364.4</td><td>2.87</td><td>27.51</td><td>-1.95</td><td>✓</td></tr>
+<tr><td>2026-11-20</td><td>2026-11-20</td><td>偏多（3 票同向） {'cbbc': '偏多', 'south': '偏多', 'li_etf': '中性'}｜街貨數據日 2026-11-19</td><td>偏空（反指做空/回避追高）</td><td>6069.1</td><td>1786.0</td><td>3.398</td><td>39.59</td><td>-1.89</td><td>✓</td></tr>
+<tr><td>2026-11-20</td><td>2026-11-23</td><td>偏多（2 票同向） {'cbbc': '偏多', 'south': '偏多'}｜街貨數據日 2026-11-19（與上期相同＝未更新）</td><td>偏空（反指做空/回避追高）</td><td>6069.1</td><td>1786.0</td><td>3.398</td><td>118.11</td><td>-0.12</td><td>✓</td></tr>
+<tr><td>2026-11-24</td><td>2026-11-25</td><td>偏多（3 票同向） {'cbbc': '偏空', 'south': '偏多', 'li_etf': '偏多'}｜街貨數據日 2026-11-24</td><td>偏空（反指做空/回避追高）</td><td>4865.9</td><td>2193.2</td><td>2.219</td><td>62.03</td><td>待评估</td><td>—</td></tr>
+<tr><td>2026-11-25</td><td>2026-11-26</td><td>偏空（3 票同向） {'cbbc': '偏空', 'south': '偏多', 'li_etf': '偏空'}｜街貨數據日 2026-11-24（與上期相同＝未更新）</td><td>偏多（反指做多/回避杀跌）</td><td>4865.9</td><td>2193.2</td><td>2.219</td><td>62.03</td><td>待评估</td><td>—</td></tr>
+</tbody></table>
+
+<hr>
+
+<h2>附錄：三系統技術判斷回測與實盤紀錄（程式自動統計，非模型推演）</h2>
+
+<p><strong>三系統綜合今日判斷：</strong> 量價=觀望(回測26.0%/-6,760點) ｜ 動量=觀望(回測42.3%/+514點) ｜ 纏論=觀望(回測80.0%/+691點) ｜ 綜合=觀望(回測56.2%/-776點)</p>
+<p><strong>三系統綜合實盤累計：</strong> 量價=0.0%/-55點（1 筆） ｜ 動量=未結算（2 筆待評估） ｜ 纏論=未結算（2 筆待評估） ｜ 綜合=未結算（1 筆待評估）</p>
+<ul>
+<li>逐日方向記帳：≥1 票：48.8%（158/324 日）/-1,355 點 ｜ ≥2 票：62.5%（20/32 日）/+4,135 點 ｜ ≥3 票：None%（0/0 日）/+0 點</li>
+<li>樣本：2024-04-22 → 2026-11-24（639 個交易日，恒指日 K 前復權）</li>
+<li>口徑：走前式重放；掛單有效期 3 根；同 bar 止損優先；未計成本；指數量能一律用<strong>成交額</strong>代理</li>
+</ul>
+
+<table><thead><tr><th>系統</th><th>交易數</th><th>勝率</th><th>累積點</th><th>期望/筆</th><th>平均贏(點)</th><th>平均輸(點)</th><th>盈虧比</th><th>獲利因子</th><th>最大回撤(點)</th><th>平均持有(根)</th><th>出手率</th><th>多/空勝率</th><th>掛單未觸發</th></tr></thead><tbody>
+<tr><td>量價系統</td><td>77</td><td>26.0%</td><td>-6,760</td><td>-88</td><td>+436</td><td>-272</td><td>1.6</td><td>0.56</td><td>-7,245</td><td>1.3</td><td>12.1%</td><td>多 23.9%(46)／空 29.0%(31)</td><td>50</td></tr>
+<tr><td>動量系統</td><td>71</td><td>42.3%</td><td>+514</td><td>+7</td><td>+402</td><td>-282</td><td>1.43</td><td>1.04</td><td>-4,091</td><td>1.5</td><td>11.1%</td><td>多 54.2%(24)／空 36.2%(47)</td><td>17</td></tr>
+<tr><td>纏論系統</td><td>5</td><td>80.0%</td><td>+691</td><td>+138</td><td>+544</td><td>-1,486</td><td>0.37</td><td>1.46</td><td>-1,486</td><td>25.0</td><td>0.8%</td><td>多 75.0%(4)／空 100.0%(1)</td><td>8</td></tr>
+<tr><td>三系統綜合</td><td>16</td><td>56.2%</td><td>-776</td><td>-48</td><td>+455</td><td>-695</td><td>0.65</td><td>0.84</td><td>-3,382</td><td>6.5</td><td>2.5%</td><td>多 53.8%(13)／空 66.7%(3)</td><td>3</td></tr>
+</tbody></table>
+
+<blockquote>對照「散戶反指」呢一行：三系統同一段樣本、同一套成交假設，所以勝率與累積點可以直接横比；<strong>累積點係恒指點數、未計成本</strong>，換成實際牛熊證/期指會差一大截（期指一只點=50 港元、牛熊證有行權價與財務費用）。</blockquote>
+
+<h3>各系統最近 5 筆重放交易</h3>
+
+<p><strong>量價系統</strong></p>
+
+<table><thead><tr><th>信號日</th><th>方向</th><th>入場日</th><th>入場</th><th>出場日</th><th>出場</th><th>點數</th><th>出場原因</th></tr></thead><tbody>
+<tr><td>2026-11-16</td><td>做多</td><td>2026-11-17</td><td>23,521</td><td>2026-11-17</td><td>23,389</td><td>-133</td><td>止損（入場當日）</td></tr>
+<tr><td>2026-11-12</td><td>做多</td><td>2026-11-13</td><td>23,872</td><td>2026-11-13</td><td>23,600</td><td>-271</td><td>止損（入場當日）</td></tr>
+<tr><td>2026-10-30</td><td>做空</td><td>2026-11-04</td><td>23,691</td><td>2026-11-05</td><td>24,317</td><td>-626</td><td>止損</td></tr>
+<tr><td>2026-10-15</td><td>做多</td><td>2026-10-20</td><td>23,988</td><td>2026-10-21</td><td>23,633</td><td>-354</td><td>止損</td></tr>
+<tr><td>2026-10-12</td><td>做空</td><td>2026-10-14</td><td>24,354</td><td>2026-10-15</td><td>24,063</td><td>+291</td><td>該系統改口（反向訊號）</td></tr>
+<tr><td>2026-09-18</td><td>做空</td><td>2026-09-21</td><td>24,809</td><td>2026-09-22</td><td>25,171</td><td>-362</td><td>止損</td></tr>
+</tbody></table>
+
+<p><strong>動量系統</strong></p>
+
+<table><thead><tr><th>信號日</th><th>方向</th><th>入場日</th><th>入場</th><th>出場日</th><th>出場</th><th>點數</th><th>出場原因</th></tr></thead><tbody>
+<tr><td>2026-10-22</td><td>做空</td><td>2026-10-23</td><td>22,935</td><td>2026-10-28</td><td>23,095</td><td>-160</td><td>時間出場（已持有 3 根 > 3 根上限）</td></tr>
+<tr><td>2026-10-02</td><td>做空</td><td>2026-10-05</td><td>23,972</td><td>2026-10-08</td><td>23,786</td><td>+186</td><td>時間出場（已持有 3 根 > 3 根上限）</td></tr>
+<tr><td>2026-09-25</td><td>做空</td><td>2026-09-28</td><td>24,555</td><td>2026-10-02</td><td>23,980</td><td>+575</td><td>達標</td></tr>
+<tr><td>2026-09-11</td><td>做空</td><td>2026-09-14</td><td>24,806</td><td>2026-09-17</td><td>24,476</td><td>+330</td><td>達標</td></tr>
+<tr><td>2026-08-14</td><td>做空</td><td>2026-08-17</td><td>25,303</td><td>2026-08-17</td><td>25,414</td><td>-110</td><td>止損（入場當日）</td></tr>
+<tr><td>2026-08-04</td><td>做空</td><td>2026-08-05</td><td>25,891</td><td>2026-08-10</td><td>25,938</td><td>-46</td><td>時間出場（已持有 3 根 > 3 根上限）</td></tr>
+</tbody></table>
+
+<p><strong>纏論系統</strong></p>
+
+<table><thead><tr><th>信號日</th><th>方向</th><th>入場日</th><th>入場</th><th>出場日</th><th>出場</th><th>點數</th><th>出場原因</th></tr></thead><tbody>
+<tr><td>2026-08-28</td><td>做空</td><td>2026-09-02</td><td>25,073</td><td>2026-10-08</td><td>23,786</td><td>+1,287</td><td>時間出場（已持有 25 根 > 25 根上限）</td></tr>
+<tr><td>2025-09-08</td><td>做多</td><td>2025-09-09</td><td>25,786</td><td>2025-10-16</td><td>25,888</td><td>+103</td><td>時間出場（已持有 25 根 > 25 根上限）</td></tr>
+<tr><td>2025-06-05</td><td>做多</td><td>2025-06-06</td><td>23,942</td><td>2025-07-14</td><td>24,203</td><td>+262</td><td>時間出場（已持有 25 根 > 25 根上限）</td></tr>
+<tr><td>2024-12-05</td><td>做多</td><td>2024-12-10</td><td>21,070</td><td>2025-01-17</td><td>19,584</td><td>-1,486</td><td>時間出場（已持有 25 根 > 25 根上限）</td></tr>
+<tr><td>2024-07-24</td><td>做多</td><td>2024-07-25</td><td>17,261</td><td>2024-08-29</td><td>17,786</td><td>+526</td><td>時間出場（已持有 25 根 > 25 根上限）</td></tr>
+</tbody></table>
+
+<p><strong>三系統綜合</strong></p>
+
+<table><thead><tr><th>信號日</th><th>方向</th><th>入場日</th><th>入場</th><th>出場日</th><th>出場</th><th>點數</th><th>出場原因</th></tr></thead><tbody>
+<tr><td>2026-08-31</td><td>做空</td><td>2026-09-01</td><td>25,320</td><td>2026-09-22</td><td>25,088</td><td>+232</td><td>時間出場（已持有 15 根 > 15 根上限）</td></tr>
+<tr><td>2026-01-28</td><td>做多</td><td>2026-01-29</td><td>27,627</td><td>2026-02-02</td><td>26,884</td><td>-743</td><td>止損</td></tr>
+<tr><td>2025-10-13</td><td>做空</td><td>2025-10-14</td><td>25,969</td><td>2025-11-05</td><td>25,935</td><td>+34</td><td>時間出場（已持有 15 根 > 15 根上限）</td></tr>
+<tr><td>2025-09-18</td><td>做多</td><td>2025-09-19</td><td>26,583</td><td>2025-10-13</td><td>25,890</td><td>-694</td><td>該系統改口（反向訊號）</td></tr>
+<tr><td>2025-07-24</td><td>做多</td><td>2025-07-25</td><td>25,532</td><td>2025-07-31</td><td>24,983</td><td>-549</td><td>止損</td></tr>
+<tr><td>2025-07-23</td><td>做多</td><td>2025-07-24</td><td>25,528</td><td>2025-07-24</td><td>25,727</td><td>+199</td><td>達標（入場當日）</td></tr>
+</tbody></table>
+
+
+<h2>附錄：三系統＋綜合<strong>實盤紙面單</strong>追蹤（上線後逐日記錄，同回測分開計）</h2>
+
+<p>已結算 1 張、待評估 5 張。</p>
+
+<ul>
+<li><strong>量價系統</strong>：已結算 1 張，勝率 0.0%，累積 -55 點；觀望日 2 日、掛單未觸發 0 次</li>
+<li><strong>動量系統</strong>：已結算 0 張，勝率 —，累積 +0 點；觀望日 1 日、掛單未觸發 0 次</li>
+<li><strong>纏論系統</strong>：已結算 0 張，勝率 —，累積 +0 點；觀望日 1 日、掛單未觸發 0 次</li>
+<li><strong>三系統綜合</strong>：已結算 0 張，勝率 —，累積 +0 點；觀望日 1 日、掛單未觸發 0 次</li>
+</ul>
+
+<table><thead><tr><th>信號日</th><th>系統</th><th>方向</th><th>入場</th><th>止損</th><th>目標</th><th>狀態</th><th>入場價</th><th>出場價</th><th>點數</th><th>原因</th></tr></thead><tbody>
+<tr><td>2026-11-19</td><td>VCP系統</td><td>觀望</td><td>—</td><td>—</td><td>—</td><td>無信號（該系統當日觀望）</td><td>—</td><td>—</td><td>—</td><td>不計入勝率樣本，只記錄該系統當日出手率</td></tr>
+<tr><td>2026-11-19</td><td>動量系統</td><td>做空</td><td>22,842</td><td>23,314</td><td>21,896</td><td>pending</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+<tr><td>2026-11-19</td><td>纏論系統</td><td>做空</td><td>22,909</td><td>25,148</td><td>18,430</td><td>open</td><td>22,482</td><td>—</td><td>—</td><td>—</td></tr>
+<tr><td>2026-11-19</td><td>五系統綜合</td><td>觀望</td><td>—</td><td>—</td><td>—</td><td>無信號（該系統當日觀望）</td><td>—</td><td>—</td><td>—</td><td>不計入勝率樣本，只記錄該系統當日出手率</td></tr>
+<tr><td>2026-11-20</td><td>量價系統</td><td>觀望</td><td>—</td><td>—</td><td>—</td><td>無信號（該系統當日觀望）</td><td>—</td><td>—</td><td>—</td><td>不計入勝率樣本，只記錄該系統當日出手率</td></tr>
+<tr><td>2026-11-20</td><td>動量系統</td><td>做空</td><td>22,411</td><td>22,822</td><td>21,589</td><td>open</td><td>22,168</td><td>—</td><td>—</td><td>—</td></tr>
+<tr><td>2026-11-20</td><td>纏論系統</td><td>做空</td><td>22,908</td><td>25,151</td><td>18,422</td><td>open</td><td>22,168</td><td>—</td><td>—</td><td>—</td></tr>
+<tr><td>2026-11-20</td><td>三系統綜合</td><td>做空</td><td>22,659</td><td>23,986</td><td>20,005</td><td>open</td><td>22,168</td><td>—</td><td>—</td><td>—</td></tr>
+<tr><td>2026-11-24</td><td>量價系統</td><td>觀望</td><td>—</td><td>—</td><td>—</td><td>無信號（該系統當日觀望）</td><td>—</td><td>—</td><td>—</td><td>不計入勝率樣本，只記錄該系統當日出手率</td></tr>
+<tr><td>2026-11-24</td><td>動量系統</td><td>觀望</td><td>—</td><td>—</td><td>—</td><td>無信號（該系統當日觀望）</td><td>—</td><td>—</td><td>—</td><td>不計入勝率樣本，只記錄該系統當日出手率</td></tr>
+<tr><td>2026-11-24</td><td>纏論系統</td><td>觀望</td><td>—</td><td>—</td><td>—</td><td>無信號（該系統當日觀望）</td><td>—</td><td>—</td><td>—</td><td>不計入勝率樣本，只記錄該系統當日出手率</td></tr>
+<tr><td>2026-11-24</td><td>三系統綜合</td><td>觀望</td><td>—</td><td>—</td><td>—</td><td>無信號（該系統當日觀望）</td><td>—</td><td>—</td><td>—</td><td>不計入勝率樣本，只記錄該系統當日出手率</td></tr>
+</tbody></table>
+
+
+<blockquote><strong>紅線（一定要睇）</strong>：① 以上全部係<strong>規則重放</strong>唔係實盤成交，冇計手續費、滑點、期指保證金與展期、牛熊證財務費用與被收回風險；② 每個系統嘅參數都係凍結值，換參數會換一套完全唔同嘅勝率（呢個正正說明勝率唔係穩定優勢）；③ 樣本只有 639 個交易日，三系統之中出手少嘅（例如纏論）樣本更小，統計上只可以當<strong>記錄</strong>，唔可以當優勢證明；④ 獵人系統本身唔承諾勝率（技能紅線 7），佢俾嘅係條件式計劃；⑤ 纏論線段層未實作、筆嘅划分存在多義（min_bi_len 4→10 筆數 242→6），所以纏論嗰一列對參數最敏感，睇結果時要先假設佢最唔穩。</blockquote>
+
+<hr>
+
+
+<h2>附錄：日內層最近重放單（程式自動統計）</h2>
+
+<p><strong>日內層（5m 切入／30m 止損，四角色）：</strong> 動量順做=100.0%/+27點 ｜ 獵人A順做=100.0%/+412點 ｜ 獵人B順做=無單 ｜ 獵人B反做=無單</p>
+
+<blockquote>樣本：2026-09-01 → 2026-11-24（59 個交易日）；切入 5m／止損目標 30m；每角色每日最多一張掛單、掛單只當日有效；觸發後可跨日持有；同 bar 止損優先；未計成本。</blockquote>
+
+<p><strong>動量順做</strong>（主）</p>
+
+<table><thead><tr><th>信號日</th><th>入場日</th><th>方向</th><th>入場</th><th>出場</th><th>點數</th><th>減半?</th><th>出場原因</th></tr></thead><tbody>
+<tr><td>2026-09-03</td><td>2026-09-03</td><td>做空</td><td>25,264</td><td>25,264</td><td>+27</td><td>✓</td><td>止損（剩餘保本出）</td></tr>
+</tbody></table>
+
+<p><strong>獵人A順做</strong>（輔）</p>
+
+<table><thead><tr><th>信號日</th><th>入場日</th><th>方向</th><th>入場</th><th>出場</th><th>點數</th><th>減半?</th><th>出場原因</th></tr></thead><tbody>
+<tr><td>2026-09-23</td><td>2026-09-23</td><td>做空</td><td>25,070</td><td>24,869</td><td>+231</td><td>✓</td><td>當日達目標（推倉平倉）</td></tr>
+<tr><td>2026-11-24</td><td>2026-11-24</td><td>做空</td><td>22,386</td><td>22,244</td><td>+181</td><td>✓</td><td>當日達目標（推倉平倉）</td></tr>
+</tbody></table>
+  </div>
+  <p class="note">本簡報由自動數據採集與模型生成，僅供研究參考，不構成投資建議。</p>
+</div>
+<script>
+(function() {
+  if (!window.echarts) {
+    document.querySelectorAll('.chart').forEach(function (el) {
+      el.innerHTML = '<div style="padding:28px 16px;color:#6B7280;font-size:13px">'
+        + '圖表庫（ECharts）未能載入（三個 CDN 都連不到；內地下 jsDelivr/cdnjs 常被擋）。'
+        + '請連網後刷新本頁；或直接看正文與附件 briefing.md 裡的數據表（數字都在）。</div>';
+    });
+    return;
+  }
+  var CHARTS = [];
+(function(){try{var el=document.getElementById('chart_street');if(!el){return;}var ch=echarts.init(el);ch.setOption({"tooltip": {"trigger": "axis", "axisPointer": {"type": "shadow"}}, "legend": {"data": ["牛證街貨", "熊證街貨"], "top": 0}, "grid": {"left": 80, "right": 80, "top": 32, "bottom": 40}, "xAxis": {"type": "value", "name": "街貨量（熊證以負值畫在左側）"}, "yAxis": {"type": "category", "data": ["23600-23699", "23500-23599", "23400-23499", "23300-23399", "23200-23299", "23100-23199", "23000-23099", "22900-22999", "22800-22899", "22700-22799", "22600-22699", "22500-22599", "22400-22499", "22300-22399", "22200-22299", "22100-22199", "22000-22099", "21900-21999", "21800-21899", "21700-21799", "21600-21699", "21500-21599", "21400-21499", "21300-21399", "21200-21299"], "name": "收回價區間", "inverse": true, "axisLabel": {"interval": 0, "fontSize": 10}}, "series": [{"name": "牛證街貨", "type": "bar", "data": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 122.5, 19.9, 1244.6, 1204.9, 616.0, 508.4, 749.9, 187.0, 150.1, 62.6], "itemStyle": {"color": "#2563EB"}, "stack": "s", "markLine": {"silent": true, "symbol": "none", "lineStyle": {"color": "#111827", "type": "dashed", "width": 1}, "label": {"formatter": "現貨 22,181（落在 22100-22199 檔，線畫在檔位中心）", "position": "insideEndTop"}, "data": [{"yAxis": "22100-22199"}]}}, {"name": "熊證街貨", "type": "bar", "data": [-193.8, -307.8, -52.4, -17.2, -758.3, -69.7, -98.1, -24.6, -646.4, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0], "itemStyle": {"color": "#DC2626"}, "stack": "s"}]});CHARTS.push(ch);}catch(e){var el2=document.getElementById('chart_street');if(el2){el2.innerHTML='<div class="cerr">此圖表渲染失敗（不影響其他圖表）：'+(e&&e.message?e.message:e)+'</div>';}}})();
+(function(){try{var el=document.getElementById('chart_overlay');if(!el){return;}var ch=echarts.init(el);ch.setOption({"title": {"text": "", "show": false}, "grid": {"left": 74, "right": 92, "top": 26, "bottom": 62}, "tooltip": {"trigger": "axis", "confine": true, "axisPointer": {"type": "cross"}}, "xAxis": {"type": "category", "data": ["2025-11-05", "2025-11-06", "2025-11-07", "2025-11-10", "2025-11-11", "2025-11-12", "2025-11-13", "2025-11-14", "2025-11-17", "2025-11-18", "2025-11-19", "2025-11-20", "2025-11-21", "2025-11-24", "2025-11-25", "2025-11-26", "2025-11-27", "2025-11-28", "2025-12-01", "2025-12-02", "2025-12-03", "2025-12-04", "2025-12-05", "2025-12-08", "2025-12-09", "2025-12-10", "2025-12-11", "2025-12-12", "2025-12-15", "2025-12-16", "2025-12-17", "2025-12-18", "2025-12-19", "2025-12-22", "2025-12-23", "2025-12-24", "2025-12-29", "2025-12-30", "2025-12-31", "2026-01-02", "2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08", "2026-01-09", "2026-01-12", "2026-01-13", "2026-01-14", "2026-01-15", "2026-01-16", "2026-01-19", "2026-01-20", "2026-01-21", "2026-01-22", "2026-01-23", "2026-01-26", "2026-01-27", "2026-01-28", "2026-01-29", "2026-01-30", "2026-02-02", "2026-02-03", "2026-02-04", "2026-02-05", "2026-02-06", "2026-02-09", "2026-02-10", "2026-02-11", "2026-02-12", "2026-02-13", "2026-02-16", "2026-02-20", "2026-02-23", "2026-02-24", "2026-02-25", "2026-02-26", "2026-02-27", "2026-03-02", "2026-03-03", "2026-03-04", "2026-03-05", "2026-03-06", "2026-03-09", "2026-03-10", "2026-03-11", "2026-03-12", "2026-03-13", "2026-03-16", "2026-03-17", "2026-03-18", "2026-03-19", "2026-03-20", "2026-03-23", "2026-03-24", "2026-03-25", "2026-03-26", "2026-03-27", "2026-03-30", "2026-03-31", "2026-04-01", "2026-04-02", "2026-04-08", "2026-04-09", "2026-04-10", "2026-04-13", "2026-04-14", "2026-04-15", "2026-04-16", "2026-04-17", "2026-04-20", "2026-04-21", "2026-04-22", "2026-04-23", "2026-04-24", "2026-04-27", "2026-04-28", "2026-04-29", "2026-04-30", "2026-05-04", "2026-05-05", "2026-05-06", "2026-05-07", "2026-05-08", "2026-05-11", "2026-05-12", "2026-05-13", "2026-05-14", "2026-05-15", "2026-05-18", "2026-05-19", "2026-05-20", "2026-05-21", "2026-05-22", "2026-05-26", "2026-05-27", "2026-05-28", "2026-05-29", "2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04", "2026-06-05", "2026-06-08", "2026-06-09", "2026-06-10", "2026-06-11", "2026-06-12", "2026-06-15", "2026-06-16", "2026-06-17", "2026-06-18", "2026-06-22", "2026-06-23", "2026-06-24", "2026-06-25", "2026-06-26", "2026-06-29", "2026-06-30", "2026-07-02", "2026-07-03", "2026-07-06", "2026-07-07", "2026-07-08", "2026-07-09", "2026-07-10", "2026-07-13", "2026-07-14", "2026-07-15", "2026-07-16", "2026-07-17", "2026-07-20", "2026-07-21", "2026-07-22", "2026-07-23", "2026-07-24", "2026-07-27", "2026-07-28", "2026-07-29", "2026-07-30", "2026-07-31", "2026-08-03", "2026-08-04", "2026-08-05", "2026-08-06", "2026-08-07", "2026-08-10", "2026-08-11", "2026-08-12", "2026-08-13", "2026-08-14", "2026-08-17", "2026-08-18", "2026-08-19", "2026-08-20", "2026-08-21", "2026-08-24", "2026-08-25", "2026-08-26", "2026-08-27", "2026-08-28", "2026-08-31", "2026-09-01", "2026-09-02", "2026-09-03", "2026-09-04", "2026-09-07", "2026-09-08", "2026-09-09", "2026-09-10", "2026-09-11", "2026-09-14", "2026-09-15", "2026-09-16", "2026-09-17", "2026-09-18", "2026-09-21", "2026-09-22", "2026-09-23", "2026-09-24", "2026-09-25", "2026-09-28", "2026-09-29", "2026-09-30", "2026-10-02", "2026-10-05", "2026-10-06", "2026-10-07", "2026-10-08", "2026-10-09", "2026-10-12", "2026-10-13", "2026-10-14", "2026-10-15", "2026-10-16", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23", "2026-10-26", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13", "2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-23", "2026-11-24"], "boundaryGap": true, "axisLine": {"lineStyle": {"color": "#9CA3AF"}}, "axisLabel": {"fontSize": 10, "interval": "auto"}}, "yAxis": {"type": "value", "min": 21114.0, "max": 28192.0, "scale": true, "axisLabel": {"fontSize": 10}, "splitLine": {"lineStyle": {"color": "#EEEEEE"}}}, "dataZoom": [{"type": "inside", "start": 53.8, "end": 100}, {"type": "slider", "height": 16, "bottom": 10, "start": 53.8, "end": 100, "filterMode": "none"}], "series": [{"name": "恒指日 K", "type": "candlestick", "data": [[25701.63, 25935.41, 25496.13, 25980.9], [26061.58, 26485.9, 26061.58, 26490.71], [26350.74, 26241.83, 26167.23, 26371.46], [26319.4, 26649.06, 26302.93, 26668.89], [26748.09, 26696.41, 26511.25, 26788.43], [26754.93, 26922.73, 26739.09, 27016.4], [26779.48, 27073.03, 26733.21, 27188.81], [26660.31, 26572.46, 26535.42, 26881.88], [26441.7, 26384.28, 26252.36, 26531.8], [26172.27, 25930.03, 25821.84, 26188.82], [25954.23, 25830.65, 25742.07, 26045.37], [25999.78, 25835.57, 25692.13, 26046.76], [25460.42, 25220.02, 25178.63, 25483.67], [25452.87, 25716.5, 25369.29, 25770.45], [25948.9, 25894.55, 25740.54, 26069.22], [26046.74, 25928.08, 25907.06, 26136.27], [25945.54, 25945.93, 25822.66, 26123.69], [26011.06, 25858.89, 25807.55, 26011.06], [25945.87, 26033.26, 25913.98, 26179.72], [26188.55, 26095.05, 25989.45, 26264.13], [25980.89, 25760.73, 25724.82, 25996.88], [25804.01, 25935.9, 25649.3, 25990.73], [25833.11, 26085.08, 25758.17, 26131.61], [26067.86, 25765.36, 25755.01, 26151.46], [25780.97, 25434.23, 25386.58, 25820.31], [25435.49, 25540.78, 25257.61, 25540.78], [25710.61, 25530.51, 25471.5, 25801.34], [25761.41, 25976.79, 25697.43, 26006.47], [25718.14, 25628.88, 25609.28, 25824.44], [25547.92, 25235.41, 25086.54, 25547.92], [25243.59, 25468.78, 25168.19, 25494.94], [25330.83, 25498.13, 25261.38, 25511.84], [25634.22, 25690.53, 25545.92, 25747.01], [25795.94, 25801.77, 25671.33, 25859.61], [25875.85, 25774.14, 25726.45, 25927.66], [25780.09, 25818.93, 25772.87, 25890.87], [25928.89, 25635.23, 25630.75, 26082.94], [25636.4, 25854.6, 25611.23, 25930.22], [25801.49, 25630.54, 25554.31, 25808.52], [25717.42, 26338.47, 25717.42, 26345.63], [26361.44, 26347.24, 26256.0, 26445.5], [26502.4, 26710.45, 26498.36, 26858.13], [26601.83, 26458.95, 26313.51, 26616.94], [26302.78, 26149.31, 25960.34, 26305.69], [26272.54, 26231.79, 26114.41, 26299.32], [26376.84, 26608.48, 26187.76, 26608.48], [26958.52, 26848.47, 26729.54, 27143.66], [26971.97, 26999.81, 26780.27, 27097.72], [26972.36, 26923.62, 26808.35, 27206.84], [27094.85, 26844.96, 26741.54, 27176.31], [26641.6, 26563.9, 26533.67, 26715.58], [26544.9, 26487.51, 26363.86, 26638.55], [26397.04, 26585.06, 26397.04, 26692.78], [26750.51, 26629.96, 26499.14, 26779.22], [26861.36, 26749.51, 26689.73, 26895.94], [26844.04, 26765.52, 26619.83, 26911.44], [26863.15, 27126.95, 26829.71, 27188.9], [27325.89, 27826.91, 27258.1, 27826.91], [27627.11, 27968.09, 27611.9, 28056.1], [27785.98, 27387.11, 27384.02, 27887.24], [27097.34, 26775.57, 26507.62, 27100.09], [26995.76, 26834.77, 26431.8, 27126.48], [26797.05, 26847.32, 26593.18, 27004.22], [26627.95, 26885.24, 26410.77, 26919.39], [26354.34, 26559.95, 26295.03, 26710.34], [26982.49, 27027.16, 26879.1, 27111.54], [27202.96, 27183.15, 27104.82, 27397.65], [27246.18, 27266.38, 27133.77, 27325.98], [27210.56, 27032.54, 26932.56, 27215.63], [26640.16, 26567.12, 26444.46, 26774.44], [26501.2, 26705.94, 26382.41, 26734.41], [26657.84, 26413.35, 26356.96, 26694.34], [26798.97, 27081.91, 26798.97, 27156.28], [26913.68, 26590.32, 26480.86, 26913.68], [26745.2, 26765.72, 26632.53, 26870.03], [27019.74, 26381.02, 26373.01, 27024.07], [26447.05, 26630.54, 26375.7, 26701.5], [26305.58, 26059.85, 25882.95, 26403.85], [26190.24, 25768.08, 25727.0, 26218.93], [25469.34, 25249.48, 24958.43, 25470.05], [25583.65, 25321.34, 25236.68, 25736.6], [25358.56, 25757.29, 25267.63, 25806.72], [25075.74, 25408.46, 24906.0, 25442.62], [25740.29, 25959.9, 25611.79, 25959.9], [26112.08, 25898.76, 25819.1, 26149.64], [25719.47, 25716.76, 25521.15, 25932.58], [25583.55, 25465.6, 25419.87, 25697.17], [25436.27, 25834.02, 25317.81, 25856.73], [25938.43, 25868.54, 25844.95, 26250.14], [25923.03, 26025.42, 25791.82, 26117.95], [25550.56, 25500.58, 25449.06, 25737.83], [25337.28, 25277.32, 25121.46, 25563.88], [24789.14, 24382.47, 24203.54, 24789.14], [24759.82, 25063.71, 24555.5, 25077.09], [25280.52, 25335.95, 25015.2, 25390.3], [25267.16, 24856.43, 24793.1, 25278.03], [24768.66, 24951.88, 24712.92, 25095.57], [24532.85, 24750.79, 24409.57, 24811.86], [24818.2, 24788.14, 24559.57, 24988.53], [25357.23, 25294.03, 25203.69, 25429.76], [25254.49, 25116.53, 24901.77, 25254.49], [25772.56, 25893.02, 25668.67, 25934.18], [25756.41, 25752.4, 25653.63, 25854.8], [25891.88, 25893.54, 25843.65, 26073.97], [25708.64, 25660.85, 25508.53, 25717.38], [25929.4, 25872.32, 25668.53, 25995.09], [26168.25, 25947.32, 25947.32, 26216.58], [26122.8, 26394.26, 26122.8, 26403.07], [26210.97, 26160.33, 26015.44, 26280.96], [26204.61, 26361.07, 26094.64, 26411.69], [26442.29, 26487.48, 26342.02, 26529.49], [26303.6, 26163.24, 26073.45, 26303.6], [26098.81, 25915.2, 25840.55, 26115.07], [25733.61, 25978.07, 25639.26, 26004.59], [25976.97, 25925.65, 25858.24, 26086.02], [25814.37, 25679.78, 25609.61, 25896.66], [25842.63, 26111.84, 25811.46, 26132.94], [26008.32, 25776.53, 25734.16, 26072.24], [26138.34, 26095.88, 26091.86, 26326.44], [25945.75, 25898.61, 25690.36, 25945.75], [26029.65, 26213.78, 25877.82, 26213.78], [26531.35, 26626.28, 26518.79, 26669.26], [26359.79, 26393.71, 26274.8, 26470.49], [26310.87, 26406.84, 26219.26, 26427.14], [26497.03, 26347.91, 26328.84, 26592.37], [26369.99, 26388.44, 26220.12, 26458.9], [26836.66, 26389.04, 26366.86, 26844.8], [26391.02, 25962.73, 25847.15, 26391.02], [25838.96, 25675.18, 25505.71, 25838.96], [25693.37, 25797.85, 25671.12, 25845.46], [25709.62, 25651.12, 25555.06, 25713.53], [25833.24, 25386.52, 25341.73, 25833.71], [25641.8, 25606.03, 25483.24, 25732.36], [25622.36, 25599.45, 25431.17, 25768.38], [25608.78, 25328.23, 25258.03, 25638.41], [25230.58, 25006.16, 24727.26, 25230.58], [25161.52, 25182.39, 25055.8, 25313.33], [25180.05, 25398.18, 25174.3, 25486.76], [25395.07, 26038.32, 25394.64, 26045.07], [25953.01, 25633.21, 25569.45, 25953.01], [25465.3, 25253.4, 25188.02, 25499.09], [25186.12, 24961.95, 24928.14, 25216.18], [24582.91, 24657.06, 24458.54, 24837.98], [24551.93, 24565.9, 24486.39, 24740.65], [24442.52, 24407.96, 24207.03, 24505.96], [24380.02, 24249.29, 23999.67, 24492.71], [24501.5, 24718.1, 24445.51, 24771.61], [25001.42, 24842.67, 24796.3, 25047.9], [24826.19, 24493.95, 24378.69, 24844.98], [24495.85, 24312.16, 24254.07, 24560.19], [24145.19, 23924.81, 23749.99, 24163.25], [23811.76, 23768.52, 23444.86, 23863.71], [23800.02, 23336.28, 23252.13, 23825.81], [23420.7, 23412.18, 23248.87, 23565.65], [23388.5, 23076.91, 22978.59, 23388.5], [22952.09, 22671.86, 22518.0, 22962.46], [22827.65, 23026.68, 22783.64, 23183.17], [23007.87, 22881.02, 22685.14, 23086.85], [23071.43, 23055.03, 22953.7, 23335.92], [23240.85, 23350.03, 23226.2, 23516.7], [23404.61, 23616.32, 23229.38, 23686.56], [23568.49, 23496.89, 23398.27, 23820.92], [23541.22, 24199.46, 23541.22, 24310.92], [24181.34, 24030.18, 23917.32, 24353.76], [24213.44, 24175.12, 24064.62, 24499.63], [24157.65, 24213.72, 24095.73, 24449.77], [24181.52, 24340.73, 23902.05, 24436.58], [24551.34, 24681.1, 24449.53, 24774.84], [24825.02, 25008.6, 24825.02, 25221.44], [25022.54, 24562.24, 24332.51, 25166.56], [24835.03, 25143.05, 24756.36, 25155.55], [25150.54, 25132.29, 24991.39, 25253.65], [24978.9, 24892.66, 24802.06, 25040.27], [24966.53, 25210.81, 24876.83, 25267.39], [24932.5, 24963.23, 24812.5, 25031.34], [24993.77, 25207.18, 24938.34, 25276.96], [25271.95, 25310.85, 25069.85, 25440.68], [25487.16, 25807.92, 25487.16, 25808.93], [25875.83, 25858.88, 25657.33, 25971.63], [25837.72, 25884.43, 25622.92, 25917.2], [25987.31, 26009.4, 25811.74, 26133.88], [26090.98, 25852.92, 25768.04, 26187.57], [25890.99, 25915.82, 25729.86, 25973.94], [25667.14, 25530.28, 25389.42, 25667.14], [25526.65, 25668.03, 25393.13, 25669.52], [25805.18, 25937.49, 25720.46, 25957.75], [25998.59, 25652.82, 25647.66, 26060.32], [25498.39, 25440.17, 25323.33, 25498.39], [25288.07, 25396.51, 25288.07, 25519.39], [25219.15, 25116.85, 25089.14, 25311.86], [25303.41, 25453.23, 25303.41, 25578.27], [25368.87, 25471.15, 25240.62, 25518.03], [25346.9, 25495.07, 25315.32, 25537.19], [25779.08, 25698.49, 25632.39, 25842.91], [25807.61, 26009.46, 25807.61, 26009.46], [25780.12, 25517.33, 25430.94, 25780.12], [25634.22, 25511.1, 25403.44, 25676.77], [25635.24, 25652.97, 25615.94, 25800.22], [25774.87, 25565.74, 25500.96, 25792.01], [25410.46, 25584.79, 25410.46, 25699.09], [25420.63, 25566.99, 25290.69, 25566.99], [25415.72, 25329.73, 25240.2, 25478.98], [25280.82, 25311.21, 25008.87, 25311.21], [25482.56, 25213.31, 25160.38, 25538.15], [25515.74, 25650.87, 25515.74, 25791.38], [25652.97, 25413.12, 25362.98, 25664.98], [25252.07, 25317.18, 25225.69, 25394.6], [25328.13, 25274.96, 25161.67, 25335.52], [24985.18, 24954.47, 24889.64, 25021.81], [24718.15, 24805.63, 24570.24, 24851.18], [24701.18, 24917.6, 24662.11, 24926.24], [24934.06, 24667.24, 24657.01, 24934.06], [24789.91, 24713.78, 24574.75, 24789.91], [24480.57, 24604.29, 24357.69, 24606.15], [24723.85, 24750.78, 24703.92, 24862.98], [24748.45, 25042.71, 24736.92, 25042.71], [25170.8, 25087.75, 25043.64, 25254.11], [25064.84, 24834.12, 24811.85, 25072.25], [24649.45, 24761.13, 24648.29, 24791.2], [24523.5, 24510.09, 24275.56, 24537.14], [24554.58, 24642.51, 24554.58, 24767.22], [24648.64, 24523.57, 24444.15, 24648.64], [24393.88, 24613.27, 24332.64, 24637.65], [24099.73, 23972.29, 23865.33, 24099.73], [23963.41, 24040.34, 23835.68, 24040.34], [24279.63, 24280.56, 24179.38, 24354.11], [24172.29, 24130.5, 24071.41, 24266.92], [24031.66, 23785.79, 23737.14, 24146.01], [23941.26, 24211.35, 23941.26, 24224.05], [24434.93, 24271.2, 24193.3, 24455.95], [24172.09, 24345.22, 23987.77, 24345.22], [24282.25, 24314.17, 24115.0, 24524.63], [24119.14, 24062.72, 23945.84, 24162.71], [24321.45, 24186.83, 24087.23, 24392.3], [23990.05, 23867.74, 23846.99, 24035.0], [24139.11, 23651.87, 23620.1, 24139.11], [23513.79, 22934.68, 22879.11, 23513.79], [23027.98, 23093.37, 22803.77, 23231.63], [23156.96, 23211.81, 23009.79, 23259.13], [23260.14, 23041.32, 22983.99, 23313.92], [23083.99, 23094.83, 23023.04, 23157.4], [23088.14, 22958.65, 22928.27, 23184.09], [23011.29, 23294.42, 22947.96, 23400.02], [23301.74, 23393.32, 23271.26, 23543.3], [23469.64, 23525.97, 23347.03, 23549.31], [23451.79, 23919.5, 23385.29, 23919.5], [24316.94, 24796.98, 24281.77, 24871.92], [24404.62, 24481.86, 24349.3, 24740.18], [24625.71, 24448.95, 24421.11, 24738.88], [24621.13, 24557.04, 24471.5, 24675.53], [24354.19, 24315.92, 24268.96, 24430.69], [24121.4, 24008.55, 23942.74, 24132.2], [23871.91, 23637.6, 23595.36, 23930.13], [23708.6, 23753.84, 23649.1, 23894.01], [23521.16, 23508.17, 23369.32, 23626.02], [23428.72, 23294.75, 23208.13, 23436.97], [23049.65, 22841.62, 22772.21, 23049.65], [22482.39, 22410.8, 22307.42, 22593.51], [22168.19, 22383.74, 21998.05, 22436.18], [22627.29, 22219.65, 22183.16, 22647.5]], "itemStyle": {"color": "#FFFFFF", "color0": "#374151", "borderColor": "#374151", "borderColor0": "#374151"}, "markLine": {"silent": true, "symbol": "none", "data": [{"yAxis": 22180.91, "lineStyle": {"color": "#111827", "width": 1, "type": "dotted"}, "label": {"show": true, "position": "insideEndBottom", "fontSize": 10, "color": "#111827", "formatter": "現貨 22,181"}}, {"yAxis": 23550, "lineStyle": {"color": "#DC2626", "width": 1.7935400932026355, "type": "solid", "opacity": 0.8}, "label": {"show": true, "position": "insideEndTop", "fontSize": 11, "fontWeight": "normal", "color": "#DC2626", "backgroundColor": "rgba(255,255,255,0.85)", "borderColor": "#DC2626", "borderWidth": 0.6, "borderRadius": 2, "padding": [2, 4], "formatter": "熊 23500-23599｜308 張｜距現貨 +1,369"}}, {"yAxis": 23250, "lineStyle": {"color": "#DC2626", "width": 2.662252932669131, "type": "solid", "opacity": 0.8}, "label": {"show": true, "position": "insideEndTop", "fontSize": 11, "fontWeight": "normal", "color": "#DC2626", "backgroundColor": "rgba(255,255,255,0.85)", "borderColor": "#DC2626", "borderWidth": 0.6, "borderRadius": 2, "padding": [2, 4], "formatter": "熊 23200-23299｜758 張｜距現貨 +1,069"}}, {"yAxis": 22850, "lineStyle": {"color": "#DC2626", "width": 3.6, "type": "dashed", "opacity": 0.95}, "label": {"show": true, "position": "insideEndTop", "fontSize": 11, "fontWeight": "bold", "color": "#DC2626", "backgroundColor": "rgba(255,255,255,0.85)", "borderColor": "#DC2626", "borderWidth": 0.6, "borderRadius": 2, "padding": [2, 4], "formatter": "攻擊目標 熊 22800-22899｜646 張｜距現貨 +669"}}, {"yAxis": 21950, "lineStyle": {"color": "#2563EB", "width": 3.6, "type": "dashed", "opacity": 0.95}, "label": {"show": true, "position": "insideStartTop", "fontSize": 11, "fontWeight": "bold", "color": "#2563EB", "backgroundColor": "rgba(255,255,255,0.85)", "borderColor": "#2563EB", "borderWidth": 0.6, "borderRadius": 2, "padding": [2, 4], "formatter": "攻擊目標 牛 21900-21999｜1,245 張｜距現貨 -231"}}, {"yAxis": 21850, "lineStyle": {"color": "#2563EB", "width": 3.5234452836252617, "type": "solid", "opacity": 0.8}, "label": {"show": false, "position": "insideStartTop", "fontSize": 11, "fontWeight": "normal", "color": "#2563EB", "backgroundColor": "rgba(255,255,255,0.85)", "borderColor": "#2563EB", "borderWidth": 0.6, "borderRadius": 2, "padding": [2, 4], "formatter": "牛 21800-21899｜1,205 張｜距現貨 -331"}}, {"yAxis": 21550, "lineStyle": {"color": "#2563EB", "width": 2.6460549574160375, "type": "solid", "opacity": 0.8}, "label": {"show": true, "position": "insideStartTop", "fontSize": 11, "fontWeight": "normal", "color": "#2563EB", "backgroundColor": "rgba(255,255,255,0.85)", "borderColor": "#2563EB", "borderWidth": 0.6, "borderRadius": 2, "padding": [2, 4], "formatter": "牛 21500-21599｜750 張｜距現貨 -631"}}]}, "markArea": {"silent": true, "data": [[{"yAxis": 21900, "itemStyle": {"color": "#2563EB", "opacity": 0.18, "borderColor": "#2563EB", "borderWidth": 1.2}}, {"yAxis": 22040}], [{"yAxis": 21800, "itemStyle": {"color": "#2563EB", "opacity": 0.11, "borderColor": "#2563EB", "borderWidth": 0.6}}, {"yAxis": 21940}], [{"yAxis": 21500, "itemStyle": {"color": "#2563EB", "opacity": 0.11, "borderColor": "#2563EB", "borderWidth": 0.6}}, {"yAxis": 21640}], [{"yAxis": 23200, "itemStyle": {"color": "#DC2626", "opacity": 0.18, "borderColor": "#DC2626", "borderWidth": 1.2}}, {"yAxis": 23340}], [{"yAxis": 22800, "itemStyle": {"color": "#DC2626", "opacity": 0.11, "borderColor": "#DC2626", "borderWidth": 0.6}}, {"yAxis": 22940}], [{"yAxis": 23500, "itemStyle": {"color": "#DC2626", "opacity": 0.11, "borderColor": "#DC2626", "borderWidth": 0.6}}, {"yAxis": 23640}]]}}]});CHARTS.push(ch);}catch(e){var el2=document.getElementById('chart_overlay');if(el2){el2.innerHTML='<div class="cerr">此圖表渲染失敗（不影響其他圖表）：'+(e&&e.message?e.message:e)+'</div>';}}})();
+(function(){try{var el=document.getElementById('chart_trend');if(!el){return;}var ch=echarts.init(el);ch.setOption({"tooltip": {"trigger": "axis"}, "legend": {"data": ["恒指（左轴）", "恒生科技（右轴）"], "top": 0}, "grid": {"left": 60, "right": 66, "top": 44, "bottom": 30}, "title": {"text": "恒指 / 恒生科技近 60 日收盤", "subtext": "最新一期期現基差 -12.94 點（僅此一时点，非逐日序列）", "left": "center", "textStyle": {"fontSize": 13}, "subtextStyle": {"fontSize": 11, "color": "#6B7280"}}, "xAxis": {"type": "category", "data": ["2026-08-31", "2026-09-01", "2026-09-02", "2026-09-03", "2026-09-04", "2026-09-07", "2026-09-08", "2026-09-09", "2026-09-10", "2026-09-11", "2026-09-14", "2026-09-15", "2026-09-16", "2026-09-17", "2026-09-18", "2026-09-21", "2026-09-22", "2026-09-23", "2026-09-24", "2026-09-25", "2026-09-28", "2026-09-29", "2026-09-30", "2026-10-02", "2026-10-05", "2026-10-06", "2026-10-07", "2026-10-08", "2026-10-09", "2026-10-12", "2026-10-13", "2026-10-14", "2026-10-15", "2026-10-16", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23", "2026-10-26", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13", "2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-23", "2026-11-24"]}, "yAxis": [{"type": "value", "name": "恒指", "scale": true, "position": "left"}, {"type": "value", "name": "恒生科技", "scale": true, "position": "right", "splitLine": {"show": false}}], "series": [{"name": "恒指（左轴）", "type": "line", "data": [25566.99, 25329.73, 25311.21, 25213.31, 25650.87, 25413.12, 25317.18, 25274.96, 24954.47, 24805.63, 24917.6, 24667.24, 24713.78, 24604.29, 24750.78, 25042.71, 25087.75, 24834.12, 24761.13, 24510.09, 24642.51, 24523.57, 24613.27, 23972.29, 24040.34, 24280.56, 24130.5, 23785.79, 24211.35, 24271.2, 24345.22, 24314.17, 24062.72, 24186.83, 23867.74, 23651.87, 22934.68, 23093.37, 23211.81, 23041.32, 23094.83, 22958.65, 23294.42, 23393.32, 23525.97, 23919.5, 24796.98, 24481.86, 24448.95, 24557.04, 24315.92, 24008.55, 23637.6, 23753.84, 23508.17, 23294.75, 22841.62, 22410.8, 22383.74, 22219.65], "smooth": true, "yAxisIndex": 0, "itemStyle": {"color": "#2563EB"}}, {"name": "恒生科技（右轴）", "type": "line", "data": [4619.87, 4550.88, 4517.16, 4468.48, 4569.8, 4527.71, 4454.85, 4420.79, 4330.49, 4320.57, 4317.94, 4291.34, 4325.45, 4310.74, 4405.5, 4423.29, 4438.21, 4379.07, 4361.13, 4311.78, 4296.0, 4249.62, 4253.89, 4157.94, 4183.68, 4223.08, 4194.49, 4073.38, 4197.84, 4169.57, 4136.63, 4174.47, 4060.99, 4108.24, 4045.91, 3994.77, 3793.93, 3871.66, 3857.53, 3800.43, 3853.72, 3744.14, 3754.9, 3839.41, 3867.73, 3936.02, 4154.29, 4078.23, 4040.73, 4084.45, 4027.06, 3931.93, 3813.19, 3801.64, 3758.17, 3736.33, 3649.14, 3511.14, 3508.0, 3466.87], "smooth": true, "yAxisIndex": 1, "itemStyle": {"color": "#7C3AED"}}]});CHARTS.push(ch);}catch(e){var el2=document.getElementById('chart_trend');if(el2){el2.innerHTML='<div class="cerr">此圖表渲染失敗（不影響其他圖表）：'+(e&&e.message?e.message:e)+'</div>';}}})();
+(function(){try{var el=document.getElementById('chart_adr');if(!el){return;}var ch=echarts.init(el);ch.setOption({"tooltip": {"trigger": "axis"}, "legend": {"data": ["正式盤折溢價", "盤後折溢價"], "top": 0}, "grid": {"left": 60, "right": 30, "top": 32, "bottom": 40}, "xAxis": {"type": "category", "data": ["騰訊控股", "阿里巴巴-W", "美團-W", "京東集團-SW", "百度集團-SW", "網易-S"], "axisLabel": {"rotate": 20}}, "yAxis": {"type": "value", "name": "折溢價%"}, "series": [{"name": "正式盤折溢價", "type": "bar", "data": [0.17, 1.18, 1.25, 3.94, -0.25, 0.96], "itemStyle": {"color": "#64748B"}}, {"name": "盤後折溢價", "type": "bar", "data": [null, 0.47, null, 3.06, -0.73, 0.28], "itemStyle": {"color": "#2563EB"}}]});CHARTS.push(ch);}catch(e){var el2=document.getElementById('chart_adr');if(el2){el2.innerHTML='<div class="cerr">此圖表渲染失敗（不影響其他圖表）：'+(e&&e.message?e.message:e)+'</div>';}}})();
+(function(){try{var el=document.getElementById('chart_ah');if(!el){return;}var ch=echarts.init(el);ch.setOption({"tooltip": {"trigger": "axis"}, "legend": {"data": ["常規盤漲跌幅", "盤後漲跌幅"], "top": 0}, "grid": {"left": 50, "right": 30, "top": 32, "bottom": 30}, "xAxis": {"type": "category", "data": ["NVDA", "AAPL", "MSFT", "GOOGL", "AMZN", "META", "TSLA"]}, "yAxis": {"type": "value", "name": "%"}, "series": [{"name": "常規盤漲跌幅", "type": "bar", "data": [-5.86, 1.43, 0.74, -1.08, -1.21, -1.3, -0.2], "itemStyle": {"color": "#0EA5E9"}}, {"name": "盤後漲跌幅", "type": "bar", "data": [-2.21, -0.05, -0.17, -0.06, -0.31, -0.48, -0.3], "itemStyle": {"color": "#F59E0B"}}]});CHARTS.push(ch);}catch(e){var el2=document.getElementById('chart_ah');if(el2){el2.innerHTML='<div class="cerr">此圖表渲染失敗（不影響其他圖表）：'+(e&&e.message?e.message:e)+'</div>';}}})();
+(function(){try{var el=document.getElementById('chart_south');if(!el){return;}var ch=echarts.init(el);ch.setOption({"tooltip": {"trigger": "axis"}, "grid": {"left": 60, "right": 30, "top": 24, "bottom": 40}, "xAxis": {"type": "category", "data": ["2026-11-11", "2026-11-12", "2026-11-13", "2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-23", "2026-11-24"]}, "yAxis": {"type": "value", "name": "億元"}, "series": [{"name": "南向合計淨買入", "type": "bar", "data": [45.72, 58.46, 23.33, -42.27, 22.04, 27.51, 39.59, 118.11, -96.27, 62.03], "itemStyle": {"color": "#16A34A"}, "markLine": {"silent": true, "symbol": "none", "lineStyle": {"color": "#9CA3AF", "type": "solid", "width": 1}, "label": {"formatter": "0（以上淨流入 / 以下淨流出）"}, "data": [{"yAxis": 0}]}}]});CHARTS.push(ch);}catch(e){var el2=document.getElementById('chart_south');if(el2){el2.innerHTML='<div class="cerr">此圖表渲染失敗（不影響其他圖表）：'+(e&&e.message?e.message:e)+'</div>';}}})();
+(function(){try{var el=document.getElementById('chart_cbbc6');if(!el){return;}var ch=echarts.init(el);ch.setOption({"tooltip": {"trigger": "axis"}, "legend": {"data": ["牛證街貨", "熊證街貨"], "top": 0}, "grid": {"left": 60, "right": 30, "top": 32, "bottom": 40}, "xAxis": {"type": "category", "data": ["2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-23", "2026-11-24"]}, "yAxis": {"type": "value", "name": "相對期指張數"}, "series": [{"name": "牛證街貨", "type": "line", "data": [8421.227803441434, 8907.94179755685, 7330.593822940136, 5806.003861013596, 6200.581843361579, 6286.849845937104], "smooth": true, "itemStyle": {"color": "#2563EB"}}, {"name": "熊證街貨", "type": "line", "data": [7760.917814057757, 7680.921152256633, 6553.761848924478, 6327.68852263398, 6123.368526058039, 7166.451164925093], "smooth": true, "itemStyle": {"color": "#DC2626"}}]});CHARTS.push(ch);}catch(e){var el2=document.getElementById('chart_cbbc6');if(el2){el2.innerHTML='<div class="cerr">此圖表渲染失敗（不影響其他圖表）：'+(e&&e.message?e.message:e)+'</div>';}}})();
+(function(){try{var el=document.getElementById('chart_path');if(!el){return;}var ch=echarts.init(el);ch.setOption({"tooltip": {"trigger": "axis"}, "legend": {"data": ["開盤跳空", "收盤較開盤"], "top": 0}, "title": {"text": "近 259 日出現反轉路徑 83 次（圖中為最近 40 日）", "right": 10, "top": 26, "textStyle": {"fontSize": 12, "color": "#6B7280"}}, "grid": {"left": 60, "right": 30, "top": 52, "bottom": 40}, "xAxis": {"type": "category", "data": ["2026-09-28", "2026-09-29", "2026-09-30", "2026-10-02", "2026-10-05", "2026-10-06", "2026-10-07", "2026-10-08", "2026-10-09", "2026-10-12", "2026-10-13", "2026-10-14", "2026-10-15", "2026-10-16", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23", "2026-10-26", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13", "2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-23", "2026-11-24"]}, "yAxis": {"type": "value", "name": "點"}, "series": [{"name": "開盤跳空", "type": "bar", "data": [44.5, 6.1, -129.7, -513.5, -8.9, 239.3, -108.3, -98.8, 155.5, 223.6, -99.1, -63.0, -195.0, 258.7, -196.8, 271.4, -138.1, 93.3, 63.6, 48.3, 42.7, -6.7, 52.6, 7.3, 76.3, -74.2, 397.4, -392.4, 143.8, 172.2, -202.9, -194.5, -136.6, 71.0, -232.7, -79.4, -245.1, -359.2, -242.6, 243.5], "itemStyle": {"color": "#0EA5E9"}}, {"name": "收盤較開盤", "type": "bar", "data": [87.9, -125.1, 219.4, -127.4, 76.9, 0.9, -41.8, -245.9, 270.1, -163.7, 173.1, 31.9, -56.4, -134.6, -122.3, -487.2, -579.1, 65.4, 54.9, -218.8, 10.8, -129.5, 283.1, 91.6, 56.3, 467.7, 480.0, 77.2, -176.8, -64.1, -38.3, -112.9, -234.3, 45.2, -13.0, -134.0, -208.0, -71.6, 215.6, -407.6], "itemStyle": {"color": "#F59E0B"}}]});CHARTS.push(ch);}catch(e){var el2=document.getElementById('chart_path');if(el2){el2.innerHTML='<div class="cerr">此圖表渲染失敗（不影響其他圖表）：'+(e&&e.message?e.message:e)+'</div>';}}})();
+(function(){try{var el=document.getElementById('chart_sys');if(!el){return;}var ch=echarts.init(el);ch.setOption({"tooltip": {"trigger": "axis"}, "legend": {"data": ["量價系統", "動量系統", "纏論系統", "三系統綜合"], "top": 0, "type": "scroll"}, "grid": {"left": 62, "right": 26, "top": 52, "bottom": 46}, "title": {"text": "三系統＋綜合累積贏輸點數（恒指點數，走前式重放）", "subtext": "樣本 2024-04-22 → 2026-11-24（639 個交易日）｜未計手續費/滑點｜同一根 K 線內止損與目標都觸及時按止損計｜實盤紙面單統計見文末附錄", "left": "center", "textStyle": {"fontSize": 13}, "subtextStyle": {"fontSize": 11, "color": "#6B7280"}}, "xAxis": {"type": "time", "name": "平倉日"}, "yAxis": {"type": "value", "name": "累積點數"}, "dataZoom": [{"type": "inside"}, {"type": "slider", "height": 16, "bottom": 12}], "series": [{"name": "量價系統", "type": "line", "showSymbol": false, "data": [["2024-04-24", -163.7], ["2024-04-26", -450.2], ["2024-04-30", -370.8], ["2024-05-10", 101.2], ["2024-05-17", -99.6], ["2024-05-31", -374.3], ["2024-06-12", -554.6], ["2024-06-21", -76.5], ["2024-07-08", 377.7], ["2024-07-12", 116.8], ["2024-08-02", 485.2], ["2024-08-05", 438.2], ["2024-08-30", 224.6], ["2024-09-05", 194.2], ["2024-09-09", 115.5], ["2024-09-11", 89.1], ["2024-09-20", -146.9], ["2024-09-24", -441.1], ["2024-09-26", -477.6], ["2024-09-27", -477.6], ["2024-10-16", -1204.9], ["2024-11-05", -519.6], ["2024-11-12", -1076.7], ["2024-11-14", -1333.0], ["2024-12-03", -641.1], ["2024-12-09", -937.2], ["2024-12-17", -1043.1], ["2025-01-07", -1266.4], ["2025-01-09", -1241.2], ["2025-01-16", -1402.8], ["2025-01-20", -1672.5], ["2025-03-14", -987.4], ["2025-03-18", -1502.0], ["2025-03-31", -1966.4], ["2025-04-03", -2495.5], ["2025-04-07", -2495.5], ["2025-04-10", -1491.5], ["2025-04-15", -1515.6], ["2025-05-12", -1863.2], ["2025-05-21", -1215.0], ["2025-06-02", -1324.9], ["2025-06-19", -1621.9], ["2025-07-04", -1931.1], ["2025-08-01", -2196.5], ["2025-08-05", -1728.4], ["2025-10-10", -2085.1], ["2025-10-13", -2153.2], ["2025-10-23", -1961.0], ["2025-12-09", -2302.8], ["2026-01-08", -2537.4], ["2026-01-20", -2874.1], ["2026-01-28", -3315.2], ["2026-02-06", -3929.0], ["2026-03-04", -4466.2], ["2026-03-23", -4826.1], ["2026-04-15", -4813.1], ["2026-05-06", -4332.9], ["2026-05-07", -4417.7], ["2026-05-14", -3845.1], ["2026-05-18", -4092.4], ["2026-05-22", -3876.7], ["2026-05-28", -4186.2], ["2026-06-02", -4511.5], ["2026-06-10", -4636.9], ["2026-06-18", -3780.7], ["2026-06-23", -4157.7], ["2026-06-26", -4540.4], ["2026-07-14", -4508.6], ["2026-07-16", -4782.3], ["2026-08-06", -4995.3], ["2026-08-20", -5305.0], ["2026-09-22", -5667.0], ["2026-10-15", -5375.6], ["2026-10-21", -5730.1], ["2026-11-05", -6356.1], ["2026-11-13", -6627.5], ["2026-11-17", -6760.1]], "lineStyle": {"width": 1.4, "color": "#2563EB"}, "itemStyle": {"color": "#2563EB"}, "emphasis": {"focus": "series"}}, {"name": "動量系統", "type": "line", "showSymbol": false, "data": [["2024-04-29", 651.0], ["2024-05-03", 1350.9], ["2024-05-10", 1693.3], ["2024-05-14", 1803.3], ["2024-05-16", 1731.7], ["2024-05-22", 1402.2], ["2024-05-28", 1127.4], ["2024-06-18", 1316.0], ["2024-07-04", 927.4], ["2024-07-22", 1033.3], ["2024-08-08", 715.6], ["2024-09-23", 745.3], ["2024-09-24", 745.3], ["2024-09-26", 781.0], ["2024-09-27", 1023.1], ["2024-09-30", 1329.3], ["2024-10-02", 2091.2], ["2024-10-03", 1494.2], ["2024-10-08", 621.5], ["2024-11-08", -40.1], ["2024-11-18", 55.2], ["2024-12-16", 664.2], ["2025-01-13", 1159.3], ["2025-01-24", 1424.1], ["2025-01-28", 1424.1], ["2025-02-04", 1424.1], ["2025-02-11", 2177.3], ["2025-02-12", 1981.8], ["2025-02-17", 2778.2], ["2025-02-18", 2417.2], ["2025-02-24", 2668.8], ["2025-02-26", 2268.1], ["2025-02-28", 1672.9], ["2025-03-10", 1024.9], ["2025-04-10", 42.8], ["2025-05-15", -53.5], ["2025-05-21", -351.5], ["2025-06-03", -378.2], ["2025-06-09", -384.9], ["2025-06-13", -765.8], ["2025-06-24", -1307.1], ["2025-07-08", -1312.5], ["2025-07-21", -1022.4], ["2025-07-29", -1036.0], ["2025-09-17", -1121.7], ["2025-09-24", -1057.4], ["2025-10-09", -726.5], ["2025-10-17", -117.3], ["2025-12-19", -520.5], ["2026-01-08", -995.9], ["2026-01-12", -1199.2], ["2026-01-15", -1247.6], ["2026-01-21", -737.9], ["2026-01-30", -1104.6], ["2026-02-09", -1104.6], ["2026-03-04", -151.0], ["2026-03-06", -639.2], ["2026-03-16", -916.7], ["2026-04-21", -928.8], ["2026-04-29", -1125.4], ["2026-05-20", -385.5], ["2026-06-02", -833.8], ["2026-06-11", -476.6], ["2026-06-23", -88.5], ["2026-07-28", -260.3], ["2026-08-10", -306.8], ["2026-08-17", -417.2], ["2026-09-17", -87.6], ["2026-10-02", 487.3], ["2026-10-08", 673.8], ["2026-10-28", 513.7]], "lineStyle": {"width": 1.4, "color": "#DC2626"}, "itemStyle": {"color": "#DC2626"}, "emphasis": {"focus": "series"}}, {"name": "纏論系統", "type": "line", "showSymbol": true, "data": [["2024-08-29", 525.5], ["2025-01-17", -960.4], ["2025-07-14", -698.7], ["2025-10-16", -596.1], ["2026-10-08", 690.7]], "lineStyle": {"width": 1.4, "color": "#7C3AED"}, "itemStyle": {"color": "#7C3AED"}, "emphasis": {"focus": "series"}}, {"name": "三系統綜合", "type": "line", "showSymbol": true, "data": [["2024-05-03", 801.4], ["2024-05-17", 539.1], ["2024-09-26", 996.6], ["2024-09-30", 1069.4], ["2024-10-02", 2373.4], ["2024-10-25", 479.6], ["2025-01-06", -236.6], ["2025-02-21", 448.1], ["2025-07-02", 438.2], ["2025-07-21", 743.8], ["2025-07-24", 942.9], ["2025-07-31", 394.2], ["2025-10-13", -299.3], ["2025-11-05", -265.5], ["2026-02-02", -1008.1], ["2026-09-22", -775.9]], "lineStyle": {"width": 2.6, "color": "#111827"}, "itemStyle": {"color": "#111827"}, "emphasis": {"focus": "series"}}]});CHARTS.push(ch);}catch(e){var el2=document.getElementById('chart_sys');if(el2){el2.innerHTML='<div class="cerr">此圖表渲染失敗（不影響其他圖表）：'+(e&&e.message?e.message:e)+'</div>';}}})();
+  window.addEventListener('resize', function () { CHARTS.forEach(function (c) { c.resize(); }); });
+})();
+</script>
+</body>
+</html>
