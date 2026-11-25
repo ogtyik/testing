@@ -59,8 +59,9 @@ P30_DEFAULTS: dict[str, Any] = {
     # ---- v4.7 執行規格（用戶 2026-11-24 定案；改任何一個都要同步 README 八·8）----
     "rr_min": 2.0,             # 潛在盈虧比 <2 唔開單（用戶：盈虧比比勝率重要）
     "target_ext": 2.5,         # 30m 結構目標唔夠 2R → 改用 2.5R 延伸（日內層 96% 單靠呢條）
-    "stop_floor_atr": 0.6,     # 30m 結構止損離入場至少 0.6×ATR30，否則唔算有效結構位
+    "stop_floor_atr": 0.6,     # 30m 結構止損離入場至少 0.6×ATR30，否則**推到地板**（唔准跳去更遠嘅 pivot）
     "stop_floor_pts": 20.0,    # 再加一條點數地板：日內止損太近會俾噪音掃走
+    "stop_cap_atr": 2.0,       # 最近 30m 結構位超過 2×ATR30 → 結構太遠，明確唔開單（防 478 點式止損）
     "order_valid_sessions": 1, # **只掛當日**：未觸發即取消，翌日重新分析重新掛
     "allow_overnight": True,   # 觸發後當日未達目標 → 可跨日持有到目標或止損
     "entry_look5": 8,          # 5m 切入信號最多回看 8 根（搵最近一個同向 setup）
@@ -334,26 +335,40 @@ def _partial_level(pl: dict, cx: S.Ctx, k: int, p: dict) -> Optional[float]:
 
 
 def _levels_30m(cx30: S.Ctx, k: int, entry: float, side: str, p: dict) -> Optional[tuple]:
-    """用 30m 結構位定止損與目標：做多 → 止損取entry 以下最近嘅確認低點、目標取 entry 以上最近嘅確認高點。
+    """用 30m 結構位定止損與目標：做多 → 止損取 entry 以下**最近**嘅確認低點、目標取 entry 以上最近嘅確認高點。
 
     用戶規格：止損用 30m（5m 止損太近，實測 3–14 點俾噪音打散）；目標若唔夠 rr_min×風險
     → 改用 target_ext×風險 延伸位（日內層實測 96% 嘅單都要靠呢條）。
+
+    ⚠️ 地板用法（2026-11-24 線上 bug 教訓）：地板係「**太近就推到地板**」，唔係「過濾候選」。
+       之前把 floor 當過濾條件（`price > entry + floor`），結果最近嘅結構位（離 entry 41–50 點、
+       略細於 0.6×ATR30=56.8）被剔走，跳去 478 點之外嘅下一個高點 → 一單風險 23,900 港元/張。
+       正確：先揀最近結構位，距離不足 floor 就先 entry±floor；最近結構位超過 cap（2×ATR30）
+       → 明確拒絕（結構太遠，唔好硬食）。
     """
     up = side == "做多"
     a = cx30.atr_at(k) or 0.0
     floor = max(p["stop_floor_atr"] * a, p["stop_floor_pts"])
+    cap = p.get("stop_cap_atr", 2.0) * a if a else None
     pv = cx30.pivots(k)
-    lows = [x["price"] for x in pv if x["kind"] == "low" and x["price"] < entry - floor]
-    highs = [x["price"] for x in pv if x["kind"] == "high" and x["price"] > entry + floor]
+    lows = [x["price"] for x in pv if x["kind"] == "low" and x["price"] < entry]
+    highs = [x["price"] for x in pv if x["kind"] == "high" and x["price"] > entry]
     if up:
         stop = max(lows, default=None)
         tgt = min(highs, default=None)
+        if stop is not None and entry - stop < floor:
+            stop = entry - floor              # 太近 → 推到地板（唔准跳去更遠嘅 pivot）
     else:
         stop = min(highs, default=None)
         tgt = max(lows, default=None)
+        if stop is not None and stop - entry < floor:
+            stop = entry + floor
     if stop is None or tgt is None:
-        return None
-    return round(stop, 1), round(tgt, 1)
+        return None, None, "entry 兩側冇已確認嘅 30m 結構位"
+    if cap and abs(entry - stop) > cap:
+        return None, None, (f"最近 30m 結構位離 entry {abs(entry - stop):,.0f} 點 "
+                            f"> 上限 {cap:,.0f} 點（2×ATR30）→ 結構太遠，唔開單")
+    return round(stop, 1), round(tgt, 1), None
 
 
 def _role_signal(nm: str, cx: S.Ctx, k: int, want: str, hmode: Optional[str]) -> Optional[dict]:
@@ -431,7 +446,7 @@ def walk_roles(b5: list[dict], s5: dict, cx5: S.Ctx, cx30: S.Ctx, s30: dict,
     trades: list[dict] = []
     orders_today: list[dict] = []
     diag = {r: {"signals": 0, "filled": 0, "cancelled": 0, "rr_reject": 0, "no_level": 0,
-                "same_day": 0, "overnight": 0, "gate_days": 0} for r in ROLES}
+                "stop_far": 0, "same_day": 0, "overnight": 0, "gate_days": 0} for r in ROLES}
     open_pos: dict[str, dict] = {}
     for sd in sorted(s5):
         # 1) 收市後先處理「聽日」嘅掛單：用截至昨日收市嘅分鐘線
@@ -461,11 +476,13 @@ def walk_roles(b5: list[dict], s5: dict, cx5: S.Ctx, cx30: S.Ctx, s30: dict,
                     continue
                 diag[role]["signals"] += 1
                 entry = sig["entry"]
-                got = _levels_30m(cx30, i30, entry, want, p)
-                if not got:
-                    diag[role]["no_level"] += 1
+                stop, tgt_pivot, why_rej = _levels_30m(cx30, i30, entry, want, p)
+                if stop is None:
+                    if "太遠" in (why_rej or ""):
+                        diag[role]["stop_far"] += 1
+                    else:
+                        diag[role]["no_level"] += 1
                     continue
-                stop, tgt_pivot = got
                 if (stop >= entry) if want == "做多" else (stop <= entry):
                     diag[role]["no_level"] += 1
                     continue
@@ -492,8 +509,13 @@ def walk_roles(b5: list[dict], s5: dict, cx5: S.Ctx, cx30: S.Ctx, s30: dict,
             for role in ROLES:
                 tr = open_pos.get(role)
                 if tr is None and role in pend:
-                    o = pend.pop(role)
+                    # ⚠️ 一定要喺「確認成交」之後先 pop：之前先 pop 再判成交，等於掛單喺
+                    #    第一根 5m 就俾人吃掉（未觸及亦消失），之後再觸及都冇份 → 成交率被
+                    #    嚴重低估、`cancelled` 亦漏計（線上 2026-11-24 見到 setup 3 但
+                    #    成交 0／取消 0，就係呢個 bug）。回測腳本無此問題，所以回測數字有效。
+                    o = pend[role]
                     if (b["low"] <= o["entry"] <= b["high"]):
+                        pend.pop(role)
                         diag[role]["filled"] += 1
                         up = o["side"] == "做多"
                         a30 = cx30.atr_at(s30[prev30[-1]][-1]) if prev30 else 0.0
@@ -711,13 +733,16 @@ def table(res: dict, data: dict) -> str:
                    f"| {S._pts(st.get('max_drawdown_pts'))} | {dg.get('filled', 0)}/{dg.get('cancelled', 0)} "
                    f"| {S._fmt_pct(r.get('halved_rate'))} | {r.get('scratch_n')}（{S._fmt_pct(r.get('scratch_rate'))}） |")
     out += ["", "**出手率診斷（唔好將「冇單」當「系統冇用」）**", "",
-            "| 角色 | 日線有方向日數 | 搵到 setup | 30m 無結構位 | 盈虧比唔夠被拒 | 成交 | 當日取消 | 當日達標 | 跨日後達標 |",
-            "|---|---|---|---|---|---|---|---|---|"]
+            "| 角色 | 日線有方向日數 | 搵到 setup | 30m 無結構位 | 止損太遠被拒 | 盈虧比唔夠被拒 | 成交 | 當日取消 | 當日達標 | 跨日後達標 |",
+            "|---|---|---|---|---|---|---|---|---|---|"]
     for role in ROLES:
         dg = ((res.get("roles") or {}).get(role) or {}).get("diag") or {}
         out.append(f"| {role} | {dg.get('gate_days', 0)} | {dg.get('signals', 0)} | {dg.get('no_level', 0)} "
-                   f"| {dg.get('rr_reject', 0)} | {dg.get('filled', 0)} | {dg.get('cancelled', 0)} "
-                   f"| {dg.get('same_day', 0)} | {dg.get('overnight', 0)} |")
+                   f"| {dg.get('stop_far', 0)} | {dg.get('rr_reject', 0)} | {dg.get('filled', 0)} "
+                   f"| {dg.get('cancelled', 0)} | {dg.get('same_day', 0)} | {dg.get('overnight', 0)} |")
+    out.append(f"> 「止損太遠被拒」= 最近嘅 30m 結構位超過 2×ATR30。呢啲單唔開係**特性唔係缺陷**："
+               "結構位太遠代表風報比會被迫放大（線上試過一單止損 478 點＝每張 23,900 港元），"
+               "不符合「盈虧比 ≥2 先開單」嘅精神。")
     # 輔助層账
     aux = res.get("aux") or {}
     gg, cb = aux.get("gap") or {}, aux.get("cbbc") or {}

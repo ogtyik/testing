@@ -1310,6 +1310,60 @@ check("30m 源斷咗要明確降級（唔准用日線冒充 30m）",
 check("5m 缺失 → 降級用 30m 做切入層並公開標明（唔准靜默當 5m 口徑）",
       _r30["degraded_5m"] is True and _r30["entry_timeframe"] == 30
       and "降級" in _in42.table(_r30, _data42))
+_diag_bal = []
+for _rl in _in42.ROLES:
+    _d = (_r30["roles"][_rl].get("diag") or {})
+    _created = _d.get("signals", 0)
+    _acct = (_d.get("filled", 0) + _d.get("cancelled", 0) + _d.get("no_level", 0)
+            + _d.get("rr_reject", 0) + _d.get("stop_far", 0))
+    if _created != _acct:
+        _diag_bal.append((_rl, _created, _acct))
+check("掛單去向必須守恒：搵到 setup 數 = 成交 + 當日取消 + 無結構位 + 盈虧比拒"
+      "（釘住「未成交都 pop 走掛單」→ 成交率被靜默低估呢類 bug）",
+      not _diag_bal, )
+check("有 setup 嘅角色一定要嘛成交、要嘛明確取消（唔准無去向）",
+      all(((d.get("signals", 0) == 0) or (d.get("filled", 0) + d.get("cancelled", 0) > 0))
+          for _rl in _in42.ROLES for d in [(_r30["roles"][_rl].get("diag") or {})]))
+
+print()
+print("== v4.7.3：30m 止損地板用法（推到地板 ≠ 跳去更遠 pivot）==")
+# 人造 30m 序列：entry 之上最近結構高點離 entry 得 0.4×ATR（細於 0.6 地板），
+# 再上面先有一個好遠嘅高點。舊寫法會剔走最近嗰個、跳去遠嗰個 → 止損爆炸。
+import math as _m47
+_p47 = ID_p47 = _in42.p30_params()
+_b47 = []
+_px = 22000.0
+for _i in range(300):
+    # 平緩上行 + 固定振幅，令 ATR30 穩定喺 100 附近
+    _o = _px
+    _c = _px + 8.0
+    _h = max(_o, _c) + 50.0
+    _l = min(_o, _c) - 50.0
+    _d = f"2026-01-{(_i % 28) + 1:02d}" if _i < 28 else f"2026-{(_i // 28) + 2:02d}-{(_i % 28) + 1:02d}"
+    _b47.append({"ts": f"{_d} 10:00", "date": _d, "time": "10:00", "open": _o, "high": _h,
+                 "low": _l, "close": _c, "volume": 1e8, "amount_yi_hkd": 1.0})
+    _px = _c
+_cx47 = _sys41.Ctx(_b47, _p47)
+_k47 = len(_b47) - 1
+_a47 = _cx47.atr_at(_k47)
+_floor47 = max(_p47["stop_floor_atr"] * _a47, _p47["stop_floor_pts"])
+_ent47 = _b47[_k47]["close"]
+_st47, _tg47, _why47 = _in42._levels_30m(_cx47, _k47, _ent47, "做空", _p47)
+check("_levels_30m 有 ATR30 時要俾到止損/目標（唔准靜默 None）",
+      _a47 and _a47 > 0 and (_st47 is not None or _why47 is not None))
+if _st47 is not None:
+    check("止損距離必須 ≥ 地板（0.6×ATR30 或 20 點）", abs(_st47 - _ent47) >= _floor47 - 0.5)
+    check("止損距離必須 ≤ 上限 2×ATR30（唔准出現 478 點式止損）",
+          abs(_st47 - _ent47) <= _p47["stop_cap_atr"] * _a47 + 0.5)
+    check("地板要「推到地板」：止損距離唔准遠超過地板本身（即唔准跳去更遠 pivot）",
+          abs(_st47 - _ent47) <= 1.25 * _floor47)
+check("P30_DEFAULTS 有止損上限參數 stop_cap_atr（防結構太遠硬食）",
+      _p47.get("stop_cap_atr") == 2.0)
+check("出手率診斷要有「止損太遠被拒」欄（拒絕要見帳，唔准同「無結構位」混做一堆）",
+      "止損太遠被拒" in _tb30 and all("stop_far" in ((_r30["roles"][r].get("diag") or {}))
+                                     for r in _in42.ROLES))
+
+print()
 _ld = _in42.ledger_rows(_r30)
 check("紙面單台账結構齊（掛單/持倉/最近成交/角色累計）→ main 會逐日寫落 state",
       {"as_of", "orders", "open", "closed_recent", "role_stats"} <= set(_ld)
