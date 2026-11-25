@@ -668,7 +668,7 @@ def render_html(data: dict, content: str, output_dir) -> None:
     <div class="chart-box"><h3>南向資金逐日淨買入（合計；零軸以上=淨流入，以下=淨流出）</h3><div id="chart_south" class="chart"></div></div>
     <div class="chart-box"><h3>恒指牛熊街貨六日趨勢（舊→新；牛藍/熊紅，判殺牛/殺熊擁擠方向）</h3><div id="chart_cbbc6" class="chart"></div></div>
     <div class="chart-box"><h3>恒指逐日「開盤跳空」vs「收盤較開盤」（反轉判定口徑：跳空方向與日內方向相反，且兩者幅度均 &gt;30 點）</h3><div id="chart_path" class="chart"></div></div>
-    <div class="chart-box wide"><h3>三系統＋綜合累積贏輸點數（走前式重放，恒指點數；線在零軸以上=累計攞贏、以下=累計蝕。口徑與樣本窗見圖內標注）</h3><div id="chart_sys" class="chart tall"></div></div>
+    <!-- v4.8：「三系統＋綜合累積贏輸點數」圖表已取消（三系統技術分析預設退出簡報） -->
   </div>
   <div class="briefing">
 {body_html}
@@ -1327,46 +1327,10 @@ def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
         }))
     else:
         js.append(_empty_chart("chart_path", "恒指日 K（開/收）序列暫缺"))
-    # ---- 圖9（v4.3）：三系統＋綜合嘅累積贏輸點數曲線（走前式重放；VCP／雙均線已退用） ----
-    sy = data.get("systems") or {}
-    if sy.get("status") != "ok":
-        js.append(_empty_chart("chart_sys", "三系統技術判斷本期不可用：" +
-                               str(sy.get("note") or sy.get("status") or "未開啟（SYSTEMS_ON=0）")))
-    else:
-        from . import systems as _sys
-        _colors = {"量價系統": "#2563EB", "動量系統": "#DC2626", "纏論系統": "#7C3AED",
-                   _sys.COMPOSITE_NAME: "#111827"}    # v4.3：雙均線／VCP 退用 → 唔再畫線
-        series, legend = [], []
-        for nm, col in _colors.items():
-            eq = ((sy.get("systems") or {}).get(nm) or {}).get("equity") or []
-            if not eq:
-                continue
-            legend.append(nm)
-            series.append({"name": nm, "type": "line", "showSymbol": len(eq) <= 40,
-                           "data": [[d, v] for d, v in eq],
-                           "lineStyle": {"width": 2.6 if nm == _sys.COMPOSITE_NAME else 1.4, "color": col},
-                           "itemStyle": {"color": col},
-                           "emphasis": {"focus": "series"}})
-        _sm = sy.get("sample") or {}
-        if series:
-            js.append(_echarts_init("chart_sys", {
-                "tooltip": {"trigger": "axis"},
-                "legend": {"data": legend, "top": 0, "type": "scroll"},
-                "grid": {"left": 62, "right": 26, "top": 52, "bottom": 46},
-                "title": {"text": "三系統＋綜合累積贏輸點數（恒指點數，走前式重放）",
-                          "subtext": (f"樣本 {_sm.get('start')} → {_sm.get('end')}（{_sm.get('n_days')} 個交易日）"
-                                      "｜未計手續費/滑點｜同一根 K 線內止損與目標都觸及時按止損計"
-                                      "｜實盤紙面單統計見文末附錄"),
-                          "left": "center", "textStyle": {"fontSize": 13},
-                          "subtextStyle": {"fontSize": 11, "color": "#6B7280"}},
-                "xAxis": {"type": "time", "name": "平倉日"},
-                "yAxis": {"type": "value", "name": "累積點數"},
-                "dataZoom": [{"type": "inside"}, {"type": "slider", "height": 16, "bottom": 12}],
-                "series": series,
-            }))
-        else:
-            js.append(_empty_chart("chart_sys", "本期三系統喺樣本窗口內都無產生可成交嘅單"
-                                                "（條件未成立 → 無曲線，唔係數據缺失）"))
+    # ---- 圖9 已移除（v4.8，用戶 2026-11-25：三系統＋綜合累積贏輸點數圖表取消）----
+    # 三系統技術分析本身由 v4.8 起預設退出簡報（SYSTEMS_ON=0），對應嘅累積贏輸點數曲線
+    # 都一齊取消：唔再產生 chart_sys 佔位圖，亦唔喺 HTML 留低標題。
+    # 引擎仍然保留俾日內執行層（10D）用，但唔再畫呢條曲線。
     return "\n".join(js)
 
 

@@ -109,7 +109,8 @@ HK_CORE = {
     "00669": "創科實業", "01024": "快手-W", "02020": "安踏體育",
 }
 # CCASS 重点监控股票（5 位代码）
-CCASS_WATCH = ["00700", "09988", "03690", "00005", "00939", "01398", "00941", "02318"]
+# v4.8.1（用戶 2026-11-25 指定）：CCASS 倉位變動主要睇呢五隻
+CCASS_WATCH = ["00700", "09988", "00941", "00005", "02800"]
 
 # ---------- 亚太/全球指数（yfinance 代码，备用源）----------
 GLOBAL_INDEX_YF = {
@@ -191,7 +192,10 @@ SYSTEMS_HIST_BARS = int(os.environ.get("SYSTEMS_HIST_BARS", "900"))
 #       引擎本身保留：日內執行層（10D）四角色仍然用佢哋搵 setup。
 SYSTEMS_ON = os.environ.get("SYSTEMS_ON", "0") == "1"
 # v4.8：CCASS 核心權重持倉 → 新方法攞唔到、舊表單源常失敗 → 預設關
-CCASS_ON = os.environ.get("CCASS_ON", "0") == "1"
+# v4.8.1：實測現有 HKEX 表單源而家成功（status ok、top10 參與者連持股數與占比），
+#         之前失敗係網絡抖動 → 重新開啟。hkfdb 要付费 authToken、wmshare 冇 ccass 函數，
+#         所以唔引入第三方付费源。
+CCASS_ON = os.environ.get("CCASS_ON", "1") == "1"
 # v4.8：HKEX 期權/參與者持倉採集（并入每日簡報跑，唔另設排程）
 HKEX_OPT_ON = os.environ.get("HKEX_OPT_ON", "1") == "1"
 HKEX_OPT_DAYS = int(os.environ.get("HKEX_OPT_DAYS", "3"))
