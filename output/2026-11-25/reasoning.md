@@ -1,85 +1,56 @@
-The user wants a Hong Kong pre-market briefing based on the provided JSON data. I need to follow the strict structure of 11 modules, each as a level-2 heading (## N. Title). I must interpret the data, not fabricate numbers, and reference fields by name in parentheses. I need to write in Traditional Chinese, professional and concise.
+The user wants a pre-market briefing for Hong Kong stocks based on the provided market data. I need to follow the strict structure of 11 modules (though module 8 is retired), with conclusions first, then data support. I must use only the provided data, reference fields in parentheses, and not fabricate numbers. The output must be in Traditional Chinese, professional, concise, with Markdown formatting.
 
-Let me analyze the data first.
+Let me analyze the data and structure the response.
 
-**Timing**: 
-- collected_at_utc: 2026-11-25 05:14 UTC
-- briefing_date: 2026-11-25
-- last_trade_date: 2026-11-24
-- timing.target_date: 2026-11-26 (next trading day)
-- timing.is_pre_open: false (since hk_phase is intraday)
-- timing.us_phase: us_closed (US market closed)
-- timing.ah_status: settled (US after-hours settled)
-- timing.us_phase_note: "美股休市（非交易時段）：所見為最近一交易日的收盤/盤後最終值"
+First, note the timing: collected at 2026-11-25 10:35 UTC (18:35 HKT), hk_phase is post_close, target_date is 2026-11-26 (next trading day). US market is in pre-market (us_phase: us_pre). The briefing is for the next trading day (2026-11-26) open.
 
-So this is an intraday collection (Hong Kong market is open), predicting for next trading day (2026-11-26). The briefing date is 2026-11-25.
+I'll go through each module.
 
-**Module 1: Overnight US Market Analysis**
-- US indices: DJI +0.85%, SPX -0.50%, IXIC -1.48% (regular close)
-- Sectors: Tech (XLK) -3.26% regular, -0.65% after-hours; Financial (XLF) +0.83% regular, -0.20% after-hours; Energy (XLE) +0.97% regular, 0.00% after-hours; Healthcare (XLV) +2.95% regular, -0.02% after-hours; Consumer Staples (XLP) +1.66% regular, -0.06% after-hours.
-- Megacaps: NVDA -5.86% regular, -2.21% after-hours; AAPL +1.43% regular, -0.05% after-hours; MSFT +0.74% regular, -0.17% after-hours; GOOGL -1.08% regular, -0.06% after-hours; AMZN -1.21% regular, -0.31% after-hours; META -1.30% regular, -0.48% after-hours; TSLA -0.20% regular, -0.30% after-hours.
-- US Futures (as of 2026-11-25 13:12 ET): ES -0.80%, NQ -1.32%, YM -0.49%, VIX futures +3.05%, A50 -1.33%.
-- US after-hours window_mix: after_hours 23 (all after-hours, no pre-market).
-- Timing: us_phase = us_closed, ah_status = settled. So US market is closed, data is from last trading day (2026-11-24) final values.
+## 1. 隔夜美股盤後分析
+US indices: DJI +0.85%, SPX -0.50%, IXIC -1.48% (regular close). Sectors: Tech (XLK) -3.26% regular, -3.88% pre-market; Financial (XLF) +0.83% regular, -0.21% pre-market; Energy (XLE) +0.97% regular, -0.36% pre-market; Healthcare (XLV) +2.95% regular, +0.27% pre-market. Megacaps: NVDA -5.86% regular, -5.12% pre-market; AAPL +1.43% regular, -0.76% pre-market; MSFT +0.74% regular, -1.88% pre-market; GOOGL -1.08% regular, -3.06% pre-market; AMZN -1.21% regular, -3.25% pre-market; META -1.30% regular, -1.98% pre-market; TSLA -0.20% regular, -2.75% pre-market.
+US futures: ES -1.52%, NQ -2.52%, YM -0.79%, VIX futures +7.0%, A50 -0.24%.
+Timing: us_phase = us_pre (美股盤前進行中), ah_status = pre_session (尚未進入盤後). So we are in US pre-market. The "after_hours" data for stocks are actually pre-market quotes (window: pre_market). Must describe as "盤前" not "盤後".
+Transmission to Asia: US futures point lower (ES -1.52%, NQ -2.52%), VIX futures up 7% indicating risk-off. A50 down -0.24%. Negative for Asia open.
 
-**Module 2: Macro & Assets**
-- Yields: 10Y 4.904%, 5Y 4.712%, 3M 4.168% (as of 2026-11-25). 2Y missing. Spread 10Y-3M = +73.6bp (positive, not inverted).
-- Commodities: WTI -1.60%, Gold -0.55% (as of 2026-11-25 13:12).
-- VIX: 26.36 (as of 2026-11-24, suspect? no suspect flag in vix, but note says VIX spot may be suspect; VIX futures 24.712).
-- DXY: 103.81 (as of 2026-11-24, dropped partial 2026-11-25).
-- VHSI: not available.
+## 2. 宏觀與資產
+Yields: 10Y 4.904%, 5Y 4.712%, 3M 4.168%. 10Y-3M spread +73.6bp (positive, not inverted). 2Y missing. DXY 103.81 (-0.49%), WTI 81.49 (-0.68%), Gold 3557.28 (-0.94%). VIX 26.36 (as of 2026-11-24, suspect? note says dropped partial bar 2026-11-25, took previous close). VIX futures 25.658 (+7.0%). VHSI 暫缺.
 
-**Module 3: ADR Pre-market Discount/Premium**
-- ADR rows: 8 stocks (0700, 9988, 3690, 9618, 9888, 9999, PDD, plus TCEHY/MPNGY OTC).
-- HK ref close from 2026-11-24.
-- Regular discount_pct: TCEHY +0.17%, BABA +1.18%, MPNGY +1.25%, JD +3.94%, BIDU -0.25%, NTES +0.96%, PDD no HK ref.
-- After-hours discount_pct_ah: BABA 0.47%, JD 3.06%, BIDU -0.73%, NTES 0.28%. TCEHY/MPNGY no after-hours (OTC).
-- USD/HKD: 7.8408.
-- Note: PDD has no HK counterpart, exclude from average.
+## 3. ADR 盤前折價
+ADR rows: Tencent (OTC, no AH) regular discount +1.36%; Alibaba regular +2.38%, AH (pre-market) -0.41%; Meituan (OTC) regular +5.72%; JD regular +0.52%, AH -0.38%; BIDU regular +2.50%, AH -0.13%; NTES regular -0.31%, AH -1.73%; PDD no HK ref.
+Regular vs AH: Alibaba discount narrowed from +2.38% to -0.41% (AH), JD from +0.52% to -0.38%, BIDU from +2.50% to -0.13%, NTES from -0.31% to -1.73%. Tencent and Meituan no AH. Overall ADR discount widened in pre-market (AH mean -0.662% vs regular +2.028% for 4 common names). Use KWEB/FXI for direction: KWEB pre-market -2.51%, FXI -2.22%.
 
-**Module 4: Night Session & Futures**
-- HSI Futures: last 22167.97 (as of 2026-11-25 13:12:46), HSI Cash: last 22180.91 (as of 2026-11-25 13:12:44). Basis -12.94 (suspect=true, note says futures timestamp likely day close, basis for reference only). OI not available.
+## 4. 夜期與期指
+HSI futures 21902, cash 21966.01, basis -64.01 (futures discount). Futures volume 55183. OI 暫缺. Futures down -0.1% vs prev 21923. Cash down -1.14%. Basis negative (discount) suggests futures pricing lower open.
 
-**Module 5: Southbound Funds**
-- Latest (2026-11-24): Total net buy 62.03 billion RMB (SH 35.05 + SZ 26.99). History shows volatile flows, recent 2026-11-24 inflow after 2026-11-23 outflow.
+## 5. 南向資金
+Latest (2026-11-25): total net inflow +64.34億 (SH +40.1, SZ +24.24). History shows 2-day inflow streak (+62.03 on 24th, +64.34 on 25th). Positive.
 
-**Module 6: Key Sector Outlook**
-- Tech: US tech down, ADR mixed, HK tech stocks (0700, 9988, 3690, 9618, 9888, 9999, 1810) show mixed performance today (0700 -0.12%, 9988 +0.37%, 3690 -2.88%, 9618 +4.59%, 9888 -1.20%, 9999 +1.03%, 1810 +3.17%).
-- Financial: Banks (00005, 00939, 01398, 03988) slightly down; Insurance (02318, 1299) flat.
-- Energy: 0883 +0.10%.
-- Property: Not directly in hk_stocks but ADR for property names not present.
-- Consumption: 0941 +0.13%, 2020 +1.12%, 1024 +1.67%.
+## 6. 權重板塊速覽
+Tech: ADR discount widening, US tech down, KWEB/FXI down → weak.
+Financials: Banks mixed, HSBC -1.53%, CCB -0.39%, ICBC -0.33%. Southbound inflow supportive.
+Energy: CNOOC -1.06%, oil down -0.68% → weak.
+Property: Not in data but likely weak.
+Consumption: Meituan -4.28% (ADR discount +5.72% regular but HK -4.28%), Anta +0.62%. Mixed.
 
-**Module 7: HK Today Focus**
-- Asia indices: Nikkei 225 -2.84% (intraday, as of 2026-11-25 05:12 UTC, session_state=盘中未收盘), KOSPI +6.32% (closed, as of 2026-11-24), TWII +8.99% (closed, suspect).
-- A-shares: SH -1.31%, SZ -1.72%, ChiNext -2.33% (all as of 2026-11-25).
-- HK stocks intraday: as above.
+## 7. 港股今日焦點
+Asia indices: Nikkei -2.78%, KOSPI -6.16%, TWSE -4.80% (all closed 2026-11-25). A-shares: SH -2.03%, SZ -3.24%, ChiNext -4.19%. All down sharply. HK stocks: Tencent -1.23%, Alibaba -1.22%, Meituan -4.28%, JD +3.35%, BIDU -2.72%, Xiaomi +0.23%, HSBC -1.53%, banks mixed. Focus: tech weakness, Meituan sharp drop, southbound inflow supportive but may not offset global risk-off.
 
-**Module 8: CCASS Core Holdings Change**
-- ccass_diff.status = ok, moved data available for 6 stocks (00700, 09988, 03690, 00005, 00939, 01398, 00941, 02318). Show changes in shares and delta_pct. Need to interpret.
+## 9. 牛熊證街貨分布分析
+cbbc_street: bull heavy 21900-21999 (1244.6), bear heavy 23200-23299 (758.3). Spot 21966. Bull total 4865.9, bear total 2193.2. Bull 6-day trend down -25.3%, bear down -7.7%. Attack bear target 22800-22899 (646.4, 884 pts above), attack bull target 21800-21899 (1204.9, 116 pts below). Bull heavy band close (16.5 pts below), bear heavy far (1283.5 pts above). Immediate support at bull heavy band, resistance at bear attack target.
 
-**Module 9: CBBC Street Distribution**
-- cbbc_street.status = ok. Bull heavy band 21900-21999 (1244.6), Bear heavy band 23200-23299 (758.3). Ratio Bull 46.7% : Bear 53.3%. History (6 days) shows both declining. Attack bear target 22800-22899 (646.4, +669 pts), Attack bull target 21900-21999 (1244.6, -231 pts). Unit: relative futures contracts.
+## 10. 期權與大戶持倉
+HKEX options: IV data for HSI, PHS, MHI, TCH, ALB across 3 dates (20,23,24 Nov). ATM IV around 21-25%, skew 3-4%. Participant data: 2 weeks (Nov 9-13, Nov 16-20). Long/short OI changes: Participant 1 long +6.33pp, short +4.41pp (market maker/hedge). Spread changes. Anonymous, weekly, only HSI futures. IV is risk pricing not directional.
 
-**Module 10: Three Systems Technical Judgment**
-- Systems data provided in systems.plans and systems.stats. Need to interpret each system's side, entry, stop, target, rr, setup, why, gates, score, rules. Also stats (backtest) and track (live). Then intraday (30m) plans and aux stats.
-- Systems: 量價系統, 動量系統, 纏論系統. 三系統綜合.
-- All three show "觀望" for today (2026-11-26? Actually as_of 2026-11-24, target_date 2026-11-26). 
-- 量價系統: side 觀望, why: resonance score 2/5 <3.
-- 動量系統: side 觀望, why: no momentum conditions.
-- 纏論系統: side 觀望, why: no third buy/sell.
-- Composite: 0 long, 0 short, 3 observe -> 觀望.
-- Intraday: 30m data available (status ok). Today's plan for 獵人A順做 (量價系統) side 做空, entry 22386.4, stop 22443.3, target 22244.29, rr 2.5. Others no plan.
-- Aux: gap stats, cbbc stats.
+## 11. 開盤預測總結
+Target date: 2026-11-26 (Thursday). Derived: open_bias implied_gap_pts null (not pre-open), box 21760-22172, oscillation_score 0, reversal_risk_score 3 (high). Reversal clues: ADR discount widened 1.94pp same-caliper, prior day high-open-low-close pattern, spot near bull heavy band (17 pts), VIX futures up 7%, rates curve normal. Five paths:
+- High-open-high: low prob (futures down, ADR AH negative)
+- High-open-low: moderate (reversal risk high, prior day pattern, bull heavy nearby)
+- Low-open-high: moderate (southbound inflow, bear heavy far, futures may stabilize)
+- Low-open-low: high (futures down, global risk-off, A-shares crashed)
+- Range-bound: low (oscillation_score 0, but box narrow 412 pts vs 5-day avg range 412 pts, volume near avg).
 
-**Module 11: Opening Prediction Summary**
-- Target date: 2026-11-26 (Thursday).
-- Derived data: open_bias, structure, flow, technicals, box, reversal_risk_score=3, reversal_clues list.
-- Box: oscillation_score=0, box_low=22050, box_high=22389.
-- Ladder resistances/supports.
-- Five paths: 高開高走, 高開低走, 低開高走, 低開低走, 區間震盪.
-- Need to assign probabilities summing to 100%.
+Probabilities: need to sum to 100%. Given reversal_risk_score 3, high-open-low and low-open-high elevated. Let's assign: High-open-low 25%, Low-open-high 20%, Low-open-low 35%, High-open-high 10%, Range-bound 10%. But must add to 100. Let's do: High-open-low 25%, Low-open-high 20%, Low-open-low 30%, High-open-high 15%, Range-bound 10% = 100%.
 
-Now I'll write the briefing following the structure. I must use ## N. Title for each module. I'll reference fields in parentheses. I'll not repeat table numbers. I'll write in Traditional Chinese.
+Key levels: box 21760-22172, ladder resistances 22172 (box top), 22364 (MA5), 22850 (bear attack), 23002 (MA10); supports 21950 (bull heavy), 21916 (5d low), 21850 (bull attack), 21760 (box bottom).
 
-Let's start.
+Now produce the briefing with proper formatting.
