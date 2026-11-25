@@ -109,7 +109,7 @@
       "sz2hk": 24.24
     }
   ],
-  "last_run": "2026-11-25",
+  "last_run": "2026-11-26",
   "retail_signals": [
     {
       "date": "2026-11-02",
@@ -593,6 +593,30 @@
       "contrarian_side": null,
       "street_as_of": "2026-11-25",
       "street_stale": false,
+      "bull_oi": 3298.5,
+      "bear_oi": 2743.9,
+      "oi_ratio": 1.202,
+      "south_latest": 64.34,
+      "li": "turnover_ratio_vs_5d",
+      "li_formal": false,
+      "evaluated": false
+    },
+    {
+      "date": "2026-11-26",
+      "target_date": "2026-11-26",
+      "crowd": "中性",
+      "votes": {
+        "cbbc": "偏空",
+        "south": "偏多"
+      },
+      "watch": {
+        "li_etf": "偏多"
+      },
+      "n_votes": 2,
+      "agree": 1,
+      "contrarian_side": null,
+      "street_as_of": "2026-11-25",
+      "street_stale": true,
       "bull_oi": 3298.5,
       "bear_oi": 2743.9,
       "oi_ratio": 1.202,
@@ -1251,527 +1275,332 @@
   ],
   "ccass_prev": {
     "status": "ok",
-    "date": "2026-11-24",
+    "date": "2026-11-25",
     "data": {
       "00700": {
         "top": [
           {
             "participant": "THE HONGKONG AND SHANGHAI BANKING",
             "id": "C00019",
-            "shares": "2931421048",
-            "pct": "32.23%"
+            "shares": "2928139639",
+            "pct": "32.20%"
           },
           {
             "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
             "id": "A00003",
-            "shares": "630637358",
-            "pct": "6.93%"
+            "shares": "630100108",
+            "pct": "6.92%"
           },
           {
             "participant": "CITIBANK N.A.",
             "id": "C00010",
-            "shares": "598680304",
-            "pct": "6.58%"
+            "shares": "597221629",
+            "pct": "6.56%"
           },
           {
             "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
             "id": "A00004",
-            "shares": "478727419",
-            "pct": "5.26%"
+            "shares": "479685353",
+            "pct": "5.27%"
           },
           {
             "participant": "GOLDMAN SACHS (ASIA) SECURITIES LTD",
             "id": "B01451",
-            "shares": "371660409",
-            "pct": "4.08%"
+            "shares": "374920359",
+            "pct": "4.12%"
           },
           {
             "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
             "id": "C00039",
-            "shares": "346604650",
-            "pct": "3.81%"
+            "shares": "347625530",
+            "pct": "3.82%"
           },
           {
             "participant": "UBS SECURITIES HONG KONG LTD",
             "id": "B01161",
-            "shares": "320677469",
-            "pct": "3.52%"
+            "shares": "318302103",
+            "pct": "3.50%"
           },
           {
             "participant": "MORGAN STANLEY HONG KONG SECURITIES LTD",
             "id": "B01274",
-            "shares": "314578280",
-            "pct": "3.45%"
+            "shares": "314786127",
+            "pct": "3.46%"
           },
           {
             "participant": "BOCI SECURITIES LTD",
             "id": "B01130",
-            "shares": "220572468",
-            "pct": "2.42%"
+            "shares": "222127270",
+            "pct": "2.44%"
           },
           {
             "participant": "BANK OF CHINA (HONG KONG) LTD",
             "id": "C00033",
-            "shares": "105436506",
+            "shares": "105450098",
             "pct": "1.15%"
           }
         ],
-        "total_rows": 426
+        "total_rows": 427
       },
       "09988": {
         "top": [
           {
             "participant": "THE HONGKONG AND SHANGHAI BANKING",
             "id": "C00019",
-            "shares": "6532721756",
-            "pct": "32.82%"
+            "shares": "6527330154",
+            "pct": "32.79%"
           },
           {
             "participant": "CITIBANK N.A.",
             "id": "C00010",
-            "shares": "4200235386",
-            "pct": "21.10%"
+            "shares": "4213344271",
+            "pct": "21.17%"
           },
           {
             "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
             "id": "A00003",
-            "shares": "993951573",
-            "pct": "4.99%"
+            "shares": "1011357473",
+            "pct": "5.08%"
           },
           {
             "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
             "id": "A00004",
-            "shares": "925398421",
+            "shares": "924268967",
             "pct": "4.64%"
           },
           {
             "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
             "id": "C00039",
-            "shares": "624237332",
-            "pct": "3.13%"
+            "shares": "622358763",
+            "pct": "3.12%"
           },
           {
             "participant": "UBS SECURITIES HONG KONG LTD",
             "id": "B01161",
-            "shares": "586356562",
-            "pct": "2.94%"
+            "shares": "567207915",
+            "pct": "2.85%"
           },
           {
             "participant": "BANK OF CHINA (HONG KONG) LTD",
             "id": "C00033",
-            "shares": "375747066",
-            "pct": "1.88%"
-          },
-          {
-            "participant": "INDUSTRIAL AND COMMERCIAL BANK OF CHINA",
-            "id": "C00040",
-            "shares": "302064629",
-            "pct": "1.51%"
-          },
-          {
-            "participant": "BNP PARIBAS",
-            "id": "C00093",
-            "shares": "215404255",
-            "pct": "1.08%"
-          },
-          {
-            "participant": "BOCI SECURITIES LTD",
-            "id": "B01130",
-            "shares": "142056921",
-            "pct": "0.71%"
-          }
-        ],
-        "total_rows": 439
-      },
-      "03690": {
-        "top": [
-          {
-            "participant": "THE HONGKONG AND SHANGHAI BANKING",
-            "id": "C00019",
-            "shares": "2043012248",
-            "pct": "33.08%"
-          },
-          {
-            "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
-            "id": "A00004",
-            "shares": "712075107",
-            "pct": "11.53%"
-          },
-          {
-            "participant": "CITIBANK N.A.",
-            "id": "C00010",
-            "shares": "531117432",
-            "pct": "8.60%"
-          },
-          {
-            "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
-            "id": "A00003",
-            "shares": "488161429",
-            "pct": "7.90%"
-          },
-          {
-            "participant": "GOLDMAN SACHS (ASIA) SECURITIES LTD",
-            "id": "B01451",
-            "shares": "288813351",
-            "pct": "4.67%"
-          },
-          {
-            "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
-            "id": "C00039",
-            "shares": "192063576",
-            "pct": "3.11%"
-          },
-          {
-            "participant": "THE CORE SECURITIES COMPANY LTD",
-            "id": "B01912",
-            "shares": "190043447",
-            "pct": "3.07%"
-          },
-          {
-            "participant": "UBS SECURITIES HONG KONG LTD",
-            "id": "B01161",
-            "shares": "127586158",
-            "pct": "2.06%"
-          },
-          {
-            "participant": "BANK OF CHINA (HONG KONG) LTD",
-            "id": "C00033",
-            "shares": "117039985",
+            "shares": "376600518",
             "pct": "1.89%"
           },
           {
             "participant": "INDUSTRIAL AND COMMERCIAL BANK OF CHINA",
             "id": "C00040",
-            "shares": "101433886",
-            "pct": "1.64%"
-          }
-        ],
-        "total_rows": 422
-      },
-      "00005": {
-        "top": [
-          {
-            "participant": "THE HONGKONG AND SHANGHAI BANKING",
-            "id": "C00019",
-            "shares": "1657533383",
-            "pct": "9.68%"
-          },
-          {
-            "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
-            "id": "A00003",
-            "shares": "1437683913",
-            "pct": "8.39%"
-          },
-          {
-            "participant": "HANG SENG BANK LTD",
-            "id": "C00018",
-            "shares": "504200381",
-            "pct": "2.94%"
-          },
-          {
-            "participant": "BANK OF CHINA (HONG KONG) LTD",
-            "id": "C00033",
-            "shares": "441859719",
-            "pct": "2.58%"
-          },
-          {
-            "participant": "CITIBANK N.A.",
-            "id": "C00010",
-            "shares": "381770853",
-            "pct": "2.22%"
-          },
-          {
-            "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
-            "id": "C00039",
-            "shares": "239783088",
-            "pct": "1.40%"
-          },
-          {
-            "participant": "UBS SECURITIES HONG KONG LTD",
-            "id": "B01161",
-            "shares": "214292493",
-            "pct": "1.25%"
-          },
-          {
-            "participant": "DBS BANK (HONG KONG) LTD",
-            "id": "C00015",
-            "shares": "102400653",
-            "pct": "0.59%"
-          },
-          {
-            "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
-            "id": "A00004",
-            "shares": "96965519",
-            "pct": "0.56%"
+            "shares": "302004729",
+            "pct": "1.51%"
           },
           {
             "participant": "BNP PARIBAS",
             "id": "C00093",
-            "shares": "95061721",
-            "pct": "0.55%"
+            "shares": "217328409",
+            "pct": "1.09%"
+          },
+          {
+            "participant": "FUTU SECURITIES INTERNATIONAL",
+            "id": "B01955",
+            "shares": "141695488",
+            "pct": "0.71%"
           }
         ],
-        "total_rows": 447
-      },
-      "00939": {
-        "top": [
-          {
-            "participant": "THE HONGKONG AND SHANGHAI BANKING",
-            "id": "C00019",
-            "shares": "34328460188",
-            "pct": "14.27%"
-          },
-          {
-            "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
-            "id": "A00003",
-            "shares": "31350394562",
-            "pct": "13.03%"
-          },
-          {
-            "participant": "CITIBANK N.A.",
-            "id": "C00010",
-            "shares": "7988680840",
-            "pct": "3.32%"
-          },
-          {
-            "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
-            "id": "A00004",
-            "shares": "4986509549",
-            "pct": "2.07%"
-          },
-          {
-            "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
-            "id": "C00039",
-            "shares": "2718185830",
-            "pct": "1.13%"
-          },
-          {
-            "participant": "BANK OF CHINA (HONG KONG) LTD",
-            "id": "C00033",
-            "shares": "2648240620",
-            "pct": "1.10%"
-          },
-          {
-            "participant": "INDUSTRIAL AND COMMERCIAL BANK OF CHINA",
-            "id": "C00040",
-            "shares": "1854936066",
-            "pct": "0.77%"
-          },
-          {
-            "participant": "CHINA MERCHANTS SECURITIES (HK) CO LTD",
-            "id": "B01148",
-            "shares": "1335503118",
-            "pct": "0.55%"
-          },
-          {
-            "participant": "HANG SENG BANK LTD",
-            "id": "C00018",
-            "shares": "1225596192",
-            "pct": "0.50%"
-          },
-          {
-            "participant": "UBS SECURITIES HONG KONG LTD",
-            "id": "B01161",
-            "shares": "1213174448",
-            "pct": "0.50%"
-          }
-        ],
-        "total_rows": 391
-      },
-      "01398": {
-        "top": [
-          {
-            "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
-            "id": "A00003",
-            "shares": "28656662089",
-            "pct": "33.01%"
-          },
-          {
-            "participant": "THE HONGKONG AND SHANGHAI BANKING",
-            "id": "C00019",
-            "shares": "24959303534",
-            "pct": "28.75%"
-          },
-          {
-            "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
-            "id": "A00004",
-            "shares": "6416152719",
-            "pct": "7.39%"
-          },
-          {
-            "participant": "CITIBANK N.A.",
-            "id": "C00010",
-            "shares": "6257602781",
-            "pct": "7.20%"
-          },
-          {
-            "participant": "BANK OF CHINA (HONG KONG) LTD",
-            "id": "C00033",
-            "shares": "1922848058",
-            "pct": "2.21%"
-          },
-          {
-            "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
-            "id": "C00039",
-            "shares": "1703043502",
-            "pct": "1.96%"
-          },
-          {
-            "participant": "INDUSTRIAL AND COMMERCIAL BANK OF CHINA",
-            "id": "C00040",
-            "shares": "1341785202",
-            "pct": "1.54%"
-          },
-          {
-            "participant": "UBS SECURITIES HONG KONG LTD",
-            "id": "B01161",
-            "shares": "1018327453",
-            "pct": "1.17%"
-          },
-          {
-            "participant": "HANG SENG BANK LTD",
-            "id": "C00018",
-            "shares": "913168181",
-            "pct": "1.05%"
-          },
-          {
-            "participant": "GOLDMAN SACHS (ASIA) SECURITIES LTD",
-            "id": "B01451",
-            "shares": "810520811",
-            "pct": "0.93%"
-          }
-        ],
-        "total_rows": 402
+        "total_rows": 437
       },
       "00941": {
         "top": [
           {
             "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
             "id": "A00003",
-            "shares": "2026533724",
+            "shares": "2026051641",
             "pct": "9.33%"
           },
           {
             "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
             "id": "A00004",
-            "shares": "871098072",
-            "pct": "4.01%"
+            "shares": "869955072",
+            "pct": "4.00%"
           },
           {
             "participant": "THE HONGKONG AND SHANGHAI BANKING",
             "id": "C00019",
-            "shares": "759295191",
+            "shares": "758398781",
             "pct": "3.49%"
           },
           {
             "participant": "BANK OF CHINA (HONG KONG) LTD",
             "id": "C00033",
-            "shares": "313425242",
+            "shares": "313757599",
             "pct": "1.44%"
           },
           {
             "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
             "id": "C00039",
-            "shares": "222841556",
+            "shares": "221633039",
             "pct": "1.02%"
           },
           {
             "participant": "CITIBANK N.A.",
             "id": "C00010",
-            "shares": "178003176",
-            "pct": "0.82%"
+            "shares": "176063954",
+            "pct": "0.81%"
           },
           {
             "participant": "UBS SECURITIES HONG KONG LTD",
             "id": "B01161",
-            "shares": "132860819",
-            "pct": "0.61%"
+            "shares": "134649239",
+            "pct": "0.62%"
           },
           {
             "participant": "HANG SENG SECURITIES LTD",
             "id": "B01284",
-            "shares": "110452632",
-            "pct": "0.50%"
+            "shares": "110736632",
+            "pct": "0.51%"
           },
           {
             "participant": "BNP PARIBAS",
             "id": "C00093",
-            "shares": "75642723",
-            "pct": "0.34%"
+            "shares": "78697902",
+            "pct": "0.36%"
           },
           {
             "participant": "HANG SENG BANK LTD",
             "id": "C00018",
-            "shares": "74059410",
+            "shares": "74037910",
             "pct": "0.34%"
           }
         ],
         "total_rows": 389
       },
-      "02318": {
+      "00005": {
         "top": [
           {
             "participant": "THE HONGKONG AND SHANGHAI BANKING",
             "id": "C00019",
-            "shares": "3030537456",
-            "pct": "40.69%"
+            "shares": "1656837349",
+            "pct": "9.67%"
           },
           {
             "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
             "id": "A00003",
-            "shares": "741393169",
-            "pct": "9.95%"
+            "shares": "1438785913",
+            "pct": "8.40%"
           },
           {
-            "participant": "CITIBANK N.A.",
-            "id": "C00010",
-            "shares": "655311908",
-            "pct": "8.79%"
+            "participant": "HANG SENG BANK LTD",
+            "id": "C00018",
+            "shares": "504088564",
+            "pct": "2.94%"
           },
           {
             "participant": "BANK OF CHINA (HONG KONG) LTD",
             "id": "C00033",
-            "shares": "457369378",
-            "pct": "6.14%"
+            "shares": "441848096",
+            "pct": "2.58%"
           },
           {
-            "participant": "UBS SECURITIES HONG KONG LTD",
-            "id": "B01161",
-            "shares": "414673543",
-            "pct": "5.56%"
-          },
-          {
-            "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
-            "id": "A00004",
-            "shares": "289440046",
-            "pct": "3.88%"
-          },
-          {
-            "participant": "BNP PARIBAS",
-            "id": "C00093",
-            "shares": "245319860",
-            "pct": "3.29%"
+            "participant": "CITIBANK N.A.",
+            "id": "C00010",
+            "shares": "380682701",
+            "pct": "2.22%"
           },
           {
             "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
             "id": "C00039",
-            "shares": "193717058",
-            "pct": "2.60%"
+            "shares": "240416491",
+            "pct": "1.40%"
           },
           {
-            "participant": "ABCI SECURITIES CO LTD",
-            "id": "B01564",
-            "shares": "152570000",
-            "pct": "2.04%"
+            "participant": "UBS SECURITIES HONG KONG LTD",
+            "id": "B01161",
+            "shares": "214069413",
+            "pct": "1.25%"
           },
           {
-            "participant": "MORGAN STANLEY HONG KONG SECURITIES LTD",
-            "id": "B01274",
-            "shares": "141510147",
-            "pct": "1.90%"
+            "participant": "DBS BANK (HONG KONG) LTD",
+            "id": "C00015",
+            "shares": "102397117",
+            "pct": "0.59%"
+          },
+          {
+            "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+            "id": "A00004",
+            "shares": "95858319",
+            "pct": "0.55%"
+          },
+          {
+            "participant": "BNP PARIBAS",
+            "id": "C00093",
+            "shares": "95765981",
+            "pct": "0.55%"
           }
         ],
-        "total_rows": 360
+        "total_rows": 447
+      },
+      "02800": {
+        "top": [
+          {
+            "participant": "THE HONGKONG AND SHANGHAI BANKING",
+            "id": "C00019",
+            "shares": "1435282116",
+            "pct": "24.99%"
+          },
+          {
+            "participant": "CITIBANK N.A.",
+            "id": "C00010",
+            "shares": "860212036",
+            "pct": "14.97%"
+          },
+          {
+            "participant": "BANK OF CHINA (HONG KONG) LTD",
+            "id": "C00033",
+            "shares": "384744828",
+            "pct": "6.69%"
+          },
+          {
+            "participant": "ABN AMRO CLEARING BANK N.V.",
+            "id": "C00113",
+            "shares": "322081811",
+            "pct": "5.60%"
+          },
+          {
+            "participant": "BNP PARIBAS",
+            "id": "C00093",
+            "shares": "311552600",
+            "pct": "5.42%"
+          },
+          {
+            "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
+            "id": "C00039",
+            "shares": "302658740",
+            "pct": "5.27%"
+          },
+          {
+            "participant": "BANK CONSORTIUM TRUST CO LTD",
+            "id": "C00083",
+            "shares": "199002450",
+            "pct": "3.46%"
+          },
+          {
+            "participant": "HANG SENG BANK LTD",
+            "id": "C00018",
+            "shares": "168228268",
+            "pct": "2.92%"
+          },
+          {
+            "participant": "UBS SECURITIES HONG KONG LTD",
+            "id": "B01161",
+            "shares": "98782457",
+            "pct": "1.72%"
+          },
+          {
+            "participant": "HANG SENG SECURITIES LTD",
+            "id": "B01284",
+            "shares": "96964738",
+            "pct": "1.68%"
+          }
+        ],
+        "total_rows": 354
       }
     }
   },
@@ -1793,13 +1622,15 @@
     "southbound": 0,
     "global": 0,
     "hsi_history": 0,
-    "ccass": 1,
+    "ccass": 0,
     "cbbc": 0,
     "systems": 0,
     "hsi_30m": 0,
     "hsi_5m": 0,
     "cbbc_bands_hist": 0,
-    "intraday": 0
+    "intraday": 0,
+    "options_pos": 0,
+    "futures_oi": 0
   },
   "sys_signals": [
     {
@@ -7415,6 +7246,76 @@
     },
     {
       "day": "2026-11-25",
+      "as_of": "2026-11-25",
+      "orders": [],
+      "open": [],
+      "closed_recent": [
+        {
+          "role": "獵人A順做",
+          "side": "做空",
+          "entry_date": "2026-09-23",
+          "exit_date": "2026-09-23",
+          "points": 230.7,
+          "exit_reason": "當日達目標（推倉平倉）",
+          "scratch": false
+        },
+        {
+          "role": "獵人A順做",
+          "side": "做空",
+          "entry_date": "2026-10-14",
+          "exit_date": "2026-10-14",
+          "points": -41.5,
+          "exit_reason": "止損",
+          "scratch": false
+        },
+        {
+          "role": "獵人B反做",
+          "side": "做多",
+          "entry_date": "2026-10-14",
+          "exit_date": "2026-10-14",
+          "points": 146.7,
+          "exit_reason": "當日達目標（推倉平倉）",
+          "scratch": false
+        },
+        {
+          "role": "獵人B反做",
+          "side": "做多",
+          "entry_date": "2026-10-29",
+          "exit_date": "2026-10-29",
+          "points": 103.2,
+          "exit_reason": "當日達目標（推倉平倉）",
+          "scratch": false
+        }
+      ],
+      "role_stats": {
+        "動量順做": {
+          "n": 0,
+          "win_rate": null,
+          "cum_points": 0.0,
+          "expectancy": null
+        },
+        "獵人A順做": {
+          "n": 2,
+          "win_rate": 50.0,
+          "cum_points": 189.2,
+          "expectancy": 94.6
+        },
+        "獵人B順做": {
+          "n": 0,
+          "win_rate": null,
+          "cum_points": 0.0,
+          "expectancy": null
+        },
+        "獵人B反做": {
+          "n": 2,
+          "win_rate": 100.0,
+          "cum_points": 249.9,
+          "expectancy": 124.9
+        }
+      }
+    },
+    {
+      "day": "2026-11-26",
       "as_of": "2026-11-25",
       "orders": [],
       "open": [],
