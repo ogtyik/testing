@@ -13,17 +13,17 @@
   "cbbc": "ok",
   "systems": "off",
   "hsi_30m": "ok",
-  "hsi_5m": "ok",
+  "hsi_5m": "missing",
   "cbbc_bands_hist": "ok",
-  "intraday": "ok",
+  "intraday": "off",
   "options_pos": "ok",
   "futures_oi": "ok",
   "validation": [
-    "美股時窗：美股**正在盤中**（12:08 ET）：本表「常規盤收盤」實為盤中最新價，ADR/七巨頭 likewise 為盤中口徑；模組 1 標題與解讀請按「隔夜收盤＋今日盤中進行」寫，勿稱作已收市"
+    "採集時刻不在盤前窗（採集時恒指在盤中：今日漲跌幅為「進行中」口徑，預測與回填對應下一交易日開盤）"
   ],
   "missing_modules": [],
   "number_check": [],
-  "afterhours_count": 7,
+  "afterhours_count": 23,
   "source_streak": {
     "us": 0,
     "us_futures": 0,
@@ -38,7 +38,7 @@
     "cbbc": 0,
     "systems": 0,
     "hsi_30m": 0,
-    "hsi_5m": 0,
+    "hsi_5m": 1,
     "cbbc_bands_hist": 0,
     "intraday": 0,
     "options_pos": 0,
