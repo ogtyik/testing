@@ -277,7 +277,7 @@ def _accuracy_line(md_text: str) -> Optional[str]:
     return m.group(0).strip() if m else None
 
 
-def _build_embed(md_text: str, date: str, pred: Optional[dict] = None):
+def _build_embed(md_text: str, date: str, pred: Optional[dict] = None, data: Optional[dict] = None):
     """構建單個 Embed：程序解析的開盤路徑/準確度/反指胜率 在前，正文结论在后。
 
     pred = main 里已解析的结构化预测（data["prediction_today"]）；给了就不再去正文里正则，
@@ -308,9 +308,10 @@ def _build_embed(md_text: str, date: str, pred: Optional[dict] = None):
     used = sum(len(f["value"]) + len(f["name"]) for f in fields)
     m_rt = re.search(r"已評估[^\n]*散户单边拥挤信号[^\n]*", md_text)
     if m_rt:
-        fields.append({"name": "🔄 散戶反指勝率（記錄用）",
-                       "value": m_rt.group(0).replace("**", "")[:600], "inline": False})
-        used += 640
+        # v4.8.4：用戶要 Discord 精簡 → 反指只留統計一句（17 條／命中率），唔再搬 600 字
+        fields.append({"name": "🔄 散戶反指（記錄用）",
+                       "value": m_rt.group(0).replace("**", "")[:260], "inline": False})
+        used += 300
     # v4.3：三系統技術判斷今日結論＋實盤累計；v4.8 起三系統預設退用 → 只有 SYSTEMS_ON=1 先攞字段
     # v4.8.3：唔再靠正则碰运气——開關關咗就唔應該出現呢個字段（之前正則喺模型殘留輸出時會誤抓）
     m_sy = re.search(r"\S*系統(綜合)?今日判斷[^\n]*", md_text) if config.SYSTEMS_ON else None
@@ -325,13 +326,26 @@ def _build_embed(md_text: str, date: str, pred: Optional[dict] = None):
         fields.append({"name": "🎯 三系統技術判斷（量價／動量／纏論）＋綜合",
                        "value": val[:900], "inline": False})
         used += 940
-    # v4.8：期權與大戶持倉（HKEX 免費官方數據）
-    m_opt = re.search(r"\*\*期權與大戶持倉：\*\*[^\n]*", md_text)
-    if m_opt:
-        fields.append({"name": "🧩 期權與大戶持倉（HKEX 官方）",
-                       "value": m_opt.group(0).replace("**", "")[:1000]})
+    # v4.8.4：期權／期貨持倉摘要改做**程序生成**（optionspos.digest_short），唔再搬模型正文。
+    #         用戶：新增嘅期權和期貨相關分析個總結應該要有簡要文字信息到 discord。
+    _opt_val = ""
+    if data is not None:
+        try:
+            from . import optionspos as _op
+            _opt_val = _op.digest_short(data.get("options_pos"),
+                                        (data.get("futures") or {}).get("oi"))
+        except Exception as e:  # noqa: BLE001
+            log.warning("期權摘要生成失敗：%s", e)
+    if not _opt_val:
+        m_opt = re.search(r"\*\*期權與大戶持倉：\*\*[^\n]*", md_text)
+        _opt_val = m_opt.group(0).replace("**", "")[:300] if m_opt else ""
+    if _opt_val:
+        fields.append({"name": "🧩 期權與期貨持倉（HKEX／主連，狀態非訊號）",
+                       "value": _opt_val[:320]})
+        used += len(_opt_val) + 40
     # v4.7：日內執行層（日線 → 5m 切入 → 30m 止損；四角色）
-    m_i30 = re.search(r"日內層（[^\n]*）：[^\n]*", md_text)
+    # v4.8.4（用戶 2026-11-26）：日內層全部退出簡報＋Discord → INTRA_ON=0 時唔出呢個字段
+    m_i30 = re.search(r"日內層（[^\n]*）：[^\n]*", md_text) if config.INTRA_ON else None
     if m_i30:
         # 唔喺標籤寫死日數：樣本長度由源決定（Yahoo/TDX 上限 60 日；本地 Wind 集可 492 日）
         fields.append({"name": "⏱ 日內執行層（5m 切入／30m 止損／四角色）",
@@ -342,6 +356,11 @@ def _build_embed(md_text: str, date: str, pred: Optional[dict] = None):
         fields.append({"name": "📈 歷史預測準確度（程式回填）", "value": acc[:600], "inline": False})
         used += 640
     # 正文结论字段：按剩余预算均分，保证整个 embed 不超 Discord 的 4096 硬上限
+    # v4.8.4（用戶 2026-11-26）：「隔夜美股與盤後、宏觀與資產可以縮短」→ 逐個章節各自上限，
+    #         唔再全部均分同一個 cap；開盤預測總結保留最多字（最影響決策）。
+    _PROSE_CAPS = {"隔夜美股與盤後": 300, "宏觀與資產": 260,
+                   "今日焦點（亞太/A股/昨日港股）": 300, "牛熊街貨結構": 300,
+                   "開盤預測總結": 520}
     prose = [(n, groups.get(n, "").strip()) for n, _ in _SECTIONS if not n.startswith("開盤總判斷")]
     prose = [(n, (_conclusion_of(b) if n in _CONCLUDE_ONLY else b)) for n, b in prose]
     prose = [(n, b) for n, b in prose if n not in _CONCLUDE_ONLY or b]
@@ -350,7 +369,8 @@ def _build_embed(md_text: str, date: str, pred: Optional[dict] = None):
     for name, body in prose:
         if used > _EMBED_TOTAL_MAX - 120:
             break
-        body = _clip(_strip_tables(body), cap) if body else "（本期無此部分內容，詳見附件 briefing.md）"
+        own = min(cap, _PROSE_CAPS.get(name, cap))
+        body = _clip(_strip_tables(body), own) if body else "（本期無此部分內容，詳見附件 briefing.md）"
         fields.append({"name": f"📌 {name}", "value": body, "inline": False})
         used += len(name) + len(body)
     desc = "文字版為重點摘要（數據表與程序证据见附件 briefing.md / briefing.html）"
@@ -385,15 +405,19 @@ def send_discord(
     files: list[Path],
     date: str = "",
     pred: Optional[dict] = None,
+    data: Optional[dict] = None,
 ) -> bool:
     """發送到 Discord：一句 content + 單個 Embed（结论 + 程序路径）+ md/html 附件。
     失敗返回 False（不拋異常，不阻斷主流程）。
+
+    v4.8.4：多俾一個 `data`（本期採集快照）→ 期權／期貨持倉摘要由**程序**生成，
+    唔使靠正則喺模型正文度撈（模型寫得長、仲可能同程序口徑唔同）。
     """
     if not webhook_url:
         log.info("DISCORD_WEBHOOK_URL 未配置，跳過 Discord 推送")
         return False
     title = f"📊 港股盤前簡報 {date}" if date else "📊 港股盤前簡報"
-    embeds = [_build_embed(md_text, date, pred)] if md_text.strip() else []
+    embeds = [_build_embed(md_text, date, pred, data)] if md_text.strip() else []
     payload: dict = {
         "username": "港股盤前簡報",
         "content": (title + " ｜ 詳細內容見附件") if embeds else title,

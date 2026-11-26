@@ -403,7 +403,10 @@ def main() -> int:
     #     角色：動量順做（主）／獵人A順做／獵人B順做／獵人B反做（參考）。
     #     方向判斷同時參考「恆指裂口」與「最近牛熊重貨區攻擊方向」（用戶 2026-11-24 指定）。
     #     30m 取不到就整段降級（10D 寫「本期不可用」）；5m 取不到則降級用 30m 做切入層並標明。
-    if getattr(config, "HSI30_ON", True):   # v4.8：日內層唔再綁 SYSTEMS_ON（三系統展示已關，10D 要照跑）
+    if getattr(config, "HSI30_ON", True) and getattr(config, "INTRA_ON", True):
+        # v4.8：日內層唔再綁 SYSTEMS_ON（三系統展示已關，10D 要照跑）
+        # v4.8.4（用戶 2026-11-26）：INTRA_ON 預設 0 → 成段唔跑，簡報／附錄／Discord 都唔出日內層內容。
+        #         引擎與測試保留，`INTRA_ON=1` 可整體恢復（包括 state["intraday_ledger"] 續記）。
         try:
             res30 = intraday.analyze(data, data.get("systems"))
             data["intraday"] = res30
@@ -632,7 +635,7 @@ def main() -> int:
         if png_fp is not None and png_fp.exists():
             files.insert(0, png_fp)
         ok = notify.send_discord(config.DISCORD_WEBHOOK_URL, md_text, files, date=today.isoformat(),
-                                 pred=(data.get("prediction_today") or None))
+                                 pred=(data.get("prediction_today") or None), data=data)
         log.info("discord push: %s（附件 %d 個）", "ok" if ok else "skipped/failed", len(files))
     else:
         log.info("DISCORD_WEBHOOK_URL 未配置或 --no-discord，跳過 Discord 推送")

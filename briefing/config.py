@@ -209,6 +209,12 @@ HKEX_OPT_UNDERLYINGS = os.environ.get("HKEX_OPT_UNDERLYINGS", "HSI,PHS,MHI,TCH,A
 PREDICTION_LINE = os.environ.get("PREDICTION_LINE", "0") == "1"
 
 # ---------- v4.2：30 分鐘層（日線定趨勢與位置 → 30m 找切入點）----------
+# v4.8.4（用戶 2026-11-26 指定）：**日內執行層全部退出簡報與 Discord**。
+#   取消原因：三系統技術分析已退用之後，日內層（10D 表／四角色戰績／出手率診斷／方向輸入有賬／
+#   附錄逐筆重放單）係同一類「技術分析展示」，用戶唔再要。
+#   做法：預設關（INTRA_ON=0）→ 唔再採集 30m/5m（慳幾分鐘 runner 時間）、唔再算 intraday、
+#   簡報／附錄／Discord 都唔出任何日內層內容。引擎代碼同測試**保留**，`INTRA_ON=1` 可整體恢復。
+INTRA_ON = os.environ.get("INTRA_ON", "0") == "1"
 # 可用源实测（2026-11-20）：Yahoo ^HSI 30m = 828 根、可回溯 60 个交易日；
 # 腾讯分钟线在本机 DNS 不通（web3.ifzq 解析失败，只能当备份）；东财 30m 对恒指返回 0 根；
 # 恒指**期货** 30m 无免费源（HSI=F / MHI=F 皆空）→ 30m 与缺口一律用现货指数口径，不用期指。

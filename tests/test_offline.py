@@ -1163,8 +1163,8 @@ _e41 = _notify0._build_embed(_md41, "2026-11-20")
 check("v4.8.3：SYSTEMS_ON 預設關 → Discord 唔再出「三系統技術判斷」字段（就算正文有殘留文字都唔抓）",
       not any("三系統技術判斷" in f["name"] for f in _e41["fields"])
       and not _notify0.config.SYSTEMS_ON)
-check("v4.8.3：期權與大戶持倉字段照舊出現（帶 digest 行）",
-      any("期權與大戶持倉" in f["name"] for f in
+check("v4.8.4：冇 data 时期權字段退化到正文 digest（字段名改做「期權與期貨持倉」）",
+      any("期權與期貨持倉" in f["name"] for f in
           _notify0._build_embed(_md41 + "\n\n**期權與大戶持倉：** 恒指 ATM IV 分位 88.0%；上週持倉×價格：跌市增倉\n",
                                 "2026-11-20")["fields"]))
 check("embed 總長仍在 Discord 上限 4096 之內",
@@ -1330,8 +1330,9 @@ _ap30 = _in42.appendix(_r30)
 check("日內附錄帶 digest（Discord 靠呢一行抓四角色戰績）",
       "日內層（" in _ap30 and "樣本：" in _ap30)
 _e30 = _notify0._build_embed(_full + chr(10) + chr(10) + _ap30, "2026-10-31")
-check("Discord 有日內執行層字段且唔超字",
-      any("日內執行層" in f["name"] for f in _e30["fields"])
+check("v4.8.4：INTRA_ON 預設 0 → Discord 唔再出日內執行層字段（引擎照舊可算，只係唔推送）",
+      not any("日內執行層" in f["name"] for f in _e30["fields"])
+      and not _notify0.config.INTRA_ON
       and sum(len(f["name"]) + len(f["value"]) for f in _e30["fields"]) <= 4096)
 _p42 = _prompt41.build_user_prompt({**_data42, "systems": _rs42, "intraday": _r30,
                                  "prediction_review": {}, "briefing_date": "2026-11-20",
@@ -1487,8 +1488,8 @@ check("config 導入時就建好 state/ 與 output/（乾淨 checkout 冇呢兩�
       _cfg43.STATE_DIR.exists() and _cfg43.OUTPUT_DIR.exists())
 _e43b = _notify0._build_embed(_out41 + "\n\n" + _apx41 + "\n\n" + _ap30, "2026-11-20")
 _names43 = [f["name"] for f in _e43b["fields"]]
-check("Discord 日內執行層字段唔准寫死「60 日样本」（樣本長度由源決定：Yahoo/TDX 60 日、本地 Wind 集 492 日）",
-      any("日內執行層" in n for n in _names43) and not any("60 日" in n for n in _names43))
+check("v4.8.4：日內層字段唔准出現（INTRA_ON=0），亦唔准留低寫死「60 日」嘅標籤",
+      not any("日內執行層" in n for n in _names43) and not any("60 日" in n for n in _names43))
 check("退用系統唔准出現喺任何 Discord 字段名/值（VCP／雙均線）",
       all(("VCP" not in f["name"] and "雙均線" not in f["name"] and "VCP系統" not in f["value"]
            and "雙均線系統" not in f["value"]) for f in _e43b["fields"]))
@@ -1675,6 +1676,46 @@ _c483 = "## 10. 期權與大戶持倉\nx\n\n## 11. 開盤預測總結\ny\n"
 _o483, _m483 = render.inject_tables(_c483, {"日內": _t483["日內"]})
 check("v4.8.3：10D 表插到模組 11 標題下面（唔再靠附錄），模型先至引用到方向判斷",
       "10D" in _o483.split("## 11.")[1] and not _m483)
+
+print("\n== v4.8.4（用戶 2026-11-26）：日內層全部退出簡報＋Discord／期權期貨摘要落 Discord／Discord 精簡 ==")
+
+# ① 日內層退出：開關預設 0、prompt 唔再教日內層、唔准出現角色名
+check("v4.8.4：INTRA_ON 預設 0（引擎保留，INTRA_ON=1 可整體恢復）",
+      _notify0.config.INTRA_ON is False and _src483.config.INTRA_ON is False)
+_p484 = _prompt41.build_user_prompt({"briefing_date": "2026-11-26", "timing": {}, "hsi_history": {}})
+check("v4.8.4：prompt 唔再教模型讀 intraday 欄位，並明確禁止日內層內容與角色名",
+      "intraday.direction_last" not in _p484 and "退出簡報" in _p484
+      and "獵人A順做" not in _p484)
+
+# ② 期權／期貨摘要由程序生成並落 Discord（用戶：要有簡要文字信息到 discord）
+_oi484 = {"status": "ok", "oi": 95850, "oi_pct_rank": 27.9, "d5": 77762,
+          "roll_suspect": "持倉量單日 +74% → 主連換月跳變"}
+_short484 = _op483.digest_short(dict(_res483, analysis=_an483), _oi484)
+check("v4.8.4：digest_short 一句講齊 IV 分位／4 週變化／IV−已實現／大戶象限／期貨 OI",
+      all(k in _short484 for k in ("IV 24.9%", "分位 100%", "IV−已實現", "跌市增倉", "期貨 OI 95,850"))
+      and "⚠️換月" in _short484)
+check("v4.8.4：摘要要精簡（Discord 文字盡量短）→ 一句、唔搬表、唔搬回測結論",
+      len(_short484) <= 320 and "\n" not in _short484 and "回測" not in _short484)
+_e484 = _notify0._build_embed("## 10. 期權與大戶持倉\n模型自己寫咗一大段好長嘅嘢" * 30 + "\n",
+                              "2026-11-26", None,
+                              {"options_pos": dict(_res483, analysis=_an483),
+                               "futures": {"oi": _oi484}})
+_f484 = next((f for f in _e484["fields"] if "期權與期貨持倉" in f["name"]), None)
+check("v4.8.4：Discord 呢個字段用**程序摘要**而唔係搬模型正文（模型寫幾長都唔影響）",
+      bool(_f484) and _f484["value"].startswith("恒指期貨 IV") and "一大段好長" not in _f484["value"])
+
+# ③ Discord 精簡：隔夜美股與盤後／宏觀與資產 有各自較短上限
+_long_sec = "長文" * 900
+_md484 = ("## 1. 隔夜美股盤後分析\n" + _long_sec + "\n\n## 4. 宏觀與資產\n" + _long_sec
+          + "\n\n## 11. 開盤預測總結\n" + _long_sec + "\n")
+_e484b = _notify0._build_embed(_md484, "2026-11-26")
+_got = {f["name"].replace("📌 ", ""): len(f["value"]) for f in _e484b["fields"]
+        if f["name"].startswith("📌")}
+check("v4.8.4：隔夜美股與盤後／宏觀與資產 各自上限（300／260＋裁剪後綴），開盤預測總結保留最多字",
+      _got.get("隔夜美股與盤後", 999) <= 330 and _got.get("宏觀與資產", 999) <= 290
+      and _got.get("開盤預測總結", 0) > _got.get("隔夜美股與盤後", 0))
+check("v4.8.4：精簡之後 embed 總長仍然喺 Discord 硬上限之內",
+      sum(len(f["name"]) + len(f["value"]) for f in _e484b["fields"]) <= 4096)
 print()
 if FAILED:
     print(f"✗ {FAILED} 项失败")

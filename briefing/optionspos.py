@@ -319,6 +319,44 @@ def table(res: dict) -> str:
     return "\n".join(lines)
 
 
+def digest_short(res: Optional[dict], oi: Optional[dict] = None) -> str:
+    """Discord 用嘅**一句**摘要（程序生成、精簡）。缺 analysis 就退化到 digest。
+
+    用戶 2026-11-26 要求：新增嘅期權／期貨分析要有簡要文字到 Discord，而且 Discord 文字盡量精簡
+    → 呢度只俾「而家喺邊＋上週發生咗乜」，唔搬表、唔搬回測結論（嗰啲喺附件）。
+    """
+    if not res or res.get("status") == "missing":
+        return ""
+    a = res.get("analysis") or {}
+    if not a or a.get("status") == "error":
+        return digest(res)[:300]
+    bits = []
+    ivm = a.get("iv") or {}
+    for u in ("HSI", "TCH", "ALB"):
+        m = ivm.get(u)
+        if not m or m.get("atm") is None:
+            continue
+        rank = f"（分位 {m['atm_rank']:.0f}%）" if m.get("atm_rank") is not None else ""
+        bits.append(f"{NAME_CN.get(u, u)} IV {m['atm']:.1f}%{rank}")
+    hsi = ivm.get("HSI") or {}
+    if hsi.get("atm_chg_4w") is not None:
+        bits.append(f"4 週 {hsi['atm_chg_4w']:+.1f}")
+    if hsi.get("iv_minus_rv") is not None:
+        bits.append(f"IV−已實現 {hsi['iv_minus_rv']:+.1f}pp")
+    p = a.get("participant") or {}
+    if p.get("quadrant"):
+        bits.append(f"大戶上週 {p['quadrant']}"
+                    f"（長 {p['long_chg_pct']:+.1f}%／短 {p['short_chg_pct']:+.1f}%、淨差 {p['net_chg']:+,} 張）")
+    if oi and oi.get("status") == "ok":
+        seg = f"期貨 OI {int(oi['oi']):,} 張（分位 {oi['oi_pct_rank']:.0f}%"
+        if oi.get("d5") is not None:
+            seg += f"、5 日 {oi['d5']:+,}"
+        if oi.get("roll_suspect"):
+            seg += "⚠️換月"
+        bits.append(seg + "）")
+    return "｜".join(bits)
+
+
 def digest(res: Optional[dict]) -> str:
     if not res or res.get("status") == "missing":
         return f"**{TITLE}：** 數據缺失（HKEX 期權檔未累積）。"

@@ -2205,10 +2205,13 @@ def collect_all(briefing_date: dt.date, last_trade_date: str, state: dict) -> di
                else {"status": "missing", "note": "HSI30_ON=0 → 30m 層已關閉", "bars": []})
         # v4.7：日內執行層用 5m 搵切入（用戶：5m 搵切入、30m 定止損與盈虧比）。
         # 5m 攞唔到 → intraday.analyze 會降級用 30m 做切入層並喺 10D 公開標明，唔准靜默冒充。
+        # v4.8.4：日內層預設退出（INTRA_ON=0）→ 5m 唔再採集（得日內層用）。
+        #         ⚠️ 30m **照舊採集**：牛熊檔位快照嘅交易日历（band_days）係由 30m session 推出，
+        #         關咗 30m 會連帶 stop 掉 cbbc_bands_hist 累積與疊加圖檔位線。
         h5 = (collect_hsi_5m(getattr(config, "HSI5_RANGE", "60d"),
                              int(getattr(config, "HSI5_MINUTES", 5)), last_trade_date)
-              if getattr(config, "HSI5_ON", True)
-              else {"status": "missing", "note": "HSI5_ON=0 → 5m 層已關閉", "bars": []})
+              if getattr(config, "HSI5_ON", True) and getattr(config, "INTRA_ON", True)
+              else {"status": "missing", "note": "INTRA_ON=0 → 日內層已退出簡報，5m 層唔再採集", "bars": []})
         band_days = sorted({b["date"] for b in (h30.get("bars") or []) if b["date"] <= last_trade_date})
         band_days = band_days[-int(getattr(config, "CBBC_BAND_DAYS", 20)):]
         prev_bands = ((state or {}).get("cbbc_bands") or {})
