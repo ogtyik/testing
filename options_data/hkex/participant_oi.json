@@ -56,8 +56,8 @@
       3.03
      ]
     },
-    "n_int": 8,
-    "n_pct": 80
+    "n_int_tokens": 8,
+    "n_pct_tokens": 80
    },
    "short_oi": {
     "total": [
@@ -110,8 +110,8 @@
       3.34
      ]
     },
-    "n_int": 8,
-    "n_pct": 82
+    "n_int_tokens": 8,
+    "n_pct_tokens": 82
    },
    "ls_turnover": {
     "total": [
@@ -164,8 +164,8 @@
       3.58
      ]
     },
-    "n_int": 8,
-    "n_pct": 68
+    "n_int_tokens": 8,
+    "n_pct_tokens": 68
    },
    "long_turnover": {
     "total": [
@@ -218,10 +218,11 @@
       3.67
      ]
     },
-    "n_int": 6,
-    "n_pct": 46
+    "n_int_tokens": 6,
+    "n_pct_tokens": 46
    }
-  }
+  },
+  "as_of_utc": "2026-11-25T08:58:49+00:00"
  },
  "Nov 16 2026 → Nov 20 2026": {
   "weeks": [
@@ -280,8 +281,8 @@
       3.03
      ]
     },
-    "n_int": 8,
-    "n_pct": 80
+    "n_int_tokens": 8,
+    "n_pct_tokens": 80
    },
    "short_oi": {
     "total": [
@@ -334,8 +335,8 @@
       3.34
      ]
     },
-    "n_int": 8,
-    "n_pct": 82
+    "n_int_tokens": 8,
+    "n_pct_tokens": 82
    },
    "ls_turnover": {
     "total": [
@@ -388,8 +389,8 @@
       3.58
      ]
     },
-    "n_int": 8,
-    "n_pct": 68
+    "n_int_tokens": 8,
+    "n_pct_tokens": 68
    },
    "long_turnover": {
     "total": [
@@ -442,9 +443,10 @@
       3.67
      ]
     },
-    "n_int": 6,
-    "n_pct": 46
+    "n_int_tokens": 6,
+    "n_pct_tokens": 46
    }
-  }
+  },
+  "as_of_utc": "2026-11-25T08:58:49+00:00"
  }
 }

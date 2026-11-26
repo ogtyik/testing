@@ -319,6 +319,8 @@ _PATH_SEG = r"[A-Za-z0-9_\u4e00-\u9fff]+"
 # 并且把包裹路径的 * _ ` 一起删，防止留下空的 emphasis 标记被 Markdown 配对成斜体。
 _FIELD_PATH = re.compile(r"[*_`]{0,3}(?<![A-Za-z0-9_])[a-z][a-z0-9_]+(?:\." + _PATH_SEG + r"|\[[0-9]{0,4}\])+\.?(?![\d])(?:\s*=\s*[^\s，。；、）)】]*)?[*_`]{0,3}")
 _FIELD_KV = re.compile(r"[*_`]{0,3}\b[a-z][a-z0-9_]{3,}\s*=\s*(?:true|false|True|False|None|null|-?[\d.]+)[*_`]{0,3}")
+# 反引號包住的純 ASCII 片段（字段名／路徑／key=value）一律剔走；含中文嘅反引號唔郁。
+_BT_FIELD = re.compile(r"`[A-Za-z0-9_./\[\]()=+\-%]{4,}`")
 
 
 def _normalize_bullets(line: str) -> str:
@@ -340,13 +342,21 @@ def _strip_field_paths(line: str) -> str:
     """
     if line.lstrip().startswith(("|", "#", "<!--", "`")):
         return line
-    if "." not in line and not re.search(r"[a-z_]{4,}\s*=\s*\w", line):
+    if ("." not in line and not re.search(r"[a-z_]{4,}\s*=\s*\w", line)
+            and not _BT_FIELD.search(line)):
         return line
     s = line
     for m in list(re.finditer(r"https?://\S+|www\.\S+", s)):        # 保护 URL
         s = s.replace(m.group(0), " ")
+    # v4.8.5：反引號包住嘅**純 ASCII** token 一律當字段路徑刪走。
+    #   線上 45757805548 實測：模型寫「4 週顯著上升 +6.8%（`atm_chg_4w`）」呢類裸字段名，
+    #   舊規則要麼有 `.` 要麼有 `=值`，全部漏走；而 `roll_suspect=持倉量單日 +95% → …` 呢種
+    #   只刪到第一個空格，留低半句（「基差 +14.48 點， 僅供參考**」呢類殘缺）。
+    s = re.sub(r"`\s*[A-Za-z_][A-Za-z0-9_]*\s*=\s*([^`]*)`", r"\1", s)   # `key=說明` → 說明（留低中文解釋）
+    s = _BT_FIELD.sub("", s)
     s = _FIELD_PATH.sub("", s)
     s = _FIELD_KV.sub("", s)
+    s = re.sub(r"\*\*\s*\*\*", "", s)                                # 刪走字段後留低嘅空粗體對
     s = re.sub(r"[（(]\s*[，,]\s*", "（", s)                          # （，xxx → （xxx
     s = re.sub(r"[，,]\s*[)）]", "）", s)                              # xxx，） → xxx）
     s = re.sub(r"[（(]\s*[)）]", "", s)                              # 空括号
@@ -394,6 +404,9 @@ _INJECT_KEYS = [("美股", ["隔夜", "美股"]), ("夜期", ["夜期", "期指"
                 ("ADR", ["ADR"]), ("板塊", ["權重", "板塊"]),
                 ("期權", ["期權", "持倉"]),  # v4.8：三系統/CCASS 退用 → 期權與大戶持倉
                 ("預測", ["開盤預測", "預測總結"]),
+                # v4.8.5：CCASS 重新開啟後漏咗注入鍵 → 張表永遠跌入「未能插入對應模組」附錄，
+                # 模組 8 正文得返模型自己嘅講法（線上 45757805548 實測）。
+                ("CCASS", ["CCASS"]),
                 # v4.8.3：10D 日內執行層注入到模組 11（之前掛喺「系統」鍵 → 永遠跌入附錄，
                 # 模型喺模組 10 睇唔到張表，就寫出「本期無 30 分鐘數據」呢種與 health 相反嘅講法）
                 ("日內", ["開盤預測", "預測總結"])]

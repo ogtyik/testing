@@ -1716,6 +1716,127 @@ check("v4.8.4：隔夜美股與盤後／宏觀與資產 各自上限（300／260
       and _got.get("開盤預測總結", 0) > _got.get("隔夜美股與盤後", 0))
 check("v4.8.4：精簡之後 embed 總長仍然喺 Discord 硬上限之內",
       sum(len(f["name"]) + len(f["value"]) for f in _e484b["fields"]) <= 4096)
+
+print("\n== v4.8.5（用戶 2026-11-26 線上 artifact 45757805548）：字段名洩露／CCASS 表跌入附錄／same_date 誤講 ==")
+
+# ① 正文裸字段名（`atm_chg_4w` 呢類）要機械剔走，而且唔准把句子剔殘缺
+_s1 = render._strip_field_paths("4 週顯著上升 +6.8%（`atm_chg_4w`），IV 較 20 日已實現波動 21.24%（`rv20`）溢價 3.64%（`iv_minus_rv`）。")
+check("v4.8.5：反引號裸字段名剔走，但數字與單位要留低（唔准留低空括號）",
+      "atm_chg_4w" not in _s1 and "rv20" not in _s1 and "+6.8%" in _s1 and "21.24%" in _s1
+      and "（）" not in _s1)
+_s2 = render._strip_field_paths("- 主連持倉量 107,669 張，**`roll_suspect=持倉量單日 +95% → 主連換月跳變，唔准當真加倉`**。")
+check("v4.8.5：`key=中文說明` 只刪 key，說明要留低（舊規則刪到第一個空格 → 句子殘缺）",
+      "roll_suspect" not in _s2 and "主連換月跳變" in _s2 and "107,669" in _s2)
+_s3 = render._strip_field_paths("屬「跌市增倉」象限，呢個 `「跌市增倉」標籤` 唔准郁。")
+check("v4.8.5：含中文嘅反引號內容唔准誤刪",
+      "「跌市增倉」標籤" in _s3)
+
+# ② CCASS 表要注入模組 8（之前漏咗注入鍵 → 永遠跌入「未能插入對應模組」附錄）
+check("v4.8.5：_INJECT_KEYS 補返 CCASS 鍵", any(k == "CCASS" for k, _ in render._INJECT_KEYS))
+_cc = {"status": "ok", "date": "2026-11-25",
+       "data": {"00700": {"top": [{"participant": "THE HONGKONG AND SHANGHAI BANKING",
+                                   "id": "A00001", "shares": "2990000000", "pct": "32.20%"}],
+                          "total_rows": 10}}}
+_cd = {"status": "same_date", "moved": {}, "note": "本期快照日與上期相同（披露滯後 T+1）"}
+_tabs485 = render.build_tables({"ccass": _cc, "ccass_diff": _cd, "briefing_date": "2026-11-26"})
+_c485 = "## 8. CCASS 核心權重持倉變動\nx\n\n## 11. 開盤預測總結\ny\n"
+_o485, _m485 = render.inject_tables(_c485, {"CCASS": _tabs485["CCASS"]})
+check("v4.8.5：CCASS 表插到模組 8 標題下面（唔再靠附錄）",
+      "CCASS" in _tabs485 and "SHANGHAI BANKING" in _o485.split("## 8.")[1].split("## 11.")[0]
+      and not _m485)
+
+# ③ INTRA_ON=0 → hsi_5m 要標 off，唔准計入 missing streak（唔係故障，係用戶關咗）
+_msrc485 = _pathlib483.Path("main.py").read_text(encoding="utf-8")
+check("v4.8.5：health 入面 hsi_5m 喺 INTRA_ON=0 時返 off（避免連跑三日觸發誤告警）",
+      '"off" if not getattr(config, "INTRA_ON", True)' in _msrc485)
+
+# ④ prompt 要分三种 CCASS status（same_date 唔准講成「未取到」），並禁止擺錯產品中文名
+_p485 = _prompt41.build_user_prompt({"briefing_date": "2026-11-26", "timing": {}, "hsi_history": {}})
+check("v4.8.5：prompt 模組 8 有 same_date 分支，並明確唔准講成「CCASS 未取到」",
+      "same_date" in _p485 and "唔准講成「CCASS 未取到」" in _p485)
+check("v4.8.5：prompt 寫死產品中文名（PHS=恒指期貨期權、MHI=小恒指期權），防止模型擺錯",
+      "PHS＝**恒指期貨期權**" in _p485 and "MHI＝**小恒指期權**" in _p485)
+check("v4.8.5：prompt 明確禁止正文出現反引號欄位名",
+      "唔准出現字段路徑或反引號欄位名" in _p485)
+
+print("\n== v4.8.6（用戶 2026-11-26）：data.json 瘦身／同日重跑冪等／兩處分析 bug ==")
+import importlib as _il486
+import shutil as _sh486
+
+_main486 = _il486.import_module("main")
+
+# ① data.json 體積：線上實測 716 KB／日，入面 bars＋長序列＋檔位快照佔大頭
+_d486 = {"briefing_date": "2026-11-26",
+         "hsi_history": {"HSI": [{"date": "2026-11-25", "close": 1.0}] * 260,
+                         "HSI_LONG": [{"date": "2026-11-25", "close": 1.0}] * 900,
+                         "HSTECH_LONG": [{"date": "2026-11-25", "close": 1.0}] * 900},
+         "hsi_30m": {"status": "ok", "bars": [{"date": "2026-11-25"}] * 767},
+         "hsi_5m": {"status": "ok", "bars": [{"date": "2026-11-25"}] * 4200},
+         "cbbc_bands_hist": {"status": "ok", "by_date": {f"2026-10-{d:02d}": {} for d in range(1, 31)}},
+         "us_market": {"status": "ok"}}
+_sl486 = _main486._slim_snapshot(_d486)
+check("v4.8.6：commit 份 data.json 剔走 *_LONG／bars／by_date（每日省 ~470 KB，一年唔再 350 MB）",
+      "HSI_LONG" not in _sl486["hsi_history"] and "bars" not in _sl486["hsi_30m"]
+      and "bars" not in _sl486["hsi_5m"] and "by_date" not in _sl486["cbbc_bands_hist"]
+      and len(_sl486["hsi_history"]["HSI"]) == 260)
+check("v4.8.6：精簡版要寫明完整版喺邊（唔准靜默少嘢）",
+      "data_full.json.gz" in _sl486["_snapshot"] and "bars_已剔" in _sl486["hsi_30m"])
+_dir486 = _pathlib483.Path("_tmp_snap486")
+try:
+    _main486._write_snapshots(_dir486, _d486)
+    _gz486 = _dir486 / "data_full.json.gz"
+    check("v4.8.6：兩份快照都寫得出，完整版 gzip 之後比精簡版仲細",
+          _gz486.exists() and _gz486.stat().st_size < (_dir486 / "data.json").stat().st_size)
+    _back486 = _main486._load_snapshot(str(_dir486 / "data.json"))
+    check("v4.8.6：--from-data 自動改用完整版（bars／長序列返嚟，回測能力唔會因為瘦身而斷）",
+          len(_back486["hsi_5m"]["bars"]) == 4200 and len(_back486["hsi_history"]["HSI_LONG"]) == 900)
+finally:
+    if _dir486.exists():
+        _sh486.rmtree(_dir486, ignore_errors=True)
+check("v4.8.6：SYSTEMS_ON 同 INTRA_ON 都關咗就唔再取 900 根長序列（慳 230 KB／日＋一次請求）",
+      'getattr(config, "SYSTEMS_ON", False) or getattr(config, "INTRA_ON", False)'
+      in _pathlib483.Path("briefing/sources.py").read_text(encoding="utf-8"))
+
+# ② 同日重跑冪等
+_st486 = {}
+_h486 = {"briefing_date": "2026-11-26", "ccass": {"status": "missing"}}
+_a486 = _main486._streaks(_st486, _h486)
+_st486["source_streak"] = _a486
+_b486 = _main486._streaks(_st486, _h486)
+check("v4.8.6：同一個 briefing_date 重跑唔准把 streak 再 +1（重跑三次會誤報「連續 3 期缺數」）",
+      _a486["ccass"] == 1 and _b486["ccass"] == 1)
+_st486["source_streak"] = _b486
+_c486 = _main486._streaks(_st486, {"briefing_date": "2026-11-27", "ccass": {"status": "missing"}})
+check("v4.8.6：換日先至繼續累計", _c486["ccass"] == 2)
+_st487 = {}
+for _ in range(3):
+    predict._push_signal(_st487, {"date": "2026-11-25", "target_date": "2026-11-26", "crowd": "偏多"})
+check("v4.8.6：retail_signals 同一日重跑要覆蓋（線上出現過三條同日行 → 反指勝率重複計同一日）",
+      len(_st487["retail_signals"]) == 1)
+
+# ③ 分析 bug：現貨窗口偏一日、分位計入自身
+_cl486 = [{"date": "2026-11-12", "close": 24008.55}, {"date": "2026-11-13", "close": 23637.6},
+          {"date": "2026-11-19", "close": 22841.62}, {"date": "2026-11-20", "close": 22410.8}]
+check("v4.8.6：_spot_on 要用 <=（之前標籤寫 11-13→11-20、實際取嘅係 11-12/11-19 收市）",
+      _op483._spot_on(_cl486, "2026-11-13") == 23637.6
+      and _op483._spot_on(_cl486, "2026-11-20") == 22410.8)
+check("v4.8.6：IV 分位唔計自身（分母係之前 N 個觀測）",
+      _an483["iv"]["HSI"]["n_prior"] == _an483["iv"]["HSI"]["n_hist"] - 1)
+
+# ④ 期貨 OI：進行中 session 唔准計入 ΔOI／分位
+_get486 = _src483.requests.get
+_src483.requests.get = lambda *a, **k: _FakeResp483()
+try:
+    _oi486 = _src483.collect_futures_oi(as_of="2021-04-20")
+finally:
+    _src483.requests.get = _get486
+check("v4.8.6：collect_futures_oi(as_of=) 把未收市嗰行剔出 ΔOI／分位，另外報 oi_live＋live_note",
+      _oi486["as_of"] == "2021-04-20" and _oi486["oi"] == 11200 and _oi486["oi_live"] == 26000
+      and "進行中" in _oi486["live_note"] and "roll_suspect" not in _oi486)
+check("v4.8.6：回測報告改做 docs/ 固定檔名（唔再喺根目錄堆帶日期嘅 40 KB md）",
+      'ROOT / "docs" / f"hkex_iv_backtest_{a.freq}.md"'
+      in _pathlib483.Path("scripts/backtest_hkex_iv.py").read_text(encoding="utf-8")
+      and _pathlib483.Path("docs/hkex_iv_backtest_we.md").exists())
 print()
 if FAILED:
     print(f"✗ {FAILED} 项失败")

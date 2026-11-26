@@ -280,6 +280,17 @@ def consistency_notes(p: dict) -> list[str]:
     return notes
 
 
+def _push_signal(state: dict, sig: dict) -> dict:
+    """落 `retail_signals`：同一個 signal 日重跑要**覆蓋**而唔係追加。
+
+    線上實測（artifact 45630745154）出現三條「信號日 2026-11-25 → 目標 11-26」嘅行，
+    因為嗰日手動重跑過多次；呢啲重複行會俾 `backfill_retail`／`retail_stats` 同一日計多次。
+    """
+    lst = state.setdefault("retail_signals", [])
+    state["retail_signals"] = [s for s in lst if s.get("date") != sig.get("date")] + [sig]
+    return sig
+
+
 def record_retail_signal(state: dict, data: dict) -> Optional[dict]:
     """记录「散户拥挤方向」信号（牛熊证街货 + 港股通南向），用于统计**与散户反向**的胜率。
 
@@ -314,8 +325,7 @@ def record_retail_signal(state: dict, data: dict) -> Optional[dict]:
                    "li": (prox.get("li_detail") or {}).get("basis"),
                    "li_formal": bool((prox.get("li_detail") or {}).get("formal")),
                    "evaluated": False}
-        state.setdefault("retail_signals", []).append(return_)
-        return return_
+        return _push_signal(state, return_)
     bt, stt = _to_num(st.get("bull_total_oi")), _to_num(st.get("bear_total_oi"))
     if bt is None:
         bt = sum(v for _, v in (cs.get("bull") or []) if isinstance(v, (int, float))) or None
@@ -333,8 +343,7 @@ def record_retail_signal(state: dict, data: dict) -> Optional[dict]:
            "crowd": crowd, "bull_oi": round(bt, 1), "bear_oi": round(stt, 1),
            "oi_ratio": round(bt / stt, 3) if stt else None, "south_latest": s0,
            "crowd_strengthening": strengthen, "evaluated": False}
-    state.setdefault("retail_signals", []).append(sig)
-    return sig
+    return _push_signal(state, sig)
 
 
 def backfill_retail(state: dict, hist: list[dict]) -> list[dict]:

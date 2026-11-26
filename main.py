@@ -13,12 +13,14 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import gzip
 import json
 import logging
 import os
 import sys
 import warnings
 import zoneinfo
+from pathlib import Path
 
 # yfinance/pandas 的内部 deprecation 噪声（实测 Runner 日志里 Pandas4Warning 刷了 17 遍，
 # 把真正的 WARNING 淹没）。我们不改第三方代码，只压掉这一类。
@@ -125,6 +127,54 @@ def _append_ledger(old: list, rows: dict, day: str) -> list:
     return out[-120:]
 
 
+def _slim_snapshot(data: dict) -> dict:
+    """git 入面份 `data.json`：剔走只俾重放／圖表用嘅大陣列。
+
+    線上實測（45757805548）：`data.json` 715.7 KB／日，入面 `hsi_history` 336 KB（其中
+    `HSI_LONG`＋`HSTECH_LONG` 各 900 根 ≈ 230 KB）、`hsi_30m` 133 KB（767 根 bars）、
+    `cbbc_bands_hist.by_date` 20 KB。成份 output 每日 ≈ 976 KB → 一年 ≈ 350 MB 全部落 git。
+    完整版改落 `data_full.json.gz`（artifact 有、git 冇），精簡版先 commit。
+    """
+    d = dict(data)
+    hh = d.get("hsi_history")
+    if isinstance(hh, dict):
+        d["hsi_history"] = {k: v for k, v in hh.items() if not str(k).endswith("_LONG")}
+    for key in ("hsi_30m", "hsi_5m"):
+        blk = d.get(key)
+        if isinstance(blk, dict) and blk.get("bars"):
+            d[key] = {k: v for k, v in blk.items() if k != "bars"}
+            d[key]["bars_已剔"] = f"{len(blk['bars'])} 根（只喺 data_full.json.gz）"
+    bh = d.get("cbbc_bands_hist")
+    if isinstance(bh, dict) and bh.get("by_date"):
+        d["cbbc_bands_hist"] = {k: v for k, v in bh.items() if k != "by_date"}
+        d["cbbc_bands_hist"]["by_date_已剔"] = f"{len(bh['by_date'])} 日（只喺 data_full.json.gz）"
+    d["_snapshot"] = "精簡版；完整版（含 bars／長序列／檔位快照）見 data_full.json.gz"
+    return d
+
+
+def _write_snapshots(out_dir: Path, data: dict) -> None:
+    """寫兩份快照：`data.json`（精簡，入 git）＋ `data_full.json.gz`（完整，只入 artifact）。"""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "data.json").write_text(
+        json.dumps(_slim_snapshot(data), ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+    with gzip.open(out_dir / "data_full.json.gz", "wt", encoding="utf-8") as fh:
+        json.dump(data, fh, ensure_ascii=False, default=str)
+
+
+def _load_snapshot(path: str) -> dict:
+    """`--from-data` 讀快照：有完整版（.gz）就用完整版，精簡版會缺 bars／長序列。"""
+    p = Path(path)
+    if p.suffix == ".gz":
+        with gzip.open(p, "rt", encoding="utf-8") as fh:
+            return json.load(fh)
+    full = p.parent / "data_full.json.gz"
+    if full.exists():
+        log.info("--from-data：改用完整版 %s（精簡版 data.json 冇 bars／長序列）", full.name)
+        with gzip.open(full, "rt", encoding="utf-8") as fh:
+            return json.load(fh)
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
 def save_state(state: dict, data: dict) -> None:
     """落库：南向（兜底快照）、CCASS 上一期快照（次日差分）、开盘预测（次日回填）。"""
     # 1) 南向：主源已自带逐日历史；这里只再存一份精简快照，供接口挂掉时兜底
@@ -193,7 +243,9 @@ _HEALTH_KEYS = {
                           else ("off" if not (d.get("systems") or {}) else "missing")),
     # v4.2：30m 現貨序列（源被限流會连续 missing → 第 3 期開始告警，用戶要知多週期層仲有冇數據）
     "hsi_30m": lambda d: (d.get("hsi_30m") or {}).get("status") or ("off" if not (d.get("hsi_30m") or {}) else "missing"),
-    "hsi_5m": lambda d: (d.get("hsi_5m") or {}).get("status") or ("off" if not (d.get("hsi_5m") or {}) else "missing"),
+    "hsi_5m": lambda d: ("off" if not getattr(config, "INTRA_ON", True)
+                         else ((d.get("hsi_5m") or {}).get("status")
+                               or ("off" if not (d.get("hsi_5m") or {}) else "missing"))),
     "cbbc_bands_hist": lambda d: (d.get("cbbc_bands_hist") or {}).get("status") or "off",
     "intraday": lambda d: (d.get("intraday") or {}).get("status") or "off",
     # v4.8.3：期權/大戶持倉模組同期貨主連持倉量要落 health——之前只喺 data.json 睇到，
@@ -211,7 +263,15 @@ def _health(data: dict) -> dict:
 
 
 def _streaks(state: dict, data: dict) -> dict:
-    prev = state.get("source_streak") or {}
+    # v4.8.6：同一個 briefing_date 重跑唔准把 streak 再 +1（之前手動重跑三次就會報
+    # 「已連續 3 期缺數」，其實只係一日）。做法：记住當日開工前嘅基線，重跑用基線重算。
+    day = data.get("briefing_date")
+    if state.get("streak_date") == day:
+        prev = state.get("streak_base") or {}
+    else:
+        prev = state.get("source_streak") or {}
+        state["streak_base"] = prev
+        state["streak_date"] = day
     h = _health(data)
     cur = {}
     for k in _HEALTH_KEYS:
@@ -276,7 +336,7 @@ def main() -> int:
     # 2. 采集（或从快照重放）
     state = load_state()
     if args.from_data:
-        data = json.loads(open(args.from_data, encoding="utf-8").read())
+        data = _load_snapshot(args.from_data)
         log.info("replay from snapshot: %s（不重新采集，适合回测/回归）", args.from_data)
     else:
         data = sources.collect_all(today, ltd.isoformat(), state)
@@ -288,8 +348,7 @@ def main() -> int:
                f"或接口整體風控。date={today.isoformat()}")
         log.error(msg)
         (config.OUTPUT_DIR / today.isoformat()).mkdir(parents=True, exist_ok=True)
-        (config.OUTPUT_DIR / today.isoformat() / "data.json").write_text(
-            json.dumps(data, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+        _write_snapshots(config.OUTPUT_DIR / today.isoformat(), data)
         if not args.no_discord:
             try:
                 from briefing import notify
@@ -444,8 +503,8 @@ def main() -> int:
     out_dir = config.OUTPUT_DIR / today.isoformat()
     out_dir.mkdir(parents=True, exist_ok=True)
     # 采集快照先落盘：即使 LLM 失败，数据也可复现/做 fixture（README 的回测能力靠它成立）
-    (out_dir / "data.json").write_text(json.dumps(data, ensure_ascii=False, indent=1, default=str),
-                                       encoding="utf-8")
+    # v4.8.6：寫兩份——`data.json`（精簡，入 git）＋ `data_full.json.gz`（完整，只入 artifact）
+    _write_snapshots(out_dir, data)
     _SNAPSHOT.update({"state": state, "data": data, "dir": out_dir})
     if args.collect_only:
         log.info("--collect-only：跳过 LLM 与 Discord；快照见 %s", out_dir / "data.json")
@@ -586,7 +645,9 @@ def main() -> int:
                             f"預測全日區間寬度 {width:.0f} 點 與近5日平均振幅 {avg_rng:.0f} 點不相容"
                             f"（{width / avg_rng:.2f} 倍）→ 區間估計可能過窄/過寬")
                 data["prediction_today"] = pr      # Discord 摘要用
-                state.setdefault("predictions", []).append(pr)
+                # v4.8.6：同一日重跑要覆蓋而唔係追加（否則回填勝率會把同一個目標日計多次）
+                _pl = state.setdefault("predictions", [])
+                state["predictions"] = [p for p in _pl if p.get("date") != pr.get("date")] + [pr]
                 log.info("prediction stored: %s", pr)
             else:
                 if config.PREDICTION_LINE:
@@ -600,8 +661,7 @@ def main() -> int:
     # v3.8：生成之后再回写一次 data.json —— 采集时写的那份不含 prediction_today / validation /
     # number_check，线上 artifact 里就查不到当天的结构化预测（run 41941657913 就是这样）。
     try:
-        (out_dir / "data.json").write_text(json.dumps(data, ensure_ascii=False, indent=1, default=str),
-                                           encoding="utf-8")
+        _write_snapshots(out_dir, data)
     except Exception as e:  # noqa: BLE001
         log.warning("data.json 回写失敗：%s", e)
 

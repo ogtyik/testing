@@ -41,3 +41,11 @@ Thumbs.db
 # output/ 同 state/ 要入庫（workflow 會 commit 返去：快照、state.json、街貨圖），
 # 所以呢度唔好排除。只排掉本地臨時圖。
 output/**/x.png
+
+# v4.8.6（倉庫體積）：線上實測每日 commit ≈ 976 KB（data.json 716 KB ＋ png 75 KB ＋ html 93 KB…）
+# → 一年 ≈ 350 MB 全部入 git 歷史，永遠刪唔返。而家 data.json 改做**精簡版**（剔 bars／長序列），
+#   完整版落 data_full.json.gz；圖片由 artifact 睇就得，唔使入 git 歷史。
+output/**/data_full.json.gz
+output/**/chart_overlay.png
+# chart_overlay.json（19 KB／日）**保留入庫**：佱係圖嘅可復現規格，得返佢先可以喺本地重畫
+# （png 唔入庫，因為體積大、而且每日都重新畫）。

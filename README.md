@@ -220,7 +220,14 @@ curl -X POST https://api.github.com/repos/OWNER/REPO/actions/workflows/daily-bri
 - **整体断网**：`core_data_ok()` 会拦下空简报（`exit 3` + Discord 告警），不会发布一份全暫缺的简报；快照仍会落盘便于排查。
 - **图片附件（v4.0）**：靠 runner 上 `npm install`（echarts+resvg-js）与 `fonts-noto-cjk`，两步都是 `continue-on-error`。任一失败只会少图片、不缺文字，原因写在 `output/<日期>/chart_overlay.log`（exit 2＝数据不足、exit 3＝缺依赖该跑 npm install、exit 4＝渲染异常）。本机没装 node 依赖时想只看网页：`CHART_PNG_ENABLED=0`。
 - **多週期層（v4.2）嘅边界**：① 30m 只能回溯 **60 個交易日**（Yahoo 現貨 intraday 上限），所以 30m 胜率/点數只是短期记录，10A 的日線層（900 根）先係长期统计，两者口径不可混用；② **恒指期貨 30m 无免费源**（HSI=F / MHI=F 实测皆空），裂口与前高前低一律用**现货指数**口径（恒指无夜盘、12:00–13:00 午休另有一次跳空），不得与夜期升贴水混算成「缺口」；③ Yahoo 对 intraday 有速率限制，本机连续请求会 429/403 → 10D 直接写「本期不可用」（不用日线冒充 30m），GitHub Runner 上通常正常；④ 推倉会把大量「只赚几个点嘅保本出局单」计成赢 → **一定要睇「保本出局」占比、「剔走保本後嘅勝率」同「點數中位數」**，唔好只睇勝率嗰一欄；⑤ 30m 層**暂无实盘纸面单回填**（日内台账未做），实盘记录仍只有日線層 6 條。
-- **仓库体积（v4.1 起请注意，v4.2 又涨了一档）**：`hsi_history.HSI_LONG/HSTECH_LONG`（各 900 根）+ `hsi_30m.bars`（约 767 根 30m ≈ 120KB）+ `cbbc_bands_hist.by_date`（60 天档位快照 ≈ 15KB）会让每期 `data.json` 从约 230KB 涨到 **≈550KB**；workflow 保留 20 个交易日产物，仓库每日约 +550KB。想瘦身：`SYSTEMS_HIST_BARS=400`（日線走前式样本缩到约 130 个交易日）、`HSI30_ON=0`（关 30m 层，省 135KB/期）、或把 workflow 的保留数从 20 降到 10。**不要把 HSI_LONG / hsi_30m 从 data.json 手工删掉**——删了 `--from-data` 复跑就只剩短序列，五系統与 30m 的胜率统计都不再可复现。
+- **仓库体积（v4.8.6 更正并处理；旧版「≈550KB」已严重过时）**：线上实测（run 45757805548，日內層已關）每期 `output/<date>/` 合計 **976 KB**，其中 `data.json` **716 KB**、`briefing.html` 93 KB、`chart_overlay.png` 75 KB、`chart_overlay.json` 19 KB、`briefing.md` 60 KB。`data.json` 入面嘅大頭係 `hsi_history` 336 KB（`HSI_LONG`＋`HSTECH_LONG` 各 900 根 ≈ 230 KB）、`hsi_30m` 133 KB（767 根 bars）、`cbbc_bands_hist.by_date` 20 KB。開住日內層時 `hsi_5m.bars`（4,200 根）再加 729 KB → 單期 1.84 MB。**全部 commit 入 git 就係一年 ≈ 350 MB，而且 git 歷史永遠刪唔返。**
+  v4.8.6 做法（唔使手工刪嘢）：
+  1. `data.json` 改做**精簡版**（剔 `*_LONG`、`hsi_30m/hsi_5m.bars`、`cbbc_bands_hist.by_date`，並喺入面寫明完整版喺邊）→ 716 KB 變 **181 KB**；每日 commit 由 **976 KB 降到 366 KB（−62%）**，一年（250 期）**220 MB → 89 MB**。
+  2. **完整版**落 `output/<date>/data_full.json.gz`（gzip 後 **118 KB**，比精簡版仲細），`.gitignore` 排走 → **artifact 有、git 冇**。`--from-data output/<date>/data.json` 會自動改用旁邊嘅 `data_full.json.gz`，所以**回測／復現能力冇損失**（舊 README 講「唔好手工刪 HSI_LONG」嘅顧慮，由兩檔制解決）。
+  3. `chart_overlay.png` 都排走 git（75 KB／日 → 19 MB／年）；`chart_overlay.json`（圖嘅可復現規格，19 KB）**保留**，本地可以重畫。
+  4. `SYSTEMS_ON=0` 且 `INTRA_ON=0` 時**唔再請求 900 根長序列**（慳 230 KB／日 ＋ 一次騰訊 fqkline 請求）。
+  5. 回測報告改落 `docs/hkex_iv_backtest_<freq>.md`（**固定檔名、覆蓋**），唔再喺倉庫根目錄堆帶日期嘅 40 KB md。
+  仍然想再細：`HSI30_ON=0`（再省 133 KB／期，但會斷 `cbbc_bands_hist` 累積與疊加圖檔位線）、`CBBC_BAND_DAYS=20`、或把 workflow 保留日數由 20 降到 10。
 - **思考链**：单次运行（含采集）通常 1~4 分钟；Actions 超时上限 30 分钟。
 
 ## 八·2、牛熊證數據源：現源、時效、同點解唔換 UBS（用戶 2026-11-20 问）
@@ -508,6 +515,24 @@ python tests/run_all.py     # 4 个离线套件 / 共 318 项断言（解析、�
   - **两种胜率口径都输出（重要）**：`stats_of`＝**落單式**（有入場/止損/目標，≥3 票先至开仓 → 恒指日线上样本极少）；`vote_ledger`＝**逐日方向記帳**（每个有倾向嘅交易日都计，收盘对收盘，同散戶反指同一種統計），按 ≥1/≥2/≥3 票三档给「命中率＋累积点数」，另附每套系统自身嘅逐日数字。表内明写两个口径不可混用。
   - **未做**：缠论线段层（原著特征序列多义，未实现）、日内分钟级信号（本機攞唔到恒指分钟序列，腾讯 mkline 域名解析不通）→ 五系统全部日線級，输出里已写明「日線近似」。
 
+- **v4.8.6（2026-11-26）**：用戶提出倉庫體積＋冪等三點，逐條核對後**全部屬實**，並順手揪出兩個分析 bug。
+  - **核對結果**：`data.json` 716 KB（日內層開住 1,613 KB）、每期 output 合計 **976 KB**、一年 ≈ **350 MB** 全部入 git → 用戶估計嘅 200–400 MB 正確；README 舊寫嘅「≈550KB」係 v4.2 時代數字，已更正（見第八節）。倉庫根目錄確實有一份 39 KB 帶日期嘅回測 md，每跑一次多一份。
+  - **data.json 兩檔制**：commit 份改做**精簡版**（剔 `*_LONG`／`hsi_30m.bars`／`hsi_5m.bars`／`cbbc_bands_hist.by_date`，並喺檔內寫明完整版喺邊），完整版落 `data_full.json.gz`（gzip 後比精簡版仲細）並喺 `.gitignore` 排走 → **artifact 有、git 冇**。`--from-data` 自動改用完整版，所以回測／復現能力零損失（每日 commit 976 KB → ≈250 KB）。
+  - `chart_overlay.png`（75 KB／日）排走 git；`chart_overlay.json`（19 KB，圖嘅可復現規格）**保留**，本地可重畫。
+  - `SYSTEMS_ON=0` 且 `INTRA_ON=0` → **唔再請求 900 根長序列**（`hsi_history` 細返 230 KB／日，都慳一次騰訊 fqkline 請求）。
+  - 回測報告預設輸出改做 `docs/hkex_iv_backtest_<freq>.md`（固定檔名、覆蓋），根目錄嗰份搬咗入 `docs/`。
+  - **冪等（重跑污染統計）**：`sys_signals`／`_append_ledger`／`southbound_history`／`ccass_prev`／`li_etf_prev` 本来就有按日去重，但三處冇：① `retail_signals` 每次 run 都 append → 線上 artifact 45630745154 出現**三條「信號日 11-25 → 目標 11-26」**，反指勝率會把同一日計多次 → 改 `_push_signal()` 按日覆蓋；② `predictions` 同樣 append → 改按日覆蓋（回填勝率唔重複計）；③ `_streaks()` 每次 run 喺上一個 streak 上面 +1 → 手動重跑三次就會誤報「已連續 3 期缺數」→ 記住當日開工前基線（`state["streak_base"]`／`streak_date`），同日重跑用基線重算。
+  - **Bug 1（分析窗口偏一日）**：`optionspos._spot_on()` 用嚴格 `<`，結果表格標籤寫「同期恒指現貨（2026-11-13 → 2026-11-20）」但實際取嘅係 **11-12／11-19** 嘅收市（真值 23,637.6／22,410.8，報出嘅係 24,008.55／22,841.62，−4.86% 應為 −5.19%）。披露週期末收市喺撰寫時早已公開，用佢唔構成前瞻 → 改 `<=`。
+  - **Bug 2（分位計入自身）**：`_pct_rank` 把当期值擺入分母 → 最新值至少 1/n、最高永遠報 100%（讀者會解讀成「歷史最高」）→ 分母改做「之前 N 個觀測」，表內標明「分位唔計自身」。
+  - **Bug 3（期貨 OI 用咗未收市嗰行）**：新浪會把夜盤歸到下一合約日，盤前採集時最後一行係**進行中** session（實測 11-26 行 position 95,850／107,669 而嗰日未收市）→ ΔOI 與分位改只用**已結算行**，進行中行另外報 `oi_live` ＋ `live_note`。
+  - 測試 526 → **538 項全過**（新增 12 項：精簡版剔走清單與標註、兩份快照都寫得出、gz 比精簡版細、`--from-data` 自動用完整版、長序列按開關跳過、streak 同日冪等與換日累計、retail_signals 按日覆蓋、`_spot_on` 用 `<=`、分位唔計自身、`as_of` 剔進行中行、報告改 docs 固定檔名）。
+- **v4.8.5（2026-11-26）**：線上 artifact（45757805548）確認 v4.8.4 生效（`intraday: off`、日內層內容喺正文與附錄**零殘留**、期權四項必寫內容都出齊、`iv_daily.csv` 已開始累積 → 分位序列 172→175 點），本版修四處線上發現嘅瑕疵。
+  - **正文出現反引號欄位名**：模型寫「4 週顯著上升 +6.8%（`atm_chg_4w`）…（`rv20`）…（`iv_minus_rv`）…（`quadrant`）」呢類裸字段名。舊 `_strip_field_paths` 只識「有 `.` 嘅路徑」同「`key=數字/布林`」，呢啲全部漏走；而 `` `roll_suspect=持倉量單日 +95% → 主連換月跳變…` `` 更被舊規則**刪到第一個空格**，留低殘缺句（「基差 +14.48 點， 僅供參考**」）。→ 新增兩條：反引號包住嘅**純 ASCII** token 一律剔走（含中文嘅反引號唔郁）；`` `key=中文說明` `` 只刪 `key=`、留低說明。實測：「4 週顯著上升 +6.8%，IV 較 20 日已實現波動 21.24%溢價 3.64%」同「**持倉量單日 +95% → 主連換月跳變，唔准當真加倉**」。prompt 同時加硬規則：正文唔准出現欄位名，要講就用中文口徑。
+  - **CCASS 表跌入附錄**：v4.8 退用 CCASS 時刪咗注入鍵，v4.8.1 重新開啟卻忘記加返 → `### CCASS` 又出現喺「未能插入對應模組」附錄，模組 8 正文得返模型自己嘅講法。→ `_INJECT_KEYS` 補 `("CCASS", ["CCASS"])`。
+  - **`ccass_diff.status = same_date` 被講成「CCASS 未取到」**：線上嗰次 `ccass: ok`（快照日 2026-11-25）但差分係 same_date（披露滯後 T+1），正文卻寫「本期 CCASS 未取到」→ 同 health 矛盾。→ prompt 模組 8 改做**三種**分支：`ok`（講 moved 差分）／`same_date`（講「快照已取到但與上期同一日 → 無差分」，可引用靜態托管結構但唔准推方向）／源失敗（照抄 note）。
+  - **產品中文名擺錯**：模型寫「PHS（小恒指）…MHI（微恒指）」，實際 PHS＝恒指期貨期權、MHI＝小恒指期權。→ prompt 寫死五個代碼嘅中文名並禁止自行翻譯。
+  - **`hsi_5m` 誤報 missing**：INTRA_ON=0 之後 5m 唔再採集，health 卻記 `missing`（streak 1）→ 連跑三日會觸發誤告警。→ 開關關咗就返 `off`。
+  - 測試 517 → **526 項全過**（新增 9 項：裸字段名剔走但留低數字單位、`key=說明` 只刪 key、中文反引號唔郁、CCASS 注入鍵與插入位置、hsi_5m 返 off、prompt 有 same_date 分支、產品中文名寫死、禁止反引號欄位名）。
 - **v4.8.4（2026-11-26）**：線上 artifact（45661092989）確認 v4.8.3 全部生效（`ccass: ok`、`options_pos: ok`、`futures_oi: ok`、三系統／動量／纏論字眼喺正文**零殘留**），本版跟用戶三項要求收尾。
   - **日內執行層全部退出簡報＋Discord**（用戶指住 10D 表／四角色戰績／出手率診斷／方向輸入有賬／附錄逐筆重放單講「這些還在，應該要取消了吧」＋「discord這個訊息也不要了」）：新增 `INTRA_ON`（預設 0）→ 唔再算 intraday、唔出 10D 表、唔出附錄重放單、Discord 字段移除；`5m` 採集一併停（慳 runner 時間）。⚠️ **30m 照舊採集**：牛熊檔位快照嘅交易日曆（`band_days`）係由 30m session 推出，連 30m 一齊關會斷咗 `cbbc_bands_hist` 累積與疊加圖檔位線。引擎與測試全部保留，`INTRA_ON=1` 可整體恢復（包括 `state["intraday_ledger"]` 續記）。prompt 資料字典改做明確禁止：唔准出現日內層內容、角色名（動量順做／獵人A／獵人B）或嗰套勝率點數。
   - **期權／期貨摘要由程序生成並落 Discord**（用戶：新增嘅分析個總結應該要有簡要文字信息到 discord）：`optionspos.digest_short()` 一句講齊，`notify._build_embed(..., data=...)` 直接用佢，**唔再靠正則喺模型正文撈**（模型寫幾長都唔影響字段）。線上數據實測輸出（166 字）：`恒指期貨 IV 24.9%（分位 88%）｜騰訊期權 IV 45.3%（分位 98%）｜阿里期權 IV 56.2%（分位 95%）｜4 週 +6.8｜IV−已實現 +3.6pp｜大戶上週 跌市增倉（長 +18.9%／短 +18.6%、淨差 +723 張）｜期貨 OI 95,850 張（分位 28%、5 日 +77,762⚠️換月）`。字段標籤標明「狀態非訊號」。

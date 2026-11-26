@@ -563,7 +563,10 @@ def main() -> int:
                                    "ic_mde": round(2.8 * f["ic_se"], 4) if f.get("ic_se") else None}
 
     # ---- 6. 寫 markdown
-    out_md = Path(a.out) if a.out else ROOT.parent / f"恒指期權IV回測_{date.today().isoformat()}.md"
+    # v4.8.6：預設輸出改做 `docs/hkex_iv_backtest_<freq>.md`（**固定檔名、覆蓋**）。
+    #   之前預設喺**倉庫根目錄**放一份帶日期嘅 40 KB md → 每跑一次多一份、全部 commit 入 git。
+    out_md = Path(a.out) if a.out else ROOT / "docs" / f"hkex_iv_backtest_{a.freq}.md"
+    out_md.parent.mkdir(parents=True, exist_ok=True)
     write_md(out_md, panel, rows_by_u, stats, power, spots, spot_err, attempts_log,
              missing_months, horizons, med_gap, a.reps, a.freq, a.start, end_d)
     CACHE.joinpath("_bt_summary.json").write_text(

@@ -979,7 +979,7 @@ VERDICT_FUT_OI = ("持倉量加減倉回測（新浪主連 2021-03-12 起，1,39
                   "1／7／20／60 日前瞻收益 Spearman IC 全部 |IC| ≤ 0.035、五分位唔單調 → 冇可用邊際")
 
 
-def collect_futures_oi(symbol: str = "HSI") -> dict:
+def collect_futures_oi(symbol: str = "HSI", as_of: str = "") -> dict:
     """恒指期貨**主連日線持倉量（OI）**序列 → 加減倉與分位（模組 4／10 用）。
 
     實測（2026-11-25 本地）：`position` 欄自 **2021-03-12** 起先有值（2016–2021 全部 0）
@@ -988,6 +988,10 @@ def collect_futures_oi(symbol: str = "HSI") -> dict:
     ⚠️ 主連係**拼接**序列：換月會造成人造跳變（實測 11-24→11-25 position 27,519→55,183），
     ΔOI 超過 25% 要標「疑換月」，唔准當真加倉。
     ⚠️ 同一互證證明新浪 `hf_` 即時報價 f[9] 係**持倉量**唔係成交量（f[9]=95,850 == 日線 position）。
+
+    v4.8.6：多一個 `as_of`（本期最後**已結算**交易日）。新浪會把夜盤歸到下一日嘅合約日，
+    所以盤前採集時最後一行往往係**進行中**嘅 session（實測 11-26 行 position 95,850 而嗰日未收市）。
+    ΔOI／分位一律用**已結算行**計，進行中行另外報 `oi_live`，唔准混做加減倉。
     """
     try:
         r = requests.get(SINA_FUT_KLINE.format(sym=symbol), timeout=30,
@@ -1017,27 +1021,36 @@ def collect_futures_oi(symbol: str = "HSI") -> dict:
     if len(ser) < 30:
         return {"status": "missing", "note": f"有效持倉量觀測只有 {len(ser)} 個交易日"}
     ser.sort(key=lambda d: d["date"])
-    ois = [d["oi"] for d in ser]
-    last, prev = ser[-1], ser[-2]
+    live = [d for d in ser if as_of and d["date"] > as_of]
+    base = [d for d in ser if not (as_of and d["date"] > as_of)]
+    if len(base) < 30:
+        return {"status": "missing", "note": f"已結算持倉量觀測只有 {len(base)} 個交易日"}
+    ois = [d["oi"] for d in base]
+    last, prev = base[-1], base[-2]
 
     def _chg(n: int):
-        return round(last["oi"] - ser[-1 - n]["oi"]) if len(ser) > n else None
+        return round(last["oi"] - base[-1 - n]["oi"]) if len(base) > n else None
 
     def _px_chg(n: int):
-        base = ser[-1 - n]["close"]
-        return round((last["close"] / base - 1) * 100, 2) if base else None
+        b = base[-1 - n]["close"]
+        return round((last["close"] / b - 1) * 100, 2) if b else None
 
     d1, d5, d20 = _chg(1), _chg(5), _chg(20)
     p5, p20 = _px_chg(5), _px_chg(20)
     out = {"status": "ok", "source": "sina_global_futures_daily_kline", "symbol": symbol,
-           "as_of": last["date"], "n_obs": len(ser),
-           "first_date": ser[0]["date"], "last_date": ser[-1]["date"],
+           "as_of": last["date"], "n_obs": len(base),
+           "first_date": base[0]["date"], "last_date": base[-1]["date"],
            "oi": int(last["oi"]), "oi_prev": int(prev["oi"]),
            "d1": d1, "d5": d5, "d20": d20,
            "px_chg_5d": p5, "px_chg_20d": p20,
            "oi_min": int(min(ois)), "oi_max": int(max(ois)),
            "oi_pct_rank": round(sum(1 for v in ois if v <= last["oi"]) / len(ois) * 100, 1),
-           "tail": ser[-25:]}
+           "tail": base[-25:]}
+    if live:
+        out["oi_live"] = int(live[-1]["oi"])
+        out["live_dates"] = [d["date"] for d in live]
+        out["live_note"] = (f"{live[-1]['date']} 嗰行係**進行中 session**（夜盤歸下一合約日）"
+                            f"，持倉 {int(live[-1]['oi']):,} 張未定稿 → 唔計入 ΔOI／分位")
     if prev["oi"] and abs((last["oi"] - prev["oi"]) / prev["oi"]) > 0.25:
         out["roll_suspect"] = (f"持倉量單日 {(last['oi'] - prev['oi']) / prev['oi'] * 100:+.0f}% "
                                "→ 主連換月跳變，唔准當真加倉")
@@ -1049,7 +1062,7 @@ def collect_futures_oi(symbol: str = "HSI") -> dict:
     return out
 
 
-def collect_futures_and_basis() -> dict:
+def collect_futures_and_basis(as_of: str = "") -> dict:
     """模块4：恒指期货（夜期）+ 期现基差 + 主連持倉量（v4.8.3 起有免費源）。"""
     data = _safe(lambda: sina_fetch("hf_HSI,rt_hkHSI"), {})
     fut = parse_hf(data.get("hf_HSI"))
@@ -1069,14 +1082,15 @@ def collect_futures_and_basis() -> dict:
                 note = f"期貨時點 {fut['time']} 疑為日盤收盤價，基差僅供參考"
         except (ValueError, TypeError):
             pass
-    oi = _safe(collect_futures_oi, {})
+    oi = _safe(lambda: collect_futures_oi(as_of=as_of), {})
     if oi.get("status") != "ok":
         oi_note = f"恒指期貨持倉量本期暫缺（{oi.get('note') or oi.get('status')}）"
     else:
-        oi_note = (f"主連持倉量 {oi['oi']:,} 張（{oi['as_of']}；{oi['n_obs']} 個交易日歷史，"
+        oi_note = (f"主連持倉量 {oi['oi']:,} 張（已結算日 {oi['as_of']}；{oi['n_obs']} 個交易日歷史，"
                    f"{oi['first_date']} 起）；1 日 {oi['d1']:+,}／5 日 {oi['d5']:+,}／"
                    f"20 日 {oi['d20']:+,} 張；歷史分位 {oi['oi_pct_rank']}%"
-                   + (f"；⚠️ {oi['roll_suspect']}" if oi.get("roll_suspect") else ""))
+                   + (f"；⚠️ {oi['roll_suspect']}" if oi.get("roll_suspect") else "")
+                   + (f"；{oi['live_note']}" if oi.get("live_note") else ""))
     return {"futures": fut, "hsi_cash": hsi, "basis": basis,
             "basis_suspect": basis_suspect,
             "cash_as_of": (hsi or {}).get("as_of_date"),
@@ -2189,7 +2203,7 @@ def collect_all(briefing_date: dt.date, last_trade_date: str, state: dict) -> di
     def _ccass_bg() -> None:
         try:
             box["ccass"] = collect_ccass(last_trade_date) if getattr(config, "CCASS_ON", False) \
-        else {"status": "off", "note": "v4.8 起預設關閉（新方法攞唔到、舊表單源常失敗）"}
+                else {"status": "off", "note": "CCASS_ON=0 → 本模組已關閉（v4.8.1 起預設開）"}
         except Exception as e:  # noqa: BLE001
             box["ccass"] = {"status": "missing", "note": f"{type(e).__name__}: {e}"}
 
@@ -2235,14 +2249,19 @@ def collect_all(briefing_date: dt.date, last_trade_date: str, state: dict) -> di
             "us_afterhours": ah,
             "rates_assets": collect_rates_and_assets(yf_cache, em_cache),
             "adr": collect_adr_premarket(last_trade_date, afterhours=ah),
-            "futures": collect_futures_and_basis(),
+            "futures": collect_futures_and_basis(last_trade_date),
             "southbound": collect_southbound(state),
             "global": collect_global_indices(yf_cache, em_cache),
             "hk_stocks": collect_hk_stocks(),
             # v3.9.2：30 → 一年（260 根，实测腾讯 fqkline 可得）。用户要求叠加图能看到整条
             # 恒指走势 + 阴阳烛；近5日/近6日类计算各自按窗口取数，加长不影响这些计算。
-            "hsi_history": collect_hsi_history(int(getattr(config, "HSI_HIST_BARS", 260)), last_trade_date,
-                                               int(getattr(config, "SYSTEMS_HIST_BARS", 0))),
+            # v4.8.6：`HSI_LONG/HSTECH_LONG`（各 900 根 ≈ 230 KB／日）**只喺有人用先取**——
+            #   systems.py（SYSTEMS_ON）同 intraday 日線層（INTRA_ON）先食長序列；兩個開關都關咗
+            #   就傳 0，data.json 每日細返 230 KB，都慳一次腾讯 fqkline 請求。
+            "hsi_history": collect_hsi_history(
+                int(getattr(config, "HSI_HIST_BARS", 260)), last_trade_date,
+                int(getattr(config, "SYSTEMS_HIST_BARS", 0))
+                if (getattr(config, "SYSTEMS_ON", False) or getattr(config, "INTRA_ON", False)) else 0),
             # v4.2：30 分鐘現貨恒指（多週期層）+ 牛熊檔位街貨的歷史快照（輔助層要有历史才講得出胜率）
             "hsi_30m": h30,
             "hsi_5m": h5,

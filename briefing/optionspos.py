@@ -97,10 +97,16 @@ def _week_end(label: str) -> Optional[str]:
 
 
 def _spot_on(closes: list[dict], iso: str) -> Optional[float]:
-    """搵 < 該日嘅最後一個收市（披露係期末，用翌日反饋會前瞻）。"""
+    """搵 **<= 該日**嘅最後一個收市。
+
+    v4.8.6 更正：之前用嚴格 `<`，結果「同期恒指現貨（11-13 → 11-20）」呢行**標籤係 11-13/11-20、
+    實際取嘅卻係 11-12/11-19 嘅收市**（線上 45757805548 實測：標籤 24,009→22,842，
+    而 11-13 真值係 23,637.6、11-20 係 22,410.8）。披露週嘅期末收市喺我哋撰寫時早已公開，
+    用佢唔構成前瞻；用 `<` 先係錯（窗口偏一日）。
+    """
     val = None
     for row in closes:
-        if (row.get("date") or "") < iso:
+        if (row.get("date") or "") <= iso:
             val = row.get("close")
         else:
             break
@@ -156,10 +162,12 @@ def _analysis(res: dict, data: dict, seed: dict) -> dict:
             continue
         atm = hist[-1].get("atm")
         ivs = [p["atm"] for p in hist if p.get("atm")]
-        sks = [p["skew"] for p in hist if p.get("skew") is not None]
+        # v4.8.6：分位**唔計自身**（之前把当期值都擺入分母 → 最新值永遠至少 1/n，
+        # 而且最高只能報 100%，讀者會以為「歷史最高」）。而家係「過去 N 個觀測入面有幾多個 <= 而家」。
+        prior = [p["atm"] for p in hist[:-1] if p.get("atm")]
         rec = {"n_hist": len(hist), "hist_from": hist[0]["date"], "hist_to": hist[-1]["date"],
-               "atm": atm, "atm_rank": _pct_rank(ivs, atm),
-               "atm_med": round(sorted(ivs)[len(ivs) // 2], 2) if ivs else None,
+               "atm": atm, "atm_rank": _pct_rank(prior, atm), "n_prior": len(prior),
+               "atm_med": round(sorted(prior)[len(prior) // 2], 2) if prior else None,
                "atm_chg_4w": _chg(hist, "atm", 28),
                "skew": hist[-1].get("skew"), "skew_chg_4w": _chg(hist, "skew", 28),
                "rv20": rv20 if u in RV_INDEX else None}
@@ -241,7 +249,8 @@ def _analysis_lines(res: dict) -> list[str]:
         pts = (seed.get("points") or {}).get("HSI") or []
         lines += ["", f"> 分位口径：HKEX RP006 每週取樣種子 {pts[1] if len(pts) > 1 else '?'} → "
                       f"{pts[2] if len(pts) > 2 else '?'}（{pts[0] if pts else 0} 個星期點），"
-                      "唔係日頻分位；「IV−已實現」只用恒指現貨 20 日年化波動對照恒指系數產品，"
+                      "唔係日頻分位；**分位唔計自身**（分母係之前 N 個觀測）。"
+                      "「IV−已實現」只用恒指現貨 20 日年化波動對照恒指系數產品，"
                       "個股期權冇現貨日線 → 留空。"]
     p = a.get("participant") or {}
     if p:
