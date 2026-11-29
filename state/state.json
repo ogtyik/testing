@@ -603,7 +603,7 @@
     },
     {
       "date": "2026-11-26",
-      "target_date": "2026-11-26",
+      "target_date": "2026-11-27",
       "crowd": "中性",
       "votes": {
         "cbbc": "偏空",
@@ -623,29 +623,6 @@
       "south_latest": 64.34,
       "li": "turnover_ratio_vs_5d",
       "li_formal": false,
-      "evaluated": false
-    },
-    {
-      "date": "2026-11-26",
-      "target_date": "2026-11-27",
-      "crowd": "偏多",
-      "votes": {
-        "cbbc": "偏空",
-        "south": "偏多",
-        "li_etf": "偏多"
-      },
-      "watch": {},
-      "n_votes": 3,
-      "agree": 2,
-      "contrarian_side": "偏空（反指：做空/避高开）",
-      "street_as_of": "2026-11-25",
-      "street_stale": true,
-      "bull_oi": 3298.5,
-      "bear_oi": 2743.9,
-      "oi_ratio": 1.202,
-      "south_latest": 64.34,
-      "li": "units_chg_pct",
-      "li_formal": true,
       "evaluated": false
     }
   ],
@@ -1649,7 +1626,7 @@
     "cbbc": 0,
     "systems": 0,
     "hsi_30m": 0,
-    "hsi_5m": 1,
+    "hsi_5m": 0,
     "cbbc_bands_hist": 0,
     "intraday": 0,
     "options_pos": 0,
@@ -7407,5 +7384,26 @@
         }
       }
     }
-  ]
+  ],
+  "streak_base": {
+    "us": 0,
+    "us_futures": 0,
+    "us_afterhours": 0,
+    "rates": 0,
+    "adr": 0,
+    "futures": 0,
+    "southbound": 0,
+    "global": 0,
+    "hsi_history": 0,
+    "ccass": 0,
+    "cbbc": 0,
+    "systems": 0,
+    "hsi_30m": 0,
+    "hsi_5m": 1,
+    "cbbc_bands_hist": 0,
+    "intraday": 0,
+    "options_pos": 0,
+    "futures_oi": 0
+  },
+  "streak_date": "2026-11-26"
 }

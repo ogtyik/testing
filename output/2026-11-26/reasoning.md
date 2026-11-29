@@ -1,124 +1,152 @@
-The user wants a Hong Kong pre-market briefing based on the provided JSON data. I need to follow the 11 modules structure strictly, using the data provided, and adhering to all the formatting and content rules specified in the prompt.
+The user wants a pre-market briefing for Hong Kong stocks based on the provided JSON data. I need to follow the 11 modules structure strictly, using the data provided, and adhere to all the formatting and content rules specified in the prompt.
 
 Key constraints:
 1.  **Conclusion first** in each module.
 2.  **Only use input data**, no fabrication.
-3.  **Mark "本期數據暫缺"** if data missing.
-4.  **Markdown output**, Traditional Chinese.
-5.  **Reference fields in parentheses** (e.g., `southbound.latest.total`).
-6.  **Do not repeat tables** injected by the program.
-7.  **Specific rules for each module** (e.g., CCASS diff vs static, ADR regular vs after-hours, VIX spot vs futures, etc.).
-8.  **Module 11 (Prediction)** must use `derived` data, 5 paths, probabilities sum to 100%, specific terminology rules.
-9.  **Timing context**: `timing.is_pre_open=false`, `timing.hk_phase=intraday`, `timing.target_date=2026-11-27`. This means the briefing is written *during* the HK trading day (Nov 26) predicting the *next* trading day (Nov 27) open. The prompt says "盤前簡報" but data shows `is_pre_open: false` and `hk_phase: intraday`. The instruction says: "若 timing.is_pre_open=false ... 全文不得出现「今日開盤/今日焦點」，一律写「下一交易日（timing.target_date，如 11-02 周一）」". I must adhere to this.
-10. **US Market Phase**: `timing.us_phase = us_closed`, `ah_status = settled`. US market is closed (Thanksgiving week? Nov 25 was the last trade date). US futures are trading (Nov 26 Asian session).
-11. **ADR**: Tencent (TCEHY) and Meituan (MPNGY) are OTC, no after-hours. Use KWEB/FXI for direction.
-12. **CCASS**: `ccass_diff.status = same_date`, no moved data. Must state "本期 CCASS 未取到（原因照抄 ccass.note），因此無增減倉差分".
-13. **Options**: Must interpret `options_pos.analysis` tables (IV percentile, 4w change, IV-RV, participant OI). Must cite the two verdicts (backtest results).
-14. **CBBC Street**: Data available. Use `cbbc_street.history` (old->new) for 6-day trend.
-15. **Futures**: `futures.basis_suspect=true`, `futures.oi.roll_suspect` (rollover). Must mention.
-16. **Derived**: `reversal_risk_score=3`, `oscillation_score=0`. `open_bias.implied_gap_pts=null` (not pre-open). `box.oscillation_score=0`.
-17. **Module 11**: Since `is_pre_open=false`, predict for `target_date` (2026-11-27). Use 5 paths. Probabilities sum to 100%. `reversal_risk_score >= 2` -> highlight reversal probability. `oscillation_score < 2` -> no range-bound path emphasis (but must still list it as a path with low prob).
+3.  **Mark "data missing"** if fields are empty/null.
+4.  **Markdown output**, level 2 headers for modules (## 1. ...).
+5.  **Traditional Chinese**.
+6.  **Reference numbers with field names in brackets** (e.g., `southbound.latest.total`).
+7.  **Do not repeat tables** - they are injected by the program.
+8.  **Specific rules for each module** (e.g., US market phase handling, CCASS status handling, Options/Position module requirements, Prediction summary with 5 paths).
+9.  **Terminology consistency** (e.g., CCASS A00003/A00004 = Southbound, not Northbound).
+10. **No field paths in narrative**, use Chinese descriptors.
+11. **Prediction target date** is `timing.target_date` (2026-11-27).
+12. **Five paths** in prediction: High-open-high, High-open-low, Low-open-high, Low-open-low, Range-bound.
+13. **Derived data** is the source for prediction logic.
 
-Let's structure the response module by module.
+Let's analyze the data first.
 
-**Module 1: Overnight US Analysis**
-- US Indices: DJI +0.33%, SPX -0.25%, IXIC -0.62% (regular close Nov 25).
+**Timing:**
+- `timing.collected_utc`: 2026-11-26 07:52 UTC
+- `timing.hk_phase`: intraday (Hong Kong market is currently trading)
+- `timing.us_phase`: us_closed (US market closed, data is from previous session)
+- `timing.target_date`: 2026-11-27 (Next trading day, Friday)
+- `timing.is_pre_open`: false (We are in intraday, so prediction is for *next* day open)
+- `timing.ah_status`: settled (US after-hours settled for 2026-11-25)
+
+**Module 1: Overnight US Market**
+- Indices: DJI +0.33%, SPX -0.25%, IXIC -0.62% (Regular close Nov 25).
 - Sectors: Tech (XLK) -0.83% reg, +0.73% AH; Financial (XLF) +0.71% reg, +0.42% AH; Energy (XLE) +0.74% reg, -0.08% AH.
-- Megacap: NVDA -3.91% reg, +1.29% AH; AAPL +0.43% reg, -0.12% AH; MSFT -1.25% reg, +0.41% AH; GOOGL -2.13% reg, +0.69% AH; AMZN -3.12% reg, +0.95% AH; META +3.40% reg, +0.41% AH; TSLA -1.18% reg, +0.81% AH.
-- US Futures (Nov 26 Asian session): ES +0.77%, NQ +1.17%, YM +0.43%, VIX Fut -2.35%, A50 +0.62%.
-- Timing: `us_phase=us_closed`, `ah_status=settled`. US market closed (Thanksgiving holiday week? Nov 25 was Friday? No, Nov 25 2026 is Wednesday. Nov 26 Thursday is Thanksgiving? Wait, 2026-11-26 is Thursday. US Market closed Thanksgiving. `us_phase_note`: "美股休市（非交易時段）：所見為最近一交易日的收盤/盤後最終值". `us_et_now`: "2026-11-25 23:53 ET". So data is from Nov 25 close + settled AH. Futures are trading Nov 26 Asian hours.
-- Transmission: US futures up, A50 up, VIX futures down -> positive for Asia open (next trading day Nov 27).
+- Megacaps: NVDA -3.91% reg, +1.29% AH; AAPL +0.43% reg, -0.12% AH; MSFT -1.25% reg, +0.41% AH; GOOGL -2.13% reg, +0.69% AH; AMZN -3.12% reg, +0.95% AH; META +3.40% reg, +0.41% AH; TSLA -1.18% reg, +0.81% AH.
+- US Futures (as of 2026-11-26 15:51 ET? Wait, `us_futures.futures` time is "15:51:31", date "2026-11-26". Since US is closed, this is likely the Asian session / overnight futures trading. ES +0.45%, NQ +0.65%, YM +0.23%, VIX Fut -1.47%, A50 +0.56%.
+- `us_afterhours.window_mix`: after_hours 23. All have after_hours data.
+- `timing.us_phase_note`: "美股休市（非交易時段）：所見為最近一交易日的收盤/盤後最終值".
+- Transmission: US futures up, A50 up, VIX futures down -> Positive for Asia open.
 
 **Module 2: Macro & Assets**
-- Yields: 10Y 4.848%, 5Y 4.660%, 3M 4.155%. 10Y-3M = +69.3bp (positive, not inverted). 2Y missing. 5Y-10Y = -18.8bp (inverted).
-- DXY: 103.79 (as of Nov 25), flat.
-- WTI: 84.43 (+0.9%), Gold: 3622.60 (+1.63%).
-- VIX Spot: 28.29 (as of Nov 25, +7.32%). VIX Futures: 24.44 (-2.35%). Note VIX spot suspect? Not marked suspect in data, but `rates_assets.vix` exists. `us_futures.futures.VIX期貨` exists. Prompt says if VIX spot suspect, use futures. Here spot not marked suspect, but futures are the proxy for overnight. I will cite both with dates.
+- Yields: 10Y 4.848%, 5Y 4.660%, 3M 4.155%. 2Y missing. 10Y-3M = +69.3bp (Positive slope, not inverted). 5Y-10Y = -18.8bp.
+- DXY: 103.67 (-0.13%), as of 2026-11-25.
+- WTI: 83.86 (+0.22%).
+- Gold: 3592.06 (+0.77%).
+- VIX Spot: 28.29 (+7.32%), as of 2026-11-25. VIX Futures: 24.66 (-1.47%).
+- VHSI: Missing (write "暫缺").
 
 **Module 3: ADR Prem/Disc**
-- Tencent (OTC): Reg disc +1.08% (ADR 43.51 vs HK 337.4). No AH.
-- Alibaba: Reg disc +4.09%, AH disc +4.62% (widened).
-- Meituan (OTC): Reg disc +1.85%. No AH.
-- JD: Reg disc +3.08%, AH disc +3.74% (widened).
-- Baidu: Reg disc +2.48%, AH disc +3.21% (widened).
-- NetEase: Reg disc +3.51%, AH disc +3.50% (flat).
+- Tencent (OTC, no AH): Reg Disc +1.08% (ADR 43.51 -> Implied 341.06 vs HK Ref 337.4).
+- Alibaba: Reg Disc +4.09%, AH Disc +4.62% (widened).
+- Meituan (OTC, no AH): Reg Disc +1.86%.
+- JD: Reg Disc +3.08%, AH Disc +3.75% (widened).
+- Baidu: Reg Disc +2.49%, AH Disc +3.21% (widened).
+- NetEase: Reg Disc +3.52%, AH Disc +3.51% (stable).
 - PDD: No HK ref.
-- Common 4 (BABA, JD, BIDU, NTES): Reg avg +3.29%, AH avg +3.77%, delta +0.48pp (derived.adr_common_delta).
-- KWEB AH +0.71%, FXI AH +1.25%.
-- Conclusion: ADR discount widened in AH for major names, suggesting positive overnight sentiment for HK open next day.
+- `derived.adr_common_delta`: +0.478pp (AH wider discount vs Reg for 4 comparable names).
+- `derived.adr_discount_mean_common`: Reg 3.295%, AH 3.773%.
+- HK Ref dates are 2026-11-25.
 
-**Module 4: Night Session & Futures**
-- HSI Futures (Nov 26 11:59:59): 22,388.29 (+2.12%). HSI Cash (Nov 26 12:52): 22,373.81 (+1.86%).
-- Basis: +14.48 pts (futures premium), but `basis_suspect=true` (cash intraday vs futures day close?).
-- OI: 107,669 (+95% day-over-day, `roll_suspect` true -> rollover artifact). 5-day OI change +89,581, 20-day +90,911. Percentile 33.3%. Quadrant "跌市增倉" (falling market rising OI).
-- Verdict: OI changes no predictive edge (IC <= 0.035).
-- Direction: Futures up strongly in day session (Nov 26), premium to cash. Positive for next open.
+**Module 4: Night Futures & Futures**
+- HSI Futures (Main): 22321.6 (as of 2026-11-26 15:51:39). HSI Cash: 22277.289 (as of 2026-11-26 15:51:39).
+- Basis: +44.31 (Futures premium). `basis_suspect`: true (timestamp suggests day session close).
+- OI (Settled 2026-11-25): 55,183 lots. +101% single day -> Roll suspect (contract rollover). Live OI (2026-11-26 session): 107,669 (preliminary).
+- OI 5d/20d change: +37,436 / +38,700. Percentile 22.4%.
+- Quadrant 5d: "跌市增倉" (Price down, OI up).
+- Verdict: OI changes no predictive edge (|IC|<=0.035).
 
-**Module 5: Southbound**
-- Latest (Nov 25): Net Buy 64.34bn RMB (SH 40.1 + SZ 24.24). Turnover 867.11bn.
-- History: Nov 24 +62.03, Nov 25 +64.34 -> 2 consecutive days inflow. 5-day sum +187.8bn (derived.flow.south_5d_sum).
-- Streak: 2 days inflow (derived.flow.south_streak_days=2, dir=流入).
-- Conclusion: Sustained inflow, supportive.
+**Module 5: Southbound Funds**
+- Latest (2026-11-25): Net Buy 64.34bn RMB (SH 40.1 + SZ 24.24). Turnover 867.11bn.
+- History: 2 consecutive days inflow (24th: 62.03, 25th: 64.34). Prior 23rd was large outflow -96.27.
+- Trend: Recent inflow streak (2 days).
 
 **Module 6: Sector Outlook**
-- Tech: US Tech reg -0.83%, AH +0.73%. ADR disc widened (BABA, JD, BIDU, NTES). KWEB/FXI AH up. HK Tech names (700, 9988, 3690, 9618, 9888, 9999, 1810, 1024) all up in HK intraday Nov 26 (data shows `hk_stocks` as of Nov 26 11:59). Positive setup for Nov 27.
-- Financials: US Fin +0.71% reg, +0.42% AH. HK Banks (00005, 00939, 01398, 03988) up 0.15%-2.1%. HSBC (00005) flat. Supportive.
-- Energy: US Energy +0.74% reg, -0.08% AH. HK CNOOC (00883) +3.88%. Strong.
-- Property: Not directly in hk_stocks list but general sentiment.
-- Consumption: Meituan (3690) +4.31%, Anta (2020) +2.04%. Strong.
+- Tech: US Tech reg down, AH up. ADR discounts widened (Alibaba, JD, Baidu). HK Tech names (700, 9988, 3690, 9618, 9888, 1810, 1024) mostly up today (intraday). HSTECH index history shows downtrend.
+- Financials: US Fin up. HK Banks (00005, 00939, 01398, 03988) up today.
+- Energy: US Energy flat. HK 00883 up 3.2%.
+- Property: Not explicitly in hk_stocks but general sentiment weak.
+- Consumption: 02020 up 1.6%.
 
-**Module 7: HK Today Focus (Actually Next Trading Day Focus)**
-- `timing.is_pre_open=false`, `hk_phase=intraday`. Data `global.asia` shows Nov 25 closes (Nikkei -2.78%, Kospi -6.16%, TWSE -4.80%). `session_state=已收盘`.
-- A-share (Nov 26 intraday? `global.a_share` shows last/pct: SH -0.03%, SZ +0.15%, ChiNext +0.06%. `as_of` not explicit but likely Nov 26 intraday).
-- HK Intraday (Nov 26): HSI +1.86% (22,373), HSTECH likely up. Turnover 2,299.8亿 (vs 5d avg 2,391.1亿).
-- Focus for Nov 27: Follow-through on Nov 26 bounce? US Futures up, A50 up. Southbound inflow. ADR AH discount widened (positive). Reversal risk score 3 (high) -> watch for reversal patterns (high open low walk / low open high walk). But oscillation score 0.
+**Module 7: Asia Focus**
+- Nikkei 225: +0.86% (Closed 06:30 UTC).
+- Kospi: +0.29% (Closed 06:29 UTC).
+- Taiwan: +2.5% (Closed).
+- A-shares: SH +0.01%, SZ -0.02%, ChiNext +0.29% (Intraday/Closed? `session_state` not explicitly in a_share but global.asia shows "已收盘" for others. A-share data looks like daily close).
+- Focus: China A50 futures +0.56%. Regional markets positive.
 
-**Module 8: CCASS**
-- `ccass_diff.status = same_date`. Note: "兩期快照的 CCASS 數據日均為 2026-11-25（披露滞后 T+1，尚未出新數据）→ 本期只列靜態持倉結構，差分需等到下一個數據日".
-- Must write: "本期 CCASS 未取到（原因：兩期快照的 CCASS 數據日均為 2026-11-25（披露滞后 T+1，尚未出新數据）），因此無增減倉差分".
-- Static data (Nov 25) shows top holders. No change analysis possible.
+**Module 8: CCASS Core Holdings**
+- Status: `same_date` (Data date 2026-11-25 for both snapshots).
+- Action: Report static structure for 5 stocks (00700, 09988, 00941, 00005, 02800). No diff.
+- Top holders: HSBC (C00019) dominant in 700, 9988, 00005, 02800. CSDC (A00003/A00004) significant in 700, 9988, 00941, 00005.
+- Must merge A00003/A00004 as "China Clear (Southbound)".
 
-**Module 9: CBBC Street**
-- Date: Nov 25 (T+1 settlement).
+**Module 9: CBBC Street Distribution**
+- Date: 2026-11-25.
 - Ratio: Bull 35.8% : Bear 64.2% (Bear heavy).
-- Bull Heavy Band: 21800-21899 (690.9). Bear Heavy Band: 22800-22899 (1052.5).
-- Spot (Nov 25 close? `structure.spot` 22373.811 - wait, `cbbc_street.date` is 2026-11-25. `structure.spot` in derived is 22373.811 (Nov 26 intraday?). `cbbc_street` data is as of Nov 25 close. HSI close Nov 25 was 21966. `structure.spot` 22373 is Nov 26 intraday. The bands are fixed.
-- Distance: Bull heavy 21850 vs Spot 22373 -> -524 pts (support). Bear heavy 22850 vs Spot 22373 -> +476 pts (resistance).
-- Attack Targets: Bear attack 22500-22599 (527.1, mid 22550, dist +176 pts). Bull attack 21800-21899 (690.9, mid 21850, dist -524 pts).
-- 6-day Trend (Old->New): Bull: 8908 -> 7331 -> 5806 -> 6201 -> 6287 -> 4487 (Down -49.6%). Bear: 7681 -> 6554 -> 6328 -> 6123 -> 7166 -> 8046 (Up +4.8%).
-- Conclusion: Bear street goods increasing, bull decreasing. Bear heavy band at 22800-22899 (1052.5) > Bull heavy 21800-21899 (690.9). Resistance at 22550 (attack target) close.
+- Bull Heavy Band: 21800-21899 (690.9 rel lots).
+- Bear Heavy Band: 22800-22899 (1052.5 rel lots).
+- Spot (derived): 22277.
+- Dist to Bull Heavy: -428 pts. Dist to Bear Heavy: +572 pts.
+- 6-day Trend (History Asc): Bull OI falling sharply (-49.6% net), Bear OI rising (+4.8% net).
+- Attack Bear: 22500-22599 (527.1 lots, 273 pts away) -> Upside target.
+- Attack Bull: 21800-21899 (690.9 lots, 427 pts away) -> Downside target.
+- Note: Single band Bear > Bull (1052 vs 690), Total Bull > Bear (3298 vs 2743).
 
-**Module 10: Options & Large OI**
-- IV Analysis (HSI): ATM IV 24.88% (Nov 25). Hist Percentile 88.0% (High). Hist Median 19.66%. 4w change +6.8% (Up). RV20 21.24%. IV-RV +3.64% (Premium).
-- PHS (Mini HSI): ATM 23.11%, Pct 73.7%, 4w +4.95%, IV-RV +1.87%.
-- MHI (Micro HSI): ATM 24.88%, Pct 88.0%, 4w +6.8%, IV-RV +3.64%.
-- TCH (Tencent): ATM 45.27%, Pct 97.7% (Very High), 4w +13.92%. No RV.
-- ALB (Alibaba): ATM 56.15%, Pct 94.8%, 4w +11.2%. No RV.
-- Participant OI (Week Nov 16-20 vs Nov 9-13): Market OI 170,646. Long Total 154,264 (90.4%), Short Total 151,448 (88.75%). Both up ~18.9%/18.6% (Cross-market expansion, "跌市增倉" - spot fell -4.86% Nov 13 to Nov 20). Net Long 2,816 (up from 2,093).
-- Top 10 Long moves: P1 +6.33pp, P10 -2.31pp. Short: P1 +4.41pp, P2 -2.44pp.
-- Futures OI: 107,669 (Nov 26), +95% (Roll suspect). 1/5/20d changes large due to roll. Percentile 33.3%. Quadrant "跌市增倉".
-- Verdicts: 1) Futures OI changes no edge (IC<=0.035). 2) IV/Skew 80 tests, 0 significant (max |IC|=0.52 but CI crosses 0). No edge.
-- Constraints: Anonymous, Weekly, HSI Futures only, No per-strike OI.
+**Module 10: Options & Large Positions (HKEX)**
+- **IV/Pricing:**
+    - HSI (PHS): ATM IV 24.88%, Rank 87.9% (Expensive), Med 19.66%. 4w Chg +6.8%. Skew 3.73. RV20 21.24%. IV-RV +3.64% (Premium).
+    - MHI: ATM IV 24.88%, Rank 87.9%. RV20 21.24%. IV-RV +3.64%.
+    - TCH: ATM IV 45.27%, Rank 97.7% (Very Expensive), Med 28.37%. 4w Chg +13.92%. No RV.
+    - ALB: ATM IV 56.15%, Rank 94.8%. 4w Chg +11.2%. Skew -0.16. No RV.
+- **IV vs Realized:** HSI/PHS/MHI IV > RV (Premium). TCH/ALB no RV.
+- **Large Positions (Week Nov 16-20 vs Nov 9-13):**
+    - Market OI: 170,646 (consistent).
+    - Long Top10: 154,264 (90.4% mkt) vs 129,739 (89.5%). +18.9%.
+    - Short Top10: 151,448 (88.8%) vs 127,646 (88.1%). +18.6%.
+    - Net Long: 2,816 vs 2,093. Increase.
+    - Spot: 22,410 -> 23,637? Wait `spot_prev` 23637.6 (Nov 13), `spot_last` 22410.8 (Nov 20). Spot -5.19%.
+    - Quadrant: "跌市增倉" (Price down, OI up).
+    - Participant 1 (Long): 20.65% -> 26.98% (+6.33pp). Short: 24.97% -> 29.38% (+4.41pp). Both sides expanding.
+- **Futures OI:** Main contract OI 55,183 (settled 11-25). +101% daily (Roll suspect). 5d/20d change large. Percentile 22.4%. Roll suspect flagged.
+- **Verdicts:** Must cite: 1) OI changes no edge (1398 days, |IC|<=0.035). 2) IV/Skew no edge (80 tests, 0 significant).
 
-**Module 11: Opening Prediction Summary (for 2026-11-27)**
-- Target Date: 2026-11-27 (Friday).
-- `derived.open_bias.implied_gap_pts = null` (not pre-open). `implied_gap_note`: "非盤前窗口...不能當作開盤指向".
-- `derived.box`: Box Low 21,760, Box High 22,172 (based on Nov 25 close 21,966 +/- 0.5*411.6). Oscillation Score 0.
-- `derived.reversal_risk_score = 3` (High). Clues: 1) ADR common delta +0.48pp (AH wider disc), 2) US Megacap Reg vs AH direction opposite, 3) Basis suspect, 4) Prev day (Nov 25) was High Open Low Walk (+33 gap, -287 close vs open), 5) 6-day Bear street goods up, Bull down, 6) Curve 10Y-3M positive.
-- `derived.structure`: Bear attack target 22,550 (+176 pts), Bull attack target 21,850 (-524 pts). Bear heavy 22,850 (+476), Bull heavy 21,850 (-524).
-- `derived.flow`: Southbound 2-day inflow, 5d sum +187.8bn.
-- `derived.technicals`: HSI 5d -5.7%. MA5 22,364, MA10 23,002. Spot (Nov 26 intraday 22,373) near MA5.
-- `derived.ladder`: Resistances: 22,550 (Bear Attack), 22,850 (Bear Heavy), 23,002 (MA10), 23,050 (5d High). Supports: 22,364 (MA5), 22,172 (Box High), 21,916 (5d Low), 21,850 (Bull Attack).
-- `derived.retail_proxies`: Crowd "偏多" (South +, Li ETF +), Contrarian "偏空". CBBC "偏空".
-- Probabilities (5 paths sum 100%):
-    - Reversal Risk High (3), Oscillation Low (0). Trend signals mixed (Futures up, ADR AH disc wider (positive for HK), but Prev day HOLW, Bear street goods rising).
-    - Path 1: High Open High Walk (Trend Continuation): Futures up, A50 up, Southbound inflow, ADR AH discount widened (implies HK re-rate up). Prob ~30%.
-    - Path 2: High Open Low Walk (Reversal): Prev day HOLW pattern, Reversal score 3, Bear street goods rising (overhead supply), Regular vs AH divergence. Prob ~25%.
-    - Path 3: Low Open High Walk (Reversal): Bear heavy band at 22850 far, but Bear attack at 22550 close. If gap down to box low 21760, bear trap? Southbound inflow supports. Prob ~15%.
-    - Path 4: Low Open Low Walk (Trend Down): Unlikely given futures up, but if US futures reverse overnight. Prob ~10%.
-    - Path 5: Range-bound (Box 21760-22172): Oscillation score 0, Range not shrinking (43.8% > avg), Turnover not shrinking. Low prob. ~20%.
-    - Check sum: 30+25+15+10+20 = 100.
-    - Reversal Total (Path 2+3) = 40%. Trend (Path 1+4) = 40%. Range = 20%.
-- Key Observations List (3-5 items).
+**Module 11: Opening Prediction Summary (Target: 2026-11-27)**
+- `derived.open_bias.implied_gap_pts`: null (Not pre-open window). `implied_gap_note`: "非盤前窗口...不能當作開盤指向".
+- `derived.box`: Oscillation Score 0. Box Low 21760, Box High 22172 (Ref Close 21966 +/- 0.5*AvgRange5d 206).
+- `derived.reversal_risk_score`: 3. Clues: ADR common delta +0.48pp (AH wider disc), Megacap Reg vs AH direction opposite, Basis suspect, Prev day was High-Open-Low, 6d Bear OI up/Bull OI down, Curve not inverted.
+- `derived.structure`: Bear heavy band 22800-22899 (572 pts above), Bull heavy 21800-21899 (428 pts below). Attack Bear 22550 (273 pts), Attack Bull 21850 (427 pts).
+- `derived.flow`: Southbound 2-day inflow streak (+187.8bn 5d sum).
+- `derived.technicals`: HSI -5.7% 5d. MA5 22364, MA10 23002. Spot 22277 vs MA5 -0.39%.
+- `derived.ladder`: Resistances: MA5 22364 (87pts), Attack Bear 22550 (273pts), Bear Heavy 22850 (572pts), MA10 23002 (725pts). Supports: Box High 21760 (-105pts), 5d Low 21916 (-361pts), Attack Bull 21850 (-427pts), Bull Heavy 21850 (-428pts).
+- `derived.retail_proxies`: Neutral (CBBC Bearish, Southbound Bullish -> 1 vs 1).
 
-Now I will write the response in Traditional Chinese, following the format.
+**Prediction Logic for 5 Paths:**
+- **High-Open-High (Trend Continuation):** Needs futures strength (ES/NQ/A50 up), ADR AH discount narrowing (but it widened +0.48pp), Southbound inflow continuation. *Probability Low.*
+- **High-Open-Low (Reversal):** Prev day was High-Open-Low (path). Megacap Reg vs AH divergence. ADR AH discount widened. Reversal Risk Score 3. *Probability Elevated.*
+- **Low-Open-High (Reversal):** Bear heavy band above (short squeeze fuel). Southbound inflow. Oversold (-5.7% 5d). *Probability Moderate.*
+- **Low-Open-Low (Trend Down):** Momentum down, MA5/MA10 bearish alignment. *Probability Moderate.*
+- **Range-Bound (Box):** Oscillation Score 0 (not triggered). Box 21760-22172. But Spot (22277) already above Box High. *Probability Low.* Wait, `derived.box.ref_close` is 21966 (prev close). Current spot 22277 is intraday *today* (2026-11-26). Prediction is for *tomorrow* (2026-11-27) open. The box is based on *prev close* 21966. So box 21760-22172 is relevant for tomorrow's open.
+
+**Probabilities (Sum ~100%):**
+- High-Open-High: 15%
+- High-Open-Low: 25% (Reversal risk high)
+- Low-Open-High: 20%
+- Low-Open-Low: 25%
+- Range-Bound: 15%
+(Sum 100). Reversal total (High-Low + Low-High) = 45%. Range = 15%. Trend (High-High + Low-Low) = 40%.
+
+**Key Observations List:**
+1. US Futures / A50 direction (Positive).
+2. ADR AH discount widening (Negative for HK open).
+3. Southbound 2-day inflow (Supportive).
+4. CBBC Bear heavy band at 22800 / Attack Bear 22550 (Upside resistance/target).
+5. HSI Technicals: Below MA5/MA10, 5d -5.7%, Oversold bounce risk.
+
+Now I will write the report following the structure.
