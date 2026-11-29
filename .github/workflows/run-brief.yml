@@ -179,12 +179,17 @@ jobs:
             echo "⚠️ 未設定 DISCORD_WEBHOOK_URL secret，本次未推送 Discord" >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      - name: Validate Discord payload (不發送，只檢查是否踩 Discord 限制)
+        run: python3 scripts/post_to_discord.py --file output/brief-final.txt --dry-run
+
       - name: Post to Discord
-        # 舊版寫 `if: ${{ env.DISCORD_WEBHOOK_URL != '' }}`：step 層 if 讀不到 env context，
-        # 條件恆為 false → 從未推送過，但工作流仍是绿的。
-        # webhook 改由環境變數讀取，不放命令列（避免 secret 進程序參數/log）。
+        # 舊版寫 `if: ${{ env.DISCORD_WEBHOOK_URL != '' }}`（step 層 if 其實讀得到 env，
+        # 所以舊版能發出去）；這裡改成先做一個明確的檢查步驟，好处是沒設定時
+        # 會在行動頁寫一句「未推送」，而不是靜默跳過。
         if: steps.hook.outputs.set == 'true'
-        run: python3 scripts/post_to_discord.py --file output/brief-final.txt --mode embed
+        run: |
+          python3 scripts/post_to_discord.py --file output/brief-final.txt --mode embed
+          # webhook 由環境變數讀取，不放命令列（避免 secret 進程序參數/log）
 
   notify-failure:
     name: Notify on Failure

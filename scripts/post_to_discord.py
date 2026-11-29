@@ -2,19 +2,24 @@
 """
 US Sector Rotation - Discord Webhook Sender
 
-【本版修正】
-1. 舊版 MAX_EMBEDS=10 會靜默丟掉排不進去的區塊。11-25 那份簡報切出 17 個 section，
-   embed 裝到「水資源/基建」就 break → 太空/國防、元宇宙、水資源、連續性、
-   交易解讀、風險提示全部不見，而且沒有任何提示。
-   現在：超過 10 個 embed 會自動分成多則訊息發送，永不靜默截斷。
-2. 舊版把 ```text 從 embed description 裡拔掉 → 對齊好的表格在 Discord 用比例字體渲染，
-   整個歪掉。現在保留 ```text 圍欄，表格維持等寬。
-3. webhook 預設從環境變數讀取（不再強制把 secret 放到 command line）。
-4. 429 處理修正：讀 Retry-After、有上限與總等待預算；非 2xx 一律由例外路徑處理
-   （舊版 `if resp.status >= 400` 永遠不會觸發，urlopen 早就丟例外了）。
-5. 新增 --fail-note：工作流失敗時也能發一條明確的失敗提醒，而不是靜默無訊息。
+Discord 的三層限制（缺一個就是 HTTP 400 Invalid Form Body）：
+  · 單則訊息所有 embed 的字元總和 ≤ 6000（不是每個 embed 6000！）
+  · 單個 embed：title ≤ 256、description ≤ 4096
+  · 單則訊息 embed 數 ≤ 10、content ≤ 2000
+旧版只控了「每個 embed ≤ 6000」與「最多 10 個 embed」，
+結果是：超過 10 個 embed 的內容被靜默丟掉（簡報後半身不見）。
+本版改成「按字元預算分批、批次滿了就換一則訊息」，內容永不丟失，
+也不會踩到 6000 總量上限。
 
-模式：embed（預設，結構化、等寬保留）／plain（分段純文字）／file（附件完整文字檔）。
+除錯友善設計：
+  · --dry-run：只組 payload 並印出每則訊息的 embed 數與字元數，不發送
+  · 4xx 時把 Discord 回傳的 error body 原樣打到 log（含 ::error:: 標記）
+  · embed 失敗自動退回 plain，再失敗退回 file 附件
+  · 摘要寫進 $GITHUB_STEP_SUMMARY（如果這個環境變數存在）
+
+用法：
+  python3 scripts/post_to_discord.py --file output/brief-final.txt --mode embed
+  python3 scripts/post_to_discord.py --file output/brief-final.txt --dry-run
 """
 from __future__ import annotations
 
@@ -29,16 +34,31 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-DISCORD_LIMIT = 2000          # 單則 content 上限
-EMBED_DESC_LIMIT = 4096       # embed description 上限
-EMBED_TITLE_LIMIT = 256
-MAX_EMBEDS_PER_MESSAGE = 10   # 單則訊息的 embed 上限（超過 → 換一則，不是丟掉）
-MAX_WAIT_ON_429 = 90          # 429 累計等待預算（秒）
+# ── Discord 限制 ──
+DISCORD_LIMIT = 2000              # content 上限
+EMBED_DESC_LIMIT = 4096           # 單 embed description 上限
+EMBED_TITLE_LIMIT = 256           # 單 embed title 上限
+MAX_EMBEDS_PER_MESSAGE = 10       # 單則訊息 embed 上限
+EMBED_CHARS_PER_MESSAGE = 6000    # 單則訊息所有 embed（title+description）字元總和上限
+MSG_BUDGET_SAFETY = 200           # 預留給 title 前綴、footer 之外的標記與四捨五入誤差
+EMBED_BODY_LIMIT = EMBED_DESC_LIMIT - 50
+MAX_WAIT_ON_429 = 120             # 429 累計等待預算（秒）
 SEND_ATTEMPTS = 3
 
 
 def log(msg: str) -> None:
     print(msg, file=sys.stderr)
+
+
+def write_summary(block: str) -> None:
+    path = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
+    if not path:
+        return
+    try:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(block + "\n")
+    except OSError as e:  # 寫摘要失敗不影響發送
+        log(f"[WARN] 寫 GITHUB_STEP_SUMMARY 失敗：{e}")
 
 
 # ──────────────────────────────────────────────
@@ -49,7 +69,7 @@ def split_sections(text: str) -> list[str]:
 
 
 def ensure_code_fence(body: str) -> str:
-    """把 ```text 片段正規化為一個完整的 ```text 圍欄（Discord embed 內會等寬渲染）。"""
+    """把 ```text 片段正規化成一個完整圍欄（Discord embed 內會等寬渲染）。"""
     cleaned = body.replace("```text", "").replace("```", "").strip("\n")
     if not cleaned:
         return body
@@ -57,14 +77,13 @@ def ensure_code_fence(body: str) -> str:
 
 
 def wrap_body(body: str) -> str:
-    """含 ``` 的區塊正規化為圍欄；其餘原樣（去掉 markdown 粗體之類 Discord 支援但不穩定的標記）。"""
     if "```" in body:
         return ensure_code_fence(body)
     return body
 
 
 def chunk_text(text: str, limit: int) -> list[str]:
-    """按行組合成不超過 limit 的段，單行過長時硬切。"""
+    """按行組合成不超過 limit 的段；單行過長時硬切。"""
     out: list[str] = []
     cur = ""
     for line in text.split("\n"):
@@ -83,17 +102,63 @@ def chunk_text(text: str, limit: int) -> list[str]:
     return out or [""]
 
 
+def build_embeds(text: str) -> list[dict]:
+    """把簡報切成 embed 清單，每個 embed 的 description 不超過 EMBED_BODY_LIMIT。"""
+    sections = split_sections(text)
+    colors = [0x0099FF, 0x2ECC71, 0x3498DB, 0x9B59B6, 0xE67E22, 0xE74C3C, 0xF39C12]
+    embeds: list[dict] = []
+    for i, section in enumerate(sections):
+        lines = section.split("\n")
+        base_title = lines[0].replace("```text", "").strip()[:EMBED_TITLE_LIMIT]
+        body = wrap_body("\n".join(lines[1:]) if len(lines) > 1 else "")
+        had_fence = "```" in body
+        pieces = chunk_text(body, EMBED_BODY_LIMIT - (10 if had_fence else 0)) if body else [""]
+        if had_fence:
+            # 每段自己包一組圍欄，避免一段有開頭、下一段有結尾，渲染時整段錯位
+            pieces = [ensure_code_fence(pc) if pc.strip() else pc for pc in pieces]
+        for k, piece in enumerate(pieces):
+            suffix = f"（{k + 1}/{len(pieces)}）" if len(pieces) > 1 else ""
+            embeds.append({
+                "title": f"{base_title}{suffix}"[:EMBED_TITLE_LIMIT],
+                "description": (piece or "（此段無文字）")[:EMBED_DESC_LIMIT],
+                "color": colors[i % len(colors)],
+                "footer": {"text": "美股板塊輪動簡報 · 僅供參考 · 不構成投資建議"},
+                "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            })
+    return embeds
+
+
+def batch_embeds(embeds: list[dict]) -> list[list[dict]]:
+    """依「embed 數 ≤ 10」且「title+description 總字元 ≤ 6000-安全餘量」兩條一起分批。"""
+    budget = EMBED_CHARS_PER_MESSAGE - MSG_BUDGET_SAFETY
+    batches: list[list[dict]] = []
+    cur: list[dict] = []
+    used = 0
+    for e in embeds:
+        size = len(e["title"]) + len(e["description"])
+        # 單一 embed 本身就超過預算時，先把它獨立成一批（不丟棄）
+        if cur and (used + size > budget or len(cur) >= MAX_EMBEDS_PER_MESSAGE):
+            batches.append(cur)
+            cur, used = [], 0
+        cur.append(e)
+        used += size
+    if cur:
+        batches.append(cur)
+    return batches or [[]]
+
+
 # ──────────────────────────────────────────────
 # 送出
 # ──────────────────────────────────────────────
 def post(webhook: str, payload: dict, label: str) -> None:
+    """發送單則訊息。429 用獨立的等待迴圈，不消耗重試次數。"""
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     waited = 0.0
     last_err: Exception | None = None
-    for attempt in range(SEND_ATTEMPTS):
+    attempt = 0
+    while attempt < SEND_ATTEMPTS:
         req = urllib.request.Request(
-            webhook,
-            data=data,
+            webhook, data=data,
             headers={"Content-Type": "application/json",
                      "User-Agent": "SectorBrief/2.0 (+github-actions)"},
             method="POST",
@@ -104,91 +169,90 @@ def post(webhook: str, payload: dict, label: str) -> None:
                 log(f"[OK] Discord {label}: status={resp.status}")
                 return
         except urllib.error.HTTPError as e:
-            body = ""
             try:
-                body = e.read().decode("utf-8", errors="replace")[:300]
+                body = e.read().decode("utf-8", errors="replace")[:500]
             except Exception:  # noqa: BLE001
-                pass
+                body = ""
             last_err = e
-            log(f"[WARN] Discord {label}: HTTP {e.code} {body}")
+            log(f"[WARN] Discord {label}: HTTP {e.code} 回應：{body}")
             if e.code == 429:
-                retry_after = float((e.headers or {}).get("Retry-After", "5"))
+                m = re.search(r'"retry_after"\s*:\s*([0-9.]+)', body)
+                header = (e.headers or {}).get("Retry-After", "")
+                raw = m.group(1) if m else (header or "3")
+                try:
+                    retry_after = max(0.5, min(float(raw), 60.0))
+                except (TypeError, ValueError):
+                    log(f"[WARN] 無法解析 retry_after（{raw!r}），改用 3 秒")
+                    retry_after = 3.0
                 if waited + retry_after > MAX_WAIT_ON_429:
+                    log(f"[ERROR] 429 等待預算已用盡（已累計 {waited:.0f}s）")
                     break
-                log(f"[WARN] 429，等待 {retry_after:.0f}s")
+                log(f"[WARN] 429 rate limited，等待 {retry_after:.1f}s 後重試（不計入次數）")
                 time.sleep(retry_after)
                 waited += retry_after
-                continue
+                continue          # 不增加 attempt
             if 400 <= e.code < 500:
-                break   # 4xx（webhook 失效、內容被拒）重試通常沒用
+                log(f"::error::Discord 拒絕此 payload（HTTP {e.code}）：{body}")
+                break             # 4xx 重試通常沒用 → 交给上層退回 other mode
         except (urllib.error.URLError, TimeoutError, OSError) as e:
             last_err = e
             log(f"[WARN] Discord {label} 連線錯誤：{e}")
-        if attempt < SEND_ATTEMPTS - 1:
-            time.sleep(2 * (attempt + 1))
+        attempt += 1
+        if attempt < SEND_ATTEMPTS:
+            time.sleep(2 * attempt)
     raise last_err or RuntimeError("Discord webhook failed")
 
 
-def build_embed(title: str, description: str, color: int, footer: str) -> dict:
-    return {
-        "title": title[:EMBED_TITLE_LIMIT],
-        "description": description[:EMBED_DESC_LIMIT],
-        "color": color,
-        "footer": {"text": footer[:2048]},
-        "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-    }
-
-
-def send_embed(webhook: str, text: str, footer: str, thread_id: str | None) -> None:
-    sections = split_sections(text)
-    colors = [0x0099FF, 0x2ECC71, 0x3498DB, 0x9B59B6, 0xE67E22, 0xE74C3C, 0xF39C12]
-
-    embeds: list[dict] = []
-    for i, section in enumerate(sections):
-        lines = section.split("\n")
-        title = lines[0].replace("```text", "").strip()[:EMBED_TITLE_LIMIT]
-        body = wrap_body("\n".join(lines[1:]) if len(lines) > 1 else "")
-        pieces = chunk_text(body, EMBED_DESC_LIMIT - 10) if body else [""]
-        for k, piece in enumerate(pieces):
-            suffix = f"（{k + 1}/{len(pieces)}）" if len(pieces) > 1 else ""
-            embeds.append(build_embed(f"{title}{suffix}", piece or "（無內容）",
-                                      colors[i % len(colors)], footer))
-
-    # 一則訊息最多 10 個 embed；剩下的繼續發，不丟棄
-    batches = [embeds[i:i + MAX_EMBEDS_PER_MESSAGE] for i in range(0, len(embeds), MAX_EMBEDS_PER_MESSAGE)]
-    for b_idx, batch in enumerate(batches, 1):
+def send_embed(webhook: str, text: str, thread_id: str | None = None) -> None:
+    embeds = build_embeds(text)
+    batches = batch_embeds(embeds)
+    write_summary(
+        "#### 📤 Discord 發送計畫\n"
+        "```text\n"
+        f"sections={len(split_sections(text))}  embeds={len(embeds)}  messages={len(batches)}\n"
+        + "\n".join(
+            f"msg{i}: embeds={len(b)}  chars={sum(len(e['title']) + len(e['description']) for e in b)}"
+            f"  (上限 {EMBED_CHARS_PER_MESSAGE})"
+            for i, b in enumerate(batches, 1)
+        )
+        + "\n```"
+    )
+    for i, batch in enumerate(batches, 1):
         payload: dict = {"embeds": batch}
         if len(batches) > 1:
-            payload["content"] = f"📄 簡報分段 {b_idx}/{len(batches)}"
+            payload["content"] = f"📄 簡報分段 {i}/{len(batches)}"
         if thread_id:
             payload["thread_id"] = thread_id
-        post(webhook, payload, f"embed part={b_idx}/{len(batches)}")
+        post(webhook, payload, f"embed msg={i}/{len(batches)}")
+        if i < len(batches):
+            # webhook 限速是「每 2 秒 5 次」；多則訊息之間留一點間隔，避免自己把自己 429
+            time.sleep(0.6)
 
 
 def send_plain(webhook: str, text: str) -> None:
-    chunks = chunk_text(text, DISCORD_LIMIT)
+    chunks = chunk_text(text, DISCORD_LIMIT - 30)
     for i, chunk in enumerate(chunks, 1):
-        payload = {"content": f"📄 {i}/{len(chunks)}\n{chunk}"} if len(chunks) > 1 else {"content": chunk}
-        post(webhook, payload, f"plain part={i}/{len(chunks)}")
+        content = f"📄 {i}/{len(chunks)}\n{chunk}" if len(chunks) > 1 else chunk
+        post(webhook, {"content": content}, f"plain msg={i}/{len(chunks)}")
 
 
 def send_file(webhook: str, file_path: Path, note: str) -> None:
-    """用 multipart 上傳文字檔附件（長簡報最不失真的做法）。"""
+    """上傳文字檔附件（最不失真的備援）。"""
     boundary = "----sectorbrief"
-    content = file_path.read_bytes()
     safe = re.sub(rb"[^\x20-\x7e]", b"", file_path.name.encode("utf-8"))
-    parts = [
+    payload_json = json.dumps({"content": note[:DISCORD_LIMIT]}, ensure_ascii=False)
+    body = b"".join([
         f"--{boundary}\r\nContent-Disposition: form-data; name=\"payload\"\r\n\r\n"
-        f"{json.dumps({'content': note[:DISCORD_LIMIT]}, ensure_ascii=False)}\r\n".encode("utf-8"),
+        f"{payload_json}\r\n".encode("utf-8"),
         f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; "
         f"filename=\"{safe.decode()}\"\r\nContent-Type: text/plain\r\n\r\n".encode("utf-8"),
-        content + b"\r\n",
+        file_path.read_bytes() + b"\r\n",
         f"--{boundary}--\r\n".encode("utf-8"),
-    ]
-    body = b"".join(parts)
+    ])
     waited = 0.0
+    attempt = 0
     last_err: Exception | None = None
-    for attempt in range(SEND_ATTEMPTS):
+    while attempt < SEND_ATTEMPTS:
         req = urllib.request.Request(
             webhook, data=body,
             headers={"Content-Type": f"multipart/form-data; boundary={boundary}",
@@ -201,58 +265,121 @@ def send_file(webhook: str, file_path: Path, note: str) -> None:
                 log(f"[OK] Discord file attach: status={resp.status}")
                 return
         except urllib.error.HTTPError as e:
+            try:
+                txt = e.read().decode("utf-8", errors="replace")[:500]
+            except Exception:  # noqa: BLE001
+                txt = ""
             last_err = e
-            log(f"[WARN] Discord file: HTTP {e.code}")
+            log(f"[WARN] Discord file: HTTP {e.code} 回應：{txt}")
             if e.code == 429:
-                ra = float((e.headers or {}).get("Retry-After", "5"))
+                m = re.search(r'"retry_after"\s*:\s*([0-9.]+)', txt)
+                ra = float(m.group(1)) if m else 5.0
                 if waited + ra <= MAX_WAIT_ON_429:
                     time.sleep(ra)
                     waited += ra
                     continue
+                break
             if 400 <= e.code < 500:
                 break
         except (urllib.error.URLError, TimeoutError, OSError) as e:
             last_err = e
-        if attempt < SEND_ATTEMPTS - 1:
-            time.sleep(2 * (attempt + 1))
+        attempt += 1
+        if attempt < SEND_ATTEMPTS:
+            time.sleep(2 * attempt)
     raise last_err or RuntimeError("Discord file upload failed")
+
+
+def dry_run(text: str, file_path: Path) -> None:
+    embeds = build_embeds(text)
+    batches = batch_embeds(embeds)
+    problems: list[str] = []
+    for i, b in enumerate(batches, 1):
+        chars = sum(len(e["title"]) + len(e["description"]) for e in b)
+        if chars > EMBED_CHARS_PER_MESSAGE:
+            problems.append(f"msg{i} 超過 {EMBED_CHARS_PER_MESSAGE}（{chars}）")
+        if len(b) > MAX_EMBEDS_PER_MESSAGE:
+            problems.append(f"msg{i} embed 數 {len(b)} > {MAX_EMBEDS_PER_MESSAGE}")
+        for e in b:
+            if len(e["description"]) > EMBED_DESC_LIMIT:
+                problems.append(f"embed「{e['title']}」description {len(e['description'])} > 4096")
+    print(f"檔案：{file_path}  字元={len(text)}  sections={len(split_sections(text))}  "
+          f"embeds={len(embeds)}  messages={len(batches)}")
+    for i, b in enumerate(batches, 1):
+        print(f"  msg{i}: embeds={len(b)} "
+              f"chars={sum(len(e['title']) + len(e['description']) for e in b)}/{EMBED_CHARS_PER_MESSAGE}")
+    print("  內容涵蓋檢查：" + ("OK，無缺段" if all(
+        s.split("\n")[0][:40] in json.dumps(batches, ensure_ascii=False) for s in split_sections(text)
+    ) else "請人工比對"))
+    if problems:
+        print("  ⚠️ 會踩限制：" + "；".join(problems))
+        raise SystemExit(1)
+    print("  ✅ 所有訊息都在 Discord 限制內")
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--webhook", default=None,
-                    help="Discord webhook URL；不給則讀環境變數 DISCORD_WEBHOOK_URL"
-                         "（建議用環境變數，避免 secret 出現在命令列）")
-    ap.add_argument("--file", required=True, help="要發送的 brief.txt")
+                    help="不給則讀環境變數 DISCORD_WEBHOOK_URL（建議用環境變數）")
+    ap.add_argument("--file", required=True)
     ap.add_argument("--mode", choices=["embed", "plain", "file"], default="embed")
-    ap.add_argument("--thread-id", help="Discord Thread ID")
-    ap.add_argument("--fail-note", default=None,
-                    help="視為失敗提醒發送（不讀 --file 內容，只發這條）")
+    ap.add_argument("--no-fallback", action="store_true",
+                    help="關閉「embed 失敗自動退回 plain / file」")
+    ap.add_argument("--dry-run", action="store_true", help="只驗證 payload，不發送")
+    ap.add_argument("--thread-id", default=None, help="Discord Thread ID（發到指定執行緒）")
+    ap.add_argument("--fail-note", default=None, help="發送失敗提醒（不讀 --file 內容）")
     args = ap.parse_args()
+
+    path = Path(args.file)
+
+    if args.fail_note:
+        webhook = args.webhook or os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
+        if not webhook:
+            log("[ERROR] 沒有 webhook")
+            return 1
+        post(webhook, {"embeds": [{
+            "title": "⚠️ 板塊輪動簡報生成失敗",
+            "description": args.fail_note[:EMBED_DESC_LIMIT],
+            "color": 0xE74C3C,
+            "footer": {"text": "請查看 GitHub Actions 的失敗步驟"},
+            "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        }]}, "fail-note")
+        return 0
+
+    if not path.exists():
+        log(f"::error::找不到要發送的文件：{path}")
+        return 1
+    text = path.read_text(encoding="utf-8")
+
+    if args.dry_run:
+        dry_run(text, path)
+        return 0
 
     webhook = args.webhook or os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
     if not webhook:
         log("[ERROR] 沒有 webhook（--webhook 或 DISCORD_WEBHOOK_URL）")
         return 1
 
-    if args.fail_note:
-        post(webhook, {"embeds": [build_embed("⚠️ 板塊輪動簡報生成失敗",
-                                             args.fail_note[:EMBED_DESC_LIMIT], 0xE74C3C,
-                                             "請檢查 GitHub Actions 的 Build Market Data 步驟")]},
-             "fail-note")
-        return 0
-
-    path = Path(args.file)
-    text = path.read_text(encoding="utf-8")
-    footer = "美股板塊輪動簡報 · 僅供參考 · 不構成投資建議"
-
-    if args.mode == "embed":
-        send_embed(webhook, text, footer, args.thread_id)
-    elif args.mode == "file":
-        send_file(webhook, path, text.split("\n")[0][:DISCORD_LIMIT])
-    else:
-        send_plain(webhook, text)
-    return 0
+    order = [args.mode] if args.no_fallback else [args.mode] + [m for m in ("embed", "plain", "file")
+                                                                if m != args.mode]
+    errors: list[str] = []
+    for mode in order:
+        try:
+            log(f"[INFO] 嘗試 mode={mode}")
+            if mode == "embed":
+                send_embed(webhook, text, args.thread_id)
+            elif mode == "plain":
+                send_plain(webhook, text)
+            else:
+                send_file(webhook, path, text.split("\n")[0][:DISCORD_LIMIT])
+            if mode != args.mode:
+                write_summary(f"⚠️ Discord `--mode {args.mode}` 失敗，已退回 `{mode}` 成功發送")
+            return 0
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"{mode}: {e}")
+            log(f"[WARN] mode={mode} 失敗：{e}")
+    write_summary("🔴 Discord 全部發送方式都失敗：\n```\n" + "\n".join(errors) + "\n```")
+    log("::error::Discord 發送失敗：" + " | ".join(errors))
+    return 1
 
 
 if __name__ == "__main__":

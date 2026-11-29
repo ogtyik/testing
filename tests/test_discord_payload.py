@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
-Discord 發送層：守著「靜默截斷」這個 bug。
-舊版 MAX_EMBEDS=10 直接把排不進去的區塊丢掉（11-25 那份簡報的
-太空/國防、元宇宙、水資源、連續性、交易解讀、風險提示全部消失且無提示）。
+Discord 發送層。守著兩件事：
+1. 內容不被靜默丟棄（舊版 MAX_EMBEDS=10 之後全部不見）。
+2. 每則訊息都必須落在 Discord 的三條限制內，否則 HTTP 400：
+   單則 embed 總字元 ≤ 6000、embed 數 ≤ 10、description ≤ 4096。
 """
 import sys
 from pathlib import Path
@@ -11,7 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 import post_to_discord as ptd  # noqa: E402
 
-SAMPLE = """📊 美股板塊輪動簡報｜2026-11-25
+BODY = "x" * 60
+SAMPLE = """📊 美股板塊輪動簡報｜2026-11-27
 🗂 數據來源：test
 
 🧭 一句話總結：
@@ -36,43 +38,41 @@ SAMPLE = """📊 美股板塊輪動簡報｜2026-11-25
 ```
 
 📝 交易解讀：
-這段很長""" + "\n行\n" * 400 + "\n⚠️ 風險提示：\n結尾。"
-
-
-def collect_embeds(text):
-    """重現 send_embed 的 embed 組裝邏輯（不發網路）。"""
-    sections = ptd.split_sections(text)
-    embeds = []
-    for section in sections:
-        lines = section.split("\n")
-        title = lines[0].replace("```text", "").strip()
-        body = ptd.wrap_body("\n".join(lines[1:]) if len(lines) > 1 else "")
-        pieces = ptd.chunk_text(body, ptd.EMBED_DESC_LIMIT - 10) if body else [""]
-        embeds.extend({"title": title, "description": piece} for piece in pieces)
-    return embeds
+""" + "\n".join(BODY for _ in range(200)) + "\n\n⚠️ 風險提示：\n結尾。"
 
 
 def test_no_section_is_dropped():
-    embeds = collect_embeds(SAMPLE)
-    batches = [embeds[i:i + ptd.MAX_EMBEDS_PER_MESSAGE] for i in
-               range(0, len(embeds), ptd.MAX_EMBEDS_PER_MESSAGE)]
+    embeds = ptd.build_embeds(SAMPLE)
+    batches = ptd.batch_embeds(embeds)
     flat = [e for b in batches for e in b]
-    assert len(flat) == len(embeds), "批次切分不该丢 embed"
+    assert len(flat) == len(embeds), "分批不該丟 embed"
     joined = "\n".join(f"{e['title']}\n{e['description']}" for e in flat)
-    for probe in ("太空", "連續性", "風險提示", "這段很長", "生科 7"):
+    for probe in ("太空", "連續性", "風險提示", "生科 7", "結尾。", BODY[:20]):
         assert probe in joined, f"{probe} 被丟掉了"
+
+
+def test_each_message_within_discord_limits():
+    for i, batch in enumerate(ptd.batch_embeds(ptd.build_embeds(SAMPLE)), 1):
+        chars = sum(len(e["title"]) + len(e["description"]) for e in batch)
+        assert len(batch) <= ptd.MAX_EMBEDS_PER_MESSAGE, f"msg{i} embed 數超標"
+        assert chars <= ptd.EMBED_CHARS_PER_MESSAGE, f"msg{i} 字元 {chars} 超過 6000"
+        for e in batch:
+            assert len(e["description"]) <= ptd.EMBED_DESC_LIMIT
+            assert len(e["title"]) <= ptd.EMBED_TITLE_LIMIT
+
+
+def test_oversized_embed_is_split_not_truncated():
+    huge = "🧱 核心板塊\n" + "\n".join("行" * 500 for _ in range(30))
+    embeds = ptd.build_embeds(huge)
+    assert len(embeds) > 1
+    total = sum(len(e["description"]) for e in embeds)
+    assert total >= 30 * 500 - 50          # 只允許换行损耗
+    assert all(len(e["description"]) <= ptd.EMBED_DESC_LIMIT for e in embeds)
 
 
 def test_code_fence_preserved_for_alignment():
     body = ptd.wrap_body("```\n資產  代表\n長債  TLT\n```")
     assert body.startswith("```text") and body.endswith("```")
-
-
-def test_long_section_splits_instead_of_truncating():
-    long_body = "\n".join(["x" * 60] * 200)
-    pieces = ptd.chunk_text(long_body, 1000)
-    assert len(pieces) > 1
-    assert sum(len(p) for p in pieces) >= len(long_body) - 200  # 换行损耗可接受
 
 
 def test_plain_mode_covers_everything():
