@@ -95,10 +95,12 @@ exclusions:
   # 個股（目前 universe 內沒有個股，保留作為防護網）
   individual_stocks: [MELI, PDD, BABA, AMZN, JD]
   # crypto ETF 只保留 IBIT 進入輪動判斷
-  crypto_non_ibit: [ARKB, BITB, EZBC, BRRR, HODL, BTCW, DEFI, BITO, BTF, XBTF]
+  crypto_non_ibit: [ARKB, BITB, EZBC, BRRR, HODL, BTCW, BITO]
   # 槓桿/反向 ETF：會霸佔動量榜與廣度統計，直接排除出排名與信號
   leveraged_inverse: [SOXL, SOXS, FTXL, UBTY, BITU, BITX, LABU, SPXU, TQQQ, SQQQ, UVIX]
   # 其他想手工排除的標的
+  # 註：2026-11-29 已把 Yahoo 上已退市/無歷史的代碼直接從 universe 移除
+  #     （BTEC, BTF, DEFI, ERUS, EWRE, GENE, IRBO, KBWR, RGI, ROOF, RYU, XBTF）
   exclude_tickers: []
 
 # 群組標示（只用於「哪些群組有人上榜」。舊版的 note 欄位是寫死的市場判斷，
@@ -112,13 +114,13 @@ sector_groups:
     tickers: [SOXX, SMH, SOXQ, XSD, PSI]
   biotech:
     name: 生物醫藥
-    tickers: [XBI, IBB, ARKG, BTEC, GENE, BBH, IHI, PPH, XPH]
+    tickers: [XBI, IBB, ARKG, BBH, IHI, PPH, XPH]
   finance:
     name: 金融
     tickers: [KRE, KBE, KIE, XLF, IAK, KBWP]
   ai_robotics:
     name: AI/機器人
-    tickers: [BOTZ, ROBO, ARKK, ARKQ, IRBO, ROBT]
+    tickers: [BOTZ, ROBO, ARKK, ARKQ, ROBT]
   clean_energy:
     name: 清潔能源
     tickers: [ICLN, TAN, FAN, QCLN, PBW, ACES, RNRG]

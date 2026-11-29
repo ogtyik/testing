@@ -15,6 +15,7 @@ import json
 import logging
 import shutil
 import threading
+import unicodedata
 import warnings
 import time
 from abc import ABC, abstractmethod
@@ -62,34 +63,42 @@ ASSETS_UNIVERSE = {
     "Global Markets": ["VT", "ACWI", "ACWX"],
     "U.S. Market": ["VTI", "SPY", "QQQ", "DIA", "IWM", "IJR", "IWC"],
     "Developed Markets": ["EFA", "EZU", "EWJ", "EWG", "EWQ", "EWU", "EWC", "EWA", "EWS", "EWY"],
-    "Emerging Markets": ["EEM", "VWO", "EWT", "EWS", "EIDO", "EZA", "EWM", "THD", "EPHE", "EPU", "EPOL", "ERUS", "TUR", "GXC", "MCHI", "FXI", "KWEB", "ASHR", "CQQQ"],
+    "Emerging Markets": ["EEM", "VWO", "EWT", "EWS", "EIDO", "EZA", "EWM", "THD", "EPHE",
+                                          "EPU", "EPOL", "TUR", "GXC", "MCHI", "FXI", "KWEB",
+                                          "ASHR", "CQQQ"],
     "China Market": ["ASHR", "MCHI", "FXI", "KWEB", "CQQQ", "GXC"],
-    "Treasury Bonds": ["TLT", "TLH", "IEF", "SHY", "GOVT", "SCHO", "SCHR", "VGSH", "VGIT", "VGLT"],
+    "Treasury Bonds": ["TLT", "TLH", "IEF", "SHY", "GOVT", "SCHO", "SCHR", "VGSH", "VGIT",
+                                        "VGLT"],
     "Commodities": ["GLD", "SLV", "USO", "UNG", "DBC", "PDBC", "WEAT", "CORN", "SOYB", "CANE"],
-    "Bitcoin": ["IBIT", "FBTC", "ARKB", "BITB", "EZBC", "BRRR", "HODL", "BTCW", "DEFI"],
+    "Bitcoin": ["IBIT", "FBTC", "ARKB", "BITB", "EZBC", "BRRR", "HODL", "BTCW"],
 }
 
 # Structure 分頁：市場結構 ETF
 STRUCTURE_UNIVERSE = {
-    "Broad": ["VTI", "IWM", "IWC", "IJR", "IWP", "IWN", "MAGS", "XLG", "SPMO", "SPHQ", "SPHB", "SPLV", "RSP"],
-    "Factors": ["MTUM", "QUAL", "VLUE", "SIZE", "USMV", "SPYD", "DGRO", "SCHD", "SPMO", "SPHQ", "SPHB", "SPLV"],
-    "Growth": ["IVW", "IWF", "IWO", "IWP", "QQQ", "QQQM", "QQQJ", "ARKK", "ARKG", "ARKW", "ARKF"],
-    "Equal Weighted Sectors": ["RSP", "EWRE", "EWU", "XLG"],
-    "Market Cap Weighted Sectors": ["XLK", "XLF", "XLV", "XLY", "XLP", "XLI", "XLB", "XLE", "XLU", "XLRE", "XLC"],
+    "Broad": ["VTI", "IWM", "IWC", "IJR", "IWP", "IWN", "MAGS", "XLG", "SPMO", "SPHQ", "SPHB",
+                                  "SPLV", "RSP"],
+    "Factors": ["MTUM", "QUAL", "VLUE", "SIZE", "USMV", "SPYD", "DGRO", "SCHD", "SPMO", "SPHQ",
+                                    "SPHB", "SPLV"],
+    "Growth": ["IVW", "IWF", "IWO", "IWP", "QQQ", "QQQM", "QQQJ", "ARKK", "ARKG", "ARKW",
+                                   "ARKF"],
+    "Equal Weighted Sectors": ["RSP", "EWU", "XLG"],
+    "Market Cap Weighted Sectors": ["XLK", "XLF", "XLV", "XLY", "XLP", "XLI", "XLB", "XLE",
+                                                        "XLU", "XLRE", "XLC"],
 }
 
 # Industry/Thematic 分頁：行業/主題 ETF
 THEMATIC_UNIVERSE = {
-    "Technology": ["SOXX", "SMH", "HACK", "CIBR", "SKYY", "WCLD", "BOTZ", "ROBO", "ARKK", "ARKW", "ARKF", "IGM", "VGT", "XLK"],
+    "Technology": ["SOXX", "SMH", "HACK", "CIBR", "SKYY", "WCLD", "BOTZ", "ROBO", "ARKK",
+                                      "ARKW", "ARKF", "IGM", "VGT", "XLK"],
     "Semiconductors": ["SOXX", "SMH", "SOXQ", "XSD", "PSI", "FTXL", "SOXS", "SOXL"],
     "Cybersecurity": ["HACK", "CIBR", "BUG", "WCBR", "IHAK"],
     "Cloud/Software": ["WCLD", "SKYY", "CLOU", "SOCL", "ARKW"],
-    "AI/Robotics": ["BOTZ", "ROBO", "ARKK", "ARKQ", "IRBO", "ROBT"],
+    "AI/Robotics": ["BOTZ", "ROBO", "ARKK", "ARKQ", "ROBT"],
     "Healthcare": ["XBI", "IHF", "XPH", "IBB", "XLV", "VHT", "IHI", "FHLC", "PTH", "PBE", "BBH"],
-    "Biotech": ["XBI", "IBB", "BTEC", "GENE", "ARKG"],
+    "Biotech": ["XBI", "IBB", "ARKG"],
     "Pharma": ["XPH", "PJP", "PPH", "IHE"],
     "Finance": ["KRE", "KBE", "KIE", "XLF", "VFH", "IYF", "IYG", "FNCL", "IAK", "KBWP"],
-    "Banks": ["KRE", "KBE", "KBWR", "KBWB", "FTXO"],
+    "Banks": ["KRE", "KBE", "KBWB", "FTXO"],
     "Insurance": ["KIE", "IAK", "KBWP"],
     "Materials": ["GDX", "SIL", "URA", "REMX", "COPX", "SLX", "XME", "VAW", "MXI", "PICK"],
     "Gold Miners": ["GDX", "GDXJ", "GOEX", "SGDM", "RING"],
@@ -100,17 +109,19 @@ THEMATIC_UNIVERSE = {
     "Oil Services": ["OIH", "IEZ", "PXE", "FTXN"],
     "Clean Energy": ["ICLN", "TAN", "FAN", "QCLN", "PBW", "ACES", "RNRG"],
     "Communication": ["XLC", "VOX", "IYZ", "FCOM"],
-    "Consumer Discretionary": ["XLY", "XRT", "FDIS", "VCR", "PEJ", "HERO", "IBUY", "ONLN", "EBIZ"],
+    "Consumer Discretionary": ["XLY", "XRT", "FDIS", "VCR", "PEJ", "HERO", "IBUY", "ONLN",
+                                                  "EBIZ"],
     "Retail": ["XRT", "FDIS", "IBUY", "ONLN", "EBIZ"],
     "Auto/EV": ["DRIV", "CARZ", "IDRV", "BATT", "LIT", "EVX"],
     "Consumer Staples": ["XLP", "VDC", "IYK", "PBJ", "PSL", "FSTA"],
-    "Industrials": ["XLI", "VIS", "IYJ", "EXI", "RGI", "PKB", "AIRR", "JETS"],
+    "Industrials": ["XLI", "VIS", "IYJ", "EXI", "PKB", "AIRR", "JETS"],
     "Aerospace/Defense": ["JETS", "PPA", "ITA", "XAR"],
     "Transportation": ["JETS", "IYT", "XTN", "SEA"],
-    "Real Estate": ["XLRE", "VNQ", "IYR", "SCHH", "RWR", "FREL", "ROOF", "REET", "USRT"],
-    "Utilities": ["XLU", "VPU", "IDU", "RYU", "JHMU"],
-    "Bitcoin/Crypto": ["IBIT", "FBTC", "ARKB", "BITB", "EZBC", "BRRR", "HODL", "BTCW", "DEFI", "BITO", "BTF", "XBTF"],
+    "Real Estate": ["XLRE", "VNQ", "IYR", "SCHH", "RWR", "FREL", "REET", "USRT"],
+    "Utilities": ["XLU", "VPU", "IDU", "JHMU"],
+    "Bitcoin/Crypto": ["IBIT", "FBTC", "ARKB", "BITB", "EZBC", "BRRR", "HODL", "BTCW", "BITO"],
 }
+
 # 排除名單：一律以 thresholds.yaml 為準（單一資料來源），模組層變數只是其快照
 INDIVIDUAL_STOCKS: set = set()
 CRYPTO_EXCLUDE: set = set()
@@ -170,8 +181,8 @@ _DEFAULT_THRESHOLDS: Dict[str, Any] = {
     "asset_class_precedence": ["bond", "commodity", "crypto", "equity"],
     "exclusions": {
         "individual_stocks": ["MELI", "PDD", "BABA", "AMZN", "JD"],
-        "crypto_non_ibit": ["ARKB", "BITB", "EZBC", "BRRR", "HODL", "BTCW", "DEFI", "BITO", "BTF", "XBTF"],
-        "leveraged_inverse": ["SOXL", "SOXS", "FTXL", "SOXL", "UBTY"],
+        "crypto_non_ibit": ["ARKB", "BITB", "EZBC", "BRRR", "HODL", "BTCW", "BITO"],
+        "leveraged_inverse": ["SOXL", "SOXS", "FTXL", "UBTY", "BITU", "BITX", "LABU", "SPXU", "TQQQ", "SQQQ", "UVIX"],
         "exclude_tickers": [],
     },
 }
@@ -1486,7 +1497,10 @@ class MomentumEngine:
 def fmt_pct(x: Any, dp: int = 1, signed: bool = True, blank: str = "—") -> str:
     if not is_num(x):
         return blank
-    return f"{float(x)*100:+.{dp}f}%" if signed else f"{float(x)*100:.{dp}f}%"
+    v = float(x) * 100.0
+    if round(v, dp) == 0:          # 避免「-0.0%」這種假負號
+        return f"{0.0:.{dp}f}%"
+    return f"{v:+.{dp}f}%" if signed else f"{v:.{dp}f}%"
 
 
 def fmt_rank(x: Any, blank: str = "—") -> str:
@@ -1496,6 +1510,16 @@ def fmt_rank(x: Any, blank: str = "—") -> str:
 def fmt_raw_pct(x: Any, dp: int = 1) -> str:
     """欄位本身已是百分數（如 obv_trend_pct），不可再乘 100。"""
     return f"{float(x):+.{dp}f}%" if is_num(x) else "—"
+
+
+def _disp_w(s: str) -> int:
+    """等寬字體下的顯示寬度：中日韓字元算 2 格。用来對齊 code block 表格。"""
+    return sum(2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1 for ch in s)
+
+
+def _pad(s: str, width: int, right: bool = False) -> str:
+    fill = " " * max(0, width - _disp_w(s))
+    return (fill + s) if right else (s + fill)
 
 
 def trend_word(x: Any, up: float = 0.005, down: float = -0.005) -> str:
@@ -1645,17 +1669,22 @@ class DashboardRenderer:
     # ---------- 大類資產表 ----------
     @staticmethod
     def _generate_macro_table(dashboard: DashboardData) -> str:
+        """手機窄版：只有 代碼 / 20日vsSPY / 60日vsSPY（整行 ≤ 28 顯示寬度，Discord 手機版不會折行錯位）。
+
+        絕對報酬仍保留在 JSON/Parquet 的 ret_* 欄位；頁首也已寫過大盤自身的絕對報酬，
+        所以正文只留相對強弱，避免表格太寬。
+        """
         L = ["```text",
-             f"{'代碼':<6} {'1日':>8} {'20日':>9} {'60日':>9} {'20日vsSPY':>11} {'60日vsSPY':>11}",
-             "-" * 60]
-        for ticker, label in DashboardRenderer.CORE_MACRO:
+             _pad("代碼", 8) + _pad("20日vsSPY", 10, right=True) + _pad("60日vsSPY", 10, right=True),
+             "-" * 28]
+        for ticker, _label in DashboardRenderer.CORE_MACRO:
             m = DashboardRenderer._find(dashboard, ticker)
             if not m:
                 continue
-            L.append(f"{ticker:<6} {fmt_pct(m.change_1d_pct):>8} {fmt_pct(m.ret_20d):>9} "
-                     f"{fmt_pct(m.ret_60d):>9} {fmt_pct(m.rel_20d):>11} {fmt_pct(m.rel_60d):>11}")
+            L.append(_pad(ticker, 8) + _pad(fmt_pct(m.rel_20d), 10, right=True)
+                     + _pad(fmt_pct(m.rel_60d), 10, right=True))
         L.append("```")
-        L.append(f"*「20日／60日」= 自身絕對報酬；「vsSPY」= 同日期區間減去 {BENCH_LABEL}。*")
+        L.append(f"*數值 = 同一日期區間 vs {BENCH_LABEL}；絕對報酬見 JSON/Parquet 的 ret_*。*")
         return "\n".join(L)
 
     # ---------- 市場結構 ----------
@@ -1789,15 +1818,26 @@ class DashboardRenderer:
 
     @staticmethod
     def _generate_strong_sectors_note(dashboard: DashboardData) -> str:
-        """只描述「哪些群組有人上榜」，不再貼上寫死的市場判斷（旧版 note 會與本週數據矛盾）。"""
+        """只描述「哪些群組有人上榜」，不再貼上寫死的市場判斷（舊版 note 會與本週數據矛盾）。
+
+        同一檔只歸到最貼近的那個群組（清單較短的群組優先），避免 BBH/IHI 同時出現在
+        「生物醫藥」與「必需消費/醫療」兩段、把手機上的註解拉得很長。
+        """
         strong = {m.ticker for m in dashboard.metrics if m.rankable and m.composite_rank >= 90}
-        groups = THRESHOLDS.get("sector_groups", {}) or {}
-        hits = []
-        for info in groups.values():
-            present = sorted(strong & set(info.get("tickers", [])))
+        groups = list((THRESHOLDS.get("sector_groups", {}) or {}).values())
+        groups.sort(key=lambda g: len(g.get("tickers", [])))
+        remaining, hits = set(strong), []
+        for info in groups:
+            present = sorted(remaining & set(info.get("tickers", [])))
             if present:
                 hits.append(f"{info.get('name')}（{', '.join(present)}）")
-        return "；".join(hits) + " 有標的進入強勢池。" if hits else ""
+                remaining -= set(present)
+        if not hits:
+            return ""
+        txt = "；".join(hits) + " 有標的進入強勢池。"
+        if remaining:
+            txt += f"（其他：{', '.join(sorted(remaining))}）"
+        return txt if len(txt) <= 240 else txt[:237] + "…"
 
     # ---------- 輪動 ----------
     @staticmethod
@@ -1948,6 +1988,11 @@ class DashboardRenderer:
         pool = [m for m in DashboardRenderer._ranked(dashboard) if m.asset_class == "equity"]
         rw = THRESHOLDS.get("risk_warnings", {}) or {}
 
+        def rng(vals, dp: int = 0) -> str:
+            """min==max（四捨五入後）時只印一個值，避免「+12%~+12%」這種噪音"""
+            lo, hi = fmt_pct(min(vals), dp), fmt_pct(max(vals), dp)
+            return lo if lo == hi else f"{lo}~{hi}"
+
         weak = sorted([m for m in pool if is_num(m.rel_20d) and m.rel_20d <= float(rw.get("short_term_weak_threshold", -0.10))],
                       key=lambda m: m.rel_20d)
         if weak:
@@ -1955,7 +2000,7 @@ class DashboardRenderer:
             below_ma = [m for m in shown if is_num(m.pct_vs_ma20) and m.pct_vs_ma20 < 0]
             ma_txt = f"其中 {len(below_ma)} 檔收盤低於 20 日均線" if below_ma else "均未跌破 20 日均線"
             out.append(f"**{'、'.join(m.ticker for m in shown)}**：20 日 vs SPY "
-                       f"{fmt_pct(min(m.rel_20d for m in shown), 0)}~{fmt_pct(max(m.rel_20d for m in shown), 0)}，{ma_txt}")
+                       f"{rng([m.rel_20d for m in shown])}，{ma_txt}")
             for m in shown[:3]:
                 out.append(f"- {m.ticker}：自身 20 日 {fmt_pct(m.ret_20d)}、60 日 {fmt_pct(m.ret_60d)}、"
                            f"收盤 vs 20日均線 {fmt_pct(m.pct_vs_ma20)}、50日均線 {fmt_pct((m.price/m.ma_50-1) if is_num(m.ma_50) and m.ma_50 else float('nan'))}")
@@ -1966,8 +2011,7 @@ class DashboardRenderer:
                        key=lambda m: -m.rel_20d)
         if chase:
             shown = chase[:5]
-            out.append(f"**{'、'.join(m.ticker for m in shown)}**：20 日 vs SPY "
-                       f"+{min(m.rel_20d for m in shown)*100:.0f}%~+{max(m.rel_20d for m in shown)*100:.0f}%，"
+            out.append(f"**{'、'.join(m.ticker for m in shown)}**：20 日 vs SPY {rng([m.rel_20d for m in shown])}，"
                        f"但 60 日 vs SPY 仍為負 → 追高風險（反彈尚未改變中期結構）")
 
         divv = sorted([m for m in pool

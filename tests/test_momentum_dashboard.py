@@ -233,6 +233,56 @@ class TestRendering(unittest.TestCase):
             self.assertIn(needed, md_text)
 
 
+class TestUniverseHygiene(unittest.TestCase):
+    DEAD = {"BTEC", "BTF", "DEFI", "ERUS", "EWRE", "GENE", "IRBO", "KBWR", "RGI", "ROOF", "RYU", "XBTF"}
+
+    def test_no_dead_tickers_in_universe(self):
+        """這 12 檔在 Yahoo 已 404 或無歷史，留在清單裡只會每期產生「抓不到資料」噪音。"""
+        codes = set(md.get_all_tickers())
+        self.assertFalse(codes & self.DEAD, f"仍殘留死代碼: {sorted(codes & self.DEAD)}")
+
+    def test_no_implicit_string_concat_artifacts(self):
+        """防呆：universe 排版錯誤會讓兩個代碼被串成一個（"EPHE" "EPU" → EPHEEPU）。"""
+        for codes in [t for v in (md.ASSETS_UNIVERSE, md.STRUCTURE_UNIVERSE, md.THEMATIC_UNIVERSE)
+                      for t in v.values()]:
+            for t in codes:
+                self.assertTrue(2 <= len(t) <= 6 and t.isalpha() and t.isupper(), f"可疑代碼 {t!r}")
+
+    def test_macro_table_fits_mobile_width(self):
+        """Discord 手機版寬度有限：大類資產表只能有 代碼 / 20日vsSPY / 60日vsSPY。"""
+        d = md.DashboardData(generated_at="x", report_date="2026-01-02", assets={}, structure={}, thematic={},
+                             spy_benchmark=None,
+                             metrics=[_mk("SPY", 50.0, 0.0, 0.0), _mk("XLV", 91.0, 0.054, 0.115)],
+                             pool_sizes={"equity": 2}, bench_last_date="2026-01-02")
+        block = md.DashboardRenderer._generate_macro_table(d)
+        # 只檢查 code fence 內的行（散文會自動折行，只有等寬區塊會錯位）
+        inner = block.split("```")[1].strip("\n").split("\n")
+        lines = [l for l in inner if l.strip() and l.strip() != "text"]
+        for ln in lines:
+            self.assertLessEqual(md._disp_w(ln), 30, f"這行在手機上會折行：{ln!r} ({md._disp_w(ln)})")
+        joined = "\n".join(lines)
+        self.assertIn("20日vsSPY", joined)
+        self.assertIn("60日vsSPY", joined)
+        self.assertNotIn("1日", lines[0])
+        self.assertNotIn("60日 ", lines[0] + " ")   # 不該再有絕對報酬的 60日 欄位
+        # 對齊：數值行的顯示寬度要與表頭一致（CJK 不能只用 len 對齊）
+        self.assertEqual(md._disp_w(lines[0]), md._disp_w(lines[2]))
+
+    def test_no_negative_zero(self):
+        self.assertEqual(md.fmt_pct(-0.00001), "0.0%")
+        self.assertEqual(md.fmt_pct(0.0), "0.0%")
+        self.assertEqual(md.fmt_pct(-0.05), "-5.0%")
+
+    def test_strong_note_assigns_ticker_to_one_group(self):
+        d = md.DashboardData(generated_at="x", report_date="2026-01-02", assets={}, structure={}, thematic={},
+                             spy_benchmark=None,
+                             metrics=[_mk("BBH", 93.0), _mk("IHI", 92.0), _mk("XLP", 92.0)],
+                             pool_sizes={"equity": 3})
+        note = md.DashboardRenderer._generate_strong_sectors_note(d)
+        self.assertEqual(note.count("BBH"), 1)
+        self.assertEqual(note.count("IHI"), 1)
+
+
 class TestWeekOverWeek(unittest.TestCase):
     def test_wow_handles_object_and_dict_mix(self):
         d = md.DashboardData(generated_at="x", report_date="2026-01-02", assets={}, structure={},
