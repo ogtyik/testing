@@ -123,8 +123,8 @@ def main():
             # GitHub 規定 workflow_dispatch 的 inputs 值必須是字串（型別由 workflow 檔的 type 決定）
             body["inputs"] = {"run_mode": a.run_mode, "universe_shards": str(a.shards),
                               "worker_concurrency": "3", "stage2_period": "2y",
-                              "post_discord": "false",
-                              "publish_pages": "true" if a.publish_pages else "false"}
+                              "post_discord": "off",
+                              "publish_pages": "on" if a.publish_pages else "off"}
         st, res = req("POST", f"/repos/{o}/{r}/actions/workflows/{wf}/dispatches", tok, body)
         show(f"9 實際 dispatch（{'不帶 inputs' if a.bare else a.run_mode + f'×{a.shards} shards'}）", st, res)
         disp = st
