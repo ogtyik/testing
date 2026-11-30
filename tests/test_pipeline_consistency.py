@@ -82,4 +82,4 @@ def test_data_quality_present_and_rendered(data):
 
     lines = build_data_quality_lines(data["data_quality"])
     if data["data_quality"].get("missing_symbols"):
-        assert any("缺檔" in ln for ln in lines)
+        assert any(("當日抓取失敗" in ln) or ("缺檔" in ln) for ln in lines)

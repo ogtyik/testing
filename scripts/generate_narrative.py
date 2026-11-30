@@ -245,10 +245,21 @@ def detect_money_flow(macro_rows: list[dict], core_rows: list[dict],
     same_up_rel20 = tlt_20 > 0 and hy_20 > 0
     up_core = sum(1 for r in core_rows if abs_day(r) > 0)
     if (same_up_abs or same_up_rel20) and up_core >= both_ths.get("core_up_min", 8):
+        # 文案必須跟著「實際是哪個條件觸發」。舊写法固定寫「單日同步上漲」，
+        # 11-27 那份就出現「長債單日 -1.2%、高收益債 +0.1% 同步上漲」這種自相矛盾句子。
+        if same_up_abs and same_up_rel20:
+            basis = (f"長債與高收益債單日同步上漲（{fmt(tlt_abs)}／{fmt(hy_abs)}）、"
+                     f"20 日相對也同步跑贏（{fmt(tlt_20)}／{fmt(hy_20)}）")
+        elif same_up_abs:
+            basis = f"長債與高收益債單日同步上漲（{fmt(tlt_abs)}／{fmt(hy_abs)}）"
+        else:
+            day_state = "同跌" if (tlt_abs < 0 and hy_abs < 0) else "一漲一跌"
+            basis = (f"長債與高收益債 20 日相對同步跑贏 SPY（{fmt(tlt_20)}／{fmt(hy_20)}），"
+                     f"但單日{day_state}（{fmt(tlt_abs)}／{fmt(hy_abs)}），"
+                     "所以這是「債券中線轉強」而非「當日股債齊漲」")
         return {
             "status": "股債同漲 / 普漲特徵", "type": "bullish_both",
-            "desc": (f"長債單日 {fmt(tlt_abs)}、高收益債單日 {fmt(hy_abs)} 同步上漲，"
-                     f"核心板塊 {up_core}/{len(core_rows)} 上漲，流動性充裕推動股債雙贏。"),
+            "desc": f"{basis}；核心板塊 {up_core}/{len(core_rows)} 上漲，廣度極佳。",
             "advice": "順勢持有強勢板塊，但留意高位的乖離風險。",
         }
 
@@ -468,9 +479,12 @@ def group_theme_by_category(theme_rows: list[dict], sectors_cfg: dict) -> dict[s
 # 專項風險提示
 # ════════════════════════════════════════════════════════════════
 def build_risk_warning(money_flow: dict, core_rows: list[dict], macro_rows: list[dict],
-                       volume_signals: dict, breadth: dict) -> str:
+                       volume_signals: dict, breadth: dict,
+                       displayed: set[str] | None = None) -> str:
     mf = money_flow.get("type", "neutral")
     lines: list[str] = []
+    displayed = displayed or set()
+    flagged: set[str] = set()
 
     if mf == "exit":
         lines += ["🔴 **高風險｜資金離場避險**：信用端被拋售、長債被買入。",
@@ -510,17 +524,29 @@ def build_risk_warning(money_flow: dict, core_rows: list[dict], macro_rows: list
     if hy_20 < -0.015 and tlt_20 > 0.005:
         lines.append(f"🔴 **信用利差壓力**：HYG 20 日相對 {fmt(hy_20)}、TLT {fmt(tlt_20)}。")
 
+    # 量價線索只對「已顯示在表中」的標的有意義。ARKQ 之類已被相關性去重移除、
+    # ASHR 之類只是大類群內成分，读者在表裡找不到它，卻在風險提示看到它的信號 → 加註記。
+    def mark(syms: list[str]) -> str:
+        out = []
+        for s in sorted(syms):
+            if s not in displayed:
+                out.append(f"{s}†")
+                flagged.add(s)
+            else:
+                out.append(s)
+        return ", ".join(out)
+
     spikes = [k for k, v in volume_signals.items() if v.get("signal") in ("volume_spike",)]
     if spikes:
-        lines.append(f"🟡 **放量異動**：{', '.join(sorted(spikes))}（方向待確認）")
+        lines.append(f"🟡 **放量異動**：{mark(spikes)}（方向待確認）")
 
     bear = [k for k, v in volume_signals.items() if v.get("divergence") == "bearish_divergence"]
     if bear:
-        lines.append(f"🔴 **量價背離（價漲量未跟）**：{', '.join(sorted(bear))}")
+        lines.append(f"🔴 **量價背離（價漲量未跟）**：{mark(bear)}")
 
     bull = [k for k, v in volume_signals.items() if v.get("divergence") == "bullish_divergence"]
     if bull:
-        lines.append(f"🟢 **量價背離（價跌量在接）**：{', '.join(sorted(bull))}")
+        lines.append(f"🟢 **量價背離（價跌量在接）**：{mark(bull)}")
 
     nodata = [k for k, v in volume_signals.items() if v.get("signal") == "no_data"]
     if nodata:
@@ -534,6 +560,10 @@ def build_risk_warning(money_flow: dict, core_rows: list[dict], macro_rows: list
         lines.append(f"ℹ️ 廣度偏多：{breadth['ups']}/{breadth['total']} 上漲")
     elif breadth["total"] and breadth["down_ratio"] >= BREADTH_CFG["contraction_ratio"]:
         lines.append(f"ℹ️ 廣度偏空：{breadth['downs']}/{breadth['total']} 下跌")
+
+    if flagged:
+        lines.append("† 該標的未列於上表（大類資產群內成分，或已被相關性去重移除），"
+                     "只有量價數據，沒有強弱欄可對照")
 
     return "\n".join(lines)
 
@@ -557,10 +587,14 @@ def generate_narrative(data: dict, sectors_cfg: dict) -> dict:
     regime = detect_market_regime(core, theme, macro, money_flow, breadth)
     tone = regime["tone"]
 
-    core_leader = get_top_names(core_sorted, 1)
-    theme_leader = get_top_names(theme_sorted, 1)
+    # 「領軍／龍頭」指的是趨勢領先，要用 20 日相對排序；
+    # 用單日相對會把「超跌反抽」（例：LITE 單日 +6.4% 但 20 日 -38.7%）講成龍頭。
+    core_by20 = sorted(core, key=rel20, reverse=True)
+    theme_by20 = sorted(theme, key=rel20, reverse=True)
+    core_leader = get_top_names(core_by20, 1)
+    theme_leader = get_top_names(theme_by20, 1)
 
-    headline = f"【{regime['label']}】{regime['description']}核心領軍 {core_leader}、題材龍頭 {theme_leader}；{breadth['note']}。"
+    headline = f"【{regime['label']}】{regime['description']}核心領軍 {core_leader}、題材龍頭 {theme_leader}（以 20 日相對計）；{breadth['note']}。"
 
     divergences = detect_divergences(core, theme, macro)
     div_text = (" ⚠️ 背離：" + "；".join(divergences[:2]) + "。") if divergences else ""
@@ -580,8 +614,10 @@ def generate_narrative(data: dict, sectors_cfg: dict) -> dict:
     parts: list[str] = []
     parts.append(f"【盤面定性】{regime['description']}" + "；".join(regime["key_traits"]) + "。")
     parts.append(
-        f"【進攻方向】相對 SPY 最強的是 {get_top_names(core_sorted, 2)}；"
-        f"中長線與短線共振：{core_resonant}；題材端最強 {get_top_names(theme_sorted, 2)}"
+        f"【進攻方向】20 日相對最強：{get_top_names(core_by20, 2)}；"
+        f"單日相對最強：{get_top_names(core_sorted, 2)}（注意可能只是超跌反抽）；"
+        f"中長線與短線共振：{core_resonant}。"
+        f"題材端 20 日最強 {get_top_names(theme_by20, 2)}、單日最強 {get_top_names(theme_sorted, 2)}"
         f"（共振：{theme_resonant}）。"
     )
     if core_fading:
@@ -596,7 +632,9 @@ def generate_narrative(data: dict, sectors_cfg: dict) -> dict:
     scenarios = build_scenarios(regime, core, macro, money_flow)
     parts.append("【後市關鍵觀察】" + " ".join(scenarios))
 
-    risk = build_risk_warning(money_flow, core, macro, volume_signals, breadth)
+    displayed = ({r.get("代碼") for r in core} | {r.get("代碼") for r in theme}
+                 | {r.get("代表") for r in macro})
+    risk = build_risk_warning(money_flow, core, macro, volume_signals, breadth, displayed)
     if risk:
         parts.append("⚠️ **專項風險提示**\n" + risk)
 

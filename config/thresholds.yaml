@@ -103,6 +103,11 @@ sources:
   global_budget_seconds: 360   # 全部標的抓取總預算（併發下的總牆鐘時間）
   max_workers: 4               # 併發抓取數（對免費來源保持禮貌）
   circuit_breaker_errors: 4    # 某來源連續 N 次連線失敗 → 視為不可用，直接改用備援
+  # 三個來源都確定沒有歷史資料的標的（2026-11-29 實測：Yahoo 404、Nasdaq rows=0、Stooq 無 CSV）。
+  # 列在這裡的會被跳過抓取（省掉 stooq 的 timeout 時間），並在簡報裡以
+  # 「來源無此標的」單獨列示，不會跟當日的抓取失敗混在一起。
+  # 要換標的：把這裡的代碼拿掉，同時改 config/sectors.yaml 與 config/assets.yaml。
+  known_unavailable: [HDRO, FIVG]
   # 關鍵標的：缺了會讓「資金態度」判定整段失效（HYG/TLT/IWM/QQQ 找不到就回空字典、
   # 所有相對值默認成 0）。這些標的會多跑一轮來源鏈，缺檔時簡報會紅字警示。
   critical_symbols: [SPY, QQQ, IWM, TLT, HYG]

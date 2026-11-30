@@ -122,11 +122,10 @@ theme_sectors:
   category: biotech
   order: 21
   dedup_group: 生技
-- name: 比特幣概念
-  symbol: IBIT
-  assetclass: etf
-  category: crypto_fintech
-  order: 30
+# 比特幣概念(IBIT) 已從主題移除：IBIT 已作為大類資產「比特幣」出現在大類資產表，
+# 主題端再列一次會重複佔位，並讓比特幣的超額污染主題端排序。
+# 要恢復：在下面 crypto_fintech 區段加回
+#   - {name: 比特幣概念, symbol: IBIT, assetclass: etf, category: crypto_fintech, order: 30}
 - name: 金融科技
   symbol: FINX
   assetclass: etf

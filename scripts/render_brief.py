@@ -128,8 +128,13 @@ def build_data_quality_lines(dq: dict[str, Any] | None) -> list[str]:
     missing = dq.get("missing_symbols") or []
     if missing:
         lines.append(
-            f"⚠️ 缺檔 {len(missing)}/{dq.get('expected_symbols', '?')}：{', '.join(missing)}"
+            f"⚠️ 當日抓取失敗 {len(missing)}/{dq.get('expected_symbols', '?')}：{', '.join(missing)}"
             "（對應列未出現在上表）"
+        )
+    uncovered = dq.get("uncovered_symbols") or []
+    if uncovered:
+        lines.append(
+            f"⚪ 來源無此標的（已跳過抓取，非今日故障）：{', '.join(uncovered)}"
         )
     if dq.get("dropped_by_alignment"):
         lines.append(f"⚠️ 最後交易日落後基準過久，已排除：{', '.join(dq['dropped_by_alignment'])}")

@@ -195,6 +195,7 @@ def build_macro_row(group: str, symbols: list[str], display: str, history_map: d
 
     short = short_status(acc["day_rel"], acc["rel5"])
     mid = mid_status(acc["rel20"])
+    is_baseline = group == "美股大盤"     # SPY 對自己永遠是 0，那幾欄是結構性零值
     return {
         "資產": group,
         "代表": display,
@@ -202,9 +203,9 @@ def build_macro_row(group: str, symbols: list[str], display: str, history_map: d
         "絕對": fmt_pct(acc["raw_day"]),
         "5日": fmt_pct(acc["rel5"]),
         "20日": fmt_pct(acc["rel20"]),
-        "短期": short,
-        "中期": mid,
-        "動作": action_status(short, mid),
+        "短期": "基準" if is_baseline else short,
+        "中期": "基準" if is_baseline else mid,
+        "動作": "＝基準" if is_baseline else action_status(short, mid),
         "_day_rel": acc["day_rel"],
         "_rel5": acc["rel5"],
         "_rel20": acc["rel20"],
@@ -322,7 +323,18 @@ def main() -> int:
     log(f"抓取 {len(ALL_SYMBOLS)} 個標的（每檔至少 {need} 根，history_days={history_days}，"
         f"全域預算 {budget.total:.0f}s，來源鏈 {SRC_CFG.get('order')}）")
 
-    results = fetch_all(ALL_SYMBOLS, ASSETCLASS, SRC_CFG,
+    # sources.known_unavailable：三個來源都確定沒有這個標的（HDRO/FIVG 之類）。
+    # 直接跳過抓取，別再讓它燒掉 stooq 的 timeout 時間，也不與「當日抓取失敗」混在同一個警示裡。
+    uncovered = [s for s in SRC_CFG.get("known_unavailable", []) if s in ASSETCLASS]
+    to_fetch = [s for s in ALL_SYMBOLS if s not in uncovered]
+    fetch_errors: dict[str, str] = {
+        s: "來源無此標的（已標記於 sources.known_unavailable，本次跳過抓取）" for s in uncovered
+    }
+    if uncovered:
+        log(f"跳過已知無資料標的 {len(uncovered)} 檔：{', '.join(uncovered)}"
+            "（要恢复請從 sources.known_unavailable 移除，或換標的）", "WARN")
+
+    results = fetch_all(to_fetch, ASSETCLASS, SRC_CFG,
                         days=history_days, fromdate=fromdate, budget=budget,
                         cache_dir=cache_dir)
 
@@ -337,11 +349,10 @@ def main() -> int:
     history_map: dict[str, list[tuple[str, float]]] = {}
     volume_signals: dict[str, dict] = {}
     source_used: dict[str, str] = {}
-    fetch_errors: dict[str, str] = {}
     dropped_by_alignment: list[str] = []
     cross_source_aligned: list[str] = []
 
-    for sym in ALL_SYMBOLS:
+    for sym in to_fetch:
         rows, src = results.get(sym, ([], "none"))
         source_used[sym] = src
         if not rows:
@@ -421,8 +432,9 @@ def main() -> int:
         "is_stale": age_days > stale_limit,
         "stale_limit_days": stale_limit,
         "expected_symbols": len(ALL_SYMBOLS),
+        "uncovered_symbols": sorted(uncovered),
         "usable_symbols": len(history_map),
-        "missing_symbols": sorted(fetch_errors.keys()),
+        "missing_symbols": sorted(s for s in fetch_errors if s not in uncovered),
         "critical_symbols": critical,
         "critical_missing": critical_missing,
         "fetch_errors": fetch_errors,
