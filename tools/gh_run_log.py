@@ -38,6 +38,8 @@ def main():
     ap.add_argument("--owner", required=True)
     ap.add_argument("--repo", required=True)
     ap.add_argument("--run", type=int, help="run_number（不是 run_id）")
+    ap.add_argument("--latest", action="store_true", help="用最新一次 run（避免與已刪 workflow 的 run_number 撞號）")
+    ap.add_argument("--name", default="", help="只看名稱含此字串的 run")
     ap.add_argument("--tail", type=int, default=60)
     ap.add_argument("--grep", default="")
     ap.add_argument("--list-jobs", action="store_true")
@@ -48,7 +50,7 @@ def main():
         return 2
     base = f"/repos/{a.owner}/{a.repo}"
 
-    if a.run is None:
+    if a.run is None and not a.latest:
         st, d = call(f"{base}/actions/runs?per_page=6", tok)
         print(f"runs HTTP {st}")
         for w in d.get("workflow_runs", []):
@@ -58,7 +60,11 @@ def main():
         return 0
 
     st, d = call(f"{base}/actions/runs?per_page=100", tok)
-    run = next((w for w in d.get("workflow_runs", []) if w["run_number"] == a.run), None)
+    pool = [w for w in d.get("workflow_runs", []) if not a.name or a.name in w["name"]]
+    if a.latest:
+        run = pool[0] if pool else None
+    else:
+        run = next((w for w in pool if w["run_number"] == a.run), None)
     if not run:
         print(f"找不到 run #{a.run}")
         return 1
