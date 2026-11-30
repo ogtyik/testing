@@ -86,3 +86,15 @@ cd tests/harness && node smoke2.js                  # 真數據 13 項
 ```
 
 `smoke.js` 只對 `make_fake_site.py` 的假數據有效（會覆蓋 `site/data`，跑完請重新 `combine.py`）；`smoke2.js` 對真實掃描產物有效。
+
+Workflow 離線校驗（改完 yml 必跑，避免推上去後 dispatch 直接被拒）：
+
+```bash
+python tools/check_workflow.py          # YAML 結構 / 表達式 / step id 交叉檢查
+```
+
+## 疑難排解
+
+- Actions 頁點 Run workflow 出現「Workflow dispatch failed — Workflow could not be run」：代表 `scan.yml` 被 GitHub 判定為無效，run 沒建立所以沒有 log。先跑 `python tools/check_workflow.py`。踩過的坑：`${{ steps.deployment.outputs.page-url }}` —— 表達式裡的連字號會被解析成減號（`Unrecognized named-value: 'url'`），`actions/deploy-pages` 的輸出名是底線 `page_url`。
+- 若 yml 校驗過了還是不能跑：Settings → Pages → Build source 必須是 `GitHub Actions`；Settings → Actions → General → Actions permissions 必須允許本倉 actions。
+- `workflow_dispatch` 只能觸發「所选分支」上存在的 workflow。本倉本地分支是 `master`，推之前先 `git branch -M main`，或直接在下拉選單選 `master`。
