@@ -1,7 +1,0 @@
-# 選用項目：核心依賴一律看根目錄的 requirements.txt（避免兩份檔案pin 不同版本互相打架）
-#
-# A股備援資料源（只在 --fetcher akshare 時需要；akshare 依賴很重，預設不裝）
-# akshare>=1.12.0
-#
-# 旧版此處曾重複 pin yfinance/pyarrow（與根目錄版本不一致），已移除。
-# 旧版這裡的 schedule / tenacity 專案內沒有 import，已移除。
