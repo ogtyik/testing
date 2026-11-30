@@ -33,5 +33,6 @@ for f in "$OUT"/worker_*_stderr.log; do
   [ -s "$f" ] && echo "[stderr] $(basename "$f"): $(tail -c 400 "$f")"
 done
 
-python combine.py --shards-dir "$SH" --out-dir site --web-dir web --stamp "$STAMP"
+python combine.py --shards-dir "$SH" --out-dir site --web-dir web --stamp "$STAMP" \
+  --standalone "${HERMES_BUILD_STANDALONE:-off}"
 echo "SITE_READY output/$STAMP site/"

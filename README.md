@@ -33,13 +33,29 @@ Actions 页手动 Run 也可以，inputs：`run_mode`（full / smoke_200）、�
 
 ## 看盤
 
-`https://<OWNER>.github.io/us-all-scanner/`（把 input `publish_pages` 轉 on，並先在 Settings → Pages → Build and deployment 選 `GitHub Actions`）
+**首選：私倉跑掃描 ＋ public 倉開免費 Pages ＋ Discord 發連結。**
 
-不想發 Pages 時，run 結束的 artifact `us-all-scanner-<run_id>` 內有三種看法，**優先用第一個**：
+三個倉庫角色分开的做法（源碼不外洩，訪客只看得到成品）：
 
-1. `site/board-standalone.html` — **單檔版，雙擊就能看**（資料以 zlib+base64 內嵌、前端 `DecompressionStream` 解壓，K 線也內嵌，不需要任何伺服器）。掃描完成後這個檔也會當附件发到 Discord（`post_to_discord.py --attach`；超過 9.5 MB 自動改傳 zip）。
+1. **私倉**：放這份源碼與 workflow（`ogtyik/us-all-scanner` 之類）。免費方案私倉 Actions 每月 2000 分鐘，一次全量掃描約 10 分鐘，夠用。
+2. **public 倉**：只放成品網站，例如 `ogtyik/us-all-scanner-site`。建好後 Settings → Pages → Build and deployment → Source 選 **GitHub Actions**？不用——這個倉不跑 workflow，我們直接把 `site/` 推到它的 `main`，Pages 用「Deploy from a branch / main / (root)」即可；或者在本倉 workflow 用 `publish_pages=repo` 推過去，然後 public 倉的 Pages Source 設為 `main` 分支根目錄。
+3. 在**私倉**設定兩項：
+   - Secrets：`PAGES_DEPLOY_PAT` = 一個 fine-grained PAT，只授權那個 public 倉、權限只有 `Contents: Read and write`（建議 7 天到期）。
+   - Variables：`PAGES_REPO = ogtyik/us-all-scanner-site`（可選 `PAGES_BRANCH`，預設 `main`）。
+
+跑 workflow 時 `publish_pages` 選 `repo`：`scripts/deploy_pages.sh` 會把 `site/`（`index.html`、`board-standalone.html`、`start_board.bat`、`data/`、`assets/`）以 orphan 提交強制推到 public 倉的 `main`，public 倉裡**不會有任何 .py／workflow／股票池腳本**，並把網址寫進 `$GITHUB_OUTPUT` 給 Discord 步驟發連結。網址：`https://<OWNER>.github.io/<PAGES_REPO>/`。
+
+另一種做法（同一個倉搞定）：`publish_pages=self` ＋ 該倉 public ＋ Settings→Pages 選 `GitHub Actions`；用官方 `configure-pages`/`upload-pages-artifact`/`deploy-pages` 三步。私倉要用這條得 Pro。
+
+`publish_pages=off` 時不發布，只能從 artifact 看，Discord 改傳單檔附件。單檔版預設**不產**（7–8 MB 太大），要時把 workflow input `build_standalone` 選 `on`（或本機 `python combine.py --standalone on` / 環境變數 `HERMES_BUILD_STANDALONE=on`）；代碼留在 `combine.py: build_standalone()`。
+
+`post_discord` 預設 **on**。有三種結果，依序自動選擇：有 Pages 連結 → 只發連結；沒連結但有單檔 → 發附件；兩者都沒有 → 只發榜單文字，並提示去 run 的 artifact 下載。
+
+1. `site/board-standalone.html` — **單檔版，雙擊就能看**（需 `build_standalone=on`；資料以 zlib+base64 內嵌、前端 `DecompressionStream` 解壓，不需要任何伺服器）。
 2. `site/start_board.bat` — 雙擊起本地伺服器並開瀏覽器（`combine.py` 每次都會產生）。
 3. `site/index.html` — 需要外部 `data/`，**直接雙擊會是空白頁**（瀏覽器在 `file://` 擋 `fetch()`），要搭配 `python -m http.server 8765 --directory site`。
+
+注意：Pages 是公開的，`data/results.json`、`data/klines/*` 裡就是榜單與 K 線，任何拿到連結的人都讀得到。要只有自己能看，就得用附件路線或付費方案的訪問控制。
 
 - 左側勾選要看哪幾種形態（大類＋子形態）、方向、流動性分帶、近 N 日、最低分數、代碼搜索。
 - 圖表上方「**圖層**」可單獨開關：0.618／支撐壓力線／形態框與雙頂雙底連線／回調買賣點／止損目標／突破觸發／日期註記；另有 MA200、20 日均量線、箱體量能著色三個開關。

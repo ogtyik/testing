@@ -69,11 +69,13 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("report", help="reports/combined_top.md")
     ap.add_argument("--attach", action="append", default=[], help="要一起傳的檔案（可重複）")
+    ap.add_argument("--link", default="", help="看板網址（有 Pages 時用這條，就不會傳附件）")
+    ap.add_argument("--dry-run", action="store_true", help="不發網路，只印出訊息與附件計畫")
     ap.add_argument("--max-attach-mb", type=float, default=9.5)
     a = ap.parse_args()
 
     webhook = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
-    if not webhook:
+    if not webhook and not a.dry_run:
         raise SystemExit("DISCORD_WEBHOOK_URL is not set")
 
     text = Path(a.report).read_text(encoding="utf-8").strip()
@@ -84,30 +86,41 @@ def main() -> None:
 
     limit = int(a.max_attach_mb * 1024 * 1024)
     files, notes = [], []
-    for p in a.attach:
-        fp = Path(p)
-        if not fp.exists():
-            notes.append(f"附件不存在：{fp}")
-            continue
-        blob = fp.read_bytes()
-        if len(blob) > limit:
-            zb = zipped(fp)
-            if len(zb) <= limit:
-                files.append((fp.name + ".zip", zb))
-                notes.append(f"{fp.name} {len(blob)/1e6:.1f} MB 過大，改傳 zip（{len(zb)/1e6:.1f} MB）")
+    if a.link:
+        # 連結放最前面（截斷已做過，不會切到連結）；有連結就不帶附件，訊息也比較不會被 Discord 截
+        text = f"看板連結：<{a.link}>\n\n" + text
+        if a.attach:
+            notes.append("已有 Pages 連結，略過附件")
+    else:
+        for p in a.attach:
+            fp = Path(p)
+            if not fp.exists():
+                notes.append(f"附件不存在：{fp}")
                 continue
-            notes.append(f"{fp.name} 壓縮後仍 {len(zb)/1e6:.1f} MB > {a.max_attach_mb} MB，跳過附件")
-            continue
-        files.append((fp.name, blob))
+            blob = fp.read_bytes()
+            if len(blob) > limit:
+                zb = zipped(fp)
+                if len(zb) <= limit:
+                    files.append((fp.name + ".zip", zb))
+                    notes.append(f"{fp.name} {len(blob)/1e6:.1f} MB 過大，改傳 zip（{len(zb)/1e6:.1f} MB）")
+                    continue
+                notes.append(f"{fp.name} 壓縮後仍 {len(zb)/1e6:.1f} MB > {a.max_attach_mb} MB，跳過附件")
+                continue
+            files.append((fp.name, blob))
 
     payload = {"content": text}
-    try:
-        if files:
-            post_multipart(webhook, payload, files)
-        else:
-            post_json(webhook, payload)
-    except Exception as exc:  # noqa: BLE001
-        print(f"::error::Discord 發送失敗：{exc!r}")
+    if a.dry_run:
+        print("DRY-RUN（未發送）  連結:", a.link or "(無)",
+              "  附件:", ", ".join(n for n, _ in files) or "(無)")
+        print("訊息開頭:", text[:220].replace("\n", " / "))
+    else:
+        try:
+            if files:
+                post_multipart(webhook, payload, files)
+            else:
+                post_json(webhook, payload)
+        except Exception as exc:  # noqa: BLE001
+            print(f"::error::Discord 發送失敗：{exc!r}")
     for n in notes:
         print("note:", n)
     if files and not any(n.startswith("Discord") for n in notes):

@@ -160,6 +160,9 @@ def main():
     ap.add_argument("--out-dir", default="site")
     ap.add_argument("--web-dir", default="web")
     ap.add_argument("--stamp", default=None)
+    ap.add_argument("--standalone", default=os.environ.get("HERMES_BUILD_STANDALONE", "off"),
+                    choices=["off", "on"],
+                    help="是否額外產單檔版 board-standalone.html（7-8 MB，預設 off；需要時再開）")
     args = ap.parse_args()
 
     files = sorted(glob.glob(os.path.join(args.shards_dir, "worker_*.json")))
@@ -283,10 +286,10 @@ def main():
 
     write_board_launcher(args.out_dir)
     sa_bytes = 0
-    if args.web_dir and os.path.isdir(args.web_dir):
+    if args.standalone == "on" and args.web_dir and os.path.isdir(args.web_dir):
         sa_bytes = build_standalone(args.web_dir, args.out_dir, results, klines)
     print(json.dumps({"as_of": asof, "hits": len(hits_out), "kline_files": len(klines),
-                      "standalone_bytes": sa_bytes,
+                      "standalone": args.standalone, "standalone_bytes": sa_bytes,
                       "by_scanner": {k: v["ranked_hits"] for k, v in summary.items()}}, ensure_ascii=False))
 
 

@@ -199,7 +199,7 @@ async function inflatePack(b64){
 (async()=>{
   try{
     if(window.__PACK__){ DATA=await inflatePack(window.__PACK__); }
-    else{ const r=await fetch("./data/results.json"); if(!r.ok)throw new Error(r.status); DATA=await r.json(); }
+    else{ const r=await fetch("./data/results.json?_="+Date.now(),{cache:"no-store"}); if(!r.ok)throw new Error(r.status); DATA=await r.json(); }
     boot();
   }catch(e){
     $("#empty").hidden=false;
@@ -364,8 +364,9 @@ async function getKline(sym){
     klineCache[sym]=j; return j;
   }
   // Windows 保留名（CON/PRN/AUX/NUL/COM1-9/LPT1-9）不能當檔名，combine.py 會改寫成 <sym>~.json
-  let r=await fetch(`./data/klines/${encodeURIComponent(sym)}.json`);
-  if(!r.ok)r=await fetch(`./data/klines/${encodeURIComponent(sym)}~.json`);
+  const bust="?_="+Date.now();
+  let r=await fetch(`./data/klines/${encodeURIComponent(sym)}.json${bust}`,{cache:"no-store"});
+  if(!r.ok)r=await fetch(`./data/klines/${encodeURIComponent(sym)}~.json${bust}`,{cache:"no-store"});
   if(!r.ok)throw new Error("kline "+r.status);
   const j=await r.json(); klineCache[sym]=j; return j;
 }
