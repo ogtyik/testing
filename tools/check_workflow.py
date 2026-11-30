@@ -97,6 +97,29 @@ def main():
                    for st in (job.get("steps") or []) if st.get("uses")})
     print(f"[5] uses: {' | '.join(uses)}")
 
+    # workflow_dispatch inputs 的鍵與選項（GitHub 只認 options；choices 會被當成「無選項」→ dispatch 422）
+    on = doc.get("on") if doc.get("on") is not None else doc.get(True)
+    if isinstance(on, dict) and "workflow_dispatch" in on:
+        wd = on.get("workflow_dispatch") or {}
+        inp = wd.get("inputs") or {}
+        if not isinstance(inp, dict):
+            fails.append("workflow_dispatch.inputs 必須是 mapping")
+        for name, spec in inp.items():
+            if not isinstance(spec, dict):
+                fails.append(f"inputs.{name} 必須是 mapping")
+                continue
+            unknown = [k for k in spec if k not in {"description", "required", "type", "default", "options"}]
+            if unknown:
+                fails.append(f"inputs.{name} 有 GitHub 不認識的鍵 {unknown}"
+                             + ("（GitHub 的選項鍵是 options，不是 choices；寫錯會讓允許清單变空，dispatch 回 422）"
+                                if "choices" in unknown else ""))
+            if spec.get("type") == "choice" and not spec.get("options"):
+                fails.append(f"inputs.{name} type=choice 但沒有 options → dispatch 任何值都會被拒")
+            dft = spec.get("default")
+            if spec.get("type") == "choice" and dft is not None and dft not in spec.get("options", []):
+                fails.append(f"inputs.{name} 的 default {dft!r} 不在 options 裡")
+        print(f"[6] workflow_dispatch inputs: {list(inp)}")
+
     for n in notes:
         print("NOTE", n)
     if fails:

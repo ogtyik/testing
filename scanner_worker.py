@@ -9,7 +9,16 @@
   可選: --config config/scan_config.yaml --scanners fake_breakout,pullback,vcp,head_shoulder
         --max-symbols N --period 2y
 """
+
 from __future__ import annotations
+
+
+import sys as _sys
+for _s in (_sys.stdout, _sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
 
 import argparse
 import json

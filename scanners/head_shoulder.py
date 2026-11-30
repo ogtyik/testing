@@ -52,6 +52,16 @@ DIRECTION_FILTER_MIN_PCT = 1.0
 # 籌碼密集區參數
 CHIP_LOOKBACK = 80             # 籌碼密集區看回 80 日
 
+# ---- 箱體幾何參數（2026-11-30：只影響畫出来的 marks，不改命中判定/分數；
+#      cfg（scan_config.yaml 的 scanners.head_shoulder 段）可用
+#      chip_box_bars 覆蓋）----
+#      舊 rect 掛「回調日前 80 根」（CHIP_LOOKBACK），但 chip 帶實際是
+#      find_chip_dense_zone(df, confirm_idx/recent_valley_idx, lookback=30)
+#      算出来的 → 画窗改掛 30 根並錨到真正的推導日，日期與數值才自洽。
+#      chip 帶寬恒 ≥1.2%（find_chip_dense_zone: width=max(…, peak*0.006)，
+#      帶 = peak±width），不會出現 <0.5% 窄帶，故不需要 hline 降級。
+CHIP_BOX_BARS = 30             # 籌碼密集區 rect 画窗根數 = 推導该帶的 lookback
+
 # 30m 信號參數
 INTRADAY_30M_BONUS = 8         # 30m 信號加分降為 8 分
 INTRADAY_30M_MAX_HOURS_AFTER = 36  # 回調日當日或次日上午 (約 36 小時內)
@@ -1812,10 +1822,12 @@ def _r2(x):
     return None if x is None else round(float(x), 2)
 
 
-def _build_marks(df, ctx, r):
+def _build_marks(df, ctx, r, chip_box_bars=CHIP_BOX_BARS):
     """CONTRACT §4 head_shoulder：兩頂/兩底 + 中間谷(峰) 三點 path（頸線）+ 三點 point、
     破底翻日/回調日/趨勢線突破日 vline、fib50/fib618 hline、chip 區 rect、
-    stop_price/target_1/target_2 hline、entry point（buy/sell 按 direction）。"""
+    stop_price/target_1/target_2 hline、entry point（buy/sell 按 direction）。
+    chip rect 的日期窗 = 推導該帶的窗口（錨定 confirm_idx／急跌(漲)日往前
+    chip_box_bars 根），不再是 pullback 往前 80 根的錯掛窗。"""
     long = r['direction'] == '做多'
     marks = []
     d1, dm, d2 = _d(df, ctx['foot1_idx']), _d(df, ctx['mid_idx']), _d(df, ctx['foot2_idx'])
@@ -1855,13 +1867,25 @@ def _build_marks(df, ctx, r):
         marks.append({'type': 'hline', 'p': fib50, 'd1': band_d1, 'd2': None, 'label': '回調 0.5', 'color': 'fib'})
 
     if ctx.get('chip_low') is not None and ctx.get('chip_high') is not None:
-        pb_idx = ctx['pullback_idx']
+        # 錨定日 = 推導 chip 帶的 find_chip_dense_zone around_idx：
+        #   主路徑 = confirm_idx（趨勢線突破/確認日）；fallback = drop_idx（急跌低點/急漲高點日）。
+        anchor_idx = int(ctx['confirm_idx'] if ctx.get('main_path') else ctx['drop_idx'])
+        a = max(0, anchor_idx - (max(int(chip_box_bars), 3) - 1))
+        b = anchor_idx
+        lo = _r2(min(ctx['chip_low'], ctx['chip_high']))
+        hi = _r2(max(ctx['chip_low'], ctx['chip_high']))
+        n = b - a + 1
+        _mid = (lo + hi) / 2.0
+        w = (hi - lo) / _mid * 100.0 if _mid else 999.0
+        anchor_lbl = '趨勢線突破日' if ctx.get('main_path') else ('急跌低點日' if long else '急漲高點日')
         marks.append({'type': 'rect',
-                      'd1': _d(df, max(0, pb_idx - (CHIP_LOOKBACK - 1))),
-                      'd2': d_pb,
-                      'p1': _r2(min(ctx['chip_low'], ctx['chip_high'])),
-                      'p2': _r2(max(ctx['chip_low'], ctx['chip_high'])),
-                      'label': '籌碼密集區（回調日前80根）', 'color': 'support'})
+                      'd1': _d(df, a),
+                      'd2': _d(df, b),
+                      'p1': lo,
+                      'p2': hi,
+                      'label': (f'籌碼密集區（{anchor_lbl}前{n}根） '
+                                f'區間高{hi:.2f}/低{lo:.2f}·跨{n}根·寬{w:.2f}%'),
+                      'color': 'support'})
 
     if ctx.get('stop_price') is not None:
         marks.append({'type': 'hline', 'p': _r2(ctx['stop_price']), 'd1': d_pb, 'd2': None,
@@ -1917,7 +1941,7 @@ def _build_levels(ctx, r, marks_ready):
     return levels
 
 
-def _to_hit(symbol, r, df):
+def _to_hit(symbol, r, df, chip_box_bars=CHIP_BOX_BARS):
     """把原 make_result 記錄包裝成 CONTRACT §3 Hit；原欄位全進 detail，
     另補 stop_price/target_1/target_2/risk_reward_2/fib50（原碼已算但未輸出）。"""
     ctx = r.pop('_hs_idx', None) or {}
@@ -1963,7 +1987,7 @@ def _to_hit(symbol, r, df):
         'price': r['price'],
         'levels': _build_levels(ctx, r, True) if ctx else {
             'fib618': float(r['fib618']), 'targets': [], 'support': [], 'resistance': []},
-        'marks': _build_marks(df, ctx, r) if ctx else [],
+        'marks': _build_marks(df, ctx, r, chip_box_bars) if ctx else [],
         'band': band,
         'avg_20d_dollar_volume': adv,
         'detail': detail,
@@ -1980,6 +2004,7 @@ def scan_symbol(symbol, df, cfg):
     预設照抄，該异常原封不動往上丢給 worker 的 per-symbol try/except。"""
     cfg = cfg or {}
     fix_missing = bool(cfg.get('fix_missing_long_span_bonus', False))
+    chip_box = int(cfg.get('chip_box_bars', CHIP_BOX_BARS))
 
     work = df.drop(columns=['AdjClose'], errors='ignore').copy()
     if 'Date' not in work.columns:
@@ -1993,10 +2018,10 @@ def scan_symbol(symbol, df, cfg):
     hits = []
     long_r = scan_long(symbol, work, fix_missing)
     if long_r:
-        hits.append(_to_hit(symbol, long_r, work))
+        hits.append(_to_hit(symbol, long_r, work, chip_box))
     short_r = scan_short(symbol, work, fix_missing)
     if short_r:
-        hits.append(_to_hit(symbol, short_r, work))
+        hits.append(_to_hit(symbol, short_r, work, chip_box))
 
     # 只擋完全重複的同一事件（去重鍵含 direction+pattern，不用 symbol 單鍵）
     seen, out = set(), []

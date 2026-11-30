@@ -65,6 +65,9 @@
   #chartTools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--muted)}
   #chartTools select{width:auto;padding:4px 6px}
   #chartTools label{display:flex;gap:5px;align-items:center;cursor:pointer}
+  .layers{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:3px 8px;
+          border:1px solid var(--line);border-radius:6px;background:var(--panel2)}
+  .layers .lt{color:var(--text);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.05em}
   #kchart{width:100%;height:520px}
   #detail{border-top:1px solid var(--line);padding-top:10px;font-size:13px;line-height:1.65}
   #detail .kv{display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:6px}
@@ -73,6 +76,16 @@
   #detail .flags{color:var(--c-fib)}
   .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted)}
   .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
+  #detail .sub2{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+  #detail .sub2>b{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+  table.mini{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}
+  table.mini th,table.mini td{padding:4px 6px;border-bottom:1px solid #20262e;text-align:right;white-space:nowrap}
+  table.mini th:first-child,table.mini td:first-child{text-align:left}
+  table.mini th{color:var(--muted);font-weight:500}
+  .mks{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px;font-size:12px;color:var(--muted)}
+  .mks span{display:inline-flex;align-items:center;gap:5px}
+  .mks i{display:inline-block;width:9px;height:9px;border-radius:2px}
+  .mks em{font-style:normal;font-size:10px;border:1px solid var(--line);border-radius:4px;padding:0 4px}
   #empty{padding:40px;text-align:center;color:var(--muted)}
   @media (max-width:1100px){
     #layout{grid-template-columns:1fr}
@@ -130,9 +143,24 @@
         <option value="63">3個月</option><option value="126">6個月</option>
         <option value="252" selected>12個月</option><option value="504">24個月</option>
       </select>
-      <label><input type="checkbox" id="showMarks" checked> 顯示標記</label>
-      <label><input type="checkbox" id="showLabels" checked> 顯示標記文字</label>
-      <label><input type="checkbox" id="showMA" checked> MA200</label>
+      <label><input type="checkbox" id="showMarks" checked> 全部標記</label>
+      <label><input type="checkbox" id="showLabels" checked> 標記文字</label>
+      <div class="layers" id="layerBox">
+        <span class="lt">圖層</span>
+        <label><input type="checkbox" data-layer="fib" checked> 0.618</label>
+        <label><input type="checkbox" data-layer="sr" checked> 支撐／壓力線</label>
+        <label><input type="checkbox" data-layer="struct" checked> 形態框／雙頂雙底線</label>
+        <label><input type="checkbox" data-layer="trade" checked> 回調買賣點</label>
+        <label><input type="checkbox" data-layer="stop" checked> 止損／目標線</label>
+        <label><input type="checkbox" data-layer="trigger" checked> 突破／觸發</label>
+        <label><input type="checkbox" data-layer="note" checked> 日期註記</label>
+      </div>
+      <div class="layers">
+        <span class="lt">均線／量能</span>
+        <label><input type="checkbox" id="showMA" checked> MA200</label>
+        <label><input type="checkbox" id="showVolMA" checked> 20日均量線</label>
+        <label><input type="checkbox" id="showVolBox" checked> 箱體量能著色</label>
+      </div>
       <div class="legend" id="legend"></div>
     </div>
     <div id="kchart"></div>
@@ -154,9 +182,31 @@ const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",
 function sigDate(h){return h.trigger_date||h.pullback_date||h.confirm_date||h.event_date||"";}
 
 /* ---------------- boot ---------------- */
-fetch("./data/results.json").then(r=>{if(!r.ok)throw new Error(r.status);return r.json();})
- .then(d=>{DATA=d; boot();})
- .catch(e=>{$("#empty").hidden=false;$("#empty").textContent="讀取 data/results.json 失敗："+e.message+"（請用 http 服務開啟，如 python -m http.server）";});
+// 單檔版（board-standalone.html）把 meta/summary/hits/klines 以 zlib+base64 內嵌在 window.__PACK__，
+// 這樣直接雙擊 html 就能看到內容（file:// 下 fetch 會被瀏覽器擋掉）。
+async function inflatePack(b64){
+  const bin=atob(b64), bytes=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+  if(typeof DecompressionStream!=="function")throw new Error("此瀏覽器不支援 DecompressionStream，請改用 index.html + 本地 http 服務");
+  const ds=new DecompressionStream("deflate");
+  const wr=ds.writable.getWriter(); wr.write(bytes); wr.close();
+  const rd=ds.readable.getReader(); const chunks=[]; let total=0;
+  for(;;){const {done,value}=await rd.read(); if(done)break; chunks.push(value); total+=value.length;}
+  const out=new Uint8Array(total); let off=0;
+  for(const ch of chunks){out.set(ch,off);off+=ch.length;}
+  return JSON.parse(new TextDecoder("utf-8").decode(out));
+}
+(async()=>{
+  try{
+    if(window.__PACK__){ DATA=await inflatePack(window.__PACK__); }
+    else{ const r=await fetch("./data/results.json"); if(!r.ok)throw new Error(r.status); DATA=await r.json(); }
+    boot();
+  }catch(e){
+    $("#empty").hidden=false;
+    $("#empty").textContent="讀取資料失敗："+e.message+
+      "（用 index.html 請搭配 python -m http.server 或 start_board.bat；單檔版請用 board-standalone.html）";
+  }
+})();
 
 function boot(){
   const m=DATA.meta||{};
@@ -275,9 +325,30 @@ function render(){
 
 /* ---------------- chart ---------------- */
 function bindTools(){
-  ["windowSel","showMarks","showLabels","showMA"].forEach(id=>$("#"+id).addEventListener("change",()=>{if(selSymbol)drawForSymbol(selSymbol);}));
+  ["windowSel","showMarks","showLabels","showMA","showVolMA","showVolBox"].forEach(id=>$("#"+id).addEventListener("change",()=>{if(selSymbol)drawForSymbol(selSymbol);}));
+  document.querySelectorAll("#layerBox input").forEach(c=>c.addEventListener("change",()=>{if(selSymbol)drawForSymbol(selSymbol);}));
   if(window.ResizeObserver){new ResizeObserver(()=>{if(chart)chart.resize();}).observe($("#kchart"));}
   window.addEventListener("resize",()=>{if(chart)chart.resize();});
+}
+// 標記分層：勾選後只画對應層
+function layerOf(mk){
+  if(mk.type==="point"&&(mk.shape==="buy"||mk.shape==="sell"||mk.shape==="x"))return "trade";
+  if(mk.color==="fib")return "fib";
+  if(mk.color==="support"||mk.color==="resist")return "sr";
+  if(mk.color==="stop"||mk.color==="target")return "stop";
+  if(mk.color==="trigger")return "trigger";
+  if(mk.color==="structure")return "struct";
+  return "note";
+}
+function layerState(){
+  const o={};document.querySelectorAll("#layerBox input").forEach(c=>{o[c.dataset.layer]=c.checked;});
+  return o;
+}
+// 圖上只放短標籤（長 label 收進詳情，避免互相重疊）
+function shortLabel(mk){
+  const s=String(mk.label||"");
+  const cut=s.split(/[（(|｜·]/)[0].trim();
+  return cut.length>14?cut.slice(0,14)+"…":cut;
 }
 function selectHit(id){
   const h=DATA.hits.find(x=>x.id===id); if(!h)return;
@@ -287,7 +358,14 @@ function selectHit(id){
 }
 async function getKline(sym){
   if(klineCache[sym])return klineCache[sym];
-  const r=await fetch(`./data/klines/${encodeURIComponent(sym)}.json`);
+  if(DATA.klines){ // 單檔版：K 線已在內嵌資料裡
+    const j=DATA.klines[sym]||DATA.klines[sym+"~"];
+    if(!j)throw new Error("內嵌資料沒有 "+sym+" 的 K 線");
+    klineCache[sym]=j; return j;
+  }
+  // Windows 保留名（CON/PRN/AUX/NUL/COM1-9/LPT1-9）不能當檔名，combine.py 會改寫成 <sym>~.json
+  let r=await fetch(`./data/klines/${encodeURIComponent(sym)}.json`);
+  if(!r.ok)r=await fetch(`./data/klines/${encodeURIComponent(sym)}~.json`);
   if(!r.ok)throw new Error("kline "+r.status);
   const j=await r.json(); klineCache[sym]=j; return j;
 }
@@ -306,6 +384,7 @@ async function drawForSymbol(sym){
   const dates=kl.dates.slice(start), o=kl.o.slice(start), h_=kl.h.slice(start),
         l=kl.l.slice(start), c=kl.c.slice(start), v=kl.v.slice(start), ma=kl.ma200.slice(start);
   const dateSet=new Set(dates);
+  const volStats=boxVolumeStats(kl,hit);
   const opt={
     animation:false, backgroundColor:"transparent",
     axisPointer:{link:[{xAxisIndex:[0,1]}],label:{backgroundColor:"#333"}},
@@ -320,15 +399,15 @@ async function drawForSymbol(sym){
       {gridIndex:1,axisLabel:{show:false},splitLine:{show:false}}
     ],
     dataZoom:[{type:"inside",xAxisIndex:[0,1],start:0,end:100}],
-    series:buildSeries(kl,{start,dates,o,h_,l,c,v,ma,dateSet,hit})
+    series:buildSeries(kl,{start,dates,o,h_,l,c,v,ma,dateSet,hit,volStats})
   };
   chart=chart&&chart.getDom()===document.getElementById("kchart")?chart:echarts.init($("#kchart"),null,{renderer:"canvas"});
   chart.setOption(opt,true);
-  renderDetail(hit);
+  renderDetail(hit,volStats);
   renderLegend();
 }
 function buildSeries(kl,ctx){
-  const {start,dates,o,h_,l,c,v,ma,dateSet,hit}=ctx;
+  const {start,dates,o,h_,l,c,v,ma,dateSet,hit,volStats}=ctx;
   const candle={name:"K",type:"candlestick",data:zip4(o,h_,l,c),itemStyle:{
       color:"#2e9e6b",color0:"#e05252",borderColor:"#2e9e6b",borderColor0:"#e05252"}};
   const vol={name:"量",type:"bar",xAxisIndex:1,yAxisIndex:1,
@@ -337,13 +416,59 @@ function buildSeries(kl,ctx){
   if($("#showMA").checked&&ma.some(x=>x!=null)){
     series.push({name:"MA200",type:"line",data:ma,showSymbol:false,lineStyle:{color:"#c9a227",width:1.2},emphasis:{disabled:true}});
   }
+  if($("#showVolMA").checked){
+    const vma=windowMA(kl.v,20).slice(start);
+    if(vma.some(x=>x!=null))
+      series.push({name:"20日均量",type:"line",xAxisIndex:1,yAxisIndex:1,data:vma,showSymbol:false,
+                   lineStyle:{color:"#5b9bd5",width:1.1},emphasis:{disabled:true}});
+  }
   candle.markLine={silent:true,symbol:"none",data:[]};
   candle.markArea={silent:true,data:[]};
+  vol.markArea={silent:true,data:[]};
+  const L=layerState();
   if($("#showMarks").checked&&hit){
     const labels=$("#showLabels").checked;
-    (hit.marks||[]).forEach(mk=>pushMark(series,candle,mk,dates,dateSet,labels));
+    (hit.marks||[]).forEach(mk=>{ if(L[layerOf(mk)])pushMark(series,candle,mk,dates,dateSet,labels); });
+  }
+  // 箱體／回踩段在成交量區間同樣位置著色，一眼看出整理期是量縮還是量增
+  if($("#showVolBox").checked&&volStats&&volStats.length){
+    volStats.forEach(b=>{
+      if(!dates.includes(b.d1))return;
+      const x2=dates.includes(b.d2)?b.d2:dates[dates.length-1];
+      const col=b.ratio==null?"#7f8c8d":(b.ratio<0.8?"#2e9e6b":b.ratio>1.2?"#e05252":"#8b98a5");
+      vol.markArea.data.push([
+        {xAxis:b.d1,itemStyle:{color:col+"26",borderColor:col,borderWidth:1,borderType:"dashed"},
+         label:$("#showLabels").checked?{show:true,position:"insideTop",color:col,fontSize:10,
+               formatter:b.ratio==null?"量能":("量"+b.ratio.toFixed(2)+"×")}:{show:false}},
+        {xAxis:x2}]);
+    });
   }
   return series;
+}
+function windowMA(arr,n){
+  const out=new Array(arr.length).fill(null);let s=0;
+  for(let i=0;i<arr.length;i++){s+=arr[i];if(i>=n)s-=arr[i-n];if(i>=n-1)out[i]=s/n;}
+  return out;
+}
+function findFullIdx(dates,d){
+  for(let i=0;i<dates.length;i++){if(dates[i]>=d)return i;}
+  return -1;
+}
+// 每個 rect（箱體／收縮段／整理區）的均量 vs 之前 20 根均量
+function boxVolumeStats(kl,hit){
+  if(!hit||!hit.marks)return [];
+  const v=kl.v, mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0, out=[];
+  (hit.marks||[]).filter(m=>m.type==="rect"&&m.d1).forEach(m=>{
+    const i=findFullIdx(kl.dates,m.d1); if(i<0)return;
+    let j=findFullIdx(kl.dates,m.d2||""); if(j<0)j=kl.dates.length-1; if(j<i)j=i;
+    const win=v.slice(i,j+1), base=v.slice(Math.max(0,i-20),i);
+    const mw=mean(win), mb=mean(base);
+    if(!win.length)return;
+    out.push({label:m.label||"區間",d1:kl.dates[i],d2:kl.dates[j],bars:j-i+1,
+      avgVol:mw,baseAvg:mb,ratio:mb?mw/mb:null,
+      verdict:!mb?"無前段基準":(mw<mb*0.8?"量縮":mw>mb*1.2?"量增":"量大約持平")});
+  });
+  return out;
 }
 function zip4(o,h,l,c){const out=[];for(let i=0;i<o.length;i++)out.push([o[i],c[i],l[i],h[i]]);return out;}
 function nearestDateIdx(dates,d){ // 找 >= d 的第一根；d 早於窗口則用 0；晚於窗口回 -1
@@ -362,13 +487,13 @@ function pushMark(series,candle,mk,dates,dateSet,labels){
     if(i2<0&&mk.d2)return;
     candle.markLine.data.push([
       {coord:[dates[Math.max(0,i1)],mk.p],lineStyle:{color:col,type:dash?"dashed":"solid",width:1.4},
-       label:labels&&mk.label?{show:true,position:"insideStartTop",formatter:mk.label,color:col,fontSize:11}:{show:false}},
+       label:labels&&mk.label?{show:true,position:"insideStartTop",formatter:shortLabel(mk),color:col,fontSize:11}:{show:false}},
       {coord:[dates[i2<0?dates.length-1:i2],mk.p]}
     ]);
   }else if(mk.type==="vline"){
     const i=nearestDateIdx(dates,mk.d); if(i<0)return;
     candle.markLine.data.push({xAxis:dates[i],lineStyle:{color:col,type:"dotted",width:1.2},
-      label:labels&&mk.label?{show:true,formatter:mk.label,color:col,fontSize:10,position:"start"}:{show:false}});
+      label:labels&&mk.label?{show:true,formatter:shortLabel(mk),color:col,fontSize:10,position:"start"}:{show:false}});
   }else if(mk.type==="rect"){
     if(mk.p1==null||mk.p2==null)return;
     const i1=nearestDateIdx(dates,mk.d1), i2=nearestDateIdx(dates,mk.d2||dates[dates.length-1]);
@@ -376,7 +501,7 @@ function pushMark(series,candle,mk,dates,dateSet,labels){
     candle.markArea.data.push([
       {xAxis:dates[Math.max(0,i1)],yAxis:Math.min(mk.p1,mk.p2),
        itemStyle:{color:(col)+"22",borderColor:col,borderWidth:1,borderType:"solid"},
-       label:labels&&mk.label?{show:true,position:"insideTopLeft",color:col,fontSize:11,formatter:mk.label}:{show:false}},
+       label:labels&&mk.label?{show:true,position:"insideTopLeft",color:col,fontSize:11,formatter:shortLabel(mk)}:{show:false}},
       {xAxis:dates[i2],yAxis:Math.max(mk.p1,mk.p2)}
     ]);
   }else if(mk.type==="path"){
@@ -403,7 +528,7 @@ function pushMark(series,candle,mk,dates,dateSet,labels){
         ?[{value:[d,mk.p],symbolRotate:180}]
         :[[d,mk.p]],
       itemStyle:{color:col,borderColor:"#101418",borderWidth:1},
-      label:labels&&mk.label?{show:true,position:"top",formatter:mk.label,color:col,fontSize:11}:{show:false}});
+      label:labels&&mk.label?{show:true,position:"top",formatter:shortLabel(mk),color:col,fontSize:11}:{show:false}});
   }
 }
 function renderLegend(){
@@ -412,7 +537,9 @@ function renderLegend(){
     .map(([k,zh])=>`<span><i style="background:${COLORS[k]}"></i>${zh}</span>`).join("");
 }
 /* ---------------- detail card ---------------- */
-function renderDetail(h){
+const LAYER_ZH={fib:"0.618",sr:"支撐/壓力",struct:"形態框/結構",trade:"買賣點",
+                stop:"止損/目標",trigger:"突破/觸發",note:"日期註記"};
+function renderDetail(h,volStats){
   const d=$("#detail");
   if(!h){d.innerHTML='<span style="color:var(--muted)">點選表格某行查看日線與形態標記</span>';return;}
   const l=h.levels||{}, det=h.detail||{};
@@ -434,6 +561,16 @@ function renderDetail(h){
   if(det.intraday_30m_status)kv.push(["30m確認",det.intraday_30m_status+(det.intraday_30m_signal_time?" @ "+det.intraday_30m_signal_time:"")]);
   if(det.risk_flags)kv.push(["風險旗標",det.risk_flags]);
   const vcpLabel = det.feature_label;
+  const vs=(volStats||[]);
+  const volTbl=vs.length?`<div class="sub2"><b>箱體／整理段量能</b>
+      <table class="mini"><thead><tr><th>區間</th><th>根數</th><th>區間均量</th><th>前20根均量</th><th>倍數</th><th>判讀</th></tr></thead>
+      <tbody>${vs.map(b=>`<tr><td>${esc(b.d1)}→${esc(b.d2)}</td><td>${b.bars}</td>
+        <td>${b.avgVol?Math.round(b.avgVol).toLocaleString():"–"}</td>
+        <td>${b.baseAvg?Math.round(b.baseAvg).toLocaleString():"–"}</td>
+        <td style="color:${b.ratio==null?"var(--muted)":(b.ratio<0.8?"var(--up)":b.ratio>1.2?"var(--down)":"var(--muted)")}">${b.ratio==null?"–":b.ratio.toFixed(2)+"×"}</td>
+        <td>${esc(b.verdict||"")}</td></tr>`).join("")}</tbody></table></div>`:"";
+  const mkList=(h.marks||[]).length?`<div class="sub2"><b>標記（${h.marks.length} 個，圖上只顯示短名）</b>
+      <div class="mks">${h.marks.map(m=>`<span><i style="background:${COLORS[m.color]||COLORS.note}"></i>${esc(m.label||m.type)}<em>${LAYER_ZH[layerOf(m)]||""}</em></span>`).join("")}</div></div>`:"";
   d.innerHTML=`<div style="font-size:15px;font-weight:600;margin-bottom:4px">${esc(h.symbol)}
     <span style="color:var(--muted);font-weight:400">｜${esc(h.pattern)}｜信號日 ${(sigDate(h)||"").slice(0,10)}</span></div>
     <div class="kv">${kv.map(([k,v])=>`<span><b>${esc(k)}</b>${esc(v)}</span>`).join("")}</div>
@@ -441,7 +578,8 @@ function renderDetail(h){
     ${det.logic?`<div class="logic">${esc(det.logic)}</div>`:""}
     ${det.hit_levels?`<div class="flags">支撐共振：${esc(det.hit_levels)}（${det.hit_confluence??""} 線）</div>`:""}
     ${l.zone?`<div style="color:var(--muted)">${esc(l.zone)}</div>`:""}
-    ${det.zone?`<div style="color:var(--muted)">${esc(det.zone)}</div>`:""}`;
+    ${det.zone?`<div style="color:var(--muted)">${esc(det.zone)}</div>`:""}
+    ${volTbl}${mkList}`;
 }
 renderDetail(null);
 </script>

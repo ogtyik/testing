@@ -109,6 +109,32 @@ MAX_PULLBACKS = get_env_int("HERMES_VCP_MAX_PULLBACKS", _vcp.get("max_pullbacks"
 LAST_LOW_RECENCY = get_env_int("HERMES_VCP_LAST_LOW_RECENCY", _vcp.get("last_low_recency", 15))
 TIGHT_RANGE_MAX_PCT = get_env_float("HERMES_VCP_TIGHT_RANGE_MAX_PCT", _vcp.get("tight_range_max_pct", 7.0))
 
+# ---- 收縮段結構規則（port 新增；原倉無此過濾，詳見 config/vcp_params.yaml 註解）----
+# 規則 1 disjoint：第 n 段收縮的起點（swing high 根）必須在第 n-1 段終點（swing low 根）之後，
+#                  即 high_idx_n > low_idx_(n-1)；兩段时间上不重疊、依時間先後排列。
+# 規則 2 decreasing（帶幅度）：d_n <= min(d_(n-1) * CONTRACTION_DECREASE_FACTOR,
+#                  d_(n-1) - CONTRACTION_MIN_DECREASE_PP/100)，d 為回撤深度（小數）。
+#                  关掉開關則退回原倉的「d_n < d_(n-1) 即可」。
+REQUIRE_DISJOINT_CONTRACTIONS = str(_vcp.get("require_disjoint_contractions", True)).lower() not in ("false", "0", "no")
+REQUIRE_DECREASING_CONTRACTIONS = str(_vcp.get("require_decreasing_contractions", True)).lower() not in ("false", "0", "no")
+CONTRACTION_DECREASE_FACTOR = get_env_float("HERMES_VCP_CONTRACTION_DECREASE_FACTOR", _vcp.get("contraction_decrease_factor", 0.98))
+CONTRACTION_MIN_DECREASE_PP = get_env_float("HERMES_VCP_CONTRACTION_MIN_DECREASE_PP", _vcp.get("contraction_min_decrease_pp", 0.2))
+
+# 預設規則（production 走這條）
+CONTRACTION_RULES = {
+    "disjoint": REQUIRE_DISJOINT_CONTRACTIONS,
+    "decreasing_margin": REQUIRE_DECREASING_CONTRACTIONS,
+    "decrease_factor": CONTRACTION_DECREASE_FACTOR,
+    "min_decrease_pp": CONTRACTION_MIN_DECREASE_PP,
+}
+# 原倉規則（只供測試做逐欄 fidelity 比對用：低點容忍照舊、深度只要小一點點就算）
+RULES_LEGACY = {
+    "disjoint": False,
+    "decreasing_margin": False,
+    "decrease_factor": 1.0,
+    "min_decrease_pp": 0.0,
+}
+
 # 最後低點最小成交額（可配置，預設 1000 萬）
 LAST_LOW_MIN_DOLLAR_VOLUME = get_env_float("HERMES_VCP_LAST_LOW_MIN_DOLLAR_VOLUME", _vcp.get("last_low_min_dollar_volume", 10_000_000))
 
@@ -323,8 +349,104 @@ def _argmax_pos(series: pd.Series) -> int:
     return int(series.astype(float).idxmax())
 
 
-def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None):
-    """原 us_vcp_scan.py 行 206–486。判定/打分逐行照抄；新增日期擴充欄（標「port 新增」）。"""
+def _group_pullbacks_by_swing_high(cands: list) -> list:
+    """規則 1（disjoint）的收縮段切分。
+
+    原倉把「每個局部低點」配對「它之前最近的局部高點」，所以同一個 swing high 後面的多個
+    局部低點會各自成一段——兩段同一起點、後段把前段整段包住（實測 234 條命中裡 38 條有重疊框）。
+    但兩段之間沒有 swing high，代表中間沒有反彈，本質上是同一段回檔。
+
+    本函數把候選按 swing high 分組，一組只留「該段最深的那個低點」（同 high → 最低 low =
+    最大回撤；平低點取較後者），其餘丟掉。分組後的段天然依時間先後排列、且
+    high_idx_(n) > low_idx_(n-1)（段與段之間必定隔了一次 swing high），時間上不重疊。
+    """
+    grouped: dict[int, dict] = {}
+    for p in cands:
+        g = grouped.get(p['high_idx'])
+        if g is None or (p['low_price'], p['low_idx']) < (g['low_price'], g['low_idx']):
+            grouped[p['high_idx']] = p
+    return sorted(grouped.values(), key=lambda p: p['low_idx'])
+
+
+def _contraction_pair_ok(prev: dict, cur: dict, rules: dict, symbol: str = '', stderr_path: str = None):
+    """相鄰兩段收縮能不能排成同一組 VCP。回傳 (ok, reason)。
+
+    rules['disjoint']            規則 1：cur 的起點必須在 prev 的終點之後（時間不重疊）。
+                                 （候補已先用 _group_pullbacks_by_swing_high 切過，此處是保險 assertions。）
+    rules['decreasing_margin']   規則 2：深度要「遞減到位」；False 時退回原倉的 d_n < d_(n-1)。
+    低點容忍與低點間隔兩條規則照原倉不動。
+    """
+    # ---- 規則 1：收縮段時間上不重疊（先擋結構性錯誤，再比深度）----
+    if rules.get('disjoint') and cur['high_idx'] <= prev['low_idx']:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: contraction fail overlap (prev_low_idx={prev['low_idx']}, cur_high_idx={cur['high_idx']}, prev_high_idx={prev['high_idx']})")
+        return False, 'overlap'
+
+    # ---- 規則 2：深度遞減 ----
+    if rules.get('decreasing_margin'):
+        factor = float(rules.get('decrease_factor', 1.0))
+        min_pp = float(rules.get('min_decrease_pp', 0.0)) / 100.0
+        limit = min(prev['drawdown'] * factor, prev['drawdown'] - min_pp)
+        if cur['drawdown'] > limit + 1e-12:
+            if stderr_path:
+                append_log(stderr_path, f"DEBUG_VCP {symbol}: contraction fail dd_not_shrink (prev_dd={prev['drawdown']:.2%}, cur_dd={cur['drawdown']:.2%}, limit={limit:.2%}, factor={factor}, min_pp={min_pp:.4f})")
+            return False, 'dd_not_shrink'
+    else:
+        # 放寬：只要後波回撤 < 前波即可（factor=1.0, offset=0）
+        if cur['drawdown'] >= prev['drawdown']:
+            if stderr_path:
+                append_log(stderr_path, f"DEBUG_VCP {symbol}: contraction fail dd_not_decrease (prev_dd={prev['drawdown']:.2%}, cur_dd={cur['drawdown']:.2%})")
+            return False, 'dd_not_decrease'
+
+    # 低點容忍：low_price_tolerance=1.0 允許低點平齊或略微下探（原倉規則，未改）
+    if cur['low_price'] < prev['low_price'] * LOW_PRICE_TOLERANCE:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: contraction fail low_not_higher (prev_low={prev['low_price']:.2f}, cur_low={cur['low_price']:.2f}, tolerance={LOW_PRICE_TOLERANCE})")
+        return False, 'low_not_higher'
+
+    if cur['low_idx'] - prev['low_idx'] < MIN_BARS_BETWEEN_LOWS:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: contraction fail bars_between_lows (prev_idx={prev['low_idx']}, cur_idx={cur['low_idx']}, min={MIN_BARS_BETWEEN_LOWS})")
+        return False, 'bars_between_lows'
+
+    return True, ''
+
+
+def _search_best_contraction_sequence(pullbacks: list, recent_len: int, rules: dict,
+                                      symbol: str = '', stderr_path: str = None):
+    """在原倉的序列搜尋（MIN_PULLBACKS..MAX_PULLBACKS 的連續窗口 + 同 tie-break）裡，
+    用 `rules` 決定相鄰兩段是否可排；回傳選中的序列或 None。"""
+    best = None
+    max_len = min(MAX_PULLBACKS, len(pullbacks))
+    for seq_len in range(MIN_PULLBACKS, max_len + 1):
+        for start in range(0, len(pullbacks) - seq_len + 1):
+            seq = pullbacks[start:start + seq_len]
+            ok = True
+            reject = ''
+            for i in range(1, len(seq)):
+                ok, reject = _contraction_pair_ok(seq[i - 1], seq[i], rules, symbol, stderr_path)
+                if not ok:
+                    break
+            if not ok:
+                continue
+            last_low_idx = seq[-1]['low_idx']
+            if last_low_idx < recent_len - LAST_LOW_RECENCY:
+                if stderr_path:
+                    append_log(stderr_path, f"DEBUG_VCP {symbol}: last_low too old (idx={last_low_idx}, recency_limit={LAST_LOW_RECENCY}, recent_len={recent_len})")
+                continue
+            if best is None or (len(seq), seq[-1]['low_idx'], -seq[-1]['drawdown']) > (len(best), best[-1]['low_idx'], -best[-1]['drawdown']):
+                best = seq
+    return best
+
+
+def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: dict | None = None):
+    """原 us_vcp_scan.py 行 206–486。判定/打分逐行照抄；新增日期擴充欄（標「port 新增」）
+    與收縮段結構規則（規則 1 disjoint / 規則 2 帶幅度的深度遞減，見 config/vcp_params.yaml）。
+
+    rules=None → 用 CONTRACTION_RULES（config + HERMES_VCP_* 覆蓋，預設兩條都開）。
+    rules=RULES_LEGACY → 完全走原倉的相鄰段規則（tests/verify_vcp.py 逐欄比對用）。
+    """
+    rules = dict(CONTRACTION_RULES) if rules is None else rules
     df = _attach_date_col(df)
     df = df.dropna(subset=['Open', 'High', 'Low', 'Close', 'Volume']).reset_index(drop=True).copy()
     if len(df) < 180:
@@ -407,6 +529,7 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None):
             if stderr_path:
                 append_log(stderr_path, f"DEBUG_VCP {symbol}: pullback dd={dd:.2%} out of range [{MIN_DRAWDOWN:.0%},{MAX_DRAWDOWN:.0%}] (high_idx={hi}, low_idx={li})")
             continue
+        span = recent.iloc[hi:li + 1]
         pullbacks.append({
             'high_idx': hi,
             'low_idx': li,
@@ -414,48 +537,21 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None):
             'low_price': l_price,
             'drawdown': dd,
             'date': recent.iloc[li]['Date'],
+            # port 新增：該段區間內實際的高低極值（僅供画框/核對，深度仍用 swing high→low）
+            'seg_high': float(span['High'].astype(float).max()),
+            'seg_low': float(span['Low'].astype(float).min()),
+            'seg_bars': int(li - hi + 1),
         })
+
+    if rules.get('disjoint'):
+        pullbacks = _group_pullbacks_by_swing_high(pullbacks)
 
     if len(pullbacks) < MIN_PULLBACKS:
         if stderr_path:
             append_log(stderr_path, f"DEBUG_VCP {symbol}: pullbacks={len(pullbacks)} < MIN_PULLBACKS={MIN_PULLBACKS}")
         return None
 
-    best = None
-    max_len = min(MAX_PULLBACKS, len(pullbacks))
-    for seq_len in range(MIN_PULLBACKS, max_len + 1):
-        for start in range(0, len(pullbacks) - seq_len + 1):
-            seq = pullbacks[start:start + seq_len]
-            ok = True
-            for i in range(1, len(seq)):
-                prev = seq[i - 1]
-                cur = seq[i]
-                # 放寬：只要後波回撤 < 前波即可（factor=1.0, offset=0）
-                if cur['drawdown'] >= prev['drawdown']:
-                    if stderr_path:
-                        append_log(stderr_path, f"DEBUG_VCP {symbol}: contraction fail dd_not_decrease (prev_dd={prev['drawdown']:.2%}, cur_dd={cur['drawdown']:.2%})")
-                    ok = False
-                    break
-                # 低點容忍：low_price_tolerance=1.0 允許平齊或略微下探
-                if cur['low_price'] < prev['low_price'] * LOW_PRICE_TOLERANCE:
-                    if stderr_path:
-                        append_log(stderr_path, f"DEBUG_VCP {symbol}: contraction fail low_not_higher (prev_low={prev['low_price']:.2f}, cur_low={cur['low_price']:.2f}, tolerance={LOW_PRICE_TOLERANCE})")
-                    ok = False
-                    break
-                if cur['low_idx'] - prev['low_idx'] < MIN_BARS_BETWEEN_LOWS:
-                    if stderr_path:
-                        append_log(stderr_path, f"DEBUG_VCP {symbol}: contraction fail bars_between_lows (prev_idx={prev['low_idx']}, cur_idx={cur['low_idx']}, min={MIN_BARS_BETWEEN_LOWS})")
-                    ok = False
-                    break
-            if not ok:
-                continue
-            last_low_idx = seq[-1]['low_idx']
-            if last_low_idx < len(recent) - LAST_LOW_RECENCY:
-                if stderr_path:
-                    append_log(stderr_path, f"DEBUG_VCP {symbol}: last_low too old (idx={last_low_idx}, recency_limit={LAST_LOW_RECENCY}, recent_len={len(recent)})")
-                continue
-            if best is None or (len(seq), seq[-1]['low_idx'], -seq[-1]['drawdown']) > (len(best), best[-1]['low_idx'], -best[-1]['drawdown']):
-                best = seq
+    best = _search_best_contraction_sequence(pullbacks, len(recent), rules, symbol, stderr_path)
 
     if not best:
         if stderr_path:
@@ -587,12 +683,16 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None):
         append_log(stderr_path, f"DEBUG_VCP {symbol}: PASS stage={stage} score={score:.1f} contractions={len(best)} pivot={pivot:.2f} dist={distance_to_pivot_pct:.2f}% tight={tight_range_pct:.2f}% vol_dry={volume_dry}")
 
     # ---- port 新增：日期維度（内部 idx 全在原代碼裡，只是沒輸出）----
+    #      seg_high/seg_low/seg_bars 是本 port 再補的「該段自己的極值」，画框與核對用。
     contractions_dated = [{
         'start_date': _date_at(recent, p['high_idx']),
         'end_date': _date_at(recent, p['low_idx']),
         'high_price': round(float(p['high_price']), 4),
         'low_price': round(float(p['low_price']), 4),
         'depth_pct': round(float(p['drawdown']) * 100.0, 2),
+        'seg_high': round(float(p['seg_high']), 4),
+        'seg_low': round(float(p['seg_low']), 4),
+        'seg_bars': int(p['seg_bars']),
     } for p in best]
     pivot_pos = _argmax_pos(pivot_seg['High'])          # pivot_seg 保留 df 的位置索引
     pivot_date = _date_at(df, pivot_pos)
@@ -631,11 +731,19 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None):
         'tight_range_high': round(tight_high, 4),
         'as_of_date': _date_at(df, len(df) - 1),
         'last_contraction_low': contractions_dated[-1]['low_price'] if contractions_dated else None,
+        # ---- 本 port 新增：這筆命中套用的收縮段結構規則（核對/除錯用）----
+        'structure_rules': {
+            'require_disjoint_contractions': bool(rules.get('disjoint')),
+            'require_decreasing_contractions': bool(rules.get('decreasing_margin')),
+            'contraction_decrease_factor': float(rules.get('decrease_factor', 1.0)),
+            'contraction_min_decrease_pp': float(rules.get('min_decrease_pp', 0.0)),
+        },
     }
 
 
-def detect_cup_handle(symbol: str, df: pd.DataFrame, stderr_path: str = None):
-    """原 us_vcp_scan.py 行 488–759。判定/打分逐行照抄；新增日期擴充欄（標「port 新增」）。"""
+def detect_cup_handle(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: dict | None = None):
+    """原 us_vcp_scan.py 行 488–759。判定/打分逐行照抄；新增日期擴充欄（標「port 新增」）。
+    rules 只供 detect_vcp 的收縮段結構規則使用，杯柄無收縮段概念，此處收下不用。"""
     df = _attach_date_col(df)
     df = df.dropna(subset=['Open', 'High', 'Low', 'Close', 'Volume']).reset_index(drop=True).copy()
     if len(df) < 200:
@@ -933,11 +1041,12 @@ def detect_cup_handle(symbol: str, df: pd.DataFrame, stderr_path: str = None):
     }
 
 
-def detect_best_pattern(symbol: str, df: pd.DataFrame, stderr_path: str = None):
-    """原 us_vcp_scan.py 行 761–786，逐行照抄（兩邊都中 → pattern='BOTH' + matched_patterns）。"""
+def detect_best_pattern(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: dict | None = None):
+    """原 us_vcp_scan.py 行 761–786，逐行照抄（兩邊都中 → pattern='BOTH' + matched_patterns）。
+    rules 傳給 detect_vcp（收縮段結構規則）；None = 用 config 的預設（兩條規則都開）。"""
     candidates = []
     for detector in (detect_vcp, detect_cup_handle):
-        row = detector(symbol, df, stderr_path)
+        row = detector(symbol, df, stderr_path, rules)
         if row:
             candidates.append(row)
     if not candidates:
@@ -979,10 +1088,18 @@ def _build_marks(row: dict) -> list[dict]:
             if not c.get('start_date') or not c.get('end_date'):
                 continue
             depth = pcts[i] if i < len(pcts) else c.get('depth_pct')
+            # 框 = 這一段收縮自己的 swing high → swing low（不是從 first_high 累計到該段低點）
+            hi_p = c.get('high_price')
+            lo_p = c.get('low_price')
+            span = f"{c['start_date']}→{c['end_date']}"
+            if c.get('seg_bars'):
+                span += f"（{c['seg_bars']}日）"
             marks.append({
                 "type": "rect", "d1": c['start_date'], "d2": c['end_date'],
-                "p1": c['low_price'], "p2": c['high_price'],
-                "label": f"{i + 1}次收縮 {depth:.1f}%", "color": "structure",
+                "p1": lo_p, "p2": hi_p,
+                "label": (f"{i + 1}次收縮 {depth:.1f}%｜{span}｜"
+                          f"高 {hi_p:.2f} 低 {lo_p:.2f}"),
+                "color": "structure",
             })
         if pivot is not None and row.get('first_high_date'):
             marks.append({"type": "hline", "p": pivot, "d1": row['first_high_date'], "d2": None,
@@ -1077,15 +1194,18 @@ def _to_hit(symbol: str, row: dict) -> Hit:
 # CONTRACT §3 入口
 # ============================================================
 
-def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict | None = None) -> list[Hit]:
+def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict | None = None,
+                rules: dict | None = None) -> list[Hit]:
     """跑 detect_best_pattern → 依原 main() 的 quality_filter（min_score_by_stage）過濾
     → 回傳 Hit 列表（VCP/杯柄/BOTH 各最多一條；同股不會有多條）。
 
     cfg = scan_config.yaml 的 scanners.vcp 區段（enabled/pool/period/adjust）；
     形態判定與打分的參數一律取自 config/vcp_params.yaml + HERMES_VCP_* 環境覆蓋
     （與原 us_vcp_scan.py 的 load_config 一致），不用 cfg 覆蓋。
+    rules=None → 收縮段結構規則走 config 預設（disjoint + 帶幅度的深度遞減都開）；
+    測試要對原倉逐欄比對時傳 V.RULES_LEGACY（過濾前的原倉語意）。
     """
-    row = detect_best_pattern(symbol, df, None)
+    row = detect_best_pattern(symbol, df, None, rules)
     if not row:
         return []
     if QUALITY_FILTER_ENABLED:

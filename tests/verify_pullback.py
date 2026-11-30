@@ -16,7 +16,16 @@
      在同一份 pkl 幀上再跑原模組，逐欄 diff port 的 detail（全字段）。
   E. marks 統計 + 內部自洽（座標落在 frame 的高低/日期範圍內）。
 """
+
 from __future__ import annotations
+
+
+import sys as _sys
+for _s in (_sys.stdout, _sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
 
 import json
 import math
@@ -201,7 +210,8 @@ def main():
                         marks_bad.append(f"{sym} {k[1]} {mk.get('type')} {dkey}={v} 超出 {dmin}..{dmax}")
                 if mk.get("type") == "point" and "shape" not in mk:
                     marks_bad.append(f"{sym} {k[1]} point 缺 shape")
-            # 覆蓋率：CONTRACT §4 pullback 行要求每條命中都要有 兩腳 point + 雙底/雙頂 rect +
+            # 覆蓋率：CONTRACT §4 pullback 行要求每條命中都要有 兩腳 point + 突破前整理箱 rect
+            # （兩腳跨度>BOX_MAX_BARS 時拆前箱/後箱兩個 rect；帶寬<0.5% 時降級為「窄帶|…」hline 對）+
             # 4 條 vline + zone/fib/stop/target hline + chip 三線（有 chip 時）+ flat rect（有 flat 時）
             # + stage_top point + trigger point。
             det = h.get("detail") or {}
@@ -213,19 +223,20 @@ def main():
             marks_cov["vline"] += 1 if vls else 0
             marks_cov["rect"] += 1 if rcs else 0
             marks_cov["hline"] += 1 if hls else 0
+            narrow = any('窄帶|' in str(m.get('label', '')) for m in hls)
             if len(pts) < 4:      # 兩腳 + stage_top + trigger
                 marks_bad.append(f"{sym} {k[1]}: point 只有 {len(pts)} 個（應含兩腳+stage_top+trigger）")
             if len(vls) < 4:
                 marks_bad.append(f"{sym} {k[1]}: vline 只有 {len(vls)} 條（破底/翻回/破線/觸發）")
-            if len(rcs) < 1:
-                marks_bad.append(f"{sym} {k[1]}: 缺雙底/雙頂 rect")
+            if len(rcs) < 1 and not narrow:
+                marks_bad.append(f"{sym} {k[1]}: 缺整理箱 rect（亦無窄帶 hline 對）")
             if not any(m.get("color") == "trigger" for m in (h.get("marks") or [])):
                 marks_bad.append(f"{sym} {k[1]}: 缺 trigger 標記")
             for ck in ("chip_mid", "chip_top", "chip_lo"):
                 if det.get(ck) is not None and not any(
                         m.get("type") == "hline" and m.get("label") == ck for m in hls):
                     marks_bad.append(f"{sym} {k[1]}: 有 {ck} 但缺對應 hline")
-            if det.get("flat_lo") is not None and len(rcs) < 2:
+            if det.get("flat_lo") is not None and len(rcs) < 2 and not narrow:
                 marks_bad.append(f"{sym} {k[1]}: 有 flat 箱體但缺 rect")
 
         # F/G 門禁與 DatetimeIndex 路徑（只在第一隻上驗，省時間）

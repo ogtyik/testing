@@ -1,142 +1,124 @@
-# 美股板塊輪動簡報｜GitHub Actions 版
+# us-all-scanner — 美股形態掃描四合一 + Pages 看板
 
-每日由外部 cronjob 觸發 `workflow_dispatch`，在 GitHub Actions 抓行情、算相對強弱與量價信號、
-生文字版簡報，並推送到 Discord。排程刻意**不在** workflow 裡（`on:` 只有 `workflow_dispatch`），
-因為每日觸發由外部 cronjob 負責。
+把原本四個獨立倉的掃描器合併成一個倉庫、一次抓數、四個形態引擎，結果統一輸出到
+GitHub Pages 的互動看板（勾選形態、排行榜、日線 K 線帶形態標記）。
 
-## 流程
-
-```
-build-data        抓 OHLCV（Yahoo → Nasdaq → Stooq 降級鏈）
-                  → data/live_input.json（含 data_quality）
-render-publish    render_brief.py → brief.txt
-                  ai_analysis.py  → brief-final.txt（AI 第二意見，失敗自動降級）
-                  post_to_discord.py → Discord
-notify-failure    前面任一 job 失敗 → 發一條「本輪沒有簡報」的提醒
-```
-
-## 快速開始
-
-```bash
-# 本機跑一次（.cache 会把抓到的日線存 60 天，重複渲染不再打網路）
-python3 scripts/build_market_data.py --output data/live_input.json --cache-dir .cache
-python3 scripts/render_brief.py --input data/live_input.json --output output/brief.txt
-python3 scripts/ai_analysis.py --data data/live_input.json \
-        --brief output/brief.txt --output output/brief-final.txt   # 沒金鑰會原樣輸出
-pip install -r requirements-dev.txt && python -m pytest -q          # 24 個測試，不打網路
-```
-
-需要的 Secrets：
-
-| Secret | 用途 | 沒設定的結果 |
+| 引擎 | 原倉 | 形態 |
 |---|---|---|
-| `DISCORD_WEBHOOK_URL` | 推送簡報 | 不推送，但在行動頁摘要標明「未推送」 |
-| `NVIDIA_API_KEY` | AI 第二意見 | 自動降級，只出規則引擎簡報 |
+| `scanners/fake_breakout.py` | us-fake-breakout-scanner | 假突破確認（做空）／破底翻確認（做多） |
+| `scanners/pullback.py` | US-pullback-scanner (retest_scan) | 破底翻回踩提醒（做多）／破頂翻回抽（做空鏡像） |
+| `scanners/vcp.py` | VCP-Scanner | VCP 波動收縮／杯柄（含收縮次數與每次深度） |
+| `scanners/head_shoulder.py` | head-shoulder | 雙頂→破底翻→回調買點（+fallback）／雙底→假突破→回調賣點（+fallback） |
 
-## 目錄
+## 一次部署
 
-```
-config/assets.yaml       大類資產群、symbol → assetclass 對映
-config/sectors.yaml      核心/主題板塊定義、category、dedup_group（相關性去重保底分組）
-config/thresholds.yaml   所有門檻、來源鏈與時間預算、資金流向判定門檻
-scripts/providers.py     來源降級鏈 + 併發抓取 + 熔斷 + 時間預算 + 快取
-scripts/volume_analyzer.py  量價/OBV 計算（純計算，不做網路）
-scripts/build_market_data.py  抓取 → 相對強弱 → 資料品質 → live_input.json
-scripts/generate_narrative.py 規則引擎文案（headline / macro_headline / interpretation）
-scripts/render_brief.py  Jinja2 渲染文字版簡報
-scripts/ai_analysis.py   NVIDIA NIM 獨立第二意見（任何失敗都降級）
-scripts/post_to_discord.py  Discord webhook（embed / plain / file）
-templates/brief.j2       版面
-tests/                   24 個離線測試，守著修過的 bug 不回來
-```
+1. GitHub 新建空倉（例：`us-all-scanner`），把本目錄 push 上去（`git init && git add . && git commit && git remote add ... && git push -u origin main`）。
+2. 倉庫 **Settings → Pages → Build source 選 `GitHub Actions`**（workflow 已含 deploy 步驟，無需其他設定）。
+3. 股票池沿用兩份共享倉（public）：`ogtyik/data-share`（fake_breakout、VCP）與 `cybergpxsee/data-share`（pullback、head-shoulder），workflow 執行時自動 checkout 注入；倉庫內 `data/universe_a|b` 是原倉的離線備援。
+4. （選用）Secret `DISCORD_WEBHOOK_URL` 存在時會發精簡總榜。
 
-## 欄位口徑（重要）
+## 觸發掃描（你要的 cronjob 方式）
 
-| 欄位 | 意義 |
-|---|---|
-| 漲幅 | **相對 SPY** 的單日超額報酬 |
-| 絕對 | 該標的本身的單日漲跌 |
-| 5日 / 20日 | 相對 SPY 的 5 日／20 日超額報酬（**數字**） |
-| 短期 / 中期 | 狀態詞（見 `docs/status-glossary.md`） |
-| 連續性 | 連續**跑贏 SPY** 的天數，不是連續上漲 |
-
-廣度（幾升幾跌）一律用「絕對」計數；結構（誰領漲）用「相對」。舊版把兩者混用，
-所以出現過「防禦避險」標題旁邊印「核心板塊擴散（9升/2跌）」的自相矛盾。
-
-## 資料來源與降級
-
-`config/thresholds.yaml → sources`：
-
-- `order: [yahoo, nasdaq, stooq]`。本機實測：Nasdaq 單檔常要 8–11 秒且偶發 read timeout，
-  Yahoo 帶瀏覽器 UA 約 1 秒。
-- **Yahoo 需要瀏覽器 `User-Agent`**：用預設 UA 打 `query1.finance.yahoo.com/v8/finance/chart/SPY`
-  會回 **404**，帶 UA 回 200 與 64 根日線。「Yahoo 連不好」很多时候是表頭問題，不是斷線。
-- **HTTP 200 但沒有這個標的**（Nasdaq 對 `IBIT`/`HDRO`/`FIVG` 就是 `rows=0`）視為「來源缺檔」，
-  立刻換下一個來源，**不重試**；只有連線類錯誤才重試。
-- 某來源連續 `circuit_breaker_errors` 次連線失敗 → 熔斷，後續標的直接用備援來源。
-- 全域 `global_budget_seconds`（預設 360s）：超過就用已抓到的資料出報，缺的寫進 `data_quality`。
-  舊版 30s timeout × 3 次重試 × 47 檔的最壞情況會把整個 job 拖爆。
-- 跨來源時最後交易日可能不同（例如 Nasdaq 的 SPY 停在 11-25、Yahoo 的 IBIT 到 11-27）：
-  較新的來源會被截到基準日；落後基準超過 `cross_source_max_date_gap_days` 的標的會被排除。
-
-目前已知三個來源都拿不到的標的：`HDRO`（氫能）、`FIVG`（5G）、部分時段 `BOTZ`。
-它們會出現在簡報的「本次資料狀況」區塊，不會靜默消失。要嘛換標的，要嘛把它們從
-`config/assets.yaml` 移除。
-
-## 資料品質看得見
-
-`live_input.json` 的 `data_quality` 區塊 + 簡報開頭的「🧾 本次資料狀況」+ 行動頁的
-「📦 資料品質」摘要，會列出：缺檔、日期對齊排除、相關性去重移除、大類群缺少、
-預算跳過、抓取耗時、各來源使用了幾檔。
-
-`report_date` 距今超過 `report.max_report_age_days`（預設 4 天）時，build 会以退出碼 3 中止，
-避免休市日照樣生一份「看起來像今天」的簡報。真的要在休市日出報就加 `--allow-stale`。
-
-## AI 第二意見
-
-`ai_analysis.py` 把純數據（不含規則引擎結論、不含 `_` 開頭內部欄位）送給 NVIDIA NIM
-（OpenAI 相容介面、streaming、thinking）。三層防護：
-
-1. prompt 明確列出「數據裡沒有的東西」（均線、大盤點位、美債殖利率、VIX 現值、新聞事件），
-   並禁止引用；
-2. 輸出後做離線檢查，引用了未提供指標的行會被過濾掉並在 log 記錄（舊版只靠 prompt 一句
-   「不得編造」，結果還是寫出「SPY 5/20 日均線」「殖利率下行」這種無法驗證的內容）；
-3. 太短或全被濾掉 → 整個 AI 段落不插入，保留原簡報。
-
-未設 `NVIDIA_API_KEY` / 沒裝 openai / 連線失敗 / 401/402/403/404 / 限流 → 一律降級，
-退出碼 0，工作流不會紅燈；行動頁會標明「AI 第二意見本次未啟用」。
-
-## Discord
-
-`post_to_discord.py`，預設 `--mode embed`：
-
-- 舊版 `MAX_EMBEDS=10` 會**靜默丟掉**排不進去的區塊（11-25 那份簡報切出 17 個 section，
-  太空/國防、元宇宙、水資源、連續性、交易解讀、風險提示全部不見）。
-  現在超過 10 個 embed 會自動分成多則訊息，永不靜默截斷。
-- 表格段落保留 ```text 圍欄，在 Discord 裡是等寬字體，才不會歪掉。
-- webhook 從環境變數 `DISCORD_WEBHOOK_URL` 讀取，不放在命令列（避免 secret 進程序參數）。
-- 另有 `--mode file`（上傳完整文字檔）與 `--fail-note`（失敗提醒）。
-
-## 排程（外部 cronjob）
-
-workflow 本身不加 `on.schedule`。外部排程呼叫的方式（用 GitHub App/ PAT 皆可）：
+沒有排程，手動或外部 cron 觸發 `workflow_dispatch`：
 
 ```bash
-curl -X POST \
-  -H "Authorization: Bearer $GITHUB_TOKEN" \
+curl -s -X POST \
+  https://api.github.com/repos/<OWNER>/us-all-scanner/actions/workflows/scan.yml/dispatches \
+  -H "Authorization: Bearer <PAT（repo scope 即可）>" \
   -H "Accept: application/vnd.github+json" \
-  https://api.github.com/repos/<owner>/<repo>/actions/workflows/run-brief.yml/dispatches \
-  -d '{"ref":"main"}'
+  -d '{"ref":"main","inputs":{"run_mode":"full"}}'
 ```
 
-建議在美股收盘後、隔日亞洲盤前觸發（UTC 01:00–01:30，即台北 09:00–09:30 左右），
-避開來源當日資料尚未收盤的時段。GitHub 自己的 schedule 在高峰時段會延遲甚至跳過，
-用外部 cron 打 dispatch 反而比較可控 —— 這也正是現在的做法。
+Actions 页手动 Run 也可以，inputs：`run_mode`（full / smoke_200）、分片數（默認 18）、併發（6）、日線深度（2y）。
 
-## 已知限制
+## 看盤
 
-- 漲幅類數字全部是「相對 SPY」，不是絕對報酬；大盤整體漲跌要看「絕對」欄與廣度。
-- `VIXY` 是期貨 ETN，有展期損耗，只用它的變動方向，別用它的水準。
-- 相關性去重會移除高度共線的主題（例如 SOXX/SMH 相關性 0.99，留 20 日動能較強的一檔）；
-  `sectors.yaml` 的 `dedup_group` 保證同一子題材不會被全部移除。
-- 簡報與所有解讀僅反映相對表現與量價跡象，不構成投資建議。
+`https://<OWNER>.github.io/us-all-scanner/`（把 input `publish_pages` 轉 on，並先在 Settings → Pages → Build and deployment 選 `GitHub Actions`）
+
+不想發 Pages 時，run 結束的 artifact `us-all-scanner-<run_id>` 內有三種看法，**優先用第一個**：
+
+1. `site/board-standalone.html` — **單檔版，雙擊就能看**（資料以 zlib+base64 內嵌、前端 `DecompressionStream` 解壓，K 線也內嵌，不需要任何伺服器）。掃描完成後這個檔也會當附件发到 Discord（`post_to_discord.py --attach`；超過 9.5 MB 自動改傳 zip）。
+2. `site/start_board.bat` — 雙擊起本地伺服器並開瀏覽器（`combine.py` 每次都會產生）。
+3. `site/index.html` — 需要外部 `data/`，**直接雙擊會是空白頁**（瀏覽器在 `file://` 擋 `fetch()`），要搭配 `python -m http.server 8765 --directory site`。
+
+- 左側勾選要看哪幾種形態（大類＋子形態）、方向、流動性分帶、近 N 日、最低分數、代碼搜索。
+- 圖表上方「**圖層**」可單獨開關：0.618／支撐壓力線／形態框與雙頂雙底連線／回調買賣點／止損目標／突破觸發／日期註記；另有 MA200、20 日均量線、箱體量能著色三個開關。
+- 圖上只顯示短標籤，完整標記清單與數值列在詳情卡（含每個箱體的「區間高/低、跨 N 根、寬 x.x%」）。
+- **成交量區間**：20 日均量線＋與箱體/整理段對齊的虛線框；詳情卡列出每個箱體的「區間均量 / 前 20 根均量 / 倍數 / 量縮或量增」判讀（<0.8× 記量縮、>1.2× 記量增）。
+- 同一股被多個引擎命中時，圖上方 tab 切換。
+
+## 口徑（與原四倉的差異，重要）
+
+- **抓數只做一次**：每檔抓 2 年日線，各引擎按原深度切片（FB/HS 8mo、VCP 10mo、pullback 2y），不再 stage1/stage2 兩段抓。
+- **統一預設前復權**（修復原 FB/VCP/HS 不復權把除權當波動的問題）。要回到原口徑：`config/scan_config.yaml` 改 `adjust: raw` 或對單一引擎覆蓋。
+- 榜單規則沿用各引擎原門檻（pullback score≥80/conf≥2/SMA200回抽≤2；VCP 分階段最低分；FB/HS 無門檻），去重鍵修正為 `(engine, symbol, direction, pattern, 信號日)`，同股多空兩條不再互吃。
+- head-shoulder 原倉 bug 已修（`config` 可關）：主路徑雙頂間隔≥60 根時 `score += LONG_SPAN_BONUS` 引用未定義常數拋 NameError，該股被原流水線靜默丟棄；新流程預設在該處 +0 分並**保留該股**（不臆測獎金數值）。原 11-27 run 榜單全是 fallback 路徑與此缺陷有關。
+- head-shoulder 的 30 分鐘確認訊號目前只在詳情顯示歷史欄位，未於 CI 抓 30m（原 enrich 函數保留在模組內，需要的話可接回）。
+- nvidia 視覺 LLM 重打分、shelf/line 實驗掃描、Discord 圖卡未遷移。
+- **VCP 結構規則（偏離原倉，可關）**：`require_disjoint_contractions`（每段收縮必須從前一段低點之後的高點開始，同一個 swing high 後的多個低點先合併成一段只留最深）與 `require_decreasing_contractions`（第 n 段深度 `d_n ≤ min(d_(n-1)×contraction_decrease_factor, d_(n-1)−contraction_min_decrease_pp)`，預設 factor 0.98、min_pp 0.2，確保連 1 位小數顯示都嚴格遞減）。參數在 `config/vcp_params.yaml`，環境變數 `HERMES_VCP_CONTRACTION_DECREASE_FACTOR` / `HERMES_VCP_CONTRACTION_MIN_DECREASE_PP`（見 vcp.py 常數）可覆蓋；關掉即退回原倉語意。同一批 CI K 線複現：234 → 207 筆命中（重疊擋 17、遞減擋 9、兩條同開才擋 1），另 29 筆留榜但收縮序列被修正。
+- **箱體畫框規則**：`fake_breakout`/`pullback` 的箱體取「突破(破底)前整理段」的實際 High/Low 包絡，日期跨度上限 `box_max_bars`（預設 60 根，超出保留靠近信號日那段）；帶寬 `< box_min_width_pct`（預設 0.5%）時不画細長條，降級成 hline 窄帶對。`pullback` 的雙箱体兩腳超過 60 根時拆「前箱/後箱」。`head_shoulder` 的籌碼密集區框錨定真正推導窗（`chip_box_bars` 預設 30 根，從前是錯掛的 80 根窗）。全部可在 `config/scan_config.yaml` 的 `scanners.<name>` 覆蓋；命中判定與分數未動。
+- Windows 保留名（`CON`/`PRN`/`AUX`/`NUL`/`COM1-9`/`LPT1-9`）的 K 線檔寫成 `<sym>~.json`，前端自動 fallback（CI 在 Linux 不會出問題，但本機解壓會壞）。
+
+## 本機跑（可視化驗證用）
+
+```bash
+pip install -r requirements.txt
+python scanner_worker.py --symbols AAPL,EBAY,TSLA --out output/local/worker_99.json
+python combine.py --shards-dir output/local --out-dir site --web-dir web
+python -m http.server 8765 --directory site    # 開 http://127.0.0.1:8765
+```
+
+注意：Yahoo 對資料中心 IP 友好、對部分家寬 IP 會 429；本機被限流時用離線 pkl 驗證：
+`python scanner_worker.py --offline-pkl <shard_01_data.pkl> --symbols ... --out ...`
+
+## 測試
+
+四引擎移植驗證（離線，用原倉 Actions artifact 的 `shard_01_data.pkl`，與原 run 同一份數據，逐檔比對 port 前後命中與數值）：
+
+```bash
+python tests/verify_fake_breakout.py    # 154 檔 / 49 命中
+python tests/verify_pullback.py         # 241 檔 / 141 命中
+python tests/verify_vcp.py              # 309 檔 / 76 命中
+python tests/verify_head_shoulder.py    # 154 檔 / 32 命中
+```
+
+腳本預設原倉 artifact 解壓在本倉同層的 `..\extracted\<run-id>\`（路徑寫死在腳本頂部，可自行改）；這四個腳本不在 CI 跑，原倉數據也不進本倉。
+
+看板回歸（需 `cd tests/harness && npm i` 装 jsdom）：
+
+```bash
+python tests/make_fake_site.py                      # 產假數據到 site/
+python -m http.server 8765 --directory site         # 另開一個視窗
+cd tests/harness && node smoke.js                   # 假數據 13 項
+
+python -m http.server 8765 --directory site         # 真數據跑完掃描後
+cd tests/harness && node smoke2.js                  # 真數據 13 項
+```
+
+`smoke.js` 只對 `make_fake_site.py` 的假數據有效（會覆蓋 `site/data`，跑完請重新 `combine.py`）；`smoke2.js` 對真實掃描產物有效。
+
+單檔版與画框品質（改掃描器/前端後必跑）：
+
+```bash
+node smoke3.js site/board-standalone.html        # 單檔版：內嵌解壓、圖層開關、量能標線 16 項
+python tools/check_marks_quality.py site/data/results.json   # 細長條/過寬框/VCP 框重疊與非遞減 需全 0
+python tools/replay_from_site.py --site <舊site> --out output/replay --shards 6   # 用快取 K 線重跑四引擎（不抓網路）
+python combine.py --shards-dir output/replay/shards --out-dir site_new --web-dir web --stamp replay
+python tools/render_marks.py --site site_new --symbols RXO,OLLI,OSIS --out _scratch/chk  # matplotlib 畫出 marks 核對
+```
+
+`replay_from_site.py` 是開發/預覽路徑（股票池與流動性改由快取 K 線自己算），命中數只作 marks 比對參考，別拿來解讀榜單。
+
+Workflow 離線校驗（改完 yml 必跑，避免推上去後 dispatch 直接被拒）：
+
+```bash
+python tools/check_workflow.py          # YAML 結構 / 表達式 / step id 交叉檢查
+```
+
+## 疑難排解
+
+- Actions 頁點 Run workflow 出現「Workflow dispatch failed — Workflow could not be run」：這句是套殼訊息，真正原因只有 REST API 會回。跑 `python tools/gh_diag.py --owner <OWNER> --repo <REPO> --dispatch`（先 `$env:GH_PAT=...`）會打出倉庫可見性、分支、該分支上 scan.yml 的實際內容、Actions 權限、workflow 註冊狀態與 dispatch 的原始錯誤；失敗 run 用 `python tools/gh_run_log.py --owner … --repo … --run <號>` 看每个 step 的結論。
+- **真元凶（本專案踩過）**：`workflow_dispatch` 的選項鍵是 **`options`**，不是 `choices`。寫成 `choices` 時 GitHub 不報語法錯、workflow 狀態照常 active，只是把那個 input 的允許值清單留空 → 任何值都被拒 `422 Provided value '…' for input 'run_mode' not in the list of allowed values`，UI 只顯示上面那句套殼訊息。`tools/check_workflow.py` 現在會擋：`type: choice` 缺 `options`、`default` 不在 `options`、出現 `choices` 等未知鍵。
+- 另兩個小坑：表達式點取不能帶連字號（`${{ steps.x.outputs.page-url }}` 會被當減號 → `Unrecognized named-value: 'url'`；`actions/deploy-pages` 的輸出是底線 `page_url`）；用 API 打 dispatch 時 inputs 的值必須是**字串**（`"18"`，不是 `18`）。
+- Pages 步驟紅但掃描已成功：`Setup Pages` 失敗代表倉庫 Settings → Pages → Build and deployment 要選 `GitHub Actions`；不想發 Pages 就把 input `publish_pages` 關掉（預設 off），看板改從 run 的 artifact `us-all-scanner-<run_id>`（含 `site/`）下載，解壓後 `python -m http.server 8765 --directory site`。
+- `workflow_dispatch` 只認「下拉選的那個分支上存在的 workflow」。本倉本地分支是 `master`，推之前先 `git branch -M main`，或在下拉選 `master`。

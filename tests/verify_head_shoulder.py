@@ -17,7 +17,16 @@
 
 跑法:  cd us-all-scanner && python tests\\verify_head_shoulder.py
 """
+
 from __future__ import annotations
+
+
+import sys as _sys
+for _s in (_sys.stdout, _sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
 
 import importlib.util
 import json

@@ -132,6 +132,12 @@ FLAT_DEEP_RATIO = 0.70       # 破底後跌超過 區高×此比例 → 作廢
 DEEP_RECLAIM_BARS = 3        # 最低點後 N 根內站回則不算作廢
 FLAT_MIN_BARS = 20           # 樣本不足 N 根就不判橫向區
 
+# ---- 箱體幾何參數（2026-11-30：只影響畫出来的 marks，不改命中判定/分數；
+#      cfg（scan_config.yaml 的 scanners.pullback 段）可用
+#      box_max_bars / box_min_width_pct 覆蓋）----
+BOX_MAX_BARS = 60            # 單個箱體日數上限；兩腳跨度超標 → 拆前箱/後箱各自計上限
+BOX_MIN_WIDTH_PCT = 0.005    # 包絡帶寬 <0.5% → 不画長方形，改画 hline 窄帶對
+
 
 def get_list_filters():
     """榜單準入門檻（原 get_list_filters() 的三個值，改 dict 供 combine.py 套用）。"""
@@ -1292,9 +1298,66 @@ def _support_from_hit_levels(row: dict) -> list:
     return out
 
 
-def _build_marks(row: dict, d: pd.DataFrame, pos_of: dict) -> list:
+def _band_or_box(d: pd.DataFrame, a: int, b: int, lo: float, hi: float, lbl: str,
+                 min_width_pct: float = BOX_MIN_WIDTH_PCT) -> list:
+    """單箱輸出：帶寬夠 → rect（價格帶 = 區間 actual High/Low 包絡）；
+    帶寬 < min_width_pct（兩三根 K 線內的窄帶）→ 改画 hline 窄帶對，
+    label 保留原語義。兩者都附「區間高/低、跨 N 根、寬 x.x%」方便核對。"""
+    n = int(b) - int(a) + 1
+    mid = (lo + hi) / 2.0
+    w = (hi - lo) / mid * 100.0 if mid else 999.0
+    stats = f"區間高{hi:.2f}/低{lo:.2f}·跨{n}根·寬{w:.2f}%"
+    d1 = str(pd.Timestamp(d['Date'].iloc[a]).date())
+    d2 = str(pd.Timestamp(d['Date'].iloc[b]).date())
+    if w < float(min_width_pct):
+        return [{'type': 'hline', 'p': round(lo, 4), 'd1': d1, 'd2': d2,
+                 'label': f'窄帶|{lbl} {stats}', 'color': 'structure'},
+                {'type': 'hline', 'p': round(hi, 4), 'd1': d1, 'd2': d2,
+                 'label': f'窄帶|{lbl} {stats}', 'color': 'structure'}]
+    return [{'type': 'rect', 'd1': d1, 'd2': d2, 'p1': round(lo, 4), 'p2': round(hi, 4),
+             'label': f'{lbl} {stats}', 'color': 'structure'}]
+
+
+def _feet_boxes(d: pd.DataFrame, pos_of: dict, dt_left, dt_right, base_lbl: str,
+                box_max_bars: int = BOX_MAX_BARS,
+                box_min_width_pct: float = BOX_MIN_WIDTH_PCT) -> list:
+    """兩腳結構的箱體（舊畫法 = 兩腳價 min/max 的水平帶 × 兩腳全跨度，
+    兩腳相距 100+ 根時變成壓在整段走勢上的細長條）。
+      * 跨度 ≤ box_max_bars → 一個箱：日期 = 兩腳，價格帶 = 該段 actual High/Low 包絡；
+      * 跨度 > box_max_bars → 拆成前箱/後箱兩個各自合理的箱體：
+          前箱 = [左腳, 兩腳中點]（超 box_max_bars 時保留靠左腳一段），
+          後箱 = [兩腳中點, 右腳]（超 box_max_bars 時保留靠右腳一段），
+          各自用自己的 actual High/Low 包絡與日期；
+      * 任一箱包絡寬 < box_min_width_pct → 該箱改画 hline 窄帶對。"""
+    li = pos_of.get(str(dt_left))
+    lj = pos_of.get(str(dt_right))
+    if li is None or lj is None or lj <= li:
+        return []
+    max_bars = max(int(box_max_bars), 3)
+    if lj - li + 1 <= max_bars:
+        lo = float(np.nanmin(d['Low'].iloc[li:lj + 1]))
+        hi = float(np.nanmax(d['High'].iloc[li:lj + 1]))
+        return _band_or_box(d, li, lj, lo, hi, f'{base_lbl}（突破前整理）', box_min_width_pct)
+    mid = li + (lj - li) // 2
+    a0, a1 = li, min(mid, li + max_bars - 1)          # 前箱：靠左腳，不越中點
+    b0, b1 = max(mid, lj - max_bars + 1), lj          # 後箱：靠右腳，不越中點
+    out = []
+    for x0, x1, tag in ((a0, a1, '前箱'), (b0, b1, '後箱')):
+        if x1 <= x0:
+            continue
+        lo = float(np.nanmin(d['Low'].iloc[x0:x1 + 1]))
+        hi = float(np.nanmax(d['High'].iloc[x0:x1 + 1]))
+        out.extend(_band_or_box(d, x0, x1, lo, hi, f'{base_lbl}{tag}', box_min_width_pct))
+    return out
+
+
+def _build_marks(row: dict, d: pd.DataFrame, pos_of: dict,
+                 box_max_bars: int = BOX_MAX_BARS,
+                 box_min_width_pct: float = BOX_MIN_WIDTH_PCT) -> list:
     """图上標記（CONTRACT §4 pullback 行）。原 row 只有日期的點，價格從 frame 取：
-    做多取 Low（兩腳/觸發），做空鏡像取 High（那兩腳在真實口徑裡是頂）。"""
+    做多取 Low（兩腳/觸發），做空鏡像取 High（那兩腳在真實口徑裡是頂）。
+    「双底区/双顶区」舊 rect 已拆成突破前整理箱／前箱+後箱（見 _feet_boxes），
+    zone_low/zone_high 兩條 hline 保留原「區間上下沿」語義。"""
     short = row.get('direction') == '做空'
     foot_col = 'High' if short else 'Low'
     marks: list = []
@@ -1308,10 +1371,10 @@ def _build_marks(row: dict, d: pd.DataFrame, pos_of: dict) -> list:
         if p is not None:
             add({"type": "point", "d": str(dt), "p": p, "label": lbl,
                  "color": "structure", "shape": "dot"})
-    zl, zh = row.get('zone_low'), row.get('zone_high')
-    if bl and br and zl is not None and zh is not None:
-        add({"type": "rect", "d1": str(bl), "d2": str(br), "p1": float(zl), "p2": float(zh),
-             "label": "双顶区" if short else "双底区", "color": "structure"})
+    if bl and br:
+        for mk in _feet_boxes(d, pos_of, bl, br, '双顶区' if short else '双底区',
+                              box_max_bars, box_min_width_pct):
+            add(mk)
 
     for dt, lbl in ((row.get('break_date'), '破顶日' if short else '破底日'),
                     (row.get('reclaim_date'), '翻回日'),
@@ -1351,9 +1414,14 @@ def _build_marks(row: dict, d: pd.DataFrame, pos_of: dict) -> list:
                 f1 = str(pd.Timestamp(d['Date'].iloc[start]).date())
                 f2 = str(pd.Timestamp(d['Date'].iloc[end]).date())
         if f1 and f2:
+            _lo, _hi = float(row['flat_lo']), float(row['flat_hi'])
+            _mid = (_lo + _hi) / 2.0
             add({"type": "rect", "d1": f1, "d2": f2,
-                 "p1": float(row['flat_lo']), "p2": float(row['flat_hi']),
-                 "label": "箱体", "color": "structure"})
+                 "p1": _lo, "p2": _hi,
+                 "label": (f"箱体（破底前{FLAT_LOOKBACK}根横盘区） "
+                           f"區間高{_hi:.2f}/低{_lo:.2f}·跨{FLAT_LOOKBACK}根"
+                           f"·寬{(_hi - _lo) / _mid * 100:.2f}%" if _mid else "箱体"),
+                 "color": "structure"})
 
     stp, stp_dt = row.get('stage_top'), row.get('stage_top_date')
     if stp is not None and stp_dt:
@@ -1368,9 +1436,10 @@ def _build_marks(row: dict, d: pd.DataFrame, pos_of: dict) -> list:
     return marks
 
 
-def _to_hit(row: dict, d: pd.DataFrame, pos_of: dict) -> dict:
+def _to_hit(row: dict, d: pd.DataFrame, pos_of: dict, box_cfg=None) -> dict:
     """原 row（88 欄全集）→ 統一 Hit：detail 原樣保留 + levels + marks。"""
     detail = _json_safe(dict(row))
+    box_max_bars, box_min_width_pct = box_cfg or (BOX_MAX_BARS, BOX_MIN_WIDTH_PCT)
     levels = {
         "zone_low": row.get('zone_low'), "zone_high": row.get('zone_high'),
         "fib618": row.get('fib618'), "stop": row.get('stop'),
@@ -1402,7 +1471,7 @@ def _to_hit(row: dict, d: pd.DataFrame, pos_of: dict) -> dict:
         "pullback_date": row.get('pullback_date'),
         "price": row.get('price'),
         "levels": levels,
-        "marks": _build_marks(row, d, pos_of),
+        "marks": _build_marks(row, d, pos_of, box_max_bars, box_min_width_pct),
         "detail": detail,
     }
     if band:                      # 缺 recent_windows 時不寫 band，讓 scanner_worker 的
@@ -1440,15 +1509,18 @@ def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict) -> list:
     for i, dt in enumerate(d['Date']):
         pos_of[pd.Timestamp(dt).strftime('%Y-%m-%d')] = i   # 日期重複時取最後一次
 
+    box_cfg = (int(cfg.get('box_max_bars', BOX_MAX_BARS)),
+               float(cfg.get('box_min_width_pct', BOX_MIN_WIDTH_PCT)))
+
     hits: list = []
     r = scan_retest_long(symbol, d)
     if r:
         r['symbol'] = symbol
-        hits.append(_to_hit(r, d, pos_of))
+        hits.append(_to_hit(r, d, pos_of, box_cfg))
     if cfg.get('short_mirror', SHORT_MIRROR):
         # 做空鏡像：同一隻標的在翻轉 K 線上再跑一遍（獨立 try，做多行已落地）。
         r2 = scan_retest_short(symbol, d)
         if r2:
             r2['symbol'] = symbol
-            hits.append(_to_hit(r2, d, pos_of))
+            hits.append(_to_hit(r2, d, pos_of, box_cfg))
     return hits

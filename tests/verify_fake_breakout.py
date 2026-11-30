@@ -13,7 +13,16 @@ recent_windows 完全一致（float 1e-9 容差）；並打印 marks 統計與�
 
 跑法:  cd us-all-scanner && python tests\\verify_fake_breakout.py
 """
+
 from __future__ import annotations
+
+
+import sys as _sys
+for _s in (_sys.stdout, _sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
 
 import io as _io
 import importlib.util
@@ -227,7 +236,10 @@ def check_marks(hit, df, problems, ctx):
     counts = {}
     for m in marks:
         counts[m["type"]] = counts.get(m["type"], 0) + 1
-    need = {"point": 2, "path": 1, "rect": 1, "vline": 2, "hline": 3}
+    # 2026-11-30 箱體幾何重做：整理箱包絡寬 <0.5% 時不画 rect，改画「窄帶|…」
+    # 兩條 hline（保留原箱體語義）。有窄帶對時 rect 可不出現。
+    narrow = any("窄帶|" in str(m.get("label", "")) for m in marks)
+    need = {"point": 2, "path": 1, "rect": 0 if narrow else 1, "vline": 2, "hline": 3}
     for t, n in need.items():
         if counts.get(t, 0) < n:
             problems.append(f"{ctx} marks 缺 {t}（{counts.get(t, 0)}<{n}）")

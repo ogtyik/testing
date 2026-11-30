@@ -39,6 +39,26 @@ vcp:
   # 低點容忍度：設為 1.0，允許低點平齊或略微下探
   low_price_tolerance: 1.0
 
+  # ---------- 收縮段結構規則（本 port 新增；原倉無此過濾） ----------
+  # 規則 1（require_disjoint_contractions）：每一次收縮必須是「前一段反彈之後的另一段回檔」。
+  #   第 n 段的起點（swing high 那根）必須落在第 n-1 段的終點（swing low 那根）之後，
+  #   也就是 high_idx_n > low_idx_(n-1)；兩段在時間上不重疊、依時間先後排列。
+  #   原倉的收縮是「每個局部低點配對它之前最近的局部高點」，同一個高點会被兩段相鄰低點
+  #   共用 → 兩框同一起點、後框把前框整段包住（實測 234 條裡 38 條有此現象）。
+  # 規則 2（require_decreasing_contractions）：收縮深度必須層層遞減，而且要「遞減到位」。
+  #   設 d_n 為第 n 段深度%（(swing_high - swing_low)/swing_high*100），要求
+  #     d_n <= min( d_(n-1) * contraction_decrease_factor ,
+  #                d_(n-1) - contraction_min_decrease_pp )
+  #   即後一段至少要比前一段淺 2%（相對），同時至少淺 0.2 個百分點（絕對），取較嚴格者。
+  #   原因：原倉只要求 d_n < d_(n-1)，26.74% vs 26.71% 這種「四捨五入到 1 位後相等」的
+  #   假遞減也會過（NEU/SCHW/PBA 三條），畫出來兩段一樣深、不符合 VCP 的收窄語意。
+  #   关掉本開關會退回原倉的「只要小一點點就算」規則。
+  require_disjoint_contractions: true
+  require_decreasing_contractions: true
+  # 環境變量: HERMES_VCP_CONTRACTION_DECREASE_FACTOR / HERMES_VCP_CONTRACTION_MIN_DECREASE_PP
+  contraction_decrease_factor: 0.98
+  contraction_min_decrease_pp: 0.2
+
   # 兩次回撤低點之間的最小間隔（交易日）
   min_bars_between_lows: 5
 

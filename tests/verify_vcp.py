@@ -6,20 +6,37 @@
       final_output.json   = 同 worker 的原結果（results[]，19 欄記錄）
 
 檢查項目：
-  A. 命中集合一致：pkl 內每一檔，port 有無命中 == 原記錄有無命中。
-  B. 記錄欄位一致（abs tol 1e-9）：pattern / stage / pivot / price / score / contractions /
-     contraction_count / distance_to_pivot_pct / tight_range_pct_10d / feature_label /
-     volume_feature / last_pullback_date / breakout_date / avg_20d_dollar_volume_m /
-     matched_patterns / _sort_score / _sort_breakout_date / _sort_pullback_date。
+  A. 命中集合一致（過濾前，原倉語意）：pkl 內每一檔，port 用 `rules=V.RULES_LEGACY`
+     （= 原倉的相鄰收縮段規則：深度只要小一點點就算、收縮段可共用同一個 swing high）
+     有無命中 == 原記錄有無命中。
+  B. 記錄欄位一致（abs tol 1e-9，比對在「新結構過濾前」的 legacy 路徑上）：
+     pattern / stage / pivot / price / score / contractions / contraction_count /
+     distance_to_pivot_pct / tight_range_pct_10d / feature_label / volume_feature /
+     last_pullback_date / breakout_date / avg_20d_dollar_volume_m / matched_patterns /
+     _sort_score / _sort_breakout_date / _sort_pullback_date。
   C. 日期擴充欄自洽：start<=end、low<=high、日期都在 frame 範圍內、
      depth_pct ≈ contractions 序列、first_high_date == 第一個收縮 start_date、
      pivot_date 那根的 High == pivot、trigger_date == breakout_date or last_pullback_date。
   D. marks 自洽：日期在 frame 範圍內、rect p1<=p2、價位落在 frame 高低區間內；打印類型計數。
   E. 杯柄路徑 smoke：直接呼叫 detect_cup_handle，確認可跑不抛錯（原 run 杯柄 0 條）。
+  F. production 路徑（預設 rules = disjoint + 帶幅度的深度遞減）的結構不變式：
+     收縮段時間上不重疊且依時間先後排列（start_n > end_(n-1)）、深度嚴格遞減到位
+     （d_n <= min(d_(n-1)*factor, d_(n-1)-min_pp)）、收縮 rect 框數 == contraction_count、
+     框的 d1/d2/p1/p2 == 該段自己的起訖日與 swing 高低、label 帶日期跨度與高低價。
+  G. 新規則的單元級斷言：_group_pullbacks_by_swing_high 同 high 只留最深低點；
+     _contraction_pair_ok 擋重疊、擋「四捨五入後相等」的假遞減。
 
 跑法：python tests/verify_vcp.py [worker 數，預設 6]
 """
 from __future__ import annotations
+
+
+import sys as _sys
+for _s in (_sys.stdout, _sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
 
 import json
 import pickle
@@ -322,6 +339,120 @@ def check_marks(hit: dict, frame: pd.DataFrame, problems: list, sym: str, mark_c
             problems.append(f"{sym}: mark {t} 非法 color {m.get('color')}")
 
 
+# ---------------------------------------------------------------- F. production 路徑的結構不變式
+def check_structure(hit: dict, frame: pd.DataFrame, problems: list, sym: str, stats: dict):
+    """預設 rules（disjoint + 帶幅度的深度遞減）跑出來的命中必須滿足的結構條件。"""
+    det = hit['detail']
+    cds = det.get('contractions_dated') or []
+    cons = det.get('contractions') or []
+    n = det.get('contraction_count')
+    stats['strict_rows'] += 1
+    if not cds:
+        problems.append(f"{sym}: production 命中但 contractions_dated 空")
+        return
+    if not (len(cds) == len(cons) == n):
+        problems.append(f"{sym}: 段數不一致 dated={len(cds)} contractions={len(cons)} count={n}")
+
+    # 1) 收縮段依時間先後、彼此不重疊：第 n 段的起點必須晚於第 n-1 段的終點
+    for i in range(1, len(cds)):
+        if cds[i]['start_date'] <= cds[i - 1]['end_date']:
+            problems.append(f"{sym}: 收縮{i + 1} 起點 {cds[i]['start_date']} 未晚於收縮{i} 終點 "
+                            f"{cds[i - 1]['end_date']}（時間重疊）")
+
+    # 2) 深度必須「遞減到位」：d_n <= min(d_(n-1)*factor, d_(n-1)-min_pp)
+    ru = det.get('structure_rules') or {}
+    factor = ru.get('contraction_decrease_factor', V.CONTRACTION_DECREASE_FACTOR)
+    min_pp = ru.get('contraction_min_decrease_pp', V.CONTRACTION_MIN_DECREASE_PP)
+    if not ru.get('require_disjoint_contractions', True) or not ru.get('require_decreasing_contractions', True):
+        problems.append(f"{sym}: production 命中但規則開關被關掉 {ru}")
+    for i in range(1, len(cds)):
+        prev, cur = cds[i - 1]['depth_pct'], cds[i]['depth_pct']
+        limit = min(prev * factor, prev - min_pp)
+        if cur > limit + 1e-9:
+            problems.append(f"{sym}: 收縮{i + 1} 深度未遞減到位 {prev}→{cur}（上限 {limit:.2f}，"
+                            f"factor={factor} min_pp={min_pp}）")
+        if round(cur, 1) >= round(prev, 1):
+            problems.append(f"{sym}: 收縮{i + 1} 顯示深度未遞減 {round(prev, 1)}→{round(cur, 1)}")
+
+    # 3) 收縮 rect 框數 == contraction_count；框 = 該段自己的起訖日 + 高低；label 帶日期與高低價
+    rects = [m for m in (hit.get('marks') or [])
+             if m.get('type') == 'rect' and '次收縮' in (m.get('label') or '')]
+    if len(rects) != n:
+        problems.append(f"{sym}: 收縮 rect 框數 {len(rects)} != contraction_count {n}")
+    for i, (m, c) in enumerate(zip(rects, cds), start=1):
+        if m['d1'] != c['start_date'] or m['d2'] != c['end_date']:
+            problems.append(f"{sym}: 收縮框{i} 日期 {m['d1']}~{m['d2']} != 該段 {c['start_date']}~{c['end_date']}")
+        if abs(m['p1'] - c['low_price']) > 1e-9 or abs(m['p2'] - c['high_price']) > 1e-9:
+            problems.append(f"{sym}: 收縮框{i} 上下緣 {m['p1']}~{m['p2']} != 該段低高 "
+                            f"{c['low_price']}~{c['high_price']}")
+        lab = m.get('label') or ''
+        if c['start_date'] not in lab or c['end_date'] not in lab:
+            problems.append(f"{sym}: 收縮框{i} label 缺日期跨度：{lab}")
+        if f"{c['high_price']:.2f}" not in lab or f"{c['low_price']:.2f}" not in lab:
+            problems.append(f"{sym}: 收縮框{i} label 缺高低價：{lab}")
+    for i in range(1, len(rects)):
+        for j in range(i):
+            if rects[j]['d2'] >= rects[i]['d1']:
+                problems.append(f"{sym}: 收縮框{i + 1} 與框{j + 1} 重疊 "
+                                f"{rects[j]['d1']}~{rects[j]['d2']} / {rects[i]['d1']}~{rects[i]['d2']}")
+
+    # 4) 深度序列（1 位小數口徑）必須嚴格遞減
+    for i in range(1, len(cons)):
+        if cons[i] >= cons[i - 1]:
+            problems.append(f"{sym}: contractions 顯示值非嚴格遞減 {cons}")
+            break
+
+    # 5) 框的上下緣是該段自己的 swing 高低，必須落在該段區間內（不被段內極值超出）
+    for i, c in enumerate(cds, start=1):
+        if c['seg_high'] < c['high_price'] - 1e-9 or c['seg_low'] > c['low_price'] + 1e-9:
+            problems.append(f"{sym}: 收縮段{i} 段內極值 {c['seg_high']}/{c['seg_low']} 不含 swing 高低 "
+                            f"{c['high_price']}/{c['low_price']}")
+
+
+# ---------------------------------------------------------------- G. 新規則的單元級斷言
+def check_new_rule_units(problems: list, stats: dict):
+    """直接驗兩條新規則的接受/拒絕邊界（不用真實資料）。"""
+    def pb(hi, li, hp, lp):
+        dd = (hp - lp) / hp
+        return {'high_idx': hi, 'low_idx': li, 'high_price': hp, 'low_price': lp,
+                'drawdown': dd, 'seg_high': hp * 1.02, 'seg_low': lp * 0.98,
+                'seg_bars': li - hi + 1,
+                'date': pd.Timestamp('2026-01-01') + pd.Timedelta(days=int(li))}
+
+    # G1：同一個 swing high 後面的多個局部低點 → 只留最深那個（同 high 只成一段）
+    cands = [pb(10, 17, 100.0, 87.0), pb(10, 24, 100.0, 90.5), pb(30, 40, 104.0, 99.0)]
+    grouped = V._group_pullbacks_by_swing_high(cands)
+    stats['unit_group'] = [(g['high_idx'], g['low_idx'], round(g['drawdown'] * 100, 2)) for g in grouped]
+    if [(g['high_idx'], g['low_idx']) for g in grouped] != [(10, 17), (30, 40)]:
+        problems.append(f"G1: _group_pullbacks_by_swing_high 切分異常 {stats['unit_group']}")
+    elif grouped[1]['high_idx'] <= grouped[0]['low_idx']:
+        problems.append("G1: 分組後的段仍然時間重疊")
+
+    rules = dict(V.CONTRACTION_RULES)
+    # G2：cur 的 high 沒在 prev 的 low 之後（同 high 共用）→ 規則 1 擋
+    ok, why = V._contraction_pair_ok(pb(10, 20, 100.0, 87.0), pb(10, 26, 100.0, 90.0), rules)
+    if ok or why != 'overlap':
+        problems.append(f"G2: 重疊段未被規則 1 擋掉 (ok={ok}, why={why})")
+
+    # G3：深度只差 0.07 個百分點（四捨五入後都是 26.7）→ 規則 2 擋
+    a, b = pb(10, 20, 100.0, 73.3), pb(30, 40, 104.0, 76.3)
+    stats['unit_pair_g3'] = (round(a['drawdown'] * 100, 2), round(b['drawdown'] * 100, 2))
+    ok, why = V._contraction_pair_ok(a, b, rules)
+    if ok or why != 'dd_not_shrink':
+        problems.append(f"G3: 假遞減 {stats['unit_pair_g3']} 未被規則 2 擋掉 (ok={ok}, why={why})")
+
+    # G4：真收窄（26.70% → 24.04%）且不重疊 → 放行
+    ok, why = V._contraction_pair_ok(pb(10, 20, 100.0, 73.3), pb(30, 40, 104.0, 79.0), rules)
+    if not ok:
+        problems.append(f"G4: 合法收窄段被誤擋 (why={why})")
+
+    # G5：同兩例在 legacy 規則下都要放行（證明差異來自新規則，不是別的閘門）
+    ok_ov, _ = V._contraction_pair_ok(pb(10, 20, 100.0, 87.0), pb(10, 26, 100.0, 90.0), V.RULES_LEGACY)
+    ok_fake, _ = V._contraction_pair_ok(a, b, V.RULES_LEGACY)
+    if not (ok_ov and ok_fake):
+        problems.append(f"G5: legacy 規則未放行對照例 (overlap={ok_ov}, fake_decrease={ok_fake})")
+
+
 # ---------------------------------------------------------------- 附加自測（原 run 沒有杯柄命中，補兩條）
 def as_index_frame(frame: pd.DataFrame) -> pd.DataFrame:
     """把原 pkl 的 'Date' 欄形式改成 CONTRACT §3 的 DatetimeIndex 形式。"""
@@ -439,8 +570,12 @@ def main():
              "cup_hits_direct": 0, "cup_errors": 0, "bars_min": 10**9, "bars_max": 0,
              "parity_checked": 0, "parity_ok": 0, "cup_selftest": None,
              "cup_selftest_best": None, "cup_selftest_matched": [],
-             "sample_vcp_row": None, "both_marks": None}
+             "sample_vcp_row": None, "both_marks": None,
+             # ---- 收縮段結構規則（本 port 新增）----
+             "strict_hits": 0, "strict_rows": 0, "strict_dropped": [], "strict_added": [],
+             "strict_seg_total": 0, "unit_group": None, "unit_pair_g3": None}
     mark_counts: dict[str, int] = {}
+    legacy_mark_counts: dict[str, int] = {}
     stage_counts: dict[str, int] = {}
 
     for wi in range(1, n_workers + 1):
@@ -470,33 +605,55 @@ def main():
                 stats['cup_errors'] += 1
                 problems.append(f"{sym}: detect_cup_handle 抛錯 {exc!r}")
 
+            # A/B. 對原倉逐欄比對：用 legacy 規則（= 原倉的相鄰收縮段規則，新結構過濾前）
+            leg_hits = V.scan_symbol(sym, frame, None, V.RULES_LEGACY)
+            # F. production 路徑：預設 rules（disjoint + 帶幅度的深度遞減）
             hits = V.scan_symbol(sym, frame, None)
-            # F. 同一份資料改成 CONTRACT §3 的 DatetimeIndex 形式，結果必須完全相同
+            stats['strict_hits'] += len(hits)
+            if leg_hits and not hits:
+                stats['strict_dropped'].append(sym)
+            if hits and not leg_hits:
+                stats['strict_added'].append(sym)
+            # G. 同一份資料改成 CONTRACT §3 的 DatetimeIndex 形式，兩條路的結果都必須完全相同
             stats['parity_checked'] += 1
             try:
+                leg_idx = V.scan_symbol(sym, as_index_frame(frame), None, V.RULES_LEGACY)
                 hits_idx = V.scan_symbol(sym, as_index_frame(frame), None)
-                a = json.dumps([h['detail'] for h in hits], sort_keys=True, default=str)
-                b = json.dumps([h['detail'] for h in hits_idx], sort_keys=True, default=str)
-                if a == b:
+                ja = json.dumps([h['detail'] for h in leg_hits], sort_keys=True, default=str)
+                jb = json.dumps([h['detail'] for h in leg_idx], sort_keys=True, default=str)
+                jc = json.dumps([h['detail'] for h in hits], sort_keys=True, default=str)
+                jd = json.dumps([h['detail'] for h in hits_idx], sort_keys=True, default=str)
+                if ja == jb and jc == jd:
                     stats['parity_ok'] += 1
                 else:
-                    problems.append(f"{sym}: DatetimeIndex 輸入與 'Date' 欄輸入結果不一致")
+                    problems.append(f"{sym}: DatetimeIndex 輸入與 'Date' 欄輸入結果不一致 "
+                                    f"(legacy={ja == jb} production={jc == jd})")
             except Exception as exc:
                 problems.append(f"{sym}: DatetimeIndex 輸入抛錯 {exc!r}")
+
+            # F. production 路徑（預設規則）：結構不變式 + marks 自洽（與原記錄有無命中無關）
+            if hits:
+                phit = hits[0]
+                pdet = phit['detail']
+                if not stats.get('sample_vcp_row') and pdet.get('contractions_dated'):
+                    stats['sample_vcp_row'] = pdet
+                stats['strict_seg_total'] += len(pdet.get('contractions_dated') or [])
+                check_dates(pdet, frame, problems, sym)
+                check_marks(phit, frame, problems, sym, mark_counts)
+                check_structure(phit, frame, problems, sym, stats)
+
             orig = by_yahoo.get(sym)
-            if orig is None and hits:
-                problems.append(f"{sym}: port 命中 {len(hits)} 條，但原記錄無此檔")
+            if orig is None and leg_hits:
+                problems.append(f"{sym}: port(legacy) 命中 {len(leg_hits)} 條，但原記錄無此檔")
                 continue
-            if orig is not None and not hits:
-                problems.append(f"{sym}: 原記錄有（pattern={orig['pattern']} stage={orig['stage']}），port 未命中")
+            if orig is not None and not leg_hits:
+                problems.append(f"{sym}: 原記錄有（pattern={orig['pattern']} stage={orig['stage']}），port(legacy) 未命中")
                 continue
             if not orig:
                 continue
-            stats['port_hits'] += len(hits)
-            hit = hits[0]
+            stats['port_hits'] += len(leg_hits)
+            hit = leg_hits[0]
             det = hit['detail']
-            if not stats.get('sample_vcp_row') and det.get('contractions_dated'):
-                stats['sample_vcp_row'] = det
             stage_counts[det.get('stage')] = stage_counts.get(det.get('stage'), 0) + 1
             pat = det.get('pattern')
             if pat == 'VCP':
@@ -539,13 +696,16 @@ def main():
             if hit.get('trigger_date') != expect_trig:
                 problems.append(f"{sym}: trigger_date={hit.get('trigger_date')} != {expect_trig}")
             check_dates(det, frame, problems, sym)
-            check_marks(hit, frame, problems, sym, mark_counts)
+            check_marks(hit, frame, problems, sym, legacy_mark_counts)
 
     # 杯柄自測（原 run 杯柄 0 條 → 用人造杯柄驗 date/marks 那條路）
     check_cup_selftest(problems, mark_counts, stats)
     # BOTH 行 marks 合成（真實 VCP 行 + 人造杯柄行）
     check_both_marks_composition(stats.get('sample_vcp_row'), stats.get('cup_selftest'),
                                  problems, mark_counts, stats)
+
+    # G. 新規則的單元級斷言（重疊 / 假遞減 / 合法收窄 / legacy 對照）
+    check_new_rule_units(problems, stats)
 
     # 報告
     print("=" * 74)
@@ -568,6 +728,20 @@ def main():
           f"pattern={stats['cup_selftest_best']} matched={stats['cup_selftest_matched']} "
           f"stage={(stats['cup_selftest'] or {}).get('stage')} 柄 {(stats['cup_selftest'] or {}).get('handle_days')} 天")
     print(f"DatetimeIndex 輸入對齊: {stats['parity_ok']}/{stats['parity_checked']} 檔結果與 'Date' 欄輸入完全相同")
+    print(f"收縮段結構規則(預設)   : disjoint={V.CONTRACTION_RULES['disjoint']} "
+          f"decreasing={V.CONTRACTION_RULES['decreasing_margin']} "
+          f"factor={V.CONTRACTION_DECREASE_FACTOR} min_pp={V.CONTRACTION_MIN_DECREASE_PP}")
+    print(f"命中數 原倉規則→預設   : {stats['port_hits']} → {stats['strict_hits']} "
+          f"(擋掉 {len(stats['strict_dropped'])} 檔、新增 {len(stats['strict_added'])} 檔；"
+          f"預設路徑收縮段共 {stats['strict_seg_total']} 段)")
+    if stats['strict_dropped']:
+        print(f"  被新規則擋掉          : {', '.join(stats['strict_dropped'][:20])}"
+              f"{' ...' if len(stats['strict_dropped']) > 20 else ''}")
+    if stats['strict_added']:
+        print(f"  新規則才命中          : {', '.join(stats['strict_added'])}")
+    print(f"  規則單元斷言          : 分組={stats['unit_group']} 假遞減例={stats['unit_pair_g3']}")
+    print(f"  legacy 路徑 marks     : {sum(legacy_mark_counts.values())} "
+          + " ".join(f"{k}={legacy_mark_counts.get(k, 0)}" for k in ('rect', 'hline', 'vline', 'point', 'path')))
     print(f"BOTH 行 marks 合成    : {stats['both_marks']}")
     total_marks = sum(mark_counts.values())
     print(f"marks 總數           : {total_marks}")
@@ -579,7 +753,8 @@ def main():
         for p in problems[:60]:
             print("  -", p)
         return 1
-    print("[PASS] port 記錄與原 run 逐欄一致（tol 1e-9）、日期擴充欄自洽、marks 自洽。")
+    print("[PASS] port(legacy 規則) 記錄與原 run 逐欄一致（tol 1e-9，比對在新結構過濾前）；"
+          "production 路徑收縮段不重疊、深度遞減到位、框數==contraction_count；日期擴充欄與 marks 自洽。")
     return 0
 
 

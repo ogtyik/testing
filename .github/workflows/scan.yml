@@ -8,7 +8,7 @@ on:
       run_mode:
         description: "full = 全股票池；smoke_200 = 只掃 200 檔快速驗證"
         type: choice
-        choices: [full, smoke_200]
+        options: [full, smoke_200]
         default: full
       universe_shards:
         description: "universe 分片數"
@@ -24,8 +24,14 @@ on:
         default: "2y"
       post_discord:
         description: "完成後發 Discord webhook（secret DISCORD_WEBHOOK_URL）"
-        type: bool
-        default: true
+        type: choice
+        options: [off, on]
+        default: off
+      publish_pages:
+        description: "發到 GitHub Pages（要先在 Settings→Pages 選 GitHub Actions；off 則看板走 artifact 下載）"
+        type: choice
+        options: [off, on]
+        default: off
 
 permissions:
   contents: read
@@ -40,9 +46,8 @@ jobs:
   scan:
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    # 要讓 run 連結到 Pages 環境可在這裡加 environment: {name: github-pages,
+    # url: ${{ steps.deployment.outputs.page_url }}；私倉未開 Pages 時留空比較稳
     steps:
       - uses: actions/checkout@v4
 
@@ -85,7 +90,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: us-all-scanner-${{ github.run_id }}
-          path: output/
+          path: |
+            output/
+            site/
+            reports/
           retention-days: 14
           if-no-files-found: warn
 
@@ -95,24 +103,27 @@ jobs:
           SITE=site/data/results.json; [ -f "$SITE" ] && du -h "$SITE" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Post to Discord (optional)
-        if: ${{ inputs.post_discord }}
+        if: ${{ inputs.post_discord == 'on' }}
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: |
           if [ -n "$DISCORD_WEBHOOK_URL" ] && [ -f reports/combined_top.md ]; then
-            python scripts/post_to_discord.py reports/combined_top.md || true
+            python scripts/post_to_discord.py reports/combined_top.md --attach site/board-standalone.html || true
           else
             echo "skip discord (no webhook or report)"
           fi
 
       - name: Setup Pages
+        if: ${{ inputs.publish_pages == 'on' }}
         uses: actions/configure-pages@v4
 
       - name: Upload Pages artifact
+        if: ${{ inputs.publish_pages == 'on' }}
         uses: actions/upload-pages-artifact@v3
         with:
           path: site/
 
       - name: Deploy to GitHub Pages
+        if: ${{ inputs.publish_pages == 'on' }}
         id: deployment
         uses: actions/deploy-pages@v4

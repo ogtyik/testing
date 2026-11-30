@@ -35,6 +35,12 @@ BREAK_MAG_MAX = 0.08
 DOUBLE_STRUCTURE_PCT_MAX = 0.03
 CONFIRM_RECENT_BARS = 30
 
+# ---- 箱體幾何參數（2026-11-30：只影響畫出来的 marks，不改命中判定/分數；
+#      cfg（scan_config.yaml 的 scanners.fake_breakout 段）可用
+#      box_max_bars / box_min_width_pct 覆蓋）----
+BOX_MAX_BARS = 60            # 箱體日數上限（以靠近突破/破底日的腳為準往回含）
+BOX_MIN_WIDTH_PCT = 0.005    # 包絡帶寬 <0.5% → 不画長方形，改画 hline 窄帶對
+
 
 def get_list_filters() -> dict:
     """榜單門檻沿用原倉：主掃描段無門檻（分帶/榜單在 combine），回 {}。"""
@@ -473,26 +479,74 @@ def _d(df, idx) -> str:
     return pd.Timestamp(df.index[idx]).strftime('%Y-%m-%d')
 
 
-def _build_marks(df, mi, direction, fib618):
-    """CONTRACT §4 fake_breakout：兩腳 point + 連線 path、雙頂/雙底區 rect、
-    突破(破底)日 vline、收復/跌回水準 hline、fib618 hline、確認日 vline。"""
+def _box_envelope(df, a, b):
+    """[a, b]（含端點，位置索引）內實際 High/Low 的包絡 (lo, hi)。"""
+    lo = float(df['Low'].iloc[a:b + 1].min())
+    hi = float(df['High'].iloc[a:b + 1].max())
+    return lo, hi
+
+
+def _box_width_pct(lo, hi):
+    mid = (lo + hi) / 2.0
+    return (hi - lo) / mid * 100.0 if mid else 999.0
+
+
+def _consolidation_marks(df, mi, box_lbl, band_lbl,
+                         box_max_bars=BOX_MAX_BARS,
+                         box_min_width_pct=BOX_MIN_WIDTH_PCT):
+    """取代舊「兩腳等高線帶 × 兩腳全跨度」細長條 rect。
+    新箱體 = 突破/破底前的實際整理段落：
+      * 日期段 [foot1_idx, foot2_idx]（結構兩腳即整理段），跨度超過
+        box_max_bars 根時從左端截斷，保留靠近突破日的一段；
+      * 價格帶 = 該段 actual High/Low 包絡（不是兩腳突破水準的 min/max）；
+      * 包絡寬 < box_min_width_pct（本来就是兩三根 K 線內的窄帶）→ 不画
+        長方形壓在走勢上，改画 hline 窄帶對（label 保留原箱體語義）；
+      * label 一律附「區間高/低、跨 N 根、寬 x.x%」方便核對。"""
+    a, b = sorted((int(mi['foot1_idx']), int(mi['foot2_idx'])))
+    a = max(a, b - max(int(box_max_bars), 3) + 1)
+    lo, hi = _box_envelope(df, a, b)
+    n = b - a + 1
+    w = _box_width_pct(lo, hi)
+    stats = f"區間高{hi:.2f}/低{lo:.2f}·跨{n}根·寬{w:.2f}%"
+    if w < float(box_min_width_pct):
+        return [
+            {'type': 'hline', 'p': round(lo, 2), 'd1': _d(df, a), 'd2': _d(df, b),
+             'label': f'窄帶|{band_lbl} {stats}', 'color': 'structure'},
+            {'type': 'hline', 'p': round(hi, 2), 'd1': _d(df, a), 'd2': _d(df, b),
+             'label': f'窄帶|{band_lbl} {stats}', 'color': 'structure'},
+        ]
+    return [{'type': 'rect', 'd1': _d(df, a), 'd2': _d(df, b),
+             'p1': round(lo, 2), 'p2': round(hi, 2),
+             'label': f'{box_lbl} {stats}', 'color': 'structure'}]
+
+
+def _build_marks(df, mi, direction, fib618,
+                 box_max_bars=BOX_MAX_BARS, box_min_width_pct=BOX_MIN_WIDTH_PCT):
+    """CONTRACT §4 fake_breakout：兩腳 point + 連線 path、突破前整理箱 rect
+    （舊「雙底區／原阻力區」等高細長條已換成 High/Low 包絡箱，見
+    _consolidation_marks）、突破(破底)日 vline、收復/跌回水準 hline、
+    fib618 hline、確認日 vline。"""
     d1, d2 = _d(df, mi['foot1_idx']), _d(df, mi['foot2_idx'])
     p1, p2 = float(mi['p1']), float(mi['p2'])
     zl, zh = float(mi['zone_low']), float(mi['zone_high'])
     if direction == '做多':
-        foot_lbl1, foot_lbl2, leg_lbl, rect_lbl = '底1', '底2', '雙底兩腳', '雙底區'
+        foot_lbl1, foot_lbl2, leg_lbl = '底1', '底2', '雙底兩腳'
+        box_lbl, band_lbl = '破底前箱體（雙底整理區）', '雙底區'
         ev_lbl, lvl_lbls = '破底日', ('收復水準（前一日K線下沿）', '前一日K線上沿')
         lvl_colors = ('support', 'resist')
     else:
-        foot_lbl1, foot_lbl2, leg_lbl, rect_lbl = '頂1', '頂2', '雙頂兩腳', '原阻力區（突破區）'
+        foot_lbl1, foot_lbl2, leg_lbl = '頂1', '頂2', '雙頂兩腳'
+        box_lbl, band_lbl = '突破前箱體（雙頂整理區）', '原阻力區（突破區）'
         ev_lbl, lvl_lbls = '突破日', ('跌回水準（原阻力區下沿）', '原阻力區上沿')
         lvl_colors = ('support', 'resist')
-    return [
+    marks = [
         {'type': 'point', 'd': d1, 'p': round(p1, 2), 'label': foot_lbl1, 'color': 'structure', 'shape': 'dot'},
         {'type': 'point', 'd': d2, 'p': round(p2, 2), 'label': foot_lbl2, 'color': 'structure', 'shape': 'dot'},
         {'type': 'path', 'pts': [[d1, round(p1, 2)], [d2, round(p2, 2)]], 'label': leg_lbl, 'color': 'structure'},
-        {'type': 'rect', 'd1': d1, 'd2': d2, 'p1': round(min(p1, p2), 2), 'p2': round(max(p1, p2), 2),
-         'label': rect_lbl, 'color': 'structure'},
+    ]
+    marks += _consolidation_marks(df, mi, box_lbl, band_lbl,
+                                  box_max_bars, box_min_width_pct)
+    marks += [
         {'type': 'vline', 'd': _d(df, mi['event_idx']), 'label': ev_lbl, 'color': 'trigger'},
         {'type': 'hline', 'p': round(zl, 2), 'd1': _d(df, mi['event_idx']), 'd2': None,
          'label': lvl_lbls[0], 'color': lvl_colors[0]},
@@ -502,11 +556,13 @@ def _build_marks(df, mi, direction, fib618):
          'label': 'fib618', 'color': 'fib'},
         {'type': 'vline', 'd': _d(df, mi['confirm_idx']), 'label': '確認日', 'color': 'note'},
     ]
+    return marks
 
 
-def _to_hit(symbol, r, df):
+def _to_hit(symbol, r, df, box_cfg=None):
     """把原 make_result 記錄包裝成 CONTRACT §3 Hit；原欄位全進 detail。"""
     mi = r.pop('_fb_idx')
+    box_max_bars, box_min_width_pct = box_cfg or (BOX_MAX_BARS, BOX_MIN_WIDTH_PCT)
     detail = dict(r)
     # _sort_* 是 Timestamp（原欄位），轉成字串以便 JSON 序列化（值不變）
     for k in ('_sort_pullback', '_sort_event', '_sort_confirm'):
@@ -533,7 +589,8 @@ def _to_hit(symbol, r, df):
         'pullback_date': r['pullback_date'],
         'price': r['price'],
         'levels': levels,
-        'marks': _build_marks(df, mi, r['direction'], r['fib618']),
+        'marks': _build_marks(df, mi, r['direction'], r['fib618'],
+                              box_max_bars, box_min_width_pct),
         'band': win.get('liquidity_band') or '20m_to_50m',
         'avg_20d_dollar_volume': win.get('avg_20d_dollar_volume'),
         'detail': detail,
@@ -546,10 +603,13 @@ def scan_symbol(symbol, df, cfg):
     （DatetimeIndex，欄 Open/High/Low/Close/Volume；不用 AdjClose）。
     做多、做空各留最高分一條（原按整股單鍵去重吃條的缺陷不複製）。"""
     hits = []
+    cfg = cfg or {}
+    box_cfg = (int(cfg.get('box_max_bars', BOX_MAX_BARS)),
+               float(cfg.get('box_min_width_pct', BOX_MIN_WIDTH_PCT)))
     long_r = scan_long(symbol, df)
     if long_r:
-        hits.append(_to_hit(symbol, long_r, df))
+        hits.append(_to_hit(symbol, long_r, df, box_cfg))
     short_r = scan_short(symbol, df)
     if short_r:
-        hits.append(_to_hit(symbol, short_r, df))
+        hits.append(_to_hit(symbol, short_r, df, box_cfg))
     return hits

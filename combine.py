@@ -3,15 +3,27 @@
 用法:
   python combine.py --shards-dir output/STAMP/shards --out-dir site [--web-dir web] [--keep-site]
 """
+
 from __future__ import annotations
 
+
+import sys as _sys
+for _s in (_sys.stdout, _sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
+
 import argparse
+import base64
 import glob
 import importlib
 import json
 import os
+import re
 import shutil
 import sys
+import zlib
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -59,6 +71,87 @@ def signal_date(h: dict) -> str:
         if h.get(k):
             return h[k]
     return ""
+
+
+# Windows 保留名不能當檔名（CON.json 這種在 Windows 解壓/讀取會失敗），
+# 這類代號的 K 線寫成 <sym>~.json，前端 getKline() 會自動 fallback。
+_WIN_RESERVED = re.compile(r"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$", re.I)
+
+
+def kline_file(sym: str) -> str:
+    return f"{sym}~.json" if _WIN_RESERVED.match(sym or "") else f"{sym}.json"
+
+
+BOARD_LAUNCHER = """@echo off
+rem us-all-scanner board launcher
+rem The dashboard loads data with fetch(), which browsers block on file:// URLs.
+rem Double-clicking index.html shows an empty page; run this instead.
+cd /d "%~dp0"
+set PORT=8765
+echo Starting us-all-scanner board at http://127.0.0.1:%PORT%/
+echo Keep this window open while you browse. Close it (or Ctrl+C) to stop.
+start "" /b cmd /c "timeout /t 2 /nobreak >nul && start "" http://127.0.0.1:%PORT%/ && exit"
+where python >nul 2>nul
+if %errorlevel%==0 (
+  python -m http.server %PORT%
+) else (
+  py -3 -m http.server %PORT%
+)
+"""
+
+
+def write_board_launcher(out_dir: str) -> None:
+    """site/ 內產生可雙擊的 start_board.bat：看板用 fetch() 讀 data/，file:// 會被瀏覽器擋掉。"""
+    with open(os.path.join(out_dir, "start_board.bat"), "w", encoding="ascii", newline="\r\n") as fh:
+        fh.write(BOARD_LAUNCHER)
+
+
+def _pack_klines(klines: dict) -> dict:
+    """單檔版內嵌用的 K 線：價格 2 位、均線 2 位、量取整，減少內嵌體積（不影響判定，只影響顯示）。"""
+    out = {}
+    for sym, kl in klines.items():
+        out[sym] = {
+            "symbol": kl.get("symbol", sym), "dates": kl.get("dates", []),
+            "o": [round(x, 2) if x is not None else None for x in kl.get("o", [])],
+            "h": [round(x, 2) if x is not None else None for x in kl.get("h", [])],
+            "l": [round(x, 2) if x is not None else None for x in kl.get("l", [])],
+            "c": [round(x, 2) if x is not None else None for x in kl.get("c", [])],
+            "v": [int(x) if x is not None else None for x in kl.get("v", [])],
+            "ma200": [round(x, 2) if x is not None else None for x in kl.get("ma200", [])],
+        }
+    return out
+
+
+def build_standalone(web_dir: str, out_dir: str, results: dict, klines: dict) -> int:
+    """單檔版看板 board-standalone.html：把 meta/summary/hits/klines 與 echarts 一起內嵌，
+    數據以 zlib+base64 放進 window.__PACK__（前端 inflatePack 解壓），雙擊即可看，
+    不需要 http 服務，也能當 Discord 附件上傳。回傳 bytes。"""
+    tpl = open(os.path.join(web_dir, "index.html"), encoding="utf-8").read()
+    ech = os.path.join(web_dir, "assets", "echarts.min.js")
+    if os.path.exists(ech):
+        js = open(ech, encoding="utf-8").read()
+        if "</script" in js.lower():
+            print("warn: echarts 含 </script>，單檔版改用外部 assets", file=sys.stderr)
+        else:
+            tpl = tpl.replace('<script src="./assets/echarts.min.js"></script>',
+                              "<script>" + js + "</script>")
+    pack = json.dumps({"meta": results["meta"], "summary": results["summary"],
+                       "hits": results["hits"], "klines": _pack_klines(klines)},
+                      ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    b64 = base64.b64encode(zlib.compress(pack, 9)).decode()
+    if len(b64) > 9_000_000:
+        print(f"warn: 單檔版 base64 已 {len(b64)/1e6:.1f} MB，Discord webhook 附件上限約 10 MB，"
+              f"必要時改傳 start_board.bat + site/ 的 zip", file=sys.stderr)
+    marker = '<script>\n"use strict";'
+    inject = f'<script>window.__PACK__="{b64}";</script>\n{marker}'
+    if marker in tpl:
+        tpl = tpl.replace(marker, inject, 1)
+    else:
+        tpl = tpl.replace("</head>", f"<script>window.__PACK__=\"{b64}\";</script>\n</head>", 1)
+    out = os.path.join(out_dir, "board-standalone.html")
+    with open(out, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(tpl)
+    return os.path.getsize(out)
 
 
 def main():
@@ -135,6 +228,7 @@ def main():
     data_dir = os.path.join(args.out_dir, "data")
     kl_dir = os.path.join(data_dir, "klines")
     os.makedirs(kl_dir, exist_ok=True)
+    renamed = [s for s in klines if kline_file(s) != f"{s}.json"]
     results = {
         "meta": {
             "generated_at_utc": hc.now_utc(),
@@ -149,11 +243,13 @@ def main():
         "summary": summary,
         "hits": hits_out,
     }
+    if renamed:
+        results["meta"]["windows_reserved_symbols"] = renamed
     with open(os.path.join(data_dir, "results.json"), "w", encoding="utf-8") as fh:
         json.dump(results, fh, ensure_ascii=False, separators=(",", ":"))
 
     for sym, kl in klines.items():
-        with open(os.path.join(kl_dir, f"{sym}.json"), "w", encoding="utf-8") as fh:
+        with open(os.path.join(kl_dir, kline_file(sym)), "w", encoding="utf-8") as fh:
             json.dump({"symbol": sym, **kl}, fh, ensure_ascii=False, separators=(",", ":"))
 
     # 精簡榜單 MD（Discord／step summary 用）
@@ -185,7 +281,12 @@ def main():
             else:
                 shutil.copy2(src, dst)
 
+    write_board_launcher(args.out_dir)
+    sa_bytes = 0
+    if args.web_dir and os.path.isdir(args.web_dir):
+        sa_bytes = build_standalone(args.web_dir, args.out_dir, results, klines)
     print(json.dumps({"as_of": asof, "hits": len(hits_out), "kline_files": len(klines),
+                      "standalone_bytes": sa_bytes,
                       "by_scanner": {k: v["ranked_hits"] for k, v in summary.items()}}, ensure_ascii=False))
 
 
