@@ -1,1 +1,126 @@
-IiIiZ2hfc3luY190cmVlIOKAlCDmiormnKzlnLAgZ2l0IOi/vei5pOeahOaqlOahiOaoue+8jOS4gOasoSBjb21taXQg6KaG6JOL5Yiw6YGg56uv5YiG5pSv77yI5aSa5qqUID0g5LiA5YCLIGNvbW1pdO+8ieOAggoK5q+U6YCQ5qqUIENvbnRlbnRzIEFQSSDlv6vvvIzkuZ/kuI3mnIPnlZnkuIvkuIDloIbjgIwx44CN44CMMuOAjWNvbW1pdO+8m+mBoOerr+S4jeWxrOaWvOacrOWcsOeahOaqlOahiOacg+WIl+mAsuWIqumZpOa4heWWruOAggoK55So5rOVOgogICRlbnY6R0hfUEFUPShHZXQtQ29udGVudCAuLlxcLmdoX3BhdCAtUmF3KS5UcmltKCkKICBweXRob24gdG9vbHMvZ2hfc3luY190cmVlLnB5IC0tb3duZXIgb2d0eWlrIC0tcmVwbyB0ZXN0aW5nIC0tYnJhbmNoIG1haW4gLS1kcnktcnVuCiAgcHl0aG9uIHRvb2xzL2doX3N5bmNfdHJlZS5weSAtLW93bmVyIG9ndHlpayAtLXJlcG8gdGVzdGluZyAtLWJyYW5jaCBtYWluIC0tbWVzc2FnZSAic3luYyB1cy1hbGwtc2Nhbm5lciIKIiIiCmZyb20gX19mdXR1cmVfXyBpbXBvcnQgYW5ub3RhdGlvbnMKCmltcG9ydCBhcmdwYXJzZQppbXBvcnQgYmFzZTY0CmltcG9ydCBqc29uCmltcG9ydCBvcwppbXBvcnQgc3VicHJvY2VzcwppbXBvcnQgc3lzCmltcG9ydCB1cmxsaWIuZXJyb3IKaW1wb3J0IHVybGxpYi5yZXF1ZXN0CgpBUEkgPSAiaHR0cHM6Ly9hcGkuZ2l0aHViLmNvbSIKCgpkZWYgY2FsbChtZXRob2Q6IHN0ciwgcGF0aDogc3RyLCB0b2s6IHN0ciwgYm9keT1Ob25lKToKICAgIGRhdGEgPSBqc29uLmR1bXBzKGJvZHkpLmVuY29kZSgpIGlmIGJvZHkgaXMgbm90IE5vbmUgZWxzZSBOb25lCiAgICByID0gdXJsbGliLnJlcXVlc3QuUmVxdWVzdChBUEkgKyBwYXRoLCBkYXRhPWRhdGEsIG1ldGhvZD1tZXRob2QpCiAgICByLmFkZF9oZWFkZXIoIkF1dGhvcml6YXRpb24iLCBmIkJlYXJlciB7dG9rfSIpCiAgICByLmFkZF9oZWFkZXIoIkFjY2VwdCIsICJhcHBsaWNhdGlvbi92bmQuZ2l0aHViK2pzb24iKQogICAgci5hZGRfaGVhZGVyKCJYLUdpdEh1Yi1BcGktVmVyc2lvbiIsICIyMDIyLTExLTI4IikKICAgIGlmIGRhdGE6CiAgICAgICAgci5hZGRfaGVhZGVyKCJDb250ZW50LVR5cGUiLCAiYXBwbGljYXRpb24vanNvbiIpCiAgICB0cnk6CiAgICAgICAgd2l0aCB1cmxsaWIucmVxdWVzdC51cmxvcGVuKHIsIHRpbWVvdXQ9MTgwKSBhcyB4OgogICAgICAgICAgICByYXcgPSB4LnJlYWQoKS5kZWNvZGUoInV0Zi04IiwgInJlcGxhY2UiKQogICAgICAgICAgICByZXR1cm4geC5zdGF0dXMsIChqc29uLmxvYWRzKHJhdykgaWYgcmF3LnN0cmlwKCkgZWxzZSB7fSkKICAgIGV4Y2VwdCB1cmxsaWIuZXJyb3IuSFRUUEVycm9yIGFzIGU6CiAgICAgICAgcmF3ID0gZS5yZWFkKCkuZGVjb2RlKCJ1dGYtOCIsICJyZXBsYWNlIikKICAgICAgICB0cnk6CiAgICAgICAgICAgIHJldHVybiBlLmNvZGUsIGpzb24ubG9hZHMocmF3IG9yICJ7fSIpCiAgICAgICAgZXhjZXB0IEV4Y2VwdGlvbjogICMgbm9xYTogQkxFMDAxCiAgICAgICAgICAgIHJldHVybiBlLmNvZGUsIHsibWVzc2FnZSI6IHJhd1s6NTAwXX0KCgpkZWYgbWFpbigpOgogICAgYXAgPSBhcmdwYXJzZS5Bcmd1bWVudFBhcnNlcigpCiAgICBhcC5hZGRfYXJndW1lbnQoIi0tb3duZXIiLCByZXF1aXJlZD1UcnVlKQogICAgYXAuYWRkX2FyZ3VtZW50KCItLXJlcG8iLCByZXF1aXJlZD1UcnVlKQogICAgYXAuYWRkX2FyZ3VtZW50KCItLWJyYW5jaCIsIGRlZmF1bHQ9Im1haW4iKQogICAgYXAuYWRkX2FyZ3VtZW50KCItLW1lc3NhZ2UiLCBkZWZhdWx0PSJzeW5jIHVzLWFsbC1zY2FubmVyIikKICAgIGFwLmFkZF9hcmd1bWVudCgiLS1kcnktcnVuIiwgYWN0aW9uPSJzdG9yZV90cnVlIikKICAgIGEgPSBhcC5wYXJzZV9hcmdzKCkKICAgIHRvayA9IG9zLmVudmlyb24uZ2V0KCJHSF9QQVQiKSBvciBvcy5lbnZpcm9uLmdldCgiR0hfVE9LRU4iKSBvciAiIgogICAgaWYgbm90IHRvazoKICAgICAgICBwcmludCgi5rKSIEdIX1BBVCIpCiAgICAgICAgcmV0dXJuIDIKCiAgICBoZXJlID0gb3MucGF0aC5kaXJuYW1lKG9zLnBhdGguYWJzcGF0aChfX2ZpbGVfXykpCiAgICByb290ID0gb3MucGF0aC5kaXJuYW1lKGhlcmUpCiAgICBmaWxlcyA9IHN1YnByb2Nlc3MucnVuKFsiZ2l0IiwgImxzLWZpbGVzIl0sIGN3ZD1yb290LCBjYXB0dXJlX291dHB1dD1UcnVlLCB0ZXh0PVRydWUpLnN0ZG91dC5zcGxpdCgpCiAgICBsb2NhbCA9IHt9CiAgICBmb3IgZiBpbiBmaWxlczoKICAgICAgICBwID0gb3MucGF0aC5qb2luKHJvb3QsIGYucmVwbGFjZSgiLyIsIG9zLnNlcCkpCiAgICAgICAgbG9jYWxbZl0gPSBvcGVuKHAsICJyYiIpLnJlYWQoKQogICAgcHJpbnQoZiLmnKzlnLDov73ouaQge2xlbihsb2NhbCl9IOaqlO+8jOWQiOioiCB7c3VtKGxlbih2KSBmb3IgdiBpbiBsb2NhbC52YWx1ZXMoKSkvMWU2Oi4yZn0gTUIiKQoKICAgIHN0LCByZWYgPSBjYWxsKCJHRVQiLCBmIi9yZXBvcy97YS5vd25lcn0ve2EucmVwb30vZ2l0L3JlZnMvaGVhZHMve2EuYnJhbmNofSIsIHRvaykKICAgIGlmIHN0ICE9IDIwMDoKICAgICAgICBwcmludChmInJlZiBIVFRQIHtzdH06IHtyZWYuZ2V0KCdtZXNzYWdlJyl9IikKICAgICAgICByZXR1cm4gMQogICAgY29tbWl0X3NoYSA9IHJlZlsib2JqZWN0Il1bInNoYSJdCiAgICBzdCwgY29tID0gY2FsbCgiR0VUIiwgZiIvcmVwb3Mve2Eub3duZXJ9L3thLnJlcG99L2dpdC9jb21taXRzL3tjb21taXRfc2hhfSIsIHRvaykKICAgIGlmIHN0ICE9IDIwMDoKICAgICAgICBwcmludChmImNvbW1pdCBIVFRQIHtzdH06IHtjb20uZ2V0KCdtZXNzYWdlJyl9IikKICAgICAgICByZXR1cm4gMQogICAgYmFzZV90cmVlID0gY29tWyJ0cmVlIl1bInNoYSJdCgogICAgc3QsIHRyZWUgPSBjYWxsKCJHRVQiLCBmIi9yZXBvcy97YS5vd25lcn0ve2EucmVwb30vZ2l0L3RyZWVzL3tiYXNlX3RyZWV9P3JlY3Vyc2l2ZT0xIiwgdG9rKQogICAgaWYgc3QgIT0gMjAwOgogICAgICAgIHByaW50KGYidHJlZSBIVFRQIHtzdH06IHt0cmVlLmdldCgnbWVzc2FnZScpfSIpCiAgICAgICAgcmV0dXJuIDEKICAgIHJlbW90ZSA9IHt0WyJwYXRoIl06IHRbInNoYSJdIGZvciB0IGluIHRyZWUuZ2V0KCJ0cmVlIiwgW10pIGlmIHRbInR5cGUiXSA9PSAiYmxvYiJ9CiAgICB0b19kZWwgPSBzb3J0ZWQocCBmb3IgcCBpbiByZW1vdGUgaWYgcCBub3QgaW4gbG9jYWwpCiAgICB0b19hZGQgPSBzb3J0ZWQocCBmb3IgcCBpbiBsb2NhbCBpZiBwIG5vdCBpbiByZW1vdGUpCiAgICB0b19tb2QgPSBzb3J0ZWQocCBmb3IgcCBpbiBsb2NhbCBpZiBwIGluIHJlbW90ZSkKICAgIHByaW50KGYi6YGg56uvIHtsZW4ocmVtb3RlKX0g5qqUIOKGkiDmlrDlop4ge2xlbih0b19hZGQpfeOAgeimhuiTiyB7bGVuKHRvX21vZCl944CB5Yiq6ZmkIHtsZW4odG9fZGVsKX0iKQogICAgZm9yIHAgaW4gdG9fZGVsWzo0MDBdOgogICAgICAgIHByaW50KCIgICBERUwiLCBwKQoKICAgIGlmIGEuZHJ5X3J1bjoKICAgICAgICBwcmludCgiKGRyeS1ydW7vvIzmspLli5XpgaDnq68pIikKICAgICAgICByZXR1cm4gMAoKICAgIGVudHJpZXMgPSBbeyJwYXRoIjogcCwgIm1vZGUiOiAiMTAwNjQ0IiwgInR5cGUiOiAiYmxvYiIsCiAgICAgICAgICAgICAgICAiY29udGVudCI6IGJhc2U2NC5iNjRlbmNvZGUobG9jYWxbcF0pLmRlY29kZSgpfSBmb3IgcCBpbiBzb3J0ZWQobG9jYWwpXQogICAgZW50cmllcyArPSBbeyJwYXRoIjogcCwgIm1vZGUiOiAiMTAwNjQ0IiwgInR5cGUiOiAiYmxvYiIsICJzaGEiOiBOb25lfSBmb3IgcCBpbiB0b19kZWxdCiAgICBzdCwgbnQgPSBjYWxsKCJQT1NUIiwgZiIvcmVwb3Mve2Eub3duZXJ9L3thLnJlcG99L2dpdC90cmVlcyIsIHRvaywKICAgICAgICAgICAgICAgICAgeyJiYXNlX3RyZWUiOiBiYXNlX3RyZWUsICJ0cmVlIjogZW50cmllc30pCiAgICBpZiBzdCAhPSAyMDE6CiAgICAgICAgcHJpbnQoZiJuZXcgdHJlZSBIVFRQIHtzdH06IHtudC5nZXQoJ21lc3NhZ2UnKX0iKQogICAgICAgIHJldHVybiAxCiAgICBzdCwgbmMgPSBjYWxsKCJQT1NUIiwgZiIvcmVwb3Mve2Eub3duZXJ9L3thLnJlcG99L2dpdC9jb21taXRzIiwgdG9rLAogICAgICAgICAgICAgICAgICB7Im1lc3NhZ2UiOiBhLm1lc3NhZ2UsICJ0cmVlIjogbnRbInNoYSJdLCAicGFyZW50cyI6IFtjb21taXRfc2hhXX0pCiAgICBpZiBzdCAhPSAyMDE6CiAgICAgICAgcHJpbnQoZiJuZXcgY29tbWl0IEhUVFAge3N0fToge25jLmdldCgnbWVzc2FnZScpfSIpCiAgICAgICAgcmV0dXJuIDEKICAgIHN0LCByciA9IGNhbGwoIlBBVENIIiwgZiIvcmVwb3Mve2Eub3duZXJ9L3thLnJlcG99L2dpdC9yZWZzL2hlYWRzL3thLmJyYW5jaH0iLCB0b2ssCiAgICAgICAgICAgICAgICAgIHsic2hhIjogbmNbInNoYSJdfSkKICAgIGlmIHN0ICE9IDIwMDoKICAgICAgICBwcmludChmInVwZGF0ZSByZWYgSFRUUCB7c3R9OiB7cnIuZ2V0KCdtZXNzYWdlJyl9IikKICAgICAgICByZXR1cm4gMQogICAgcHJpbnQoZiJET05FIGNvbW1pdD17bmNbJ3NoYSddWzo4XX0gdHJlZT17bnRbJ3NoYSddWzo4XX0iKQogICAgcmV0dXJuIDAKCgppZiBfX25hbWVfXyA9PSAiX19tYWluX18iOgogICAgcmFpc2UgU3lzdGVtRXhpdChtYWluKCkpCg==
+"""gh_sync_tree — 把本地 git 追蹤的檔案樹，一次 commit 覆蓋到遠端分支（多檔 = 一個 commit）。
+
+比逐檔 Contents API 快，也不會留下一堆「1」「2」commit；遠端不屬於本地的檔案會列進刪除清單。
+
+用法:
+  $env:GH_PAT=(Get-Content ..\\.gh_pat -Raw).Trim()
+  python tools/gh_sync_tree.py --owner ogtyik --repo testing --branch main --dry-run
+  python tools/gh_sync_tree.py --owner ogtyik --repo testing --branch main --message "sync us-all-scanner"
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+
+API = "https://api.github.com"
+
+
+def call(method: str, path: str, tok: str, body=None):
+    data = json.dumps(body).encode() if body is not None else None
+    r = urllib.request.Request(API + path, data=data, method=method)
+    r.add_header("Authorization", f"Bearer {tok}")
+    r.add_header("Accept", "application/vnd.github+json")
+    r.add_header("X-GitHub-Api-Version", "2022-11-28")
+    if data:
+        r.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(r, timeout=180) as x:
+            raw = x.read().decode("utf-8", "replace")
+            return x.status, (json.loads(raw) if raw.strip() else {})
+    except urllib.error.HTTPError as e:
+        raw = e.read().decode("utf-8", "replace")
+        try:
+            return e.code, json.loads(raw or "{}")
+        except Exception:  # noqa: BLE001
+            return e.code, {"message": raw[:500]}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--owner", required=True)
+    ap.add_argument("--repo", required=True)
+    ap.add_argument("--branch", default="main")
+    ap.add_argument("--message", default="sync us-all-scanner")
+    ap.add_argument("--dry-run", action="store_true")
+    a = ap.parse_args()
+    tok = os.environ.get("GH_PAT") or os.environ.get("GH_TOKEN") or ""
+    if not tok:
+        print("沒 GH_PAT")
+        return 2
+
+    here = os.path.dirname(os.path.abspath(__file__))
+    root = os.path.dirname(here)
+    files = subprocess.run(["git", "ls-files"], cwd=root, capture_output=True, text=True).stdout.split()
+    local = {}
+    for f in files:
+        p = os.path.join(root, f.replace("/", os.sep))
+        local[f] = open(p, "rb").read()
+    print(f"本地追蹤 {len(local)} 檔，合計 {sum(len(v) for v in local.values())/1e6:.2f} MB")
+
+    st, ref = call("GET", f"/repos/{a.owner}/{a.repo}/git/refs/heads/{a.branch}", tok)
+    if st != 200:
+        print(f"ref HTTP {st}: {ref.get('message')}")
+        return 1
+    commit_sha = ref["object"]["sha"]
+    st, com = call("GET", f"/repos/{a.owner}/{a.repo}/git/commits/{commit_sha}", tok)
+    if st != 200:
+        print(f"commit HTTP {st}: {com.get('message')}")
+        return 1
+    base_tree = com["tree"]["sha"]
+
+    st, tree = call("GET", f"/repos/{a.owner}/{a.repo}/git/trees/{base_tree}?recursive=1", tok)
+    if st != 200:
+        print(f"tree HTTP {st}: {tree.get('message')}")
+        return 1
+    remote = {t["path"]: t["sha"] for t in tree.get("tree", []) if t["type"] == "blob"}
+    to_del = sorted(p for p in remote if p not in local)
+    to_add = sorted(p for p in local if p not in remote)
+    to_mod = sorted(p for p in local if p in remote)
+    print(f"遠端 {len(remote)} 檔 → 新增 {len(to_add)}、覆蓋 {len(to_mod)}、刪除 {len(to_del)}")
+    for p in to_del[:400]:
+        print("   DEL", p)
+
+    if a.dry_run:
+        print("(dry-run，沒動遠端)")
+        return 0
+
+    # Trees API 的 content 欄位要「原始文字」，不是 base64；一律走 blobs API（encoding=base64）
+    # 先建 blob 再在 tree 裡引用 sha，這樣連二進位檔都安全。
+    entries = []
+    for i, p in enumerate(sorted(local), 1):
+        st, bl = call("POST", f"/repos/{a.owner}/{a.repo}/git/blobs", tok,
+                      {"content": base64.b64encode(local[p]).decode(), "encoding": "base64"})
+        if st not in (201, 200):
+            print(f"blob {p} HTTP {st}: {bl.get('message')}")
+            return 1
+        entries.append({"path": p, "mode": "100644", "type": "blob", "sha": bl["sha"]})
+        if i % 20 == 0:
+            print(f"   blobs {i}/{len(local)}")
+    entries += [{"path": p, "mode": "100644", "type": "blob", "sha": None} for p in to_del]
+    st, nt = call("POST", f"/repos/{a.owner}/{a.repo}/git/trees", tok,
+                  {"base_tree": base_tree, "tree": entries})
+    if st != 201:
+        print(f"new tree HTTP {st}: {nt.get('message')}")
+        return 1
+    st, nc = call("POST", f"/repos/{a.owner}/{a.repo}/git/commits", tok,
+                  {"message": a.message, "tree": nt["sha"], "parents": [commit_sha]})
+    if st != 201:
+        print(f"new commit HTTP {st}: {nc.get('message')}")
+        return 1
+    st, rr = call("PATCH", f"/repos/{a.owner}/{a.repo}/git/refs/heads/{a.branch}", tok,
+                  {"sha": nc["sha"]})
+    if st != 200:
+        print(f"update ref HTTP {st}: {rr.get('message')}")
+        return 1
+    print(f"DONE commit={nc['sha'][:8]} tree={nt['sha'][:8]}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

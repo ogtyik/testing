@@ -1,1 +1,304 @@
-IiIidmVyaWZ5X3B1bGxiYWNrIOKAlCDnlKjljp/lgIkgYXJ0aWZhY3Qg55qEIHBrbCDph43mlL7vvIzmoKHpqZcgc2Nhbm5lcnMvcHVsbGJhY2sucHkg55qE5Yik5a6a5LiA6Ie05oCn44CCCgrot5Hms5XvvIjmnKzmqZ/vvIznhKHntrLot6/vvInvvJoKICAgIGNkIHVzLWFsbC1zY2FubmVyIDsgcHl0aG9uIHRlc3RzXFx2ZXJpZnlfcHVsbGJhY2sucHkKCuizh+aWme+8mi4uXFxleHRyYWN0ZWRcXHB1bGxiYWNrLXNjYW4tNDYwNzEyNjA3NzlcXDIwMjYxMTI3VDIxMzU0MlpcXGFydGlmYWN0c1xcd29ya2VyXzAxLi53b3JrZXJfMDYKICAgICAgc2hhcmRfMDFfZGF0YS5wa2wgPSDljp8gd29ya2VyIOmBjuWujOizh+aWmemWgOemgeW+jOeahCBzdGFnZTIg5bmA77yI5YmN5b6p5qyKIDJ577yM5ZCrIERhdGUg5qyE77yJCiAgICAgIHNoYXJkXzAxLmpzb24gICAgID0g5ZCM5LiA5YCLIHBrbCDot5EgcmV0ZXN0X3NjYW7vvIhzY2FuX3NoZWxmX2RhdGFzZXTvvInnmoTljp/mqKPovLjlh7oKCuaWt+iogO+8mgogIEEuIOWOnyBzaGFyZCBqc29uIOeahOavj+aineiomOmMhO+8iHN5bWJvbCtkaXJlY3Rpb24rcGF0dGVybitwdWxsYmFja19kYXRl77yJ6YO96IO95ZyoIHBvcnQg57WQ5p6c6KOh5om+5Yiw77yMCiAgICAg5LiUIHByaWNlIC8gc2NvcmUgLyBmaWI2MTggLyBzdG9wIC8gdHJpZ2dlcl9kYXRlIOWujOWFqOS4gOiHtO+8iHzOlHwgPCAxZS0577yJ44CCCiAgQi4g5Y+N5ZCR77yacG9ydCDkuI3lvpflpJrlh7rljp8gc2hhcmQg5rKS5pyJ55qE5ZG95Lit77yI5ZCMIHBrbOOAgeWQjCBzaG9ydF9taXJyb3I9Me+8ieOAggogIEMuIOWKoOWIhumghe+8mnBvcnQg55qEIGRldGFpbCDoiIfljp8gc2hhcmQg6KiY6YyE6YCQ5qyE5q+U5bCN77yIODgg6Y2177yJ77yM57Wx6KiI5qyE5L2N57qn5beu55Ww44CCCiAgRC4g5Yqg5YiG6aCF77ya6Iul5pys5qmf6IO9IGltcG9ydCDljp8gcmV0ZXN0X3NjYW7vvIjpnIDopoEgeWZpbmFuY2Ug5aWX5Lu277yJ77yMCiAgICAg5Zyo5ZCM5LiA5Lu9IHBrbCDluYDkuIrlho3ot5Hljp/mqKHntYTvvIzpgJDmrIQgZGlmZiBwb3J0IOeahCBkZXRhaWzvvIjlhajlrZfmrrXvvInjgIIKICBFLiBtYXJrcyDntbHoqIggKyDlhafpg6joh6rmtL3vvIjluqfmqJnokL3lnKggZnJhbWUg55qE6auY5L2OL+aXpeacn+evhOWcjeWFp++8ieOAggoiIiIKZnJvbSBfX2Z1dHVyZV9fIGltcG9ydCBhbm5vdGF0aW9ucwoKaW1wb3J0IGpzb24KaW1wb3J0IG1hdGgKaW1wb3J0IG9zCmltcG9ydCBzeXMKZnJvbSBjb2xsZWN0aW9ucyBpbXBvcnQgQ291bnRlcgoKaW1wb3J0IHBhbmRhcyBhcyBwZAoKSEVSRSA9IG9zLnBhdGguZGlybmFtZShvcy5wYXRoLmFic3BhdGgoX19maWxlX18pKQpSRVBPID0gb3MucGF0aC5kaXJuYW1lKEhFUkUpCnN5cy5wYXRoLmluc2VydCgwLCBSRVBPKQoKZnJvbSBzY2FubmVycyBpbXBvcnQgcHVsbGJhY2sgYXMgcGIgICMgbm9xYTogRTQwMgoKQVJUX1JPT1QgPSBvcy5wYXRoLmFic3BhdGgob3MucGF0aC5qb2luKAogICAgUkVQTywgb3MucGFyZGlyLCAiZXh0cmFjdGVkIiwgInB1bGxiYWNrLXNjYW4tNDYwNzEyNjA3NzkiLCAiMjAyNjExMjdUMjEzNTQyWiIsICJhcnRpZmFjdHMiKSkKV09SS0VSUyA9IFtmIndvcmtlcl97aTowMmR9IiBmb3IgaSBpbiByYW5nZSgxLCA3KV0KQ0ZHID0geyJzaG9ydF9taXJyb3IiOiBUcnVlfQpUT0wgPSAxZS05CkNIRUNLX0tFWVMgPSAoInByaWNlIiwgInNjb3JlIiwgImZpYjYxOCIsICJzdG9wIiwgInRyaWdnZXJfZGF0ZSIpCgpmYWlsdXJlczogbGlzdFtzdHJdID0gW10Kbm90ZXM6IGxpc3Rbc3RyXSA9IFtdCgoKZGVmIGtleV9vZihyb3c6IGRpY3QpOgogICAgcmV0dXJuIChyb3cuZ2V0KCJzeW1ib2wiKSwgcm93LmdldCgiZGlyZWN0aW9uIiksIHJvdy5nZXQoInBhdHRlcm4iKSwgcm93LmdldCgicHVsbGJhY2tfZGF0ZSIpKQoKCmRlZiBudW1fZXEoYSwgYik6CiAgICBpZiBhIGlzIE5vbmUgYW5kIGIgaXMgTm9uZToKICAgICAgICByZXR1cm4gVHJ1ZQogICAgaWYgaXNpbnN0YW5jZShhLCBzdHIpIG9yIGlzaW5zdGFuY2UoYiwgc3RyKToKICAgICAgICByZXR1cm4gc3RyKGEpID09IHN0cihiKQogICAgaWYgYSBpcyBOb25lIG9yIGIgaXMgTm9uZToKICAgICAgICByZXR1cm4gRmFsc2UKICAgIHRyeToKICAgICAgICBmYSwgZmIgPSBmbG9hdChhKSwgZmxvYXQoYikKICAgIGV4Y2VwdCAoVHlwZUVycm9yLCBWYWx1ZUVycm9yKToKICAgICAgICByZXR1cm4gYSA9PSBiCiAgICBpZiBtYXRoLmlzbmFuKGZhKSBhbmQgbWF0aC5pc25hbihmYik6CiAgICAgICAgcmV0dXJuIFRydWUKICAgIHJldHVybiBhYnMoZmEgLSBmYikgPCBUT0wKCgpkZWYgbWFpbigpOgogICAgdG90YWxfc3ltcyA9IHRvdGFsX29yaWcgPSB0b3RhbF9wb3J0ID0gMAogICAgbWlzc19pbl9wb3J0ID0gW10KICAgIGV4dHJhX2luX3BvcnQgPSBbXQogICAgZmllbGRfZGlmZnMgPSBDb3VudGVyKCkKICAgIGRpZmZfZXhhbXBsZXMgPSBbXQogICAgbWFya3NfdHlwZXMgPSBDb3VudGVyKCkKICAgIG1hcmtzX2NvbG9ycyA9IENvdW50ZXIoKQogICAgbWFya3NfY292ID0gQ291bnRlcigpCiAgICBtYXJrc19vdXRfb2ZfcmFuZ2UgPSBDb3VudGVyKCkKICAgIG1hcmtzX3RvdGFsID0gMAogICAgbWFya3NfYmFkID0gW10KICAgIG9yaWdfbW9kX3Jvd3MgPSAwCiAgICBvcmlnX21vZF9maWVsZF9kaWZmcyA9IENvdW50ZXIoKQogICAgb3JpZ19tb2RfZXhhbXBsZXMgPSBbXQogICAgb3JpZ19tb2Rfc3ltcyA9IDAKCiAgICBvcmlnX21vZCA9IE5vbmUKICAgIHRyeToKICAgICAgICBleHQgPSBvcy5wYXRoLmFic3BhdGgob3MucGF0aC5qb2luKFJFUE8sIG9zLnBhcmRpciwgImV4dHJhY3RlZCIsCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAiVVMtcHVsbGJhY2stc2Nhbm5lci1tYWluIiwgIlVTLXB1bGxiYWNrLXNjYW5uZXItbWFpbiIpKQogICAgICAgIHN5cy5wYXRoLmluc2VydCgwLCBleHQpCiAgICAgICAgaW1wb3J0IHJldGVzdF9zY2FuIGFzIF9vcmlnICAgICAgICAgICMgbm9xYTogRjQwMQogICAgICAgIG9yaWdfbW9kID0gX29yaWcKICAgIGV4Y2VwdCBFeGNlcHRpb24gYXMgZXhjOiAgICAgICAgICAgICAgICAjIOacrOapn+eEoSB5ZmluYW5jZSDnrYnmg4Xms4HvvJrot7PpgY4gRCDpoIUKICAgICAgICBub3Rlcy5hcHBlbmQoZiJEIOmghei3s+mBju+8iOeEoeazlSBpbXBvcnQg5Y6fIHJldGVzdF9zY2Fu77yJ77yae2V4YyFyfSIpCgogICAgZm9yIHcgaW4gV09SS0VSUzoKICAgICAgICB3ZGlyID0gb3MucGF0aC5qb2luKEFSVF9ST09ULCB3KQogICAgICAgIHBrbCA9IG9zLnBhdGguam9pbih3ZGlyLCAic2hhcmRfMDFfZGF0YS5wa2wiKQogICAgICAgIHNqID0gb3MucGF0aC5qb2luKHdkaXIsICJzaGFyZF8wMS5qc29uIikKICAgICAgICBpZiBub3QgKG9zLnBhdGguZXhpc3RzKHBrbCkgYW5kIG9zLnBhdGguZXhpc3RzKHNqKSk6CiAgICAgICAgICAgIGZhaWx1cmVzLmFwcGVuZChmInt3fTog57y6IHBrbCDmiJYgc2hhcmQganNvbiIpCiAgICAgICAgICAgIGNvbnRpbnVlCiAgICAgICAgZnJhbWVzID0gcGQucmVhZF9waWNrbGUocGtsKQogICAgICAgIHBheWxvYWQgPSBqc29uLmxvYWQob3BlbihzaiwgZW5jb2Rpbmc9InV0Zi04IikpCiAgICAgICAgb3JpZ19yb3dzID0gcGF5bG9hZC5nZXQoInJlc3VsdHMiKSBvciBbXQogICAgICAgIGJ5X2tleSA9IHtrZXlfb2Yocik6IHIgZm9yIHIgaW4gb3JpZ19yb3dzfQoKICAgICAgICBwb3J0X2FsbCA9IHt9CiAgICAgICAgZm9yIHN5bSwgZnJhbWUgaW4gZnJhbWVzLml0ZW1zKCk6CiAgICAgICAgICAgIHRvdGFsX3N5bXMgKz0gMQogICAgICAgICAgICBoaXRzID0gcGIuc2Nhbl9zeW1ib2woc3ltLCBmcmFtZSwgQ0ZHKQogICAgICAgICAgICBmb3IgaCBpbiBoaXRzOgogICAgICAgICAgICAgICAgayA9IChoWyJzeW1ib2wiXSwgaFsiZGlyZWN0aW9uIl0sIGhbInBhdHRlcm4iXSwgaFsicHVsbGJhY2tfZGF0ZSJdKQogICAgICAgICAgICAgICAgaWYgayBpbiBwb3J0X2FsbDoKICAgICAgICAgICAgICAgICAgICBub3Rlcy5hcHBlbmQoZiJ7d30ge3N5bX06IHBvcnQg5Ye654++6YeN6KSH6Y21IHtrfSIpCiAgICAgICAgICAgICAgICBwb3J0X2FsbFtrXSA9IGgKICAgICAgICAgICAgaWYgb3JpZ19tb2QgaXMgbm90IE5vbmU6CiAgICAgICAgICAgICAgICBvcmlnX21vZF9zeW1zICs9IDEKICAgICAgICAgICAgICAgIG9fbG9uZyA9IG9yaWdfbW9kLnNjYW5fcmV0ZXN0X2xvbmcoc3ltLCBwZC5EYXRhRnJhbWUoZnJhbWUpKQogICAgICAgICAgICAgICAgb19zaG9ydCA9IG9yaWdfbW9kLnNjYW5fcmV0ZXN0X3Nob3J0KHN5bSwgcGQuRGF0YUZyYW1lKGZyYW1lKSkKICAgICAgICAgICAgICAgIGdvdCA9IFtvIGZvciBvIGluIChvX2xvbmcsIG9fc2hvcnQpIGlmIG9dCiAgICAgICAgICAgICAgICBleHAgPSBbaFsiZGV0YWlsIl0gZm9yIGggaW4gaGl0c10KICAgICAgICAgICAgICAgIGlmIGxlbihnb3QpICE9IGxlbihleHApOgogICAgICAgICAgICAgICAgICAgIG9yaWdfbW9kX2ZpZWxkX2RpZmZzWyI8aGl0IOaVuOS4jeWQjD4iXSArPSAxCiAgICAgICAgICAgICAgICAgICAgb3JpZ19tb2RfZXhhbXBsZXMuYXBwZW5kKGYie3d9IHtzeW19OiDljp8ge2xlbihnb3QpfSB2cyBwb3J0IHtsZW4oZXhwKX0iKQogICAgICAgICAgICAgICAgZWxzZToKICAgICAgICAgICAgICAgICAgICBmb3IgZywgZSBpbiB6aXAoZ290LCBleHApOgogICAgICAgICAgICAgICAgICAgICAgICBvcmlnX21vZF9yb3dzICs9IDEKICAgICAgICAgICAgICAgICAgICAgICAgZm9yIGtrIGluIHNldChnKSB8IHNldChlKToKICAgICAgICAgICAgICAgICAgICAgICAgICAgIGd2ID0gc3RyKGdba2tdKSBpZiBpc2luc3RhbmNlKGcuZ2V0KGtrKSwgcGQuVGltZXN0YW1wKSBlbHNlIGcuZ2V0KGtrKQogICAgICAgICAgICAgICAgICAgICAgICAgICAgZXYgPSBlLmdldChraykKICAgICAgICAgICAgICAgICAgICAgICAgICAgIGlmIGtrIGluICgicmVjZW50X3dpbmRvd3MiLCk6CiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgaWYganNvbi5kdW1wcyhndiwgZW5zdXJlX2FzY2lpPUZhbHNlLCBkZWZhdWx0PXN0cikgIT0gXAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIGpzb24uZHVtcHMoZXYsIGVuc3VyZV9hc2NpaT1GYWxzZSwgZGVmYXVsdD1zdHIpOgogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBvcmlnX21vZF9maWVsZF9kaWZmc1tra10gKz0gMQogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBvcmlnX21vZF9leGFtcGxlcy5hcHBlbmQoZiJ7d30ge3N5bX0ue2trfTog5Y6fPXtndn0gcG9ydD17ZXZ9IikKICAgICAgICAgICAgICAgICAgICAgICAgICAgIGVsaWYgbm90IG51bV9lcShndiwgZXYpOgogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIG9yaWdfbW9kX2ZpZWxkX2RpZmZzW2trXSArPSAxCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgb3JpZ19tb2RfZXhhbXBsZXMuYXBwZW5kKGYie3d9IHtzeW19Lntra306IOWOnz17Z3Yhcn0gcG9ydD17ZXYhcn0iKQoKICAgICAgICB0b3RhbF9vcmlnICs9IGxlbihieV9rZXkpCiAgICAgICAgdG90YWxfcG9ydCArPSBsZW4ocG9ydF9hbGwpCgogICAgICAgICMgQS4g5Y6fIOKGkiBwb3J0CiAgICAgICAgZm9yIGssIHIgaW4gYnlfa2V5Lml0ZW1zKCk6CiAgICAgICAgICAgIGggPSBwb3J0X2FsbC5nZXQoaykKICAgICAgICAgICAgaWYgaCBpcyBOb25lOgogICAgICAgICAgICAgICAgbWlzc19pbl9wb3J0LmFwcGVuZChmInt3fTog5Y6f5ZG95Lit5ZyoIHBvcnQg5om+5LiN5YiwIHtrfSIpCiAgICAgICAgICAgICAgICBjb250aW51ZQogICAgICAgICAgICBkZXQgPSBoLmdldCgiZGV0YWlsIikgb3Ige30KICAgICAgICAgICAgZm9yIGNrIGluIENIRUNLX0tFWVM6CiAgICAgICAgICAgICAgICBpZiBub3QgbnVtX2VxKHIuZ2V0KGNrKSwgZGV0LmdldChjaykpOgogICAgICAgICAgICAgICAgICAgIGZpZWxkX2RpZmZzW2NrXSArPSAxCiAgICAgICAgICAgICAgICAgICAgZGlmZl9leGFtcGxlcy5hcHBlbmQoZiJ7d30ge2tbMF19IHtrWzFdfSB7Y2t9OiDljp89e3IuZ2V0KGNrKSFyfSBwb3J0PXtkZXQuZ2V0KGNrKSFyfSIpCiAgICAgICAgICAgICMgQy4g5YWo5qyE5L2NCiAgICAgICAgICAgIGZvciBrayBpbiBzZXQocikgfCBzZXQoZGV0KToKICAgICAgICAgICAgICAgIGlmIGtrIGluIENIRUNLX0tFWVM6CiAgICAgICAgICAgICAgICAgICAgY29udGludWUKICAgICAgICAgICAgICAgIHJ2ID0gci5nZXQoa2spCiAgICAgICAgICAgICAgICBkdiA9IGRldC5nZXQoa2spCiAgICAgICAgICAgICAgICBpZiBrayBpbiAoInJlY2VudF93aW5kb3dzIiwpOgogICAgICAgICAgICAgICAgICAgIGlmIGpzb24uZHVtcHMocnYsIGVuc3VyZV9hc2NpaT1GYWxzZSkgIT0ganNvbi5kdW1wcyhkdiwgZW5zdXJlX2FzY2lpPUZhbHNlKToKICAgICAgICAgICAgICAgICAgICAgICAgZmllbGRfZGlmZnNba2tdICs9IDEKICAgICAgICAgICAgICAgICAgICAgICAgZGlmZl9leGFtcGxlcy5hcHBlbmQoZiJ7d30ge2tbMF19Lntra306IOWOnz17cnZ9IHBvcnQ9e2R2fSIpCiAgICAgICAgICAgICAgICBlbGlmIG5vdCBudW1fZXEocnYsIGR2KToKICAgICAgICAgICAgICAgICAgICBmaWVsZF9kaWZmc1tra10gKz0gMQogICAgICAgICAgICAgICAgICAgIGRpZmZfZXhhbXBsZXMuYXBwZW5kKGYie3d9IHtrWzBdfSB7a1sxXX0ue2trfTog5Y6fPXtydiFyfSBwb3J0PXtkdiFyfSIpCgogICAgICAgICMgQi4gcG9ydCDihpIg5Y6fCiAgICAgICAgZm9yIGsgaW4gcG9ydF9hbGw6CiAgICAgICAgICAgIGlmIGsgbm90IGluIGJ5X2tleToKICAgICAgICAgICAgICAgIGV4dHJhX2luX3BvcnQuYXBwZW5kKGYie3d9OiBwb3J0IOWkmuWHuuWOn+aykuacieeahOWRveS4rSB7a30iKQoKICAgICAgICAjIEUuIG1hcmtzIOiHqua0vSArIOe1seioiAogICAgICAgIGZvciBrLCBoIGluIHBvcnRfYWxsLml0ZW1zKCk6CiAgICAgICAgICAgIHN5bSA9IGtbMF0KICAgICAgICAgICAgZnJhbWUgPSBmcmFtZXNbc3ltXQogICAgICAgICAgICBsbyA9IGZsb2F0KHBkLnRvX251bWVyaWMoZnJhbWVbIkxvdyJdLCBlcnJvcnM9ImNvZXJjZSIpLm1pbigpKQogICAgICAgICAgICBoaSA9IGZsb2F0KHBkLnRvX251bWVyaWMoZnJhbWVbIkhpZ2giXSwgZXJyb3JzPSJjb2VyY2UiKS5tYXgoKSkKICAgICAgICAgICAgZG1pbiA9IHN0cihwZC5UaW1lc3RhbXAoZnJhbWVbIkRhdGUiXS5pbG9jWzBdKS5kYXRlKCkpCiAgICAgICAgICAgIGRtYXggPSBzdHIocGQuVGltZXN0YW1wKGZyYW1lWyJEYXRlIl0uaWxvY1stMV0pLmRhdGUoKSkKICAgICAgICAgICAgZm9yIG1rIGluIGguZ2V0KCJtYXJrcyIpIG9yIFtdOgogICAgICAgICAgICAgICAgbWFya3NfdG90YWwgKz0gMQogICAgICAgICAgICAgICAgbWFya3NfdHlwZXNbbWsuZ2V0KCJ0eXBlIildICs9IDEKICAgICAgICAgICAgICAgIG1hcmtzX2NvbG9yc1ttay5nZXQoImNvbG9yIildICs9IDEKICAgICAgICAgICAgICAgICMgdGFyZ2V077yIMC42MThSIC8gMVIgLyDmiZPpjKLkvY3vvInmmK8qKuaOqOWwjuWHuueahOWDueagvOebruaomSoq77yM5pys5L6G5bCx5Y+v6IO96JC95ZyoIDJ5CiAgICAgICAgICAgICAgICAjIGZyYW1lIOeahOmrmOS9juWNgOmWk+S5i+Wklu+8iEFFUCB0YXJnZXQgMTM5LjcwID4g5Y2A6ZaT6auYIDEzOC40Nu+8ie+8jOS4jeWPg+iIh+WNgOmWk+agoempl++8mwogICAgICAgICAgICAgICAgIyDlhbbppJjmqJnoqJjpg73mmK8gZnJhbWUg5LiK5a+m6Zqb5a2Y5Zyo5YO55L2N77yIcm93IOashOS9jeS/neeVmSAyfjQg5L2N5bCP5pW4IOKGkiDlrrnlt64gMWUtM++8ieOAggogICAgICAgICAgICAgICAgcHJvamVjdGVkID0gbWsuZ2V0KCJjb2xvciIpID09ICJ0YXJnZXQiCiAgICAgICAgICAgICAgICBmb3IgcGtleSBpbiAoInAiLCAicDEiLCAicDIiKToKICAgICAgICAgICAgICAgICAgICBpZiBtay5nZXQocGtleSkgaXMgTm9uZToKICAgICAgICAgICAgICAgICAgICAgICAgY29udGludWUKICAgICAgICAgICAgICAgICAgICB2YWwgPSBmbG9hdChta1twa2V5XSkKICAgICAgICAgICAgICAgICAgICBpZiBub3QgbWF0aC5pc2Zpbml0ZSh2YWwpOgogICAgICAgICAgICAgICAgICAgICAgICBtYXJrc19iYWQuYXBwZW5kKGYie3N5bX0ge2tbMV19IHttay5nZXQoJ3R5cGUnKX0ge3BrZXl9PXt2YWx9IOmdnuaciemZkOWAvCIpCiAgICAgICAgICAgICAgICAgICAgZWxpZiBub3QgcHJvamVjdGVkIGFuZCBub3QgKGxvIC0gMWUtMyA8PSB2YWwgPD0gaGkgKyAxZS0zKToKICAgICAgICAgICAgICAgICAgICAgICAgbWFya3NfYmFkLmFwcGVuZChmIntzeW19IHtrWzFdfSB7bWsuZ2V0KCd0eXBlJyl9IHtwa2V5fT17bWtbcGtleV19ICIKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBmIui2heWHuiBmcmFtZSDljYDplpMgW3tsbzouNGZ9LCB7aGk6LjRmfV0iKQogICAgICAgICAgICAgICAgICAgIGVsaWYgcHJvamVjdGVkIGFuZCBub3QgKGxvIC0gMWUtMyA8PSB2YWwgPD0gaGkgKyAxZS0zKToKICAgICAgICAgICAgICAgICAgICAgICAgbWFya3Nfb3V0X29mX3JhbmdlWyJ0YXJnZXQvcHJvamVjdGVkIl0gKz0gMQogICAgICAgICAgICAgICAgZm9yIGRrZXkgaW4gKCJkIiwgImQxIiwgImQyIik6CiAgICAgICAgICAgICAgICAgICAgdiA9IG1rLmdldChka2V5KQogICAgICAgICAgICAgICAgICAgIGlmIHYgYW5kIG5vdCAoZG1pbiA8PSBzdHIodikgPD0gZG1heCk6CiAgICAgICAgICAgICAgICAgICAgICAgIG1hcmtzX2JhZC5hcHBlbmQoZiJ7c3ltfSB7a1sxXX0ge21rLmdldCgndHlwZScpfSB7ZGtleX09e3Z9IOi2heWHuiB7ZG1pbn0uLntkbWF4fSIpCiAgICAgICAgICAgICAgICBpZiBtay5nZXQoInR5cGUiKSA9PSAicG9pbnQiIGFuZCAic2hhcGUiIG5vdCBpbiBtazoKICAgICAgICAgICAgICAgICAgICBtYXJrc19iYWQuYXBwZW5kKGYie3N5bX0ge2tbMV19IHBvaW50IOe8uiBzaGFwZSIpCiAgICAgICAgICAgICMg6KaG6JOL546H77yaQ09OVFJBQ1Qgwqc0IHB1bGxiYWNrIOihjOimgeaxguavj+aineWRveS4remDveimgeaciSDlhanohbMgcG9pbnQgKyDpm5nlupUv6ZuZ6aCCIHJlY3QgKwogICAgICAgICAgICAjIDQg5qKdIHZsaW5lICsgem9uZS9maWIvc3RvcC90YXJnZXQgaGxpbmUgKyBjaGlwIOS4iee3mu+8iOaciSBjaGlwIOaZgu+8iSsgZmxhdCByZWN077yI5pyJIGZsYXQg5pmC77yJCiAgICAgICAgICAgICMgKyBzdGFnZV90b3AgcG9pbnQgKyB0cmlnZ2VyIHBvaW5044CCCiAgICAgICAgICAgIGRldCA9IGguZ2V0KCJkZXRhaWwiKSBvciB7fQogICAgICAgICAgICBwdHMgPSBbbSBmb3IgbSBpbiAoaC5nZXQoIm1hcmtzIikgb3IgW10pIGlmIG0uZ2V0KCJ0eXBlIikgPT0gInBvaW50Il0KICAgICAgICAgICAgdmxzID0gW20gZm9yIG0gaW4gKGguZ2V0KCJtYXJrcyIpIG9yIFtdKSBpZiBtLmdldCgidHlwZSIpID09ICJ2bGluZSJdCiAgICAgICAgICAgIHJjcyA9IFttIGZvciBtIGluIChoLmdldCgibWFya3MiKSBvciBbXSkgaWYgbS5nZXQoInR5cGUiKSA9PSAicmVjdCJdCiAgICAgICAgICAgIGhscyA9IFttIGZvciBtIGluIChoLmdldCgibWFya3MiKSBvciBbXSkgaWYgbS5nZXQoInR5cGUiKSA9PSAiaGxpbmUiXQogICAgICAgICAgICBtYXJrc19jb3ZbInBvaW50Il0gKz0gMSBpZiBwdHMgZWxzZSAwCiAgICAgICAgICAgIG1hcmtzX2NvdlsidmxpbmUiXSArPSAxIGlmIHZscyBlbHNlIDAKICAgICAgICAgICAgbWFya3NfY292WyJyZWN0Il0gKz0gMSBpZiByY3MgZWxzZSAwCiAgICAgICAgICAgIG1hcmtzX2NvdlsiaGxpbmUiXSArPSAxIGlmIGhscyBlbHNlIDAKICAgICAgICAgICAgaWYgbGVuKHB0cykgPCA0OiAgICAgICMg5YWp6IWzICsgc3RhZ2VfdG9wICsgdHJpZ2dlcgogICAgICAgICAgICAgICAgbWFya3NfYmFkLmFwcGVuZChmIntzeW19IHtrWzFdfTogcG9pbnQg5Y+q5pyJIHtsZW4ocHRzKX0g5YCL77yI5oeJ5ZCr5YWp6IWzK3N0YWdlX3RvcCt0cmlnZ2Vy77yJIikKICAgICAgICAgICAgaWYgbGVuKHZscykgPCA0OgogICAgICAgICAgICAgICAgbWFya3NfYmFkLmFwcGVuZChmIntzeW19IHtrWzFdfTogdmxpbmUg5Y+q5pyJIHtsZW4odmxzKX0g5qKd77yI56C05bqVL+e/u+Wbni/noLTnt5ov6Ke455m877yJIikKICAgICAgICAgICAgaWYgbGVuKHJjcykgPCAxOgogICAgICAgICAgICAgICAgbWFya3NfYmFkLmFwcGVuZChmIntzeW19IHtrWzFdfTog57y66ZuZ5bqVL+mbmemggiByZWN0IikKICAgICAgICAgICAgaWYgbm90IGFueShtLmdldCgiY29sb3IiKSA9PSAidHJpZ2dlciIgZm9yIG0gaW4gKGguZ2V0KCJtYXJrcyIpIG9yIFtdKSk6CiAgICAgICAgICAgICAgICBtYXJrc19iYWQuYXBwZW5kKGYie3N5bX0ge2tbMV19OiDnvLogdHJpZ2dlciDmqJnoqJgiKQogICAgICAgICAgICBmb3IgY2sgaW4gKCJjaGlwX21pZCIsICJjaGlwX3RvcCIsICJjaGlwX2xvIik6CiAgICAgICAgICAgICAgICBpZiBkZXQuZ2V0KGNrKSBpcyBub3QgTm9uZSBhbmQgbm90IGFueSgKICAgICAgICAgICAgICAgICAgICAgICAgbS5nZXQoInR5cGUiKSA9PSAiaGxpbmUiIGFuZCBtLmdldCgibGFiZWwiKSA9PSBjayBmb3IgbSBpbiBobHMpOgogICAgICAgICAgICAgICAgICAgIG1hcmtzX2JhZC5hcHBlbmQoZiJ7c3ltfSB7a1sxXX06IOaciSB7Y2t9IOS9hue8uuWwjeaHiSBobGluZSIpCiAgICAgICAgICAgIGlmIGRldC5nZXQoImZsYXRfbG8iKSBpcyBub3QgTm9uZSBhbmQgbGVuKHJjcykgPCAyOgogICAgICAgICAgICAgICAgbWFya3NfYmFkLmFwcGVuZChmIntzeW19IHtrWzFdfTog5pyJIGZsYXQg566x6auU5L2G57y6IHJlY3QiKQoKICAgICAgICAjIEYvRyDploDnpoHoiIcgRGF0ZXRpbWVJbmRleCDot6/lvpHvvIjlj6rlnKjnrKzkuIDpmrvkuIrpqZfvvIznnIHmmYLplpPvvIkKICAgICAgICBmaXJzdF9zeW0gPSBuZXh0KGl0ZXIoZnJhbWVzKSkKICAgICAgICBmMCA9IGZyYW1lc1tmaXJzdF9zeW1dCiAgICAgICAgaWYgbGVuKGYwKSA+IHBiLk1JTl9CQVJTOgogICAgICAgICAgICBjdXQgPSBmMC5pbG9jWzpwYi5NSU5fQkFSUyAtIDFdCiAgICAgICAgICAgIGlmIHBiLnNjYW5fc3ltYm9sKGZpcnN0X3N5bSwgY3V0LCBDRkcpOgogICAgICAgICAgICAgICAgZmFpbHVyZXMuYXBwZW5kKGYiRiDpoIU6IHt3fSB7Zmlyc3Rfc3ltfSDlj6rmnIkge2xlbihjdXQpfSDmoLnljbvku43lm57lgrPlkb3kuK3vvIjmh4nngrogW13vvIkiKQogICAgICAgICAgICBkaSA9IGYwLnNldF9pbmRleChwZC50b19kYXRldGltZShmMFsiRGF0ZSJdKSkuZHJvcChjb2x1bW5zPVsiRGF0ZSJdKQogICAgICAgICAgICBoaXRzX2RpID0gcGIuc2Nhbl9zeW1ib2woZmlyc3Rfc3ltLCBkaSwgQ0ZHKQogICAgICAgICAgICBoaXRzX2R0ID0gW2ggZm9yIGssIGggaW4gcG9ydF9hbGwuaXRlbXMoKSBpZiBrWzBdID09IGZpcnN0X3N5bV0KICAgICAgICAgICAgaWYgbGVuKGhpdHNfZGkpICE9IGxlbihoaXRzX2R0IG9yIFtdKToKICAgICAgICAgICAgICAgIGZhaWx1cmVzLmFwcGVuZChmIkcg6aCFOiB7d30ge2ZpcnN0X3N5bX0gRGF0ZXRpbWVJbmRleCDot6/lvpHlkb3kuK3mlbgge2xlbihoaXRzX2RpKX0gIgogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIGYiIT0gRGF0ZSDmrITot6/lvpEge2xlbihoaXRzX2R0IG9yIFtdKX0iKQogICAgICAgICAgICBmb3IgYSwgYiBpbiB6aXAoaGl0c19kaSwgaGl0c19kdCBvciBbXSk6CiAgICAgICAgICAgICAgICBmb3IgY2sgaW4gQ0hFQ0tfS0VZUzoKICAgICAgICAgICAgICAgICAgICBpZiBub3QgbnVtX2VxKGFbImRldGFpbCJdLmdldChjayksIGJbImRldGFpbCJdLmdldChjaykpOgogICAgICAgICAgICAgICAgICAgICAgICBmYWlsdXJlcy5hcHBlbmQoZiJHIOmghToge3d9IHtmaXJzdF9zeW19IHthWydkaXJlY3Rpb24nXX0ge2NrfSAiCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBmIkRJPXthWydkZXRhaWwnXS5nZXQoY2spIXJ9IERhdGXmrIQ9e2JbJ2RldGFpbCddLmdldChjaykhcn0iKQogICAgICAgICAgICAgICAgIyDml6XmnJ/mrITkuZ/lv4XpoIjkuIDoh7TvvIhEYXRlIOashOeUsSBpbmRleCDoo5zlh7rvvIkKICAgICAgICAgICAgICAgIGZvciBkayBpbiAoImJvdHRvbV9sZWZ0IiwgImJyZWFrX2RhdGUiLCAicmVjbGFpbV9kYXRlIiwgInRyaWdnZXJfZGF0ZSIsCiAgICAgICAgICAgICAgICAgICAgICAgICAgICJwdWxsYmFja19kYXRlIiwgInN0YWdlX3RvcF9kYXRlIik6CiAgICAgICAgICAgICAgICAgICAgaWYgc3RyKGFbImRldGFpbCJdLmdldChkaykpICE9IHN0cihiWyJkZXRhaWwiXS5nZXQoZGspKToKICAgICAgICAgICAgICAgICAgICAgICAgZmFpbHVyZXMuYXBwZW5kKGYiRyDpoIU6IHt3fSB7Zmlyc3Rfc3ltfSB7YVsnZGlyZWN0aW9uJ119IHtka30gIgogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgZiJEST17YVsnZGV0YWlsJ10uZ2V0KGRrKSFyfSBEYXRl5qyEPXtiWydkZXRhaWwnXS5nZXQoZGspIXJ9IikKICAgICAgICBlbHNlOgogICAgICAgICAgICBub3Rlcy5hcHBlbmQoZiJ7d30ge2ZpcnN0X3N5bX06IOagueaVuCB7bGVuKGYwKX0gPCBNSU5fQkFSU++8jOi3s+mBjiBGL0cg5Zau6IKh5qqi5p+lIikKCiAgICBpZiBtaXNzX2luX3BvcnQ6CiAgICAgICAgZmFpbHVyZXMuZXh0ZW5kKFtmIkEg6aCF57y65ZG95LitIHtufSIgZm9yIG4gaW4gbWlzc19pbl9wb3J0XSkKICAgIGlmIGV4dHJhX2luX3BvcnQ6CiAgICAgICAgZmFpbHVyZXMuZXh0ZW5kKFtmIkIg6aCF5aSa5ZG95LitIHtufSIgZm9yIG4gaW4gZXh0cmFfaW5fcG9ydF0pCiAgICBpZiBmaWVsZF9kaWZmczoKICAgICAgICBmYWlsdXJlcy5hcHBlbmQoZiJBL0Mg5qyE5L2N5beu55WwIHtkaWN0KGZpZWxkX2RpZmZzKX3vvJvkvovvvJp7ZGlmZl9leGFtcGxlc1s6MTJdfSIpCiAgICBpZiBtYXJrc19iYWQ6CiAgICAgICAgZmFpbHVyZXMuYXBwZW5kKGYiRSDpoIUgbWFya3Mg5LiN6Ieq5rS9IHtsZW4obWFya3NfYmFkKX0g5qKd77yb5L6L77yae21hcmtzX2JhZFs6MTBdfSIpCiAgICBpZiBvcmlnX21vZCBpcyBub3QgTm9uZSBhbmQgKG9yaWdfbW9kX2ZpZWxkX2RpZmZzIG9yIG9yaWdfbW9kX3N5bXMpOgogICAgICAgIGlmIG9yaWdfbW9kX2ZpZWxkX2RpZmZzOgogICAgICAgICAgICBmYWlsdXJlcy5hcHBlbmQoZiJEIOmghSBwb3J0IHZzIOWOn+aooee1hOashOS9jeW3rueVsCB7ZGljdChvcmlnX21vZF9maWVsZF9kaWZmcyl977ybIgogICAgICAgICAgICAgICAgICAgICAgICAgICAgZiLkvovvvJp7b3JpZ19tb2RfZXhhbXBsZXNbOjEyXX0iKQoKICAgIHByaW50KCI9IiAqIDc4KQogICAgcHJpbnQoZiJ3b3JrZXJzOiB7JywgJy5qb2luKFdPUktFUlMpfSIpCiAgICBwcmludChmInBrbCDogqHnpajmlbg6IHt0b3RhbF9zeW1zfSAgICDljp/lkb3kuK06IHt0b3RhbF9vcmlnfSAgICBwb3J0IOWRveS4rToge3RvdGFsX3BvcnR9IikKICAgIHByaW50KGYi5Y6f57y65pa8IHBvcnQ6IHtsZW4obWlzc19pbl9wb3J0KX0gICAgcG9ydCDlpJrmlrzljp86IHtsZW4oZXh0cmFfaW5fcG9ydCl9IikKICAgIHByaW50KGYi5qqi5p+l5qyE5L2NICh7JywgJy5qb2luKENIRUNLX0tFWVMpfSkgKyDlhaggODgg5qyE5beu55WwOiB7ZGljdChmaWVsZF9kaWZmcykgb3IgJ+eEoSd9IikKICAgIGlmIG9yaWdfbW9kIGlzIG5vdCBOb25lOgogICAgICAgIHByaW50KGYiRCDpoIXvvIjljp8gcmV0ZXN0X3NjYW4g5ZCM5bmA6YeN5pS+77yJOiDogqHnpagge29yaWdfbW9kX3N5bXN9IOaineWwjSB7b3JpZ19tb2Rfcm93c30g4oaSICIKICAgICAgICAgICAgICBmIuashOS9jeW3rueVsCB7ZGljdChvcmlnX21vZF9maWVsZF9kaWZmcykgb3IgJ+eEoSd9IikKICAgIGVsc2U6CiAgICAgICAgcHJpbnQoIkQg6aCFOiDot7PpgY4iKQogICAgcHJpbnQoZiJtYXJrcyDnuL3mlbg6IHttYXJrc190b3RhbH0iKQogICAgcHJpbnQoIm1hcmtzIOmhnuWei+ioiOaVuDogIiArIGpzb24uZHVtcHMoZGljdChtYXJrc190eXBlcyksIGVuc3VyZV9hc2NpaT1GYWxzZSwgc29ydF9rZXlzPVRydWUpKQogICAgcHJpbnQoIm1hcmtzIOmhj+iJsuioiOaVuDogIiArIGpzb24uZHVtcHMoZGljdChtYXJrc19jb2xvcnMpLCBlbnN1cmVfYXNjaWk9RmFsc2UsIHNvcnRfa2V5cz1UcnVlKSkKICAgIHByaW50KCJtYXJrcyDopobok4vvvIjlkKvoqbLpoZ7mqJnoqJjnmoTlkb3kuK3mlbggLyAxNDHvvIk6ICIKICAgICAgICAgICsganNvbi5kdW1wcyhkaWN0KG1hcmtzX2NvdiksIGVuc3VyZV9hc2NpaT1GYWxzZSwgc29ydF9rZXlzPVRydWUpKQogICAgcHJpbnQoIuaOqOWwjuWDue+8iHRhcmdldCDpoZ7vvInokL3lnKggMnkgZnJhbWUg5Y2A6ZaT5aSW55qE5qKd5pW4OiAiCiAgICAgICAgICArIGpzb24uZHVtcHMoZGljdChtYXJrc19vdXRfb2ZfcmFuZ2UpLCBlbnN1cmVfYXNjaWk9RmFsc2UsIHNvcnRfa2V5cz1UcnVlKSkKICAgIHByaW50KGYiRiDpoIUg6ZaA56aB77yIe3BiLk1JTl9CQVJTfSDmoLnvvInoiIcgRyDpoIUgRGF0ZXRpbWVJbmRleCDoo5wgRGF0ZSDmrITot6/lvpE6ICIKICAgICAgICAgIGYi5q+P5YCLIHdvcmtlciDpppbmqpTlt7LmqqLvvIjlpLHmlZfmnIPpgLIgZmFpbHVyZXPvvIkiKQogICAgaWYgbm90ZXM6CiAgICAgICAgcHJpbnQoIuiqquaYjjoiKQogICAgICAgIGZvciBuIGluIG5vdGVzOgogICAgICAgICAgICBwcmludCgiICAtICIgKyBuKQogICAgaWYgZmFpbHVyZXM6CiAgICAgICAgcHJpbnQoIlxuISEhIOWkseaVlzoiKQogICAgICAgIGZvciBmIGluIGZhaWx1cmVzOgogICAgICAgICAgICBwcmludCgiICAtICIgKyBmKQogICAgICAgIHN5cy5leGl0KDEpCiAgICBwcmludCgiXG5BTEwgR1JFRU7vvJpzY2FuIOWxpOWIpOWumuiIh+WOnyByZXRlc3Rfc2NhbiDpgJDmrITkuIDoh7TvvIxtYXJrcyDoh6rmtL3jgIIiKQogICAgc3lzLmV4aXQoMCkKCgppZiBfX25hbWVfXyA9PSAiX19tYWluX18iOgogICAgbWFpbigpCg==
+"""verify_pullback — 用原倉 artifact 的 pkl 重放，校驗 scanners/pullback.py 的判定一致性。
+
+跑法（本機，無網路）：
+    cd us-all-scanner ; python tests\\verify_pullback.py
+
+資料：..\\extracted\\pullback-scan-46071260779\\20261127T213542Z\\artifacts\\worker_01..worker_06
+      shard_01_data.pkl = 原 worker 過完資料門禁後的 stage2 幀（前復權 2y，含 Date 欄）
+      shard_01.json     = 同一個 pkl 跑 retest_scan（scan_shelf_dataset）的原樣輸出
+
+斷言：
+  A. 原 shard json 的每條記錄（symbol+direction+pattern+pullback_date）都能在 port 結果裡找到，
+     且 price / score / fib618 / stop / trigger_date 完全一致（|Δ| < 1e-9）。
+  B. 反向：port 不得多出原 shard 沒有的命中（同 pkl、同 short_mirror=1）。
+  C. 加分項：port 的 detail 與原 shard 記錄逐欄比對（88 鍵），統計欄位级差異。
+  D. 加分項：若本機能 import 原 retest_scan（需要 yfinance 套件），
+     在同一份 pkl 幀上再跑原模組，逐欄 diff port 的 detail（全字段）。
+  E. marks 統計 + 內部自洽（座標落在 frame 的高低/日期範圍內）。
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+import sys
+from collections import Counter
+
+import pandas as pd
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
+sys.path.insert(0, REPO)
+
+from scanners import pullback as pb  # noqa: E402
+
+ART_ROOT = os.path.abspath(os.path.join(
+    REPO, os.pardir, "extracted", "pullback-scan-46071260779", "20261127T213542Z", "artifacts"))
+WORKERS = [f"worker_{i:02d}" for i in range(1, 7)]
+CFG = {"short_mirror": True}
+TOL = 1e-9
+CHECK_KEYS = ("price", "score", "fib618", "stop", "trigger_date")
+
+failures: list[str] = []
+notes: list[str] = []
+
+
+def key_of(row: dict):
+    return (row.get("symbol"), row.get("direction"), row.get("pattern"), row.get("pullback_date"))
+
+
+def num_eq(a, b):
+    if a is None and b is None:
+        return True
+    if isinstance(a, str) or isinstance(b, str):
+        return str(a) == str(b)
+    if a is None or b is None:
+        return False
+    try:
+        fa, fb = float(a), float(b)
+    except (TypeError, ValueError):
+        return a == b
+    if math.isnan(fa) and math.isnan(fb):
+        return True
+    return abs(fa - fb) < TOL
+
+
+def main():
+    total_syms = total_orig = total_port = 0
+    miss_in_port = []
+    extra_in_port = []
+    field_diffs = Counter()
+    diff_examples = []
+    marks_types = Counter()
+    marks_colors = Counter()
+    marks_cov = Counter()
+    marks_out_of_range = Counter()
+    marks_total = 0
+    marks_bad = []
+    orig_mod_rows = 0
+    orig_mod_field_diffs = Counter()
+    orig_mod_examples = []
+    orig_mod_syms = 0
+
+    orig_mod = None
+    try:
+        ext = os.path.abspath(os.path.join(REPO, os.pardir, "extracted",
+                                           "US-pullback-scanner-main", "US-pullback-scanner-main"))
+        sys.path.insert(0, ext)
+        import retest_scan as _orig          # noqa: F401
+        orig_mod = _orig
+    except Exception as exc:                # 本機無 yfinance 等情況：跳過 D 項
+        notes.append(f"D 項跳過（無法 import 原 retest_scan）：{exc!r}")
+
+    for w in WORKERS:
+        wdir = os.path.join(ART_ROOT, w)
+        pkl = os.path.join(wdir, "shard_01_data.pkl")
+        sj = os.path.join(wdir, "shard_01.json")
+        if not (os.path.exists(pkl) and os.path.exists(sj)):
+            failures.append(f"{w}: 缺 pkl 或 shard json")
+            continue
+        frames = pd.read_pickle(pkl)
+        payload = json.load(open(sj, encoding="utf-8"))
+        orig_rows = payload.get("results") or []
+        by_key = {key_of(r): r for r in orig_rows}
+
+        port_all = {}
+        for sym, frame in frames.items():
+            total_syms += 1
+            hits = pb.scan_symbol(sym, frame, CFG)
+            for h in hits:
+                k = (h["symbol"], h["direction"], h["pattern"], h["pullback_date"])
+                if k in port_all:
+                    notes.append(f"{w} {sym}: port 出現重複鍵 {k}")
+                port_all[k] = h
+            if orig_mod is not None:
+                orig_mod_syms += 1
+                o_long = orig_mod.scan_retest_long(sym, pd.DataFrame(frame))
+                o_short = orig_mod.scan_retest_short(sym, pd.DataFrame(frame))
+                got = [o for o in (o_long, o_short) if o]
+                exp = [h["detail"] for h in hits]
+                if len(got) != len(exp):
+                    orig_mod_field_diffs["<hit 數不同>"] += 1
+                    orig_mod_examples.append(f"{w} {sym}: 原 {len(got)} vs port {len(exp)}")
+                else:
+                    for g, e in zip(got, exp):
+                        orig_mod_rows += 1
+                        for kk in set(g) | set(e):
+                            gv = str(g[kk]) if isinstance(g.get(kk), pd.Timestamp) else g.get(kk)
+                            ev = e.get(kk)
+                            if kk in ("recent_windows",):
+                                if json.dumps(gv, ensure_ascii=False, default=str) != \
+                                   json.dumps(ev, ensure_ascii=False, default=str):
+                                    orig_mod_field_diffs[kk] += 1
+                                    orig_mod_examples.append(f"{w} {sym}.{kk}: 原={gv} port={ev}")
+                            elif not num_eq(gv, ev):
+                                orig_mod_field_diffs[kk] += 1
+                                orig_mod_examples.append(f"{w} {sym}.{kk}: 原={gv!r} port={ev!r}")
+
+        total_orig += len(by_key)
+        total_port += len(port_all)
+
+        # A. 原 → port
+        for k, r in by_key.items():
+            h = port_all.get(k)
+            if h is None:
+                miss_in_port.append(f"{w}: 原命中在 port 找不到 {k}")
+                continue
+            det = h.get("detail") or {}
+            for ck in CHECK_KEYS:
+                if not num_eq(r.get(ck), det.get(ck)):
+                    field_diffs[ck] += 1
+                    diff_examples.append(f"{w} {k[0]} {k[1]} {ck}: 原={r.get(ck)!r} port={det.get(ck)!r}")
+            # C. 全欄位
+            for kk in set(r) | set(det):
+                if kk in CHECK_KEYS:
+                    continue
+                rv = r.get(kk)
+                dv = det.get(kk)
+                if kk in ("recent_windows",):
+                    if json.dumps(rv, ensure_ascii=False) != json.dumps(dv, ensure_ascii=False):
+                        field_diffs[kk] += 1
+                        diff_examples.append(f"{w} {k[0]}.{kk}: 原={rv} port={dv}")
+                elif not num_eq(rv, dv):
+                    field_diffs[kk] += 1
+                    diff_examples.append(f"{w} {k[0]} {k[1]}.{kk}: 原={rv!r} port={dv!r}")
+
+        # B. port → 原
+        for k in port_all:
+            if k not in by_key:
+                extra_in_port.append(f"{w}: port 多出原沒有的命中 {k}")
+
+        # E. marks 自洽 + 統計
+        for k, h in port_all.items():
+            sym = k[0]
+            frame = frames[sym]
+            lo = float(pd.to_numeric(frame["Low"], errors="coerce").min())
+            hi = float(pd.to_numeric(frame["High"], errors="coerce").max())
+            dmin = str(pd.Timestamp(frame["Date"].iloc[0]).date())
+            dmax = str(pd.Timestamp(frame["Date"].iloc[-1]).date())
+            for mk in h.get("marks") or []:
+                marks_total += 1
+                marks_types[mk.get("type")] += 1
+                marks_colors[mk.get("color")] += 1
+                # target（0.618R / 1R / 打錢位）是**推導出的價格目標**，本來就可能落在 2y
+                # frame 的高低區間之外（AEP target 139.70 > 區間高 138.46），不參與區間校驗；
+                # 其餘標記都是 frame 上實際存在價位（row 欄位保留 2~4 位小數 → 容差 1e-3）。
+                projected = mk.get("color") == "target"
+                for pkey in ("p", "p1", "p2"):
+                    if mk.get(pkey) is None:
+                        continue
+                    val = float(mk[pkey])
+                    if not math.isfinite(val):
+                        marks_bad.append(f"{sym} {k[1]} {mk.get('type')} {pkey}={val} 非有限值")
+                    elif not projected and not (lo - 1e-3 <= val <= hi + 1e-3):
+                        marks_bad.append(f"{sym} {k[1]} {mk.get('type')} {pkey}={mk[pkey]} "
+                                         f"超出 frame 區間 [{lo:.4f}, {hi:.4f}]")
+                    elif projected and not (lo - 1e-3 <= val <= hi + 1e-3):
+                        marks_out_of_range["target/projected"] += 1
+                for dkey in ("d", "d1", "d2"):
+                    v = mk.get(dkey)
+                    if v and not (dmin <= str(v) <= dmax):
+                        marks_bad.append(f"{sym} {k[1]} {mk.get('type')} {dkey}={v} 超出 {dmin}..{dmax}")
+                if mk.get("type") == "point" and "shape" not in mk:
+                    marks_bad.append(f"{sym} {k[1]} point 缺 shape")
+            # 覆蓋率：CONTRACT §4 pullback 行要求每條命中都要有 兩腳 point + 雙底/雙頂 rect +
+            # 4 條 vline + zone/fib/stop/target hline + chip 三線（有 chip 時）+ flat rect（有 flat 時）
+            # + stage_top point + trigger point。
+            det = h.get("detail") or {}
+            pts = [m for m in (h.get("marks") or []) if m.get("type") == "point"]
+            vls = [m for m in (h.get("marks") or []) if m.get("type") == "vline"]
+            rcs = [m for m in (h.get("marks") or []) if m.get("type") == "rect"]
+            hls = [m for m in (h.get("marks") or []) if m.get("type") == "hline"]
+            marks_cov["point"] += 1 if pts else 0
+            marks_cov["vline"] += 1 if vls else 0
+            marks_cov["rect"] += 1 if rcs else 0
+            marks_cov["hline"] += 1 if hls else 0
+            if len(pts) < 4:      # 兩腳 + stage_top + trigger
+                marks_bad.append(f"{sym} {k[1]}: point 只有 {len(pts)} 個（應含兩腳+stage_top+trigger）")
+            if len(vls) < 4:
+                marks_bad.append(f"{sym} {k[1]}: vline 只有 {len(vls)} 條（破底/翻回/破線/觸發）")
+            if len(rcs) < 1:
+                marks_bad.append(f"{sym} {k[1]}: 缺雙底/雙頂 rect")
+            if not any(m.get("color") == "trigger" for m in (h.get("marks") or [])):
+                marks_bad.append(f"{sym} {k[1]}: 缺 trigger 標記")
+            for ck in ("chip_mid", "chip_top", "chip_lo"):
+                if det.get(ck) is not None and not any(
+                        m.get("type") == "hline" and m.get("label") == ck for m in hls):
+                    marks_bad.append(f"{sym} {k[1]}: 有 {ck} 但缺對應 hline")
+            if det.get("flat_lo") is not None and len(rcs) < 2:
+                marks_bad.append(f"{sym} {k[1]}: 有 flat 箱體但缺 rect")
+
+        # F/G 門禁與 DatetimeIndex 路徑（只在第一隻上驗，省時間）
+        first_sym = next(iter(frames))
+        f0 = frames[first_sym]
+        if len(f0) > pb.MIN_BARS:
+            cut = f0.iloc[:pb.MIN_BARS - 1]
+            if pb.scan_symbol(first_sym, cut, CFG):
+                failures.append(f"F 項: {w} {first_sym} 只有 {len(cut)} 根卻仍回傳命中（應為 []）")
+            di = f0.set_index(pd.to_datetime(f0["Date"])).drop(columns=["Date"])
+            hits_di = pb.scan_symbol(first_sym, di, CFG)
+            hits_dt = [h for k, h in port_all.items() if k[0] == first_sym]
+            if len(hits_di) != len(hits_dt or []):
+                failures.append(f"G 項: {w} {first_sym} DatetimeIndex 路徑命中數 {len(hits_di)} "
+                                f"!= Date 欄路徑 {len(hits_dt or [])}")
+            for a, b in zip(hits_di, hits_dt or []):
+                for ck in CHECK_KEYS:
+                    if not num_eq(a["detail"].get(ck), b["detail"].get(ck)):
+                        failures.append(f"G 項: {w} {first_sym} {a['direction']} {ck} "
+                                        f"DI={a['detail'].get(ck)!r} Date欄={b['detail'].get(ck)!r}")
+                # 日期欄也必須一致（Date 欄由 index 補出）
+                for dk in ("bottom_left", "break_date", "reclaim_date", "trigger_date",
+                           "pullback_date", "stage_top_date"):
+                    if str(a["detail"].get(dk)) != str(b["detail"].get(dk)):
+                        failures.append(f"G 項: {w} {first_sym} {a['direction']} {dk} "
+                                        f"DI={a['detail'].get(dk)!r} Date欄={b['detail'].get(dk)!r}")
+        else:
+            notes.append(f"{w} {first_sym}: 根數 {len(f0)} < MIN_BARS，跳過 F/G 單股檢查")
+
+    if miss_in_port:
+        failures.extend([f"A 項缺命中 {n}" for n in miss_in_port])
+    if extra_in_port:
+        failures.extend([f"B 項多命中 {n}" for n in extra_in_port])
+    if field_diffs:
+        failures.append(f"A/C 欄位差異 {dict(field_diffs)}；例：{diff_examples[:12]}")
+    if marks_bad:
+        failures.append(f"E 項 marks 不自洽 {len(marks_bad)} 條；例：{marks_bad[:10]}")
+    if orig_mod is not None and (orig_mod_field_diffs or orig_mod_syms):
+        if orig_mod_field_diffs:
+            failures.append(f"D 項 port vs 原模組欄位差異 {dict(orig_mod_field_diffs)}；"
+                            f"例：{orig_mod_examples[:12]}")
+
+    print("=" * 78)
+    print(f"workers: {', '.join(WORKERS)}")
+    print(f"pkl 股票數: {total_syms}    原命中: {total_orig}    port 命中: {total_port}")
+    print(f"原缺於 port: {len(miss_in_port)}    port 多於原: {len(extra_in_port)}")
+    print(f"檢查欄位 ({', '.join(CHECK_KEYS)}) + 全 88 欄差異: {dict(field_diffs) or '無'}")
+    if orig_mod is not None:
+        print(f"D 項（原 retest_scan 同幀重放）: 股票 {orig_mod_syms} 條對 {orig_mod_rows} → "
+              f"欄位差異 {dict(orig_mod_field_diffs) or '無'}")
+    else:
+        print("D 項: 跳過")
+    print(f"marks 總數: {marks_total}")
+    print("marks 類型計數: " + json.dumps(dict(marks_types), ensure_ascii=False, sort_keys=True))
+    print("marks 顏色計數: " + json.dumps(dict(marks_colors), ensure_ascii=False, sort_keys=True))
+    print("marks 覆蓋（含該類標記的命中數 / 141）: "
+          + json.dumps(dict(marks_cov), ensure_ascii=False, sort_keys=True))
+    print("推導價（target 類）落在 2y frame 區間外的條數: "
+          + json.dumps(dict(marks_out_of_range), ensure_ascii=False, sort_keys=True))
+    print(f"F 項 門禁（{pb.MIN_BARS} 根）與 G 項 DatetimeIndex 補 Date 欄路徑: "
+          f"每個 worker 首檔已檢（失敗會進 failures）")
+    if notes:
+        print("說明:")
+        for n in notes:
+            print("  - " + n)
+    if failures:
+        print("\n!!! 失敗:")
+        for f in failures:
+            print("  - " + f)
+        sys.exit(1)
+    print("\nALL GREEN：scan 層判定與原 retest_scan 逐欄一致，marks 自洽。")
+    sys.exit(0)
+
+
+if __name__ == "__main__":
+    main()

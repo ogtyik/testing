@@ -1,1 +1,69 @@
-IiIiZ2hfd2hvYW1pIOKAlCDnlKggdG9rZW4g5ZWPIEdpdEh1YuOAjOaIkeaYr+iqsOOAgemAmeWAiyB0b2tlbiDog73nnIvliLDlk6rkupvlgInjgI3vvIznlKjkvoblrprkvY3lgInluqvmk4HmnInogIXjgIIKCueUqOazlTogJGVudjpHSF9QQVQ9KEdldC1Db250ZW50IC4uXFwuZ2hfcGF0IC1SYXcpLlRyaW0oKTsgcHl0aG9uIHRvb2xzL2doX3dob2FtaS5weSBb5YCZ6YG45YCJ5ZCNIC4uLl0KdG9rZW4g5Y+q5b6e55Kw5aKD6K6K5pW46K6A77yM5LiN5pyD5Y2w5Ye65L6G44CCCiIiIgpmcm9tIF9fZnV0dXJlX18gaW1wb3J0IGFubm90YXRpb25zCgppbXBvcnQganNvbgppbXBvcnQgb3MKaW1wb3J0IHN5cwppbXBvcnQgdXJsbGliLmVycm9yCmltcG9ydCB1cmxsaWIucmVxdWVzdAoKQVBJID0gImh0dHBzOi8vYXBpLmdpdGh1Yi5jb20iCgoKZGVmIGdldChwYXRoOiBzdHIsIHRvazogc3RyKToKICAgIHIgPSB1cmxsaWIucmVxdWVzdC5SZXF1ZXN0KEFQSSArIHBhdGgpCiAgICByLmFkZF9oZWFkZXIoIkF1dGhvcml6YXRpb24iLCBmIkJlYXJlciB7dG9rfSIpCiAgICByLmFkZF9oZWFkZXIoIkFjY2VwdCIsICJhcHBsaWNhdGlvbi92bmQuZ2l0aHViK2pzb24iKQogICAgci5hZGRfaGVhZGVyKCJYLUdpdEh1Yi1BcGktVmVyc2lvbiIsICIyMDIyLTExLTI4IikKICAgIHRyeToKICAgICAgICB3aXRoIHVybGxpYi5yZXF1ZXN0LnVybG9wZW4ociwgdGltZW91dD0zMCkgYXMgeDoKICAgICAgICAgICAgcmV0dXJuIHguc3RhdHVzLCBqc29uLmxvYWRzKHgucmVhZCgpLmRlY29kZSgidXRmLTgiLCAicmVwbGFjZSIpIG9yICJ7fSIpCiAgICBleGNlcHQgdXJsbGliLmVycm9yLkhUVFBFcnJvciBhcyBlOgogICAgICAgIHJhdyA9IGUucmVhZCgpLmRlY29kZSgidXRmLTgiLCAicmVwbGFjZSIpCiAgICAgICAgdHJ5OgogICAgICAgICAgICByZXR1cm4gZS5jb2RlLCBqc29uLmxvYWRzKHJhdyBvciAie30iKQogICAgICAgIGV4Y2VwdCBFeGNlcHRpb246ICAjIG5vcWE6IEJMRTAwMQogICAgICAgICAgICByZXR1cm4gZS5jb2RlLCB7Im1lc3NhZ2UiOiByYXdbOjIwMF19CgoKZGVmIG1haW4oKToKICAgIHRvayA9IG9zLmVudmlyb24uZ2V0KCJHSF9QQVQiKSBvciBvcy5lbnZpcm9uLmdldCgiR0hfVE9LRU4iKSBvciAiIgogICAgaWYgbm90IHRvazoKICAgICAgICBwcmludCgi5rKSIEdIX1BBVCIpCiAgICAgICAgcmV0dXJuIDIKICAgIHN0LCB1ID0gZ2V0KCIvdXNlciIsIHRvaykKICAgIHByaW50KGYiW3dob2FtaV0gSFRUUCB7c3R9IGxvZ2luPXt1LmdldCgnbG9naW4nKX0gaWQ9e3UuZ2V0KCdpZCcpfSAiCiAgICAgICAgICBmInR5cGU9e3UuZ2V0KCd0eXBlJyl9IHB1YmxpY19yZXBvcz17dS5nZXQoJ3B1YmxpY19yZXBvcycpfSAiCiAgICAgICAgICBmInBsYW49e3UuZ2V0KCdwbGFuJywge30pLmdldCgnbmFtZScpIGlmIGlzaW5zdGFuY2UodS5nZXQoJ3BsYW4nKSwgZGljdCkgZWxzZSBOb25lfSIpCiAgICBpZiBzdCAhPSAyMDA6CiAgICAgICAgcHJpbnQoIiAgICIsIHUuZ2V0KCJtZXNzYWdlIikpCgogICAgc3QsIGxzdCA9IGdldCgiL3VzZXIvcmVwb3M/cGVyX3BhZ2U9MTAwJnNvcnQ9dXBkYXRlZCIsIHRvaykKICAgIHByaW50KGYiW3Rva2VuIOWPr+imi+eahOWAiV0gSFRUUCB7c3R9IikKICAgIGlmIHN0ID09IDIwMDoKICAgICAgICBmb3IgeCBpbiBsc3Q6CiAgICAgICAgICAgIHByaW50KGYiICAgIHt4WydmdWxsX25hbWUnXTo8NDJ9IHByaXZhdGU9e3hbJ3ByaXZhdGUnXSFzOjw1fSAiCiAgICAgICAgICAgICAgICAgIGYiZGVmYXVsdD17eFsnZGVmYXVsdF9icmFuY2gnXTo8N30gcHVzaGVkPXt4WydwdXNoZWRfYXQnXVs6MTZdfSAiCiAgICAgICAgICAgICAgICAgIGYicGFnZXM9e3hbJ2hhc19wYWdlcyddfSIpCiAgICAgICAgaWYgbm90IGxzdDoKICAgICAgICAgICAgcHJpbnQoIiAgICDvvIjnqbog4oaSIGZpbmUtZ3JhaW5lZCB0b2tlbiDlj6rmjojmrIrkuobooqvli77pgbjnmoTlgInvvIzmspLli77ku7vkvZXlgInmiJbooqvmkqTpirfvvIkiKQogICAgZWxzZToKICAgICAgICBwcmludCgiICAgIiwgbHN0LmdldCgibWVzc2FnZSIpKQoKICAgIGZvciBjYW5kIGluIHN5cy5hcmd2WzE6XSBvciBbIm9ndHlpay91cy1hbGwtc2Nhbm5lciIsICJhZ2VtaW5pc2QvdXMtYWxsLXNjYW5uZXIiLAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAiY3liZXJncHhzZWUvdXMtYWxsLXNjYW5uZXIiXToKICAgICAgICBzdCwgZCA9IGdldCgiL3JlcG9zLyIgKyBjYW5kLCB0b2spCiAgICAgICAgaWYgc3QgPT0gMjAwOgogICAgICAgICAgICBwcmludChmIltwcm9iZSB7Y2FuZH1dIEhUVFAgMjAwIHByaXZhdGU9e2RbJ3ByaXZhdGUnXX0gZGVmYXVsdD17ZFsnZGVmYXVsdF9icmFuY2gnXX0gIgogICAgICAgICAgICAgICAgICBmInB1c2hlZD17ZFsncHVzaGVkX2F0J11bOjE2XX0gcGFnZXM9e2RbJ2hhc19wYWdlcyddfSIpCiAgICAgICAgZWxzZToKICAgICAgICAgICAgcHJpbnQoZiJbcHJvYmUge2NhbmR9XSBIVFRQIHtzdH0ge2QuZ2V0KCdtZXNzYWdlJyl9IikKICAgIHJldHVybiAwCgoKaWYgX19uYW1lX18gPT0gIl9fbWFpbl9fIjoKICAgIHJhaXNlIFN5c3RlbUV4aXQobWFpbigpKQo=
+"""gh_whoami — 用 token 問 GitHub「我是誰、這個 token 能看到哪些倉」，用來定位倉庫擁有者。
+
+用法: $env:GH_PAT=(Get-Content ..\\.gh_pat -Raw).Trim(); python tools/gh_whoami.py [候選倉名 ...]
+token 只從環境變數讀，不會印出來。
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+API = "https://api.github.com"
+
+
+def get(path: str, tok: str):
+    r = urllib.request.Request(API + path)
+    r.add_header("Authorization", f"Bearer {tok}")
+    r.add_header("Accept", "application/vnd.github+json")
+    r.add_header("X-GitHub-Api-Version", "2022-11-28")
+    try:
+        with urllib.request.urlopen(r, timeout=30) as x:
+            return x.status, json.loads(x.read().decode("utf-8", "replace") or "{}")
+    except urllib.error.HTTPError as e:
+        raw = e.read().decode("utf-8", "replace")
+        try:
+            return e.code, json.loads(raw or "{}")
+        except Exception:  # noqa: BLE001
+            return e.code, {"message": raw[:200]}
+
+
+def main():
+    tok = os.environ.get("GH_PAT") or os.environ.get("GH_TOKEN") or ""
+    if not tok:
+        print("沒 GH_PAT")
+        return 2
+    st, u = get("/user", tok)
+    print(f"[whoami] HTTP {st} login={u.get('login')} id={u.get('id')} "
+          f"type={u.get('type')} public_repos={u.get('public_repos')} "
+          f"plan={u.get('plan', {}).get('name') if isinstance(u.get('plan'), dict) else None}")
+    if st != 200:
+        print("   ", u.get("message"))
+
+    st, lst = get("/user/repos?per_page=100&sort=updated", tok)
+    print(f"[token 可見的倉] HTTP {st}")
+    if st == 200:
+        for x in lst:
+            print(f"    {x['full_name']:<42} private={x['private']!s:<5} "
+                  f"default={x['default_branch']:<7} pushed={x['pushed_at'][:16]} "
+                  f"pages={x['has_pages']}")
+        if not lst:
+            print("    （空 → fine-grained token 只授權了被勾選的倉，沒勾任何倉或被撤銷）")
+    else:
+        print("   ", lst.get("message"))
+
+    for cand in sys.argv[1:] or ["ogtyik/us-all-scanner", "ageminisd/us-all-scanner",
+                                 "cybergpxsee/us-all-scanner"]:
+        st, d = get("/repos/" + cand, tok)
+        if st == 200:
+            print(f"[probe {cand}] HTTP 200 private={d['private']} default={d['default_branch']} "
+                  f"pushed={d['pushed_at'][:16]} pages={d['has_pages']}")
+        else:
+            print(f"[probe {cand}] HTTP {st} {d.get('message')}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

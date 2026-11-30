@@ -1,1 +1,97 @@
-IiIiZ2hfcHV0X2ZpbGUg4oCUIOeUqCBDb250ZW50cyBBUEkg5bCN5YCJ5bqr5Zau5LiA5qqU5qGI5YGa44CM5aSW56eR5omL6KGT5byP44CNY29tbWl077yI5LiN5o6o5pW05YCL5q235Y+y77yM5LiN6KaG6JOL5Yil5qqU77yJ44CCCgrnlKjms5U6ICRlbnY6R0hfUEFUPShHZXQtQ29udGVudCAuLlxcLmdoX3BhdCAtUmF3KS5UcmltKCkKICAgICAgcHl0aG9uIHRvb2xzL2doX3B1dF9maWxlLnB5IC0tb3duZXIgb2d0eWlrIC0tcmVwbyB0ZXN0aW5nIC0tYnJhbmNoIG1haW4gXAogICAgICAgICAgICAgLS1wYXRoIC5naXRodWIvd29ya2Zsb3dzL3NjYW4ueW1sIC0tbG9jYWwgLmdpdGh1Yi93b3JrZmxvd3Mvc2Nhbi55bWwgXAogICAgICAgICAgICAgLS1tZXNzYWdlICJmaXg6IOinuOeZvCB3b3JrZmxvdyDph43mlrDop6PmnpAiCiAgICAgIHB5dGhvbiB0b29scy9naF9wdXRfZmlsZS5weSAuLi4gLS1kZWxldGUgICAgICAgICAgIyDliKrmqpTvvIjpnIDopoHlhYjmi78gc2hh77yJCiAgICAgIHB5dGhvbiB0b29scy9naF9wdXRfZmlsZS5weSAuLi4gLS1saXN0ICAgICAgICAgICAgIyDliJcgbWFpbiDnmoTlrozmlbTmqpTmoYjmqLkKIiIiCmZyb20gX19mdXR1cmVfXyBpbXBvcnQgYW5ub3RhdGlvbnMKCmltcG9ydCBhcmdwYXJzZQppbXBvcnQgYmFzZTY0CmltcG9ydCBqc29uCmltcG9ydCBvcwppbXBvcnQgdXJsbGliLmVycm9yCmltcG9ydCB1cmxsaWIucmVxdWVzdAoKQVBJID0gImh0dHBzOi8vYXBpLmdpdGh1Yi5jb20iCgoKZGVmIGNhbGwobWV0aG9kOiBzdHIsIHBhdGg6IHN0ciwgdG9rOiBzdHIsIGJvZHk9Tm9uZSk6CiAgICBkYXRhID0ganNvbi5kdW1wcyhib2R5KS5lbmNvZGUoKSBpZiBib2R5IGlzIG5vdCBOb25lIGVsc2UgTm9uZQogICAgciA9IHVybGxpYi5yZXF1ZXN0LlJlcXVlc3QoQVBJICsgcGF0aCwgZGF0YT1kYXRhLCBtZXRob2Q9bWV0aG9kKQogICAgci5hZGRfaGVhZGVyKCJBdXRob3JpemF0aW9uIiwgZiJCZWFyZXIge3Rva30iKQogICAgci5hZGRfaGVhZGVyKCJBY2NlcHQiLCAiYXBwbGljYXRpb24vdm5kLmdpdGh1Yitqc29uIikKICAgIHIuYWRkX2hlYWRlcigiWC1HaXRIdWItQXBpLVZlcnNpb24iLCAiMjAyMi0xMS0yOCIpCiAgICBpZiBkYXRhOgogICAgICAgIHIuYWRkX2hlYWRlcigiQ29udGVudC1UeXBlIiwgImFwcGxpY2F0aW9uL2pzb24iKQogICAgdHJ5OgogICAgICAgIHdpdGggdXJsbGliLnJlcXVlc3QudXJsb3BlbihyLCB0aW1lb3V0PTYwKSBhcyB4OgogICAgICAgICAgICByYXcgPSB4LnJlYWQoKS5kZWNvZGUoInV0Zi04IiwgInJlcGxhY2UiKQogICAgICAgICAgICByZXR1cm4geC5zdGF0dXMsIChqc29uLmxvYWRzKHJhdykgaWYgcmF3LnN0cmlwKCkgZWxzZSB7fSkKICAgIGV4Y2VwdCB1cmxsaWIuZXJyb3IuSFRUUEVycm9yIGFzIGU6CiAgICAgICAgcmF3ID0gZS5yZWFkKCkuZGVjb2RlKCJ1dGYtOCIsICJyZXBsYWNlIikKICAgICAgICB0cnk6CiAgICAgICAgICAgIHJldHVybiBlLmNvZGUsIGpzb24ubG9hZHMocmF3IG9yICJ7fSIpCiAgICAgICAgZXhjZXB0IEV4Y2VwdGlvbjogICMgbm9xYTogQkxFMDAxCiAgICAgICAgICAgIHJldHVybiBlLmNvZGUsIHsibWVzc2FnZSI6IHJhd1s6MzAwXX0KCgpkZWYgbWFpbigpOgogICAgYXAgPSBhcmdwYXJzZS5Bcmd1bWVudFBhcnNlcigpCiAgICBhcC5hZGRfYXJndW1lbnQoIi0tb3duZXIiLCByZXF1aXJlZD1UcnVlKQogICAgYXAuYWRkX2FyZ3VtZW50KCItLXJlcG8iLCByZXF1aXJlZD1UcnVlKQogICAgYXAuYWRkX2FyZ3VtZW50KCItLWJyYW5jaCIsIGRlZmF1bHQ9Im1haW4iKQogICAgYXAuYWRkX2FyZ3VtZW50KCItLXBhdGgiLCBkZWZhdWx0PSIiKQogICAgYXAuYWRkX2FyZ3VtZW50KCItLWxvY2FsIiwgZGVmYXVsdD0iIikKICAgIGFwLmFkZF9hcmd1bWVudCgiLS1tZXNzYWdlIiwgZGVmYXVsdD0idXBkYXRlIikKICAgIGFwLmFkZF9hcmd1bWVudCgiLS1kZWxldGUiLCBhY3Rpb249InN0b3JlX3RydWUiKQogICAgYXAuYWRkX2FyZ3VtZW50KCItLWxpc3QiLCBhY3Rpb249InN0b3JlX3RydWUiKQogICAgYSA9IGFwLnBhcnNlX2FyZ3MoKQogICAgdG9rID0gb3MuZW52aXJvbi5nZXQoIkdIX1BBVCIpIG9yIG9zLmVudmlyb24uZ2V0KCJHSF9UT0tFTiIpIG9yICIiCiAgICBpZiBub3QgdG9rOgogICAgICAgIHByaW50KCLmspIgR0hfUEFUIikKICAgICAgICByZXR1cm4gMgoKICAgIGlmIGEubGlzdDoKICAgICAgICBzdCwgcmVmID0gY2FsbCgiR0VUIiwgZiIvcmVwb3Mve2Eub3duZXJ9L3thLnJlcG99L2dpdC9yZWZzL2hlYWRzL3thLmJyYW5jaH0iLCB0b2spCiAgICAgICAgaWYgc3QgIT0gMjAwOgogICAgICAgICAgICBwcmludChmImJyYW5jaCBIVFRQIHtzdH06IHtyZWYuZ2V0KCdtZXNzYWdlJyl9IikKICAgICAgICAgICAgcmV0dXJuIDEKICAgICAgICBzaGEgPSByZWZbIm9iamVjdCJdWyJzaGEiXQogICAgICAgIHN0LCB0cmVlID0gY2FsbCgiR0VUIiwgZiIvcmVwb3Mve2Eub3duZXJ9L3thLnJlcG99L2dpdC90cmVlcy97c2hhfT9yZWN1cnNpdmU9MSIsIHRvaykKICAgICAgICBwcmludChmIkhFQUQge3NoYVs6OF19ICBIVFRQIHtzdH0gIHRydW5jYXRlZD17dHJlZS5nZXQoJ3RydW5jYXRlZCcpfSIpCiAgICAgICAgZm9yIHQgaW4gdHJlZS5nZXQoInRyZWUiLCBbXSk6CiAgICAgICAgICAgIGlmIHRbInR5cGUiXSA9PSAiYmxvYiI6CiAgICAgICAgICAgICAgICBwcmludChmIiAgICB7dFsncGF0aCddOjw2MH0ge3QuZ2V0KCdzaXplJywgMCk6Pjl9IikKICAgICAgICByZXR1cm4gMAoKICAgIGN1cl9zaGEgPSBOb25lCiAgICBzdCwgZG9jID0gY2FsbCgiR0VUIiwgZiIvcmVwb3Mve2Eub3duZXJ9L3thLnJlcG99L2NvbnRlbnRzL3thLnBhdGh9P3JlZj17YS5icmFuY2h9IiwgdG9rKQogICAgaWYgc3QgPT0gMjAwOgogICAgICAgIGN1cl9zaGEgPSBkb2NbInNoYSJdCiAgICBpZiBhLmRlbGV0ZToKICAgICAgICBpZiBub3QgY3VyX3NoYToKICAgICAgICAgICAgcHJpbnQoZiLopoHliKrnmoQge2EucGF0aH0g5LiN5a2Y5ZyoIikKICAgICAgICAgICAgcmV0dXJuIDEKICAgICAgICBzdCwgcmVzID0gY2FsbCgiREVMRVRFIiwgZiIvcmVwb3Mve2Eub3duZXJ9L3thLnJlcG99L2NvbnRlbnRzL3thLnBhdGh9IiwgdG9rLAogICAgICAgICAgICAgICAgICAgICAgIHsiYnJhbmNoIjogYS5icmFuY2gsICJtZXNzYWdlIjogYS5tZXNzYWdlLCAic2hhIjogY3VyX3NoYX0pCiAgICAgICAgcHJpbnQoZiJERUxFVEUge2EucGF0aH06IEhUVFAge3N0fSB7cmVzLmdldCgnbWVzc2FnZScsICcnKX0iKQogICAgICAgIHJldHVybiAwIGlmIHN0IGluICgyMDAsIDIwMSkgZWxzZSAxCgogICAgcmF3ID0gb3BlbihhLmxvY2FsLCAicmIiKS5yZWFkKCkKICAgIGJvZHkgPSB7ImJyYW5jaCI6IGEuYnJhbmNoLCAibWVzc2FnZSI6IGEubWVzc2FnZSwKICAgICAgICAgICAgImNvbnRlbnQiOiBiYXNlNjQuYjY0ZW5jb2RlKHJhdykuZGVjb2RlKCl9CiAgICBpZiBjdXJfc2hhOgogICAgICAgIGJvZHlbInNoYSJdID0gY3VyX3NoYQogICAgc3QsIHJlcyA9IGNhbGwoIlBVVCIsIGYiL3JlcG9zL3thLm93bmVyfS97YS5yZXBvfS9jb250ZW50cy97YS5wYXRofSIsIHRvaywgYm9keSkKICAgIGNvbW1pdCA9IChyZXMuZ2V0KCJjb21taXQiKSBvciB7fSkuZ2V0KCJzaGEiLCAiIikKICAgIHByaW50KGYieydVUERBVEUnIGlmIGN1cl9zaGEgZWxzZSAnQ1JFQVRFJ30ge2EucGF0aH06IEhUVFAge3N0fSBjb21taXQ9e2NvbW1pdFs6OF19ICIKICAgICAgICAgIGYie3Jlcy5nZXQoJ21lc3NhZ2UnLCAnJyl9IGJ5dGVzPXtsZW4ocmF3KX0iKQogICAgcmV0dXJuIDAgaWYgc3QgaW4gKDIwMCwgMjAxKSBlbHNlIDEKCgppZiBfX25hbWVfXyA9PSAiX19tYWluX18iOgogICAgcmFpc2UgU3lzdGVtRXhpdChtYWluKCkpCg==
+"""gh_put_file — 用 Contents API 對倉庫單一檔案做「外科手術式」commit（不推整個歷史，不覆蓋別檔）。
+
+用法: $env:GH_PAT=(Get-Content ..\\.gh_pat -Raw).Trim()
+      python tools/gh_put_file.py --owner ogtyik --repo testing --branch main \
+             --path .github/workflows/scan.yml --local .github/workflows/scan.yml \
+             --message "fix: 觸發 workflow 重新解析"
+      python tools/gh_put_file.py ... --delete          # 刪檔（需要先拿 sha）
+      python tools/gh_put_file.py ... --list            # 列 main 的完整檔案樹
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+import urllib.error
+import urllib.request
+
+API = "https://api.github.com"
+
+
+def call(method: str, path: str, tok: str, body=None):
+    data = json.dumps(body).encode() if body is not None else None
+    r = urllib.request.Request(API + path, data=data, method=method)
+    r.add_header("Authorization", f"Bearer {tok}")
+    r.add_header("Accept", "application/vnd.github+json")
+    r.add_header("X-GitHub-Api-Version", "2022-11-28")
+    if data:
+        r.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(r, timeout=60) as x:
+            raw = x.read().decode("utf-8", "replace")
+            return x.status, (json.loads(raw) if raw.strip() else {})
+    except urllib.error.HTTPError as e:
+        raw = e.read().decode("utf-8", "replace")
+        try:
+            return e.code, json.loads(raw or "{}")
+        except Exception:  # noqa: BLE001
+            return e.code, {"message": raw[:300]}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--owner", required=True)
+    ap.add_argument("--repo", required=True)
+    ap.add_argument("--branch", default="main")
+    ap.add_argument("--path", default="")
+    ap.add_argument("--local", default="")
+    ap.add_argument("--message", default="update")
+    ap.add_argument("--delete", action="store_true")
+    ap.add_argument("--list", action="store_true")
+    a = ap.parse_args()
+    tok = os.environ.get("GH_PAT") or os.environ.get("GH_TOKEN") or ""
+    if not tok:
+        print("沒 GH_PAT")
+        return 2
+
+    if a.list:
+        st, ref = call("GET", f"/repos/{a.owner}/{a.repo}/git/refs/heads/{a.branch}", tok)
+        if st != 200:
+            print(f"branch HTTP {st}: {ref.get('message')}")
+            return 1
+        sha = ref["object"]["sha"]
+        st, tree = call("GET", f"/repos/{a.owner}/{a.repo}/git/trees/{sha}?recursive=1", tok)
+        print(f"HEAD {sha[:8]}  HTTP {st}  truncated={tree.get('truncated')}")
+        for t in tree.get("tree", []):
+            if t["type"] == "blob":
+                print(f"    {t['path']:<60} {t.get('size', 0):>9}")
+        return 0
+
+    cur_sha = None
+    st, doc = call("GET", f"/repos/{a.owner}/{a.repo}/contents/{a.path}?ref={a.branch}", tok)
+    if st == 200:
+        cur_sha = doc["sha"]
+    if a.delete:
+        if not cur_sha:
+            print(f"要刪的 {a.path} 不存在")
+            return 1
+        st, res = call("DELETE", f"/repos/{a.owner}/{a.repo}/contents/{a.path}", tok,
+                       {"branch": a.branch, "message": a.message, "sha": cur_sha})
+        print(f"DELETE {a.path}: HTTP {st} {res.get('message', '')}")
+        return 0 if st in (200, 201) else 1
+
+    raw = open(a.local, "rb").read()
+    body = {"branch": a.branch, "message": a.message,
+            "content": base64.b64encode(raw).decode()}
+    if cur_sha:
+        body["sha"] = cur_sha
+    st, res = call("PUT", f"/repos/{a.owner}/{a.repo}/contents/{a.path}", tok, body)
+    commit = (res.get("commit") or {}).get("sha", "")
+    print(f"{'UPDATE' if cur_sha else 'CREATE'} {a.path}: HTTP {st} commit={commit[:8]} "
+          f"{res.get('message', '')} bytes={len(raw)}")
+    return 0 if st in (200, 201) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,1 +1,300 @@
-IiIiaGVybWVzX2NvcmUg4oCUIHVzLWFsbC1zY2FubmVyIOWFseeUqOaKk+aVuCAvIOiCoeelqOaxoCAvIOa1geWLleaApyAvIOW+qeasiiAvIOWIh+eJh+WxpOOAggoK55Sx5Zub5YCL5Y6f5YCJ55qEIHVzX3BhdHRlcm5fc2Nhbi5weSDlhbHnlKjmrrXmlbTlkIjogIzkvobvvIzopo/liYfvvJoKLSDkuIDlvosgYXV0b19hZGp1c3Q9RmFsc2Ug5oqT5LiA5qyh5pel57ea77yM5YmN5b6p5qyK5bqP5YiX55SoIEFkakNsb3NlL0Nsb3NlIOacrOWcsOWAjeeOh+aPm+eulwogIO+8iOetieWDuSB5ZmluYW5jZSBhdXRvX2FkanVzdD1UcnVlIOeahOeul+azle+8jOmMqOWcqOW6j+WIl+acgOW+jOS4gOWkqe+8ieOAggotIOS4jeS9v+eUqCBzaWduYWwuU0lHQUxSTe+8iFdpbmRvd3Mg5pys5qmf5Y+v6LeR77yJ77yb6LaF5pmC5Lqk57WmIHlmaW5hbmNlIHRpbWVvdXQgKyDph43oqabjgIIKLSDlh73mlbjnsL3lkI3mmK8gc2Nhbm5lcnMvKiDoiIcgY29tYmluZS5weSDnmoTkvp3os7TlpZHntITvvIzmlLnli5XpnIDlkIzmraXjgIIKIiIiCmZyb20gX19mdXR1cmVfXyBpbXBvcnQgYW5ub3RhdGlvbnMKCmltcG9ydCBjc3YKaW1wb3J0IGpzb24KaW1wb3J0IG1hdGgKaW1wb3J0IHJhbmRvbQppbXBvcnQgdGltZQppbXBvcnQgdXJsbGliLnJlcXVlc3QKZnJvbSBkYXRldGltZSBpbXBvcnQgZGF0ZXRpbWUsIHRpbWV6b25lCgppbXBvcnQgcGFuZGFzIGFzIHBkCgpVQSA9ICJNb3ppbGxhLzUuMCAoWDExOyBMaW51eCB4ODZfNjQpIEhlcm1lcy1BZ2VudC8xLjAiCgpQRVJJT0RfTU9OVEhTID0geyI1ZCI6IDAuMiwgIjIwZCI6IDAuNywgIjFtbyI6IDEuMSwgIjJtbyI6IDIuMSwgIjNtbyI6IDMuMSwKICAgICAgICAgICAgICAgICAiNm1vIjogNi4xLCAiOG1vIjogOC4xLCAiMTBtbyI6IDEwLjEsICIxeSI6IDEyLjEsICIyNG1vIjogMjQuMiwgIjJ5IjogMjQuMn0KCgpkZWYgbm93X3V0YygpIC0+IHN0cjoKICAgIHJldHVybiBkYXRldGltZS5ub3codGltZXpvbmUudXRjKS5zdHJmdGltZSgiJVktJW0tJWRUJUg6JU06JVNaIikKCgpkZWYgcnVuX3N0YW1wKCkgLT4gc3RyOgogICAgcmV0dXJuIGRhdGV0aW1lLm5vdyh0aW1lem9uZS51dGMpLnN0cmZ0aW1lKCIlWSVtJWRUJUglTSVTWiIpCgoKZGVmIGNodW5rZWQoc2VxLCBuKToKICAgIHNlcSA9IGxpc3Qoc2VxKQogICAgZm9yIGkgaW4gcmFuZ2UoMCwgbGVuKHNlcSksIG4pOgogICAgICAgIHlpZWxkIHNlcVtpOmkgKyBuXQoKCmRlZiBzcGxpdF9pbnRvX3NoYXJkcyhzeW1ib2xzLCBzaGFyZF9jb3VudCk6CiAgICBzeW1ib2xzID0gbGlzdChzeW1ib2xzKQogICAgc2hhcmRfY291bnQgPSBtYXgoMSwgbWluKGludChzaGFyZF9jb3VudCksIGxlbihzeW1ib2xzKSBvciAxKSkKICAgIHNoYXJkcyA9IFtdCiAgICBiYXNlLCByZW0gPSBkaXZtb2QobGVuKHN5bWJvbHMpLCBzaGFyZF9jb3VudCkKICAgIHBvcyA9IDAKICAgIGZvciBpIGluIHJhbmdlKHNoYXJkX2NvdW50KToKICAgICAgICB0YWtlID0gYmFzZSArICgxIGlmIGkgPCByZW0gZWxzZSAwKQogICAgICAgIHNoYXJkcy5hcHBlbmQoc3ltYm9sc1twb3M6cG9zICsgdGFrZV0pCiAgICAgICAgcG9zICs9IHRha2UKICAgIHJldHVybiBzaGFyZHMKCgojIC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0g6IKh56Wo5rGgCgpkZWYgbG9hZF9wb29sKHVuaXZlcnNlX2RpciwgbWFudWFsX2V4Y2x1ZGVzPSgpKSAtPiBsaXN0W3N0cl06CiAgICAiIiLoroAgdXNfc3ltYm9scy5jc3bvvIhTeW1ib2wg5qyE77yJ5ribIG1vbnRobHlfZXhjbHVkZWRfc3ltYm9scy5qc29uIOeahAogICAgZ2VuZXJhdGVkX3N5bWJvbHPvvIzmuJsgeWFob29fYmFkX3N5bWJvbHMudHh077yM5ribIG1hbnVhbF9leGNsdWRlc+OAgiIiIgogICAgaW1wb3J0IG9zCiAgICBjc3ZfcGF0aCA9IG9zLnBhdGguam9pbih1bml2ZXJzZV9kaXIsICJ1c19zeW1ib2xzLmNzdiIpCiAgICBpZiBub3Qgb3MucGF0aC5leGlzdHMoY3N2X3BhdGgpOgogICAgICAgIHJhaXNlIEZpbGVOb3RGb3VuZEVycm9yKGYidW5pdmVyc2UgY3N2IG1pc3Npbmc6IHtjc3ZfcGF0aH0iKQogICAgc3ltYm9scywgc2VlbiA9IFtdLCBzZXQoKQogICAgd2l0aCBvcGVuKGNzdl9wYXRoLCBuZXdsaW5lPSIiLCBlbmNvZGluZz0idXRmLTgtc2lnIikgYXMgZmg6CiAgICAgICAgZm9yIHJvdyBpbiBjc3YuRGljdFJlYWRlcihmaCk6CiAgICAgICAgICAgIHN5bSA9IChyb3cuZ2V0KCJTeW1ib2wiKSBvciAiIikuc3RyaXAoKQogICAgICAgICAgICBpZiBub3Qgc3ltIG9yIHN5bSBpbiBzZWVuOgogICAgICAgICAgICAgICAgY29udGludWUKICAgICAgICAgICAgaWYgc3RyKHJvdy5nZXQoInRlc3RfaXNzdWUiLCAiIikpLmxvd2VyKCkgaW4gKCJ0cnVlIiwgIjEiKToKICAgICAgICAgICAgICAgIGNvbnRpbnVlCiAgICAgICAgICAgIHNlZW4uYWRkKHN5bSkKICAgICAgICAgICAgc3ltYm9scy5hcHBlbmQoc3ltKQogICAgZXhjbCA9IHNldCgpCiAgICBtaiA9IG9zLnBhdGguam9pbih1bml2ZXJzZV9kaXIsICJtb250aGx5X2V4Y2x1ZGVkX3N5bWJvbHMuanNvbiIpCiAgICBpZiBvcy5wYXRoLmV4aXN0cyhtaik6CiAgICAgICAgdHJ5OgogICAgICAgICAgICBkYXRhID0ganNvbi5sb2FkKG9wZW4obWosIGVuY29kaW5nPSJ1dGYtOCIpKQogICAgICAgICAgICBleGNsIHw9IHNldChkYXRhLmdldCgiZ2VuZXJhdGVkX3N5bWJvbHMiKSBvciBbXSkKICAgICAgICBleGNlcHQgRXhjZXB0aW9uOgogICAgICAgICAgICBwYXNzCiAgICBtdCA9IG9zLnBhdGguam9pbih1bml2ZXJzZV9kaXIsICJtb250aGx5X2V4Y2x1ZGVkX3N5bWJvbHMudHh0IikKICAgIGlmIG5vdCBvcy5wYXRoLmV4aXN0cyhtaikgYW5kIG9zLnBhdGguZXhpc3RzKG10KToKICAgICAgICBleGNsIHw9IHtsLnN0cmlwKCkgZm9yIGwgaW4gb3BlbihtdCwgZW5jb2Rpbmc9InV0Zi04IikgaWYgbC5zdHJpcCgpfQogICAgYmFkID0gb3MucGF0aC5qb2luKHVuaXZlcnNlX2RpciwgInlhaG9vX2JhZF9zeW1ib2xzLnR4dCIpCiAgICBpZiBvcy5wYXRoLmV4aXN0cyhiYWQpOgogICAgICAgIGV4Y2wgfD0ge2wuc3RyaXAoKSBmb3IgbCBpbiBvcGVuKGJhZCwgZW5jb2Rpbmc9InV0Zi04IikgaWYgbC5zdHJpcCgpfQogICAgZXhjbCB8PSB7cy5zdHJpcCgpIGZvciBzIGluIG1hbnVhbF9leGNsdWRlcyBpZiBzLnN0cmlwKCkgYW5kIG5vdCBzLnN0YXJ0c3dpdGgoIiMiKX0KICAgIHJldHVybiBbcyBmb3IgcyBpbiBzeW1ib2xzIGlmIHMgbm90IGluIGV4Y2xdCgoKZGVmIGxvYWRfbWFudWFsX2V4Y2x1ZGVzKHBhdGgpIC0+IGxpc3Rbc3RyXToKICAgIGltcG9ydCBvcwogICAgaWYgbm90IHBhdGggb3Igbm90IG9zLnBhdGguZXhpc3RzKHBhdGgpOgogICAgICAgIHJldHVybiBbXQogICAgb3V0ID0gW10KICAgIGZvciBsaW5lIGluIG9wZW4ocGF0aCwgZW5jb2Rpbmc9InV0Zi04Iik6CiAgICAgICAgbGluZSA9IGxpbmUuc3RyaXAoKQogICAgICAgIGlmIGxpbmUgYW5kIG5vdCBsaW5lLnN0YXJ0c3dpdGgoIiMiKToKICAgICAgICAgICAgb3V0LmFwcGVuZChsaW5lKQogICAgcmV0dXJuIG91dAoKCiMgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSDmipPmlbgKCmRlZiBkb3dubG9hZF9kYWlseShzeW1ib2xzLCBwZXJpb2Q9IjJ5IiwgYmF0Y2g9MTIwLCB0aW1lb3V0PTQ1LCByZXRyaWVzPTMsCiAgICAgICAgICAgICAgICAgICBzdGFnZ2VyPSgwLjM1LCAwLjkpLCBwcm9ncmVzcz1GYWxzZSkgLT4gZGljdDoKICAgICIiIuWbnuWCsyB7c3ltYm9sOiBEYXRhRnJhbWUoT3BlbiBIaWdoIExvdyBDbG9zZSBBZGpDbG9zZSBWb2x1bWUpfe+8jOS4jeW+qeasiuOAggogICAg5aSx5pWX6YeN6KmmIHJldHJpZXMg5qyh77yb5pW05om55aSx5pWX5pmC6YCQ5Y+q6KOc5oqT5LiA5qyh44CC54ShIFNJR0FMUk3jgIIiIiIKICAgIGltcG9ydCB5ZmluYW5jZSBhcyB5ZgogICAgZnJhbWVzOiBkaWN0ID0ge30KICAgIHN5bWJvbHMgPSBbcyBmb3IgcyBpbiBzeW1ib2xzIGlmIHNdCiAgICBmb3IgYmksIGNodW5rIGluIGVudW1lcmF0ZShjaHVua2VkKHN5bWJvbHMsIGJhdGNoKSk6CiAgICAgICAgdGlja2VycyA9ICIgIi5qb2luKGNodW5rKQogICAgICAgIGRmID0gTm9uZQogICAgICAgIGZvciBhdHRlbXB0IGluIHJhbmdlKDEsIHJldHJpZXMgKyAxKToKICAgICAgICAgICAgdHJ5OgogICAgICAgICAgICAgICAgZGYgPSB5Zi5kb3dubG9hZCh0aWNrZXJzLCBwZXJpb2Q9cGVyaW9kLCBpbnRlcnZhbD0iMWQiLAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBhdXRvX2FkanVzdD1GYWxzZSwgZ3JvdXBfYnk9InRpY2tlciIsCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIHByb2dyZXNzPXByb2dyZXNzLCB0aHJlYWRzPUZhbHNlLAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBwcmVwb3N0PUZhbHNlLCB0aW1lb3V0PXRpbWVvdXQpCiAgICAgICAgICAgICAgICBpZiBkZiBpcyBub3QgTm9uZSBhbmQgbm90IGRmLmVtcHR5OgogICAgICAgICAgICAgICAgICAgIGJyZWFrCiAgICAgICAgICAgIGV4Y2VwdCBFeGNlcHRpb246CiAgICAgICAgICAgICAgICBkZiA9IE5vbmUKICAgICAgICAgICAgdGltZS5zbGVlcCgwLjggKiBhdHRlbXB0ICsgcmFuZG9tLnVuaWZvcm0oMC42LCAxLjgpKQogICAgICAgIGlmIGRmIGlzIG5vdCBOb25lIGFuZCBub3QgZGYuZW1wdHk6CiAgICAgICAgICAgIGlmIGxlbihjaHVuaykgPT0gMToKICAgICAgICAgICAgICAgIGZyYW1lc1tjaHVua1swXV0gPSBfbm9ybWFsaXplX2ZyYW1lKGRmKQogICAgICAgICAgICBlbHNlOgogICAgICAgICAgICAgICAgZm9yIHN5bSBpbiBjaHVuazoKICAgICAgICAgICAgICAgICAgICB0cnk6CiAgICAgICAgICAgICAgICAgICAgICAgIHN1YiA9IGRmW3N5bV0gaWYgc3ltIGluIGRmLmNvbHVtbnMuZ2V0X2xldmVsX3ZhbHVlcygwKSBlbHNlIE5vbmUKICAgICAgICAgICAgICAgICAgICBleGNlcHQgRXhjZXB0aW9uOgogICAgICAgICAgICAgICAgICAgICAgICBzdWIgPSBOb25lCiAgICAgICAgICAgICAgICAgICAgaWYgc3ViIGlzIG5vdCBOb25lOgogICAgICAgICAgICAgICAgICAgICAgICBmID0gX25vcm1hbGl6ZV9mcmFtZShzdWIpCiAgICAgICAgICAgICAgICAgICAgICAgIGlmIGYgaXMgbm90IE5vbmU6CiAgICAgICAgICAgICAgICAgICAgICAgICAgICBmcmFtZXNbc3ltXSA9IGYKICAgICAgICBtaXNzaW5nID0gW3MgZm9yIHMgaW4gY2h1bmsgaWYgcyBub3QgaW4gZnJhbWVzXQogICAgICAgIGZvciBzeW0gaW4gbWlzc2luZzogICMg5Zau5Y+q6KOc5oqTCiAgICAgICAgICAgIHRyeToKICAgICAgICAgICAgICAgIG9uZSA9IHlmLmRvd25sb2FkKHN5bSwgcGVyaW9kPXBlcmlvZCwgaW50ZXJ2YWw9IjFkIiwKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIGF1dG9fYWRqdXN0PUZhbHNlLCBncm91cF9ieT0idGlja2VyIiwKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIHByb2dyZXNzPUZhbHNlLCB0aHJlYWRzPUZhbHNlLAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgcHJlcG9zdD1GYWxzZSwgdGltZW91dD10aW1lb3V0KQogICAgICAgICAgICAgICAgZiA9IF9ub3JtYWxpemVfZnJhbWUob25lKQogICAgICAgICAgICAgICAgaWYgZiBpcyBub3QgTm9uZToKICAgICAgICAgICAgICAgICAgICBmcmFtZXNbc3ltXSA9IGYKICAgICAgICAgICAgZXhjZXB0IEV4Y2VwdGlvbjoKICAgICAgICAgICAgICAgIHBhc3MKICAgICAgICBpZiBiaSArIDEgPCBsZW4obGlzdChjaHVua2VkKHN5bWJvbHMsIGJhdGNoKSkpOgogICAgICAgICAgICB0aW1lLnNsZWVwKHN1bShzdGFnZ2VyKSAqIDAuNSArIHJhbmRvbS51bmlmb3JtKCpzdGFnZ2VyKSkKICAgIHJldHVybiBmcmFtZXMKCgpkZWYgX25vcm1hbGl6ZV9mcmFtZShkZik6CiAgICBpZiBkZiBpcyBOb25lIG9yIGxlbihkZikgPT0gMDoKICAgICAgICByZXR1cm4gTm9uZQogICAgIyDpm6Lnt5ogcGtsIOmHjeaUvu+8mkRhdGUg5qyE5Zyo44CBaW5kZXgg6Z2e5pel5pyf5pmC5YWI5pCs5YiwIGluZGV477yIWWFob28g5q2j5bi45Zue5YKz5pys5bCx5pivIERhdGV0aW1lSW5kZXjvvIkKICAgIGlmIG5vdCBpc2luc3RhbmNlKGRmLmluZGV4LCBwZC5EYXRldGltZUluZGV4KToKICAgICAgICBmb3IgY2FuZCBpbiAoIkRhdGUiLCAiZGF0ZSIsICJkYXRldGltZSIsICJEYXRldGltZSIpOgogICAgICAgICAgICBpZiBjYW5kIGluIGRmLmNvbHVtbnM6CiAgICAgICAgICAgICAgICB0cnk6CiAgICAgICAgICAgICAgICAgICAgZGYgPSBkZi5zZXRfaW5kZXgocGQudG9fZGF0ZXRpbWUoZGZbY2FuZF0pKQogICAgICAgICAgICAgICAgZXhjZXB0IEV4Y2VwdGlvbjoKICAgICAgICAgICAgICAgICAgICBicmVhawogICAgICAgICAgICAgICAgZGYgPSBkZi5kcm9wKGNvbHVtbnM9W2NhbmRdKQogICAgICAgICAgICAgICAgYnJlYWsKICAgICAgICBpZiBpc2luc3RhbmNlKGRmLmluZGV4LCBwZC5SYW5nZUluZGV4KSBhbmQgcGQuYXBpLnR5cGVzLmlzX2ludGVnZXJfZHR5cGUoZGYuaW5kZXgpOgogICAgICAgICAgICBwYXNzICAjIOeEoeaXpeacn+ashOS9jeWPr+eUqO+8jOS/neeVme+8iOeojeW+jCB0b19kYXRldGltZSDmnIPoroogMTk3MO+8jOWxrOaVuOaTmuWVj+mhjOmdnueuoee3muWVj+mhjO+8iQogICAgZGYgPSBkZi5kcm9wbmEoc3Vic2V0PVtjIGZvciBjIGluICgiT3BlbiIsICJIaWdoIiwgIkxvdyIsICJDbG9zZSIpIGlmIGMgaW4gZGYuY29sdW1uc10pCiAgICBpZiAiVm9sdW1lIiBpbiBkZi5jb2x1bW5zOgogICAgICAgIGRmID0gZGZbZGZbIlZvbHVtZSJdLmZpbGxuYSgwKSA+IDBdCiAgICBpZiBkZi5lbXB0eToKICAgICAgICByZXR1cm4gTm9uZQogICAga2VlcCA9IFtjIGZvciBjIGluICgiT3BlbiIsICJIaWdoIiwgIkxvdyIsICJDbG9zZSIsICJBZGpDbG9zZSIsICJBZGogQ2xvc2UiLCAiVm9sdW1lIikgaWYgYyBpbiBkZi5jb2x1bW5zXQogICAgZGYgPSBkZltrZWVwXS5jb3B5KCkKICAgIGlmICJBZGogQ2xvc2UiIGluIGRmLmNvbHVtbnM6CiAgICAgICAgZGYgPSBkZi5yZW5hbWUoY29sdW1ucz17IkFkaiBDbG9zZSI6ICJBZGpDbG9zZSJ9KQogICAgaWYgIkFkakNsb3NlIiBub3QgaW4gZGYuY29sdW1uczoKICAgICAgICBkZlsiQWRqQ2xvc2UiXSA9IGRmWyJDbG9zZSJdCiAgICBkZi5pbmRleCA9IHBkLnRvX2RhdGV0aW1lKGRmLmluZGV4KS50el9sb2NhbGl6ZShOb25lKQogICAgcmV0dXJuIGRmLnNvcnRfaW5kZXgoKQoKCmRlZiBkcm9wX3plcm9fZmxhdF9iYXJzKGRmKToKICAgICIiInB1bGxiYWNrIOWAiemWgOemge+8muS4n+aOiSBPPUg9TD1DPTAg55qE5bmzIGJhcuOAgiIiIgogICAgbSA9IChkZltbIk9wZW4iLCAiSGlnaCIsICJMb3ciLCAiQ2xvc2UiXV0uYWJzKCkuc3VtKGF4aXM9MSkgPT0gMCkKICAgIHJldHVybiBkZlt+bV0gaWYgbS5hbnkoKSBlbHNlIGRmCgoKZGVmIG1ha2VfYWRqdXN0ZWQoZGYpIC0+IHBkLkRhdGFGcmFtZToKICAgICIiIuWJjeW+qeasiu+8mk9ITEMgw5cgKEFkakNsb3NlL0Nsb3NlKe+8iOetieWDuSB5ZmluYW5jZSBhdXRvX2FkanVzdD1UcnVl77yJ44CCIiIiCiAgICBmYWN0b3IgPSAoZGZbIkFkakNsb3NlIl0gLyBkZlsiQ2xvc2UiXS53aGVyZShkZlsiQ2xvc2UiXSAhPSAwKSkuZmlsbG5hKDEuMCkKICAgIG91dCA9IGRmLmNvcHkoKQogICAgZm9yIGNvbCBpbiAoIk9wZW4iLCAiSGlnaCIsICJMb3ciLCAiQ2xvc2UiKToKICAgICAgICBvdXRbY29sXSA9IChvdXRbY29sXSAqIGZhY3RvcikuYXN0eXBlKGZsb2F0KQogICAgcmV0dXJuIG91dAoKCmRlZiBzZWxlY3RfYmFzZShkZiwgYWRqdXN0PSJhZGp1c3RlZCIpIC0+IHBkLkRhdGFGcmFtZToKICAgIHJldHVybiBtYWtlX2FkanVzdGVkKGRmKSBpZiBhZGp1c3QgPT0gImFkanVzdGVkIiBlbHNlIGRmLmRyb3AoY29sdW1ucz1bIkFkakNsb3NlIl0sIGVycm9ycz0iaWdub3JlIikKCgpkZWYgc2xpY2VfcGVyaW9kKGRmLCBwZXJpb2Q9IjJ5IikgLT4gcGQuRGF0YUZyYW1lOgogICAgbW9udGhzID0gUEVSSU9EX01PTlRIUy5nZXQoc3RyKHBlcmlvZCkpCiAgICBpZiBtb250aHMgaXMgTm9uZSBvciBkZi5lbXB0eToKICAgICAgICByZXR1cm4gZGYKICAgIGxhc3QgPSBkZi5pbmRleFstMV0KICAgIGN1dG9mZiA9IGxhc3QgLSBwZC5EYXRlT2Zmc2V0KG1vbnRocz1tYXRoLmZsb29yKG1vbnRocyksIGRheXM9aW50KChtb250aHMgJSAxKSAqIDMwKSkKICAgIHJldHVybiBkZltkZi5pbmRleCA+PSBjdXRvZmZdCgoKIyAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIOa1geWLleaApyAvIOWFsemAmuWwj+W3peWFtwoKZGVmIHRyYWlsaW5nX2F2Z19kb2xsYXJfdm9sdW1lKGRmLCBkYXlzPTIwKSAtPiBmbG9hdDoKICAgIHRhaWwgPSBkZi50YWlsKGRheXMpCiAgICBpZiB0YWlsLmVtcHR5OgogICAgICAgIHJldHVybiAwLjAKICAgIHB4ID0gdGFpbFsiQ2xvc2UiXS5maWxsbmEoMC4wKQogICAgdm9sID0gdGFpbFsiVm9sdW1lIl0uZmlsbG5hKDApCiAgICByZXR1cm4gZmxvYXQoKHB4ICogdm9sKS5tZWFuKCkpCgoKZGVmIGxpcXVpZGl0eV9iYW5kKGF2Z19kb2xsYXJfdm9sdW1lOiBmbG9hdCkgLT4gc3RyOgogICAgaWYgYXZnX2RvbGxhcl92b2x1bWUgPj0gNTBfMDAwXzAwMDoKICAgICAgICByZXR1cm4gIjUwbV9wbHVzIgogICAgaWYgYXZnX2RvbGxhcl92b2x1bWUgPj0gMjBfMDAwXzAwMDoKICAgICAgICByZXR1cm4gIjIwbV90b181MG0iCiAgICByZXR1cm4gImJlbG93XzIwbSIKCgpkZWYgcGN0X2RpZmYoYTogZmxvYXQsIGI6IGZsb2F0KSAtPiBmbG9hdDoKICAgIGRlbm9tID0gKGFicyhhKSArIGFicyhiKSkgLyAyLjAKICAgIGlmIGRlbm9tID09IDA6CiAgICAgICAgcmV0dXJuIDk5OS4wCiAgICByZXR1cm4gYWJzKGEgLSBiKSAvIGRlbm9tCgoKZGVmIGRhdGVfc3RyKGlkeF92YWx1ZSkgLT4gc3RyOgogICAgcmV0dXJuIHBkLlRpbWVzdGFtcChpZHhfdmFsdWUpLnN0cmZ0aW1lKCIlWS0lbS0lZCIpCgoKZGVmIGJ1aWxkX3JlY2VudF93aW5kb3dzKGRmLCBsb29rYmFja19kYXlzPTE0LCBhdmdfZGF5cz0yMCkgLT4gbGlzdFtkaWN0XToKICAgICIiIuewoeWMlueJiCByZWNlbnRfd2luZG93c++8muacgOi/kSBOIOWAi+S6pOaYk+aXpeS4gOe1hO+8jOW4tuS7o+ihqOWDueiIh+a1geWLleaAp+WIhuW4tuOAgiIiIgogICAgaWYgZGYgaXMgTm9uZSBvciBkZi5lbXB0eToKICAgICAgICByZXR1cm4gW10KICAgIHRhaWwgPSBkZi50YWlsKGxvb2tiYWNrX2RheXMpCiAgICBhZHYgPSB0cmFpbGluZ19hdmdfZG9sbGFyX3ZvbHVtZShkZiwgYXZnX2RheXMpCiAgICByZXAgPSB0YWlsLmlsb2NbLTFdCiAgICByZXR1cm4gW3sKICAgICAgICAic3RhcnRfZGF0ZSI6IGRhdGVfc3RyKHRhaWwuaW5kZXhbMF0pLAogICAgICAgICJlbmRfZGF0ZSI6IGRhdGVfc3RyKHRhaWwuaW5kZXhbLTFdKSwKICAgICAgICAicmVwcmVzZW50YXRpdmVfZGF0ZSI6IGRhdGVfc3RyKHRhaWwuaW5kZXhbLTFdKSwKICAgICAgICAicmVwcmVzZW50YXRpdmVfcHJpY2UiOiByb3VuZChmbG9hdChyZXBbIkNsb3NlIl0pLCA0KSwKICAgICAgICAiY291bnQiOiBpbnQobGVuKHRhaWwpKSwKICAgICAgICAiYXZnXzIwZF9kb2xsYXJfdm9sdW1lIjogcm91bmQoYWR2LCAyKSwKICAgICAgICAibGlxdWlkaXR5X2JhbmQiOiBsaXF1aWRpdHlfYmFuZChhZHYpLAogICAgfV0KCgpkZWYgc21hKHNlcmllcywgbik6CiAgICByZXR1cm4gc2VyaWVzLnJvbGxpbmcobikubWVhbigpCgoKIyAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIOmFjee9rgoKREVGQVVMVF9DT05GSUcgPSB7CiAgICAiYWRqdXN0IjogImFkanVzdGVkIiwKICAgICJsaXF1aWRpdHkiOiB7Im1pbl9hdmcyMGRfdXNkIjogMjBfMDAwXzAwMCwgImRheXMiOiAyMH0sCiAgICAic3RhZ2UyX3BlcmlvZCI6ICIyeSIsCiAgICAic2Nhbm5lcnMiOiB7CiAgICAgICAgImZha2VfYnJlYWtvdXQiOiB7ImVuYWJsZWQiOiBUcnVlLCAicG9vbCI6ICJ1bml2ZXJzZV9hIiwgInBlcmlvZCI6ICI4bW8iLCAiYWRqdXN0IjogTm9uZX0sCiAgICAgICAgInB1bGxiYWNrIjogICAgICB7ImVuYWJsZWQiOiBUcnVlLCAicG9vbCI6ICJ1bml2ZXJzZV9iIiwgInBlcmlvZCI6ICIyNG1vIiwgImFkanVzdCI6IE5vbmV9LAogICAgICAgICJ2Y3AiOiAgICAgICAgICAgeyJlbmFibGVkIjogVHJ1ZSwgInBvb2wiOiAidW5pdmVyc2VfYSIsICJwZXJpb2QiOiAiMTBtbyIsICJhZGp1c3QiOiBOb25lfSwKICAgICAgICAiaGVhZF9zaG91bGRlciI6IHsiZW5hYmxlZCI6IFRydWUsICJwb29sIjogInVuaXZlcnNlX2IiLCAicGVyaW9kIjogIjhtbyIsICJhZGp1c3QiOiBOb25lfSwKICAgIH0sCn0KCgpkZWYgbG9hZF9jb25maWcocGF0aD0iY29uZmlnL3NjYW5fY29uZmlnLnlhbWwiKSAtPiBkaWN0OgogICAgY2ZnID0ganNvbi5sb2Fkcyhqc29uLmR1bXBzKERFRkFVTFRfQ09ORklHKSkKICAgIHRyeToKICAgICAgICBpbXBvcnQgeWFtbAogICAgICAgIGlmIHBhdGg6CiAgICAgICAgICAgIHVzZXIgPSB5YW1sLnNhZmVfbG9hZChvcGVuKHBhdGgsIGVuY29kaW5nPSJ1dGYtOCIpKSBvciB7fQogICAgICAgIGZvciBrLCB2IGluIHVzZXIuaXRlbXMoKToKICAgICAgICAgICAgaWYgayA9PSAic2Nhbm5lcnMiIGFuZCBpc2luc3RhbmNlKHYsIGRpY3QpOgogICAgICAgICAgICAgICAgZm9yIG5hbWUsIHN1YiBpbiB2Lml0ZW1zKCk6CiAgICAgICAgICAgICAgICAgICAgY2ZnWyJzY2FubmVycyJdLnNldGRlZmF1bHQobmFtZSwge30pLnVwZGF0ZShzdWIgb3Ige30pCiAgICAgICAgICAgIGVsc2U6CiAgICAgICAgICAgICAgICBjZmdba10gPSB2CiAgICBleGNlcHQgRmlsZU5vdEZvdW5kRXJyb3I6CiAgICAgICAgcGFzcwogICAgcmV0dXJuIGNmZwoKCmRlZiBzY2FubmVyX2FkanVzdF9tb2RlKGNmZzogZGljdCwgc2Nhbm5lcjogc3RyKSAtPiBzdHI6CiAgICBzYyA9IGNmZy5nZXQoInNjYW5uZXJzIiwge30pLmdldChzY2FubmVyLCB7fSkKICAgIHJldHVybiBzYy5nZXQoImFkanVzdCIpIG9yIGNmZy5nZXQoImFkanVzdCIpIG9yICJhZGp1c3RlZCIK
+"""hermes_core — us-all-scanner 共用抓數 / 股票池 / 流動性 / 復權 / 切片層。
+
+由四個原倉的 us_pattern_scan.py 共用段整合而來，規則：
+- 一律 auto_adjust=False 抓一次日線，前復權序列用 AdjClose/Close 本地倍率換算
+  （等價 yfinance auto_adjust=True 的算法，錨在序列最後一天）。
+- 不使用 signal.SIGALRM（Windows 本機可跑）；超時交給 yfinance timeout + 重試。
+- 函數簽名是 scanners/* 與 combine.py 的依賴契約，改動需同步。
+"""
+from __future__ import annotations
+
+import csv
+import json
+import math
+import random
+import time
+import urllib.request
+from datetime import datetime, timezone
+
+import pandas as pd
+
+UA = "Mozilla/5.0 (X11; Linux x86_64) Hermes-Agent/1.0"
+
+PERIOD_MONTHS = {"5d": 0.2, "20d": 0.7, "1mo": 1.1, "2mo": 2.1, "3mo": 3.1,
+                 "6mo": 6.1, "8mo": 8.1, "10mo": 10.1, "1y": 12.1, "24mo": 24.2, "2y": 24.2}
+
+
+def now_utc() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def run_stamp() -> str:
+    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+
+def chunked(seq, n):
+    seq = list(seq)
+    for i in range(0, len(seq), n):
+        yield seq[i:i + n]
+
+
+def split_into_shards(symbols, shard_count):
+    symbols = list(symbols)
+    shard_count = max(1, min(int(shard_count), len(symbols) or 1))
+    shards = []
+    base, rem = divmod(len(symbols), shard_count)
+    pos = 0
+    for i in range(shard_count):
+        take = base + (1 if i < rem else 0)
+        shards.append(symbols[pos:pos + take])
+        pos += take
+    return shards
+
+
+# ---------------------------------------------------------------- 股票池
+
+def load_pool(universe_dir, manual_excludes=()) -> list[str]:
+    """讀 us_symbols.csv（Symbol 欄）減 monthly_excluded_symbols.json 的
+    generated_symbols，減 yahoo_bad_symbols.txt，減 manual_excludes。"""
+    import os
+    csv_path = os.path.join(universe_dir, "us_symbols.csv")
+    if not os.path.exists(csv_path):
+        raise FileNotFoundError(f"universe csv missing: {csv_path}")
+    symbols, seen = [], set()
+    with open(csv_path, newline="", encoding="utf-8-sig") as fh:
+        for row in csv.DictReader(fh):
+            sym = (row.get("Symbol") or "").strip()
+            if not sym or sym in seen:
+                continue
+            if str(row.get("test_issue", "")).lower() in ("true", "1"):
+                continue
+            seen.add(sym)
+            symbols.append(sym)
+    excl = set()
+    mj = os.path.join(universe_dir, "monthly_excluded_symbols.json")
+    if os.path.exists(mj):
+        try:
+            data = json.load(open(mj, encoding="utf-8"))
+            excl |= set(data.get("generated_symbols") or [])
+        except Exception:
+            pass
+    mt = os.path.join(universe_dir, "monthly_excluded_symbols.txt")
+    if not os.path.exists(mj) and os.path.exists(mt):
+        excl |= {l.strip() for l in open(mt, encoding="utf-8") if l.strip()}
+    bad = os.path.join(universe_dir, "yahoo_bad_symbols.txt")
+    if os.path.exists(bad):
+        excl |= {l.strip() for l in open(bad, encoding="utf-8") if l.strip()}
+    excl |= {s.strip() for s in manual_excludes if s.strip() and not s.startswith("#")}
+    return [s for s in symbols if s not in excl]
+
+
+def load_manual_excludes(path) -> list[str]:
+    import os
+    if not path or not os.path.exists(path):
+        return []
+    out = []
+    for line in open(path, encoding="utf-8"):
+        line = line.strip()
+        if line and not line.startswith("#"):
+            out.append(line)
+    return out
+
+
+# ---------------------------------------------------------------- 抓數
+
+def download_daily(symbols, period="2y", batch=120, timeout=45, retries=3,
+                   stagger=(0.35, 0.9), progress=False) -> dict:
+    """回傳 {symbol: DataFrame(Open High Low Close AdjClose Volume)}，不復權。
+    失敗重試 retries 次；整批失敗時逐只補抓一次。無 SIGALRM。"""
+    import yfinance as yf
+    frames: dict = {}
+    symbols = [s for s in symbols if s]
+    for bi, chunk in enumerate(chunked(symbols, batch)):
+        tickers = " ".join(chunk)
+        df = None
+        for attempt in range(1, retries + 1):
+            try:
+                df = yf.download(tickers, period=period, interval="1d",
+                                 auto_adjust=False, group_by="ticker",
+                                 progress=progress, threads=False,
+                                 prepost=False, timeout=timeout)
+                if df is not None and not df.empty:
+                    break
+            except Exception:
+                df = None
+            time.sleep(0.8 * attempt + random.uniform(0.6, 1.8))
+        if df is not None and not df.empty:
+            if len(chunk) == 1:
+                frames[chunk[0]] = _normalize_frame(df)
+            else:
+                for sym in chunk:
+                    try:
+                        sub = df[sym] if sym in df.columns.get_level_values(0) else None
+                    except Exception:
+                        sub = None
+                    if sub is not None:
+                        f = _normalize_frame(sub)
+                        if f is not None:
+                            frames[sym] = f
+        missing = [s for s in chunk if s not in frames]
+        for sym in missing:  # 單只補抓
+            try:
+                one = yf.download(sym, period=period, interval="1d",
+                                  auto_adjust=False, group_by="ticker",
+                                  progress=False, threads=False,
+                                  prepost=False, timeout=timeout)
+                f = _normalize_frame(one)
+                if f is not None:
+                    frames[sym] = f
+            except Exception:
+                pass
+        if bi + 1 < len(list(chunked(symbols, batch))):
+            time.sleep(sum(stagger) * 0.5 + random.uniform(*stagger))
+    return frames
+
+
+def _normalize_frame(df):
+    if df is None or len(df) == 0:
+        return None
+    # 離線 pkl 重放：Date 欄在、index 非日期時先搬到 index（Yahoo 正常回傳本就是 DatetimeIndex）
+    if not isinstance(df.index, pd.DatetimeIndex):
+        for cand in ("Date", "date", "datetime", "Datetime"):
+            if cand in df.columns:
+                try:
+                    df = df.set_index(pd.to_datetime(df[cand]))
+                except Exception:
+                    break
+                df = df.drop(columns=[cand])
+                break
+        if isinstance(df.index, pd.RangeIndex) and pd.api.types.is_integer_dtype(df.index):
+            pass  # 無日期欄位可用，保留（稍後 to_datetime 會變 1970，屬數據問題非管線問題）
+    df = df.dropna(subset=[c for c in ("Open", "High", "Low", "Close") if c in df.columns])
+    if "Volume" in df.columns:
+        df = df[df["Volume"].fillna(0) > 0]
+    if df.empty:
+        return None
+    keep = [c for c in ("Open", "High", "Low", "Close", "AdjClose", "Adj Close", "Volume") if c in df.columns]
+    df = df[keep].copy()
+    if "Adj Close" in df.columns:
+        df = df.rename(columns={"Adj Close": "AdjClose"})
+    if "AdjClose" not in df.columns:
+        df["AdjClose"] = df["Close"]
+    df.index = pd.to_datetime(df.index).tz_localize(None)
+    return df.sort_index()
+
+
+def drop_zero_flat_bars(df):
+    """pullback 倉門禁：丟掉 O=H=L=C=0 的平 bar。"""
+    m = (df[["Open", "High", "Low", "Close"]].abs().sum(axis=1) == 0)
+    return df[~m] if m.any() else df
+
+
+def make_adjusted(df) -> pd.DataFrame:
+    """前復權：OHLC × (AdjClose/Close)（等價 yfinance auto_adjust=True）。"""
+    factor = (df["AdjClose"] / df["Close"].where(df["Close"] != 0)).fillna(1.0)
+    out = df.copy()
+    for col in ("Open", "High", "Low", "Close"):
+        out[col] = (out[col] * factor).astype(float)
+    return out
+
+
+def select_base(df, adjust="adjusted") -> pd.DataFrame:
+    return make_adjusted(df) if adjust == "adjusted" else df.drop(columns=["AdjClose"], errors="ignore")
+
+
+def slice_period(df, period="2y") -> pd.DataFrame:
+    months = PERIOD_MONTHS.get(str(period))
+    if months is None or df.empty:
+        return df
+    last = df.index[-1]
+    cutoff = last - pd.DateOffset(months=math.floor(months), days=int((months % 1) * 30))
+    return df[df.index >= cutoff]
+
+
+# ---------------------------------------------------------------- 流動性 / 共通小工具
+
+def trailing_avg_dollar_volume(df, days=20) -> float:
+    tail = df.tail(days)
+    if tail.empty:
+        return 0.0
+    px = tail["Close"].fillna(0.0)
+    vol = tail["Volume"].fillna(0)
+    return float((px * vol).mean())
+
+
+def liquidity_band(avg_dollar_volume: float) -> str:
+    if avg_dollar_volume >= 50_000_000:
+        return "50m_plus"
+    if avg_dollar_volume >= 20_000_000:
+        return "20m_to_50m"
+    return "below_20m"
+
+
+def pct_diff(a: float, b: float) -> float:
+    denom = (abs(a) + abs(b)) / 2.0
+    if denom == 0:
+        return 999.0
+    return abs(a - b) / denom
+
+
+def date_str(idx_value) -> str:
+    return pd.Timestamp(idx_value).strftime("%Y-%m-%d")
+
+
+def build_recent_windows(df, lookback_days=14, avg_days=20) -> list[dict]:
+    """簡化版 recent_windows：最近 N 個交易日一組，帶代表價與流動性分帶。"""
+    if df is None or df.empty:
+        return []
+    tail = df.tail(lookback_days)
+    adv = trailing_avg_dollar_volume(df, avg_days)
+    rep = tail.iloc[-1]
+    return [{
+        "start_date": date_str(tail.index[0]),
+        "end_date": date_str(tail.index[-1]),
+        "representative_date": date_str(tail.index[-1]),
+        "representative_price": round(float(rep["Close"]), 4),
+        "count": int(len(tail)),
+        "avg_20d_dollar_volume": round(adv, 2),
+        "liquidity_band": liquidity_band(adv),
+    }]
+
+
+def sma(series, n):
+    return series.rolling(n).mean()
+
+
+# ---------------------------------------------------------------- 配置
+
+DEFAULT_CONFIG = {
+    "adjust": "adjusted",
+    "liquidity": {"min_avg20d_usd": 20_000_000, "days": 20},
+    "stage2_period": "2y",
+    "scanners": {
+        "fake_breakout": {"enabled": True, "pool": "universe_a", "period": "8mo", "adjust": None},
+        "pullback":      {"enabled": True, "pool": "universe_b", "period": "24mo", "adjust": None},
+        "vcp":           {"enabled": True, "pool": "universe_a", "period": "10mo", "adjust": None},
+        "head_shoulder": {"enabled": True, "pool": "universe_b", "period": "8mo", "adjust": None},
+    },
+}
+
+
+def load_config(path="config/scan_config.yaml") -> dict:
+    cfg = json.loads(json.dumps(DEFAULT_CONFIG))
+    try:
+        import yaml
+        if path:
+            user = yaml.safe_load(open(path, encoding="utf-8")) or {}
+        for k, v in user.items():
+            if k == "scanners" and isinstance(v, dict):
+                for name, sub in v.items():
+                    cfg["scanners"].setdefault(name, {}).update(sub or {})
+            else:
+                cfg[k] = v
+    except FileNotFoundError:
+        pass
+    return cfg
+
+
+def scanner_adjust_mode(cfg: dict, scanner: str) -> str:
+    sc = cfg.get("scanners", {}).get(scanner, {})
+    return sc.get("adjust") or cfg.get("adjust") or "adjusted"

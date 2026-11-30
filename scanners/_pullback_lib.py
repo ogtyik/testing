@@ -1,1 +1,307 @@
-IiIiX3B1bGxiYWNrX2xpYiDigJQgcHVsbGJhY2sg5o6D5o+P5Zmo77yIcmV0ZXN0X3NjYW4ucHnvvInlr6bpmpvnlKjliLDnmoQgYmFzZS9zaGVsZi9saW5lIOW3peWFt+WHveaVuOOAggoK5L6G5rqQ77yI6YCQ6KGM54Wn5oqE77yM5Y+q5pS5IGltcG9ydCDoiIfljrvmjonpnZ7liKTlrprot6/lvpHnmoTmnbHopb/vvInvvJoKICAqIHVzX3BhdHRlcm5fc2Nhbi5wee+8iHJldGVzdCDoo6HnmoQgYGJhc2Vg77yJ77yaU1dJTkdfV0lORE9XIC8gcGN0X2RpZmYgLwogICAgdHJhaWxpbmdfYXZnX2RvbGxhcl92b2x1bWUgLyBsaXF1aWRpdHlfYmFuZF9mcm9tX2F2Z19kb2xsYXJfdm9sdW1lIC8KICAgIGFkZF9saXF1aWRpdHlfYmFuZF90b193aW5kb3dzIC8gYnVpbGRfcmVjZW50X3dpbmRvd3MgLyBmcmFtZV9oZWFsdGggKwogICAg6LOH5paZ6ZaA56aB5bi46YeP77yITUlOX1ZBTElEX0JBUlNfU1RBR0UyIC8gRFJPUF9aRVJPX0ZMQVRfQkFSU++8iQogICogc2hlbGZfc2Nhbi5wee+8iHJldGVzdCDoo6HnmoQgYHYxYO+8ie+8mmF0cl9vZiAvIGZpbmRfcGl2b3RzX3VuY2FwcGVkCiAgKiBsaW5lX3NjYW4ucHnvvIhyZXRlc3Qg6KOh55qEIGBMMmDvvInvvJpsZWdfcG9pbnRzIC8gdm9sdW1lX3Byb2ZpbGVfem9uZSArIFpQXyog5bi46YePCgrnoI3mjonnmoTlh73mlbjvvIjnorroqo0gcmV0ZXN0IOWIpOWumui3r+W+keWujOWFqOaykueUqOWIsO+8ie+8mgogIHVzX3BhdHRlcm5fc2Nhbu+8mmZldGNoX3RleHQgLyBwYXJzZV9uYXNkYXFfbGlzdGVkIC8gcGFyc2Vfb3RoZXJfbGlzdGVkIC8KICAgIGxvYWRfa25vd25fYmFkX3N5bWJvbHMgLyBpc19wcm9iYWJseV95YWhvb19mcmllbmRseV9zeW1ib2wgLyBpc19yZWd1bGFyX3NlY3VyaXR5IC8KICAgIHlhaG9vX3N5bWJvbCAvIGNodW5rZWQgLyBzcGxpdF9pbnRvX3NoYXJkcyAvIGFwcGVuZF9sb2cgLyBkb3dubG9hZF9iYXJzIC8KICAgIGxvY2FsX2V4dHJlbWEgLyBhdmdfYm9keSAvIGF2Z190ciAvIHNjb3JlX2NvbmZpcm1fZGF5IC8KICAgIHJlZmVyZW5jZV9jbG9zZV9uX3RyYWRpbmdfZGF5c19hZ28gLyBwYXNzZXNfZGlyZWN0aW9uX2ZpbHRlcl9vbl9pZHggLwogICAgZmlsdGVyX3JlY2VudF93aW5kb3dzX2J5X2RpcmVjdGlvbu+8iHJldGVzdCDlj6rnlKggYWRkX2xpcXVpZGl0eV9iYW5kX3RvX3dpbmRvd3PvvIzkuI3lgZrmlrnlkJHpgY7mv77vvIkvCiAgICBkYXRlX3RvX2luZGV4IC8gZmluZF9wbGF0Zm9ybV96b25lIC8gZmluZF9jaGlwX2RlbnNlX3pvbmUgLwogICAgX3JlY2VudF9kZXNjX2JyZWFrX2Zyb21fYW5jaG9ycyAvIF9yZWNlbnRfYXNjX2JyZWFrX2Zyb21fYW5jaG9ycyAvCiAgICBfZmFsbGJhY2tfZGVzY19hbmNob3JzIC8gX2ZhbGxiYWNrX2FzY19hbmNob3JzIC8KICAgIGZpbmRfcmVjZW50X2Rlc2NfdHJlbmRsaW5lX2JyZWFrIC8gZmluZF9yZWNlbnRfYXNjX3RyZW5kbGluZV9icmVhayAvCiAgICBxdWFsaWZpZXNfcmVjbGFpbV9hZnRlcl9maWJfYnJlYWtfbG9uZyAvIHF1YWxpZmllc19yZWNsYWltX2FmdGVyX2ZpYl9icmVha19zaG9ydCAvCiAgICBuZWFyZXN0X3N3aW5nX2hpZ2ggLyBuZWFyZXN0X3N3aW5nX2xvdyAvIGNhbGNfMjBkX3Nsb3BlX2JvbnVzIC8KICAgIGdldF93ZWVrNTJfaGlnaF9sb3cgLyBjYWxjX3dlZWs1Ml9wcm94aW1pdHlfYm9udXNfbG9uZyAvIF9zaG9ydCAvCiAgICBjYWxjX3B1bGxiYWNrX2RlcHRoX2JvbnVzIC8gY2hlY2tfcHVsbGJhY2tfMjBkX2ZpbHRlcl9sb25nIC8gX3Nob3J0IC8KICAgIHZhbGlkX2RvdWJsZV9ib3R0b21fc3RydWN0dXJlIC8gdmFsaWRfZG91YmxlX3RvcF9zdHJ1Y3R1cmUgLyBtYWtlX3Jlc3VsdCAvCiAgICBjbG9uZV9yb3dfZm9yX2xpcXVpZGl0eV9iYW5k77yI5qac5Zau5q6155So77yM5paw5rWB56iL55SxIGNvbWJpbmUucHkg6LKg6LKs77yJLwogICAgbGlzdF9zb3J0X2tleSAvIHJlbmRlcl9tYXJrZG93bl9yZXBvcnQgLyBzY2FuX3N0YWdlMl9kYXRhc2V0IC8gc2Nhbl9sb25nIC8gc2Nhbl9zaG9ydCAvIG1haW4gLwogICAgZ2F0ZV9mcmFtZXPvvIjploDnpoHmlLnlnKggc2Nhbl9zeW1ib2wg5YWn5oyJ5Zau6IKh5YGa77yM6Kqe576p6IiHIGZyYW1lX2hlYWx0aCDkuIDoh7TvvIkKICBzaGVsZl9zY2Fu77yacmVsX3Bvc19vZl9saW5lIC8gaW1wdWxzZV9nYWluX2JlZm9yZSAvIGZpbmRfc2hlbGYgLyBkZXRlY3Rfc2hha2VvdXQgLwogICAgZmluZF90cmlnZ2VyIC8gaGlnaGVyX2xvd19ib251cyAvIHJlbmRlcl9zaGVsZl9jaGFydCAvIHRyZW5kX29rX3BlcmNlbnRpbGUgLwogICAgc2Nhbl9zaGVsZl9sb25nIC8gc2Nhbl9zaGVsZl9zaG9ydCAvIF9zaGVsZl9pbl9jb250ZXh0IC8gX2J1aWxkX3dpbmRvd3MgLwogICAgc2Nhbl9zaGVsZl9kYXRhc2V0IC8gbWFpbu+8iHJldGVzdCDlj6ogaW1wb3J0IHYxLmF0cl9vZiDoiIcgdjEuZmluZF9waXZvdHNfdW5jYXBwZWTvvIkKICBsaW5lX3NjYW7vvJpmaW5kX2xpbmVzIC8gc3VwcG9ydF96b25lIC8gdHJpZ2dlcl9jYW5kaWRhdGVzIC8gc2Nhbl9saW5lX2xvbmcgLwogICAgc2Nhbl9saW5lX3Nob3J0IC8gc2Nhbl9saW5lX2RhdGFzZXQgLyBfbGluZV9hdCDoiIcgQk9YXyovUElWT1RfKi9NSU5fTElORV8qIOW4uOmHjwogICAg77yIcmV0ZXN0IOWPqueUqCBMMi5sZWdfcG9pbnRzIOiIhyBMMi52b2x1bWVfcHJvZmlsZV96b25l77yJCiIiIgpmcm9tIF9fZnV0dXJlX18gaW1wb3J0IGFubm90YXRpb25zCgppbXBvcnQgb3MKCmltcG9ydCBudW1weSBhcyBucAppbXBvcnQgcGFuZGFzIGFzIHBkCgojIC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gdXNfcGF0dGVybl9zY2Fu77yIYmFzZe+8iQoKU1dJTkdfV0lORE9XID0gMyAgICAgICAgICAgICAgICAgICAgICAgIyBiYXNlLlNXSU5HX1dJTkRPV++8iOWIhuW9ouW3puWPs+eiuuiqjeagueaVuO+8iQoKIyBiYXNlIOeahOizh+aWmemWgOemgeW4uOmHj++8iGVudiDlj6/opobok4vvvIzlj6PlvpHoiIfljp/lgInkuIDoh7TvvIkKTUlOX1ZBTElEX0JBUlNfU1RBR0UxID0gaW50KG9zLmVudmlyb24uZ2V0KCdNSU5fVkFMSURfQkFSU19TVEFHRTEnLCAnMjAnKSkKTUlOX1ZBTElEX0JBUlNfU1RBR0UyID0gaW50KG9zLmVudmlyb24uZ2V0KCdNSU5fVkFMSURfQkFSU19TVEFHRTInLCAnMTcwJykpCkRST1BfWkVST19GTEFUX0JBUlMgPSBvcy5lbnZpcm9uLmdldCgnRFJPUF9aRVJPX0ZMQVRfQkFSUycsICcxJykgPT0gJzEnCgoKZGVmIHBjdF9kaWZmKGEsIGIpOgogICAgZGVub20gPSAoYWJzKGEpK2FicyhiKSkvMi4wCiAgICByZXR1cm4gYWJzKGEtYikvZGVub20gaWYgZGVub20gZWxzZSA5OTkKCgpkZWYgdHJhaWxpbmdfYXZnX2RvbGxhcl92b2x1bWUoZGYsIGlkeCwgZGF5cz01KToKICAgIGlmIGlkeCA8IDAgb3IgaWR4ID49IGxlbihkZik6CiAgICAgICAgcmV0dXJuIE5vbmUKICAgIGxlZnQgPSBtYXgoMCwgaWR4IC0gZGF5cyArIDEpCiAgICBzZWcgPSBkZi5pbG9jW2xlZnQ6aWR4KzFdLmRyb3BuYShzdWJzZXQ9WydDbG9zZScsICdWb2x1bWUnXSkKICAgIGlmIGxlbihzZWcpID09IDA6CiAgICAgICAgcmV0dXJuIE5vbmUKICAgIGR2ID0gc2VnWydDbG9zZSddLmFzdHlwZShmbG9hdCkgKiBzZWdbJ1ZvbHVtZSddLmFzdHlwZShmbG9hdCkKICAgIGlmIGxlbihkdikgPT0gMDoKICAgICAgICByZXR1cm4gTm9uZQogICAgcmV0dXJuIGZsb2F0KGR2Lm1lYW4oKSkKCgpkZWYgbGlxdWlkaXR5X2JhbmRfZnJvbV9hdmdfZG9sbGFyX3ZvbHVtZShhdmdfZG9sbGFyX3ZvbHVtZSk6CiAgICBpZiBhdmdfZG9sbGFyX3ZvbHVtZSBpcyBOb25lIG9yIG5vdCBucC5pc2Zpbml0ZShhdmdfZG9sbGFyX3ZvbHVtZSk6CiAgICAgICAgcmV0dXJuIE5vbmUKICAgIGlmIGF2Z19kb2xsYXJfdm9sdW1lID49IDUwXzAwMF8wMDA6CiAgICAgICAgcmV0dXJuICc1MG1fcGx1cycKICAgIGlmIGF2Z19kb2xsYXJfdm9sdW1lID49IDIwXzAwMF8wMDA6CiAgICAgICAgcmV0dXJuICcyMG1fdG9fNTBtJwogICAgcmV0dXJuIE5vbmUKCgpkZWYgYWRkX2xpcXVpZGl0eV9iYW5kX3RvX3dpbmRvd3MoZGYsIHdpbmRvd3MpOgogICAgIiIi54K656qX5Y+j5re75Yqg5rWB5YuV5oCn5YiG57WE5L+h5oGv77yI5LiN6YCy6KGM5pa55ZCR6YGO5r++77yJIiIiCiAgICBpZiBub3Qgd2luZG93czoKICAgICAgICByZXR1cm4gW10KICAgIGRhdGVfdG9faWR4ID0gewogICAgICAgIHBkLlRpbWVzdGFtcChyb3dbJ0RhdGUnXSkuc3RyZnRpbWUoJyVZLSVtLSVkJyk6IGkKICAgICAgICBmb3IgaSwgcm93IGluIGRmLml0ZXJyb3dzKCkKICAgIH0KICAgIHJlc3VsdCA9IFtdCiAgICBmb3IgdyBpbiB3aW5kb3dzOgogICAgICAgIHJlcF9kYXRlID0gdy5nZXQoJ3JlcHJlc2VudGF0aXZlX2RhdGUnKQogICAgICAgIGlmIG5vdCByZXBfZGF0ZToKICAgICAgICAgICAgY29udGludWUKICAgICAgICBpZHggPSBkYXRlX3RvX2lkeC5nZXQoc3RyKHJlcF9kYXRlKSkKICAgICAgICBpZiBpZHggaXMgTm9uZToKICAgICAgICAgICAgY29udGludWUKICAgICAgICBhdmdfZG9sbGFyX3ZvbHVtZSA9IHRyYWlsaW5nX2F2Z19kb2xsYXJfdm9sdW1lKGRmLCBpZHgsIGRheXM9MjApCiAgICAgICAgbGlxdWlkaXR5X2JhbmQgPSBsaXF1aWRpdHlfYmFuZF9mcm9tX2F2Z19kb2xsYXJfdm9sdW1lKGF2Z19kb2xsYXJfdm9sdW1lKQogICAgICAgIGlmIG5vdCBsaXF1aWRpdHlfYmFuZDoKICAgICAgICAgICAgY29udGludWUKICAgICAgICBuZXdfdyA9IGRpY3QodykKICAgICAgICBhdmdfZG9sbGFyX3ZvbHVtZV92YWwgPSBmbG9hdChhdmdfZG9sbGFyX3ZvbHVtZSBpZiBhdmdfZG9sbGFyX3ZvbHVtZSBpcyBub3QgTm9uZSBlbHNlIDAuMCkKICAgICAgICBuZXdfd1snYXZnXzIwZF9kb2xsYXJfdm9sdW1lJ10gPSByb3VuZChhdmdfZG9sbGFyX3ZvbHVtZV92YWwsIDIpCiAgICAgICAgbmV3X3dbJ2xpcXVpZGl0eV9iYW5kJ10gPSBsaXF1aWRpdHlfYmFuZAogICAgICAgIHJlc3VsdC5hcHBlbmQobmV3X3cpCiAgICByZXR1cm4gcmVzdWx0CgoKZGVmIGJ1aWxkX3JlY2VudF93aW5kb3dzKGRmLCBwb2ludHMsIGJ1bGxpc2g9VHJ1ZSwgbWF4X3dpbmRvd3M9MywgbWF4X2dhcF9kYXlzPTMpOgogICAgaWYgbm90IHBvaW50czoKICAgICAgICByZXR1cm4gW10KICAgIG9yZGVyZWQgPSBzb3J0ZWQocG9pbnRzLCBrZXk9bGFtYmRhIHg6IHhbJ2lkeCddKQogICAgZ3JvdXBlZCA9IFtdCiAgICBjdXJyZW50ID0gW29yZGVyZWRbMF1dCiAgICBmb3IgcG9pbnQgaW4gb3JkZXJlZFsxOl06CiAgICAgICAgcHJldl9kYXRlID0gZGYuaWxvY1tjdXJyZW50Wy0xXVsnaWR4J11dWydEYXRlJ10KICAgICAgICBwb2ludF9kYXRlID0gZGYuaWxvY1twb2ludFsnaWR4J11dWydEYXRlJ10KICAgICAgICBnYXBfZGF5cyA9IGludCgocG9pbnRfZGF0ZSAtIHByZXZfZGF0ZSkuZGF5cykKICAgICAgICBpZiBnYXBfZGF5cyA8PSBtYXhfZ2FwX2RheXM6CiAgICAgICAgICAgIGN1cnJlbnQuYXBwZW5kKHBvaW50KQogICAgICAgIGVsc2U6CiAgICAgICAgICAgIGdyb3VwZWQuYXBwZW5kKGN1cnJlbnQpCiAgICAgICAgICAgIGN1cnJlbnQgPSBbcG9pbnRdCiAgICBncm91cGVkLmFwcGVuZChjdXJyZW50KQoKICAgIG91dCA9IFtdCiAgICBmb3IgZ3JvdXAgaW4gZ3JvdXBlZFstbWF4X3dpbmRvd3M6XToKICAgICAgICBpZiBidWxsaXNoOgogICAgICAgICAgICByZXAgPSBtaW4oZ3JvdXAsIGtleT1sYW1iZGEgeDogKHhbJ3ByaWNlX2xldmVsJ10sIHhbJ2lkeCddKSkKICAgICAgICBlbHNlOgogICAgICAgICAgICByZXAgPSBtYXgoZ3JvdXAsIGtleT1sYW1iZGEgeDogKHhbJ3ByaWNlX2xldmVsJ10sIC14WydpZHgnXSkpCiAgICAgICAgb3V0LmFwcGVuZCh7CiAgICAgICAgICAgICdzdGFydF9kYXRlJzogZGYuaWxvY1tncm91cFswXVsnaWR4J11dWydEYXRlJ10uc3RyZnRpbWUoJyVZLSVtLSVkJyksCiAgICAgICAgICAgICdlbmRfZGF0ZSc6IGRmLmlsb2NbZ3JvdXBbLTFdWydpZHgnXV1bJ0RhdGUnXS5zdHJmdGltZSgnJVktJW0tJWQnKSwKICAgICAgICAgICAgJ3JlcHJlc2VudGF0aXZlX2RhdGUnOiBkZi5pbG9jW3JlcFsnaWR4J11dWydEYXRlJ10uc3RyZnRpbWUoJyVZLSVtLSVkJyksCiAgICAgICAgICAgICdyZXByZXNlbnRhdGl2ZV9wcmljZSc6IHJvdW5kKGZsb2F0KHJlcFsncHJpY2VfbGV2ZWwnXSksIDIpLAogICAgICAgICAgICAnY291bnQnOiBsZW4oZ3JvdXApLAogICAgICAgIH0pCiAgICByZXR1cm4gb3V0CgoKZGVmIGZyYW1lX2hlYWx0aChkZiwgc3RkZXJyX3BhdGg6IHN0ciA9ICcnLCB0YWc6IHN0ciA9ICcnKToKICAgICcnJ+a4hea0l+WWruWPquaXpee3muW5gOS4pue1puWHuuacieaViOagueaVuO+8iOWOnyB1c19wYXR0ZXJuX3NjYW4uZnJhbWVfaGVhbHRoIOWPo+W+ke+8ieOAggogICAg6L+U5ZueICjmuIXmtJflvoznmoTluYAsIOacieaViOagueaVuCwg5Lif5qOE55qE5YWoIE5hTiDooYzmlbgsIOS4n+ajhOeahOW5syBiYXIg5pW4KeOAggogICAg5Y+q5Yiq6KGM44CB5LiN6KOc5YC844CB5LiN5YmN5ZCR5aGr5YWF44CCJycnCiAgICBpZiBkZiBpcyBOb25lIG9yIGxlbihkZikgPT0gMDoKICAgICAgICByZXR1cm4gZGYsIDAsIDAsIDAKICAgIHN1YiA9IFtjIGZvciBjIGluICgnT3BlbicsICdIaWdoJywgJ0xvdycsICdDbG9zZScsICdWb2x1bWUnKSBpZiBjIGluIGRmLmNvbHVtbnNdCiAgICBkID0gZGYuZHJvcG5hKHN1YnNldD1zdWIpCiAgICBkcm9wcGVkX25hbiA9IGludChsZW4oZGYpIC0gbGVuKGQpKQogICAgZHJvcHBlZF9mbGF0ID0gMAogICAgaWYgRFJPUF9aRVJPX0ZMQVRfQkFSUyBhbmQgbGVuKGQpID4gMDoKICAgICAgICBmbGF0ID0gKChkWydWb2x1bWUnXS5maWxsbmEoMCkgPD0gMCkgJiAoZFsnT3BlbiddID09IGRbJ0hpZ2gnXSkgJgogICAgICAgICAgICAgICAgKGRbJ0hpZ2gnXSA9PSBkWydMb3cnXSkgJiAoZFsnTG93J10gPT0gZFsnQ2xvc2UnXSkpCiAgICAgICAgZHJvcHBlZF9mbGF0ID0gaW50KGZsYXQuc3VtKCkpCiAgICAgICAgaWYgZHJvcHBlZF9mbGF0ID4gMDoKICAgICAgICAgICAgZCA9IGRbfmZsYXRdCiAgICBkID0gZC5yZXNldF9pbmRleChkcm9wPVRydWUpCiAgICByZXR1cm4gZCwgbGVuKGQpLCBkcm9wcGVkX25hbiwgZHJvcHBlZF9mbGF0CgoKIyAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIHNoZWxmX3NjYW7vvIh2Me+8iQoKZGVmIGF0cl9vZihkZjogcGQuRGF0YUZyYW1lLCBwZXJpb2Q6IGludCA9IDIwKSAtPiBmbG9hdDoKICAgICIiIkFUUiDlnYflgLzvvIjoiIfljp8gYXZnX3RyIOWQjOS4gOeul+azle+8jOWPluacgOi/kSBwZXJpb2Qg5qC577yJ44CC54Sh5pWI5pmC6L+U5ZueIC0x44CCIiIiCiAgICBzZWcgPSBkZi50YWlsKHBlcmlvZCkKICAgIGlmIGxlbihzZWcpIDwgMTA6CiAgICAgICAgcmV0dXJuIC0xLjAKICAgIHByZXZfY2xvc2UgPSBzZWdbJ0Nsb3NlJ10uc2hpZnQoMSkKICAgIHRyID0gcGQuY29uY2F0KFsKICAgICAgICBzZWdbJ0hpZ2gnXSAtIHNlZ1snTG93J10sCiAgICAgICAgKHNlZ1snSGlnaCddIC0gcHJldl9jbG9zZSkuYWJzKCksCiAgICAgICAgKHNlZ1snTG93J10gLSBwcmV2X2Nsb3NlKS5hYnMoKSwKICAgIF0sIGF4aXM9MSkubWF4KGF4aXM9MSkuZHJvcG5hKCkKICAgIGlmIGxlbih0cikgPT0gMDoKICAgICAgICByZXR1cm4gLTEuMAogICAgdmFsID0gZmxvYXQodHIubWVhbigpKQogICAgcmV0dXJuIHZhbCBpZiBucC5pc2Zpbml0ZSh2YWwpIGFuZCB2YWwgPiAwIGVsc2UgLTEuMAoKCmRlZiBmaW5kX3Bpdm90c191bmNhcHBlZChkZjogcGQuRGF0YUZyYW1lLCBraW5kOiBzdHIsIGxvb2tiYWNrOiBpbnQsCiAgICAgICAgICAgICAgICAgICAgICAgICB3aW5kb3c6IGludCA9IFNXSU5HX1dJTkRPVyk6CiAgICAiIiLlsYDpg6jmpbXlgLzvvIwqKuS4jeWBmiBiYXNlLmxvY2FsX2V4dHJlbWEg55qEIGBpZHhzWy0xMDpdYCDmiKrmlrcqKuOAgiIiIgogICAgc2RmID0gZGYudGFpbChsb29rYmFjaykucmVzZXRfaW5kZXgoZHJvcD1UcnVlKQogICAgYXJyID0gc2RmWydMb3cnXS50b19udW1weSgpIGlmIGtpbmQgPT0gJ2xvdycgZWxzZSBzZGZbJ0hpZ2gnXS50b19udW1weSgpCiAgICBpZHhzID0gW10KICAgIGZvciBpIGluIHJhbmdlKHdpbmRvdywgbGVuKHNkZikgLSB3aW5kb3cpOgogICAgICAgIHNlZyA9IGFycltpIC0gd2luZG93OmkgKyB3aW5kb3cgKyAxXQogICAgICAgIGlmIGtpbmQgPT0gJ2xvdyc6CiAgICAgICAgICAgIGlmIGFycltpXSA9PSBucC5uYW5taW4oc2VnKSBhbmQgaW50KG5wLmFyZ21pbihzZWcpKSA9PSB3aW5kb3c6CiAgICAgICAgICAgICAgICBpZHhzLmFwcGVuZChpKQogICAgICAgIGVsc2U6CiAgICAgICAgICAgIGlmIGFycltpXSA9PSBucC5uYW5tYXgoc2VnKSBhbmQgaW50KG5wLmFyZ21heChzZWcpKSA9PSB3aW5kb3c6CiAgICAgICAgICAgICAgICBpZHhzLmFwcGVuZChpKQogICAgcmV0dXJuIHNkZiwgaWR4cwoKCiMgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBsaW5lX3NjYW7vvIhMMu+8iQoKWlBfTE9PS0JBQ0sgPSA5MCAgICAgICAgICAgICAgIyDnsYznorzliIbluIPlm57nnIvmoLnmlbgKWlBfQklOUyA9IDI0ICAgICAgICAgICAgICAgICAgIyDlg7nmoLzliIbmqpTmlbgKWlBfVE9QX1dFSUdIVCA9IDAuNDUgICAgICAgICAgIyDlj5bmrIrph43lkIjoqIjliY0gNDUlIOeahOWDueagvOaqlOS9nOeCuuWvhumbhuWNgApaUF9IQUxGX0xJRkVfREFZUyA9IDIwICAgICAgICAjIOaZgumWk+ihsOa4m+WNiuihsOacn++8iOi2iui/keeahOaIkOS6pOasiumHjei2iumrmO+8iQoKCmRlZiBsZWdfcG9pbnRzKGRmOiBwZC5EYXRhRnJhbWUsIGxvb2tiYWNrOiBpbnQsIGF0cjogZmxvYXQpOgogICAgIiIi5oqK56qX5Y+j5YiH5oiQ44CM5pO65YuV6IW/KGxlZynjgI3vvIzlj5bmr4/mop3ohb/nmoTmpbXlgLznq6/pu57kvZzngrrnlavnt5rpjKjpu57jgIIiIiIKICAgIGQgPSBkZi50YWlsKGxvb2tiYWNrKS5yZXNldF9pbmRleChkcm9wPVRydWUpCiAgICBuID0gbGVuKGQpCiAgICBpZiBuIDwgMjA6CiAgICAgICAgcmV0dXJuIFtdLCBbXSwgZAogICAgY2xvc2VzID0gZFsnQ2xvc2UnXS50b19udW1weShkdHlwZT1mbG9hdCkKICAgIGxvd3MgPSBkWydMb3cnXS50b19udW1weShkdHlwZT1mbG9hdCkKICAgIGhpZ2hzID0gZFsnSGlnaCddLnRvX251bXB5KGR0eXBlPWZsb2F0KQogICAgbWluX2xlZyA9IG1heCgzLjAsIDEuMiAqIGF0cikKICAgIHBpdl9pZHgsIHBpdl92YWwsIHBpdl9raW5kID0gWzBdLCBbZmxvYXQoY2xvc2VzWzBdKV0sIFsnUyddCiAgICBsYXN0X2lkeCwgbGFzdF92YWwsIGxhc3Rfa2luZCA9IDAsIGZsb2F0KGNsb3Nlc1swXSksICdTJwogICAgcnVuX2hpLCBydW5faGlfaSA9IGZsb2F0KGhpZ2hzWzBdKSwgMAogICAgcnVuX2xvLCBydW5fbG9faSA9IGZsb2F0KGxvd3NbMF0pLCAwCiAgICBmb3IgaSBpbiByYW5nZSgxLCBuKToKICAgICAgICBpZiBmbG9hdChoaWdoc1tpXSkgPiBydW5faGk6CiAgICAgICAgICAgIHJ1bl9oaSwgcnVuX2hpX2kgPSBmbG9hdChoaWdoc1tpXSksIGkKICAgICAgICBpZiBmbG9hdChsb3dzW2ldKSA8IHJ1bl9sbzoKICAgICAgICAgICAgcnVuX2xvLCBydW5fbG9faSA9IGZsb2F0KGxvd3NbaV0pLCBpCiAgICAgICAgaWYgbGFzdF9raW5kICE9ICdIJyBhbmQgcnVuX2hpIC0gbGFzdF92YWwgPj0gbWluX2xlZzoKICAgICAgICAgICAgaWYgcnVuX2xvX2kgPiBsYXN0X2lkeCBhbmQgcnVuX2xvIDwgbGFzdF92YWw6CiAgICAgICAgICAgICAgICBwaXZfaWR4LmFwcGVuZChydW5fbG9faSk7IHBpdl92YWwuYXBwZW5kKHJ1bl9sbyk7IHBpdl9raW5kLmFwcGVuZCgnTCcpCiAgICAgICAgICAgIGxhc3RfaWR4LCBsYXN0X3ZhbCwgbGFzdF9raW5kID0gcnVuX2hpX2ksIHJ1bl9oaSwgJ0gnCiAgICAgICAgICAgIHBpdl9pZHguYXBwZW5kKGxhc3RfaWR4KTsgcGl2X3ZhbC5hcHBlbmQobGFzdF92YWwpOyBwaXZfa2luZC5hcHBlbmQobGFzdF9raW5kKQogICAgICAgICAgICBydW5fbG8sIHJ1bl9sb19pID0gZmxvYXQobG93c1tydW5faGlfaV0pLCBydW5faGlfaQogICAgICAgIGVsaWYgbGFzdF9raW5kICE9ICdMJyBhbmQgbGFzdF92YWwgLSBydW5fbG8gPj0gbWluX2xlZzoKICAgICAgICAgICAgaWYgcnVuX2hpX2kgPiBsYXN0X2lkeCBhbmQgcnVuX2hpID4gbGFzdF92YWw6CiAgICAgICAgICAgICAgICBwaXZfaWR4LmFwcGVuZChydW5faGlfaSk7IHBpdl92YWwuYXBwZW5kKHJ1bl9oaSk7IHBpdl9raW5kLmFwcGVuZCgnSCcpCiAgICAgICAgICAgIGxhc3RfaWR4LCBsYXN0X3ZhbCwgbGFzdF9raW5kID0gcnVuX2xvX2ksIHJ1bl9sbywgJ0wnCiAgICAgICAgICAgIHBpdl9pZHguYXBwZW5kKGxhc3RfaWR4KTsgcGl2X3ZhbC5hcHBlbmQobGFzdF92YWwpOyBwaXZfa2luZC5hcHBlbmQobGFzdF9raW5kKQogICAgICAgICAgICBydW5faGksIHJ1bl9oaV9pID0gZmxvYXQoaGlnaHNbcnVuX2xvX2ldKSwgcnVuX2xvX2kKICAgIGhpZ2hzX3B0cyA9IFsoaSwgdikgZm9yIGksIHYsIGsgaW4gemlwKHBpdl9pZHgsIHBpdl92YWwsIHBpdl9raW5kKSBpZiBrID09ICdIJ10KICAgIGxvd3NfcHRzID0gWyhpLCB2KSBmb3IgaSwgdiwgayBpbiB6aXAocGl2X2lkeCwgcGl2X3ZhbCwgcGl2X2tpbmQpIGlmIGsgPT0gJ0wnXQoKICAgICMg6KOc6Yyo6bue77ya6IW/56uv6bue5pyD5ryP5o6J44CM6IW/5YWn6YOo55qE5bCP6L2J5oqY6bue44CN44CCCiAgICBmb3IgaSBpbiByYW5nZSgyLCBuIC0gMik6CiAgICAgICAgaWYgbG93c1tpXSA9PSBtaW4obG93c1tpIC0gMjppICsgM10pIGFuZCBsb3dzW2ldIDwgbG93c1tpIC0gMV0gYW5kIGxvd3NbaV0gPD0gbG93c1tpICsgMV06CiAgICAgICAgICAgIGxvd3NfcHRzLmFwcGVuZCgoaSwgZmxvYXQobG93c1tpXSkpKQogICAgICAgIGlmIGhpZ2hzW2ldID09IG1heChoaWdoc1tpIC0gMjppICsgM10pIGFuZCBoaWdoc1tpXSA+IGhpZ2hzW2kgLSAxXSBhbmQgaGlnaHNbaV0gPj0gaGlnaHNbaSArIDFdOgogICAgICAgICAgICBoaWdoc19wdHMuYXBwZW5kKChpLCBmbG9hdChoaWdoc1tpXSkpKQoKICAgIGRlZiBkZWR1cChwdHMpOgogICAgICAgIHNlZW4gPSB7fQogICAgICAgIGZvciBpLCB2IGluIHB0czoKICAgICAgICAgICAgaWYgaSBub3QgaW4gc2VlbiBvciBhYnMoc2VlbltpXSAtIHYpIDwgMWUtOToKICAgICAgICAgICAgICAgIHNlZW5baV0gPSBmbG9hdCh2KQogICAgICAgIHJldHVybiBzb3J0ZWQoc2Vlbi5pdGVtcygpKQogICAgcmV0dXJuIGRlZHVwKGhpZ2hzX3B0cyksIGRlZHVwKGxvd3NfcHRzKSwgZAoKCmRlZiB2b2x1bWVfcHJvZmlsZV96b25lKGRmOiBwZC5EYXRhRnJhbWUsIGlkeDogaW50LCBsb29rYmFjazogaW50ID0gWlBfTE9PS0JBQ0ssCiAgICAgICAgICAgICAgICAgICAgICAgIGJpbnM6IGludCA9IFpQX0JJTlMsIHRvcF93OiBmbG9hdCA9IFpQX1RPUF9XRUlHSFQsCiAgICAgICAgICAgICAgICAgICAgICAgIGZsaXA6IGJvb2wgPSBGYWxzZSk6CiAgICAiIiLnsYznorzlr4bpm4bljYDvvIjmiJDkuqTph4/mjInlg7nmoLzliIbmqpTvvIzluLbmmYLplpPljYroobDmnJ/vvInjgILov5Tlm54gTm9uZSDooajnpLrnhKHmnInmlYjliIbluIPjgIIiIiIKICAgIGxlZnQgPSBtYXgoMCwgaWR4IC0gbG9va2JhY2sgKyAxKQogICAgc2VnID0gZGYuaWxvY1tsZWZ0OmlkeCArIDFdLmRyb3BuYShzdWJzZXQ9WydIaWdoJywgJ0xvdycsICdDbG9zZScsICdWb2x1bWUnXSkKICAgIGlmIGxlbihzZWcpIDwgMjA6CiAgICAgICAgcmV0dXJuIE5vbmUKICAgIHZvbHMgPSBzZWdbJ1ZvbHVtZSddLmFzdHlwZShmbG9hdCkudG9fbnVtcHkoKQogICAgaWYgZmxvYXQobnAubmFuc3VtKHZvbHMpKSA8PSAwOgogICAgICAgIHJldHVybiBOb25lCiAgICBwX2xvID0gZmxvYXQoc2VnWydMb3cnXS5taW4oKSkKICAgIHBfaGkgPSBmbG9hdChzZWdbJ0hpZ2gnXS5tYXgoKSkKICAgIGlmIG5vdCAobnAuaXNmaW5pdGUocF9sbykgYW5kIG5wLmlzZmluaXRlKHBfaGkpKSBvciBwX2hpIDw9IHBfbG86CiAgICAgICAgcmV0dXJuIE5vbmUKICAgIGVkZ2VzID0gbnAubGluc3BhY2UocF9sbywgcF9oaSwgYmlucyArIDEpCiAgICB3ID0gbnAuemVyb3MoYmlucywgZHR5cGU9ZmxvYXQpCiAgICBkYXlzX2FnbyA9IG5wLmFyYW5nZShsZW4oc2VnKSAtIDEsIC0xLCAtMSkKICAgIGRlY2F5ID0gMC41ICoqIChkYXlzX2FnbyAvIFpQX0hBTEZfTElGRV9EQVlTKQogICAgZm9yIHIsIChfLCByb3cpIGluIGVudW1lcmF0ZShzZWcuaXRlcnJvd3MoKSk6CiAgICAgICAgbG8sIGhpLCB2b2wgPSBmbG9hdChyb3dbJ0xvdyddKSwgZmxvYXQocm93WydIaWdoJ10pLCBtYXgoZmxvYXQocm93WydWb2x1bWUnXSksIDAuMCkKICAgICAgICBpZiBub3QgKG5wLmlzZmluaXRlKGxvKSBhbmQgbnAuaXNmaW5pdGUoaGkpKSBvciBoaSA8IGxvIG9yIHZvbCA8PSAwOgogICAgICAgICAgICBjb250aW51ZQogICAgICAgIHRvdWNoZWQgPSBucC53aGVyZSgoZWRnZXNbOi0xXSA8IGhpKSAmIChlZGdlc1sxOl0gPiBsbykpWzBdCiAgICAgICAgaWYgbGVuKHRvdWNoZWQpID09IDA6CiAgICAgICAgICAgIGogPSBpbnQobnAuY2xpcChucC5zZWFyY2hzb3J0ZWQoZWRnZXMsIChsbyArIGhpKSAvIDIuMCwgc2lkZT0ncmlnaHQnKSAtIDEsIDAsIGJpbnMgLSAxKSkKICAgICAgICAgICAgd1tqXSArPSB2b2wgKiBkZWNheVtyXQogICAgICAgICAgICBjb250aW51ZQogICAgICAgIHNwYW4gPSBoaSAtIGxvCiAgICAgICAgZm9yIGogaW4gdG91Y2hlZDoKICAgICAgICAgICAgb3ZlcmxhcCA9IG1heCgwLjAsIG1pbihoaSwgZWRnZXNbaiArIDFdKSAtIG1heChsbywgZWRnZXNbal0pKQogICAgICAgICAgICBpZiBvdmVybGFwID4gMDoKICAgICAgICAgICAgICAgIHdbal0gKz0gdm9sICogKG92ZXJsYXAgLyBzcGFuKSAqIGRlY2F5W3JdCiAgICB0b3RhbCA9IGZsb2F0KHcuc3VtKCkpCiAgICBpZiB0b3RhbCA8PSAwOgogICAgICAgIHJldHVybiBOb25lCiAgICBvcmRlciA9IG5wLmFyZ3NvcnQodylbOjotMV0KICAgIGFjYywgcGlja2VkID0gMC4wLCBbXQogICAgZm9yIGogaW4gb3JkZXI6CiAgICAgICAgcGlja2VkLmFwcGVuZChqKQogICAgICAgIGFjYyArPSB3W2pdCiAgICAgICAgaWYgYWNjID49IHRvcF93ICogdG90YWw6CiAgICAgICAgICAgIGJyZWFrCiAgICB6b25lX2xvID0gZmxvYXQoZWRnZXNbbWluKHBpY2tlZCldKQogICAgem9uZV9oaSA9IGZsb2F0KGVkZ2VzW21heChwaWNrZWQpXSkKICAgIHBlYWsgPSBpbnQob3JkZXJbMF0pCiAgICBkZW5vbSA9IG1heChhYnMoem9uZV9oaSksIDFlLTkpIGlmIGZsaXAgZWxzZSBtYXgoem9uZV9sbywgMWUtOSkKICAgIHJldHVybiB7J2xvJzogem9uZV9sbywgJ2hpJzogem9uZV9oaSwKICAgICAgICAgICAgJ21pZCc6IGZsb2F0KChlZGdlc1twZWFrXSArIGVkZ2VzW3BlYWsgKyAxXSkgLyAyLjApLAogICAgICAgICAgICAnd2lkdGhfcGN0JzogKHpvbmVfaGkgLSB6b25lX2xvKSAvIGRlbm9tICogMTAwLjB9Cg==
+"""_pullback_lib — pullback 掃描器（retest_scan.py）實際用到的 base/shelf/line 工具函數。
+
+來源（逐行照抄，只改 import 與去掉非判定路徑的東西）：
+  * us_pattern_scan.py（retest 裡的 `base`）：SWING_WINDOW / pct_diff /
+    trailing_avg_dollar_volume / liquidity_band_from_avg_dollar_volume /
+    add_liquidity_band_to_windows / build_recent_windows / frame_health +
+    資料門禁常量（MIN_VALID_BARS_STAGE2 / DROP_ZERO_FLAT_BARS）
+  * shelf_scan.py（retest 裡的 `v1`）：atr_of / find_pivots_uncapped
+  * line_scan.py（retest 裡的 `L2`）：leg_points / volume_profile_zone + ZP_* 常量
+
+砍掉的函數（確認 retest 判定路徑完全沒用到）：
+  us_pattern_scan：fetch_text / parse_nasdaq_listed / parse_other_listed /
+    load_known_bad_symbols / is_probably_yahoo_friendly_symbol / is_regular_security /
+    yahoo_symbol / chunked / split_into_shards / append_log / download_bars /
+    local_extrema / avg_body / avg_tr / score_confirm_day /
+    reference_close_n_trading_days_ago / passes_direction_filter_on_idx /
+    filter_recent_windows_by_direction（retest 只用 add_liquidity_band_to_windows，不做方向過濾）/
+    date_to_index / find_platform_zone / find_chip_dense_zone /
+    _recent_desc_break_from_anchors / _recent_asc_break_from_anchors /
+    _fallback_desc_anchors / _fallback_asc_anchors /
+    find_recent_desc_trendline_break / find_recent_asc_trendline_break /
+    qualifies_reclaim_after_fib_break_long / qualifies_reclaim_after_fib_break_short /
+    nearest_swing_high / nearest_swing_low / calc_20d_slope_bonus /
+    get_week52_high_low / calc_week52_proximity_bonus_long / _short /
+    calc_pullback_depth_bonus / check_pullback_20d_filter_long / _short /
+    valid_double_bottom_structure / valid_double_top_structure / make_result /
+    clone_row_for_liquidity_band（榜單段用，新流程由 combine.py 負責）/
+    list_sort_key / render_markdown_report / scan_stage2_dataset / scan_long / scan_short / main /
+    gate_frames（門禁改在 scan_symbol 內按單股做，語義與 frame_health 一致）
+  shelf_scan：rel_pos_of_line / impulse_gain_before / find_shelf / detect_shakeout /
+    find_trigger / higher_low_bonus / render_shelf_chart / trend_ok_percentile /
+    scan_shelf_long / scan_shelf_short / _shelf_in_context / _build_windows /
+    scan_shelf_dataset / main（retest 只 import v1.atr_of 與 v1.find_pivots_uncapped）
+  line_scan：find_lines / support_zone / trigger_candidates / scan_line_long /
+    scan_line_short / scan_line_dataset / _line_at 與 BOX_*/PIVOT_*/MIN_LINE_* 常量
+    （retest 只用 L2.leg_points 與 L2.volume_profile_zone）
+"""
+from __future__ import annotations
+
+import os
+
+import numpy as np
+import pandas as pd
+
+# ---------------------------------------------------------------- us_pattern_scan（base）
+
+SWING_WINDOW = 3                       # base.SWING_WINDOW（分形左右確認根數）
+
+# base 的資料門禁常量（env 可覆蓋，口徑與原倉一致）
+MIN_VALID_BARS_STAGE1 = int(os.environ.get('MIN_VALID_BARS_STAGE1', '20'))
+MIN_VALID_BARS_STAGE2 = int(os.environ.get('MIN_VALID_BARS_STAGE2', '170'))
+DROP_ZERO_FLAT_BARS = os.environ.get('DROP_ZERO_FLAT_BARS', '1') == '1'
+
+
+def pct_diff(a, b):
+    denom = (abs(a)+abs(b))/2.0
+    return abs(a-b)/denom if denom else 999
+
+
+def trailing_avg_dollar_volume(df, idx, days=5):
+    if idx < 0 or idx >= len(df):
+        return None
+    left = max(0, idx - days + 1)
+    seg = df.iloc[left:idx+1].dropna(subset=['Close', 'Volume'])
+    if len(seg) == 0:
+        return None
+    dv = seg['Close'].astype(float) * seg['Volume'].astype(float)
+    if len(dv) == 0:
+        return None
+    return float(dv.mean())
+
+
+def liquidity_band_from_avg_dollar_volume(avg_dollar_volume):
+    if avg_dollar_volume is None or not np.isfinite(avg_dollar_volume):
+        return None
+    if avg_dollar_volume >= 50_000_000:
+        return '50m_plus'
+    if avg_dollar_volume >= 20_000_000:
+        return '20m_to_50m'
+    return None
+
+
+def add_liquidity_band_to_windows(df, windows):
+    """為窗口添加流動性分組信息（不進行方向過濾）"""
+    if not windows:
+        return []
+    date_to_idx = {
+        pd.Timestamp(row['Date']).strftime('%Y-%m-%d'): i
+        for i, row in df.iterrows()
+    }
+    result = []
+    for w in windows:
+        rep_date = w.get('representative_date')
+        if not rep_date:
+            continue
+        idx = date_to_idx.get(str(rep_date))
+        if idx is None:
+            continue
+        avg_dollar_volume = trailing_avg_dollar_volume(df, idx, days=20)
+        liquidity_band = liquidity_band_from_avg_dollar_volume(avg_dollar_volume)
+        if not liquidity_band:
+            continue
+        new_w = dict(w)
+        avg_dollar_volume_val = float(avg_dollar_volume if avg_dollar_volume is not None else 0.0)
+        new_w['avg_20d_dollar_volume'] = round(avg_dollar_volume_val, 2)
+        new_w['liquidity_band'] = liquidity_band
+        result.append(new_w)
+    return result
+
+
+def build_recent_windows(df, points, bullish=True, max_windows=3, max_gap_days=3):
+    if not points:
+        return []
+    ordered = sorted(points, key=lambda x: x['idx'])
+    grouped = []
+    current = [ordered[0]]
+    for point in ordered[1:]:
+        prev_date = df.iloc[current[-1]['idx']]['Date']
+        point_date = df.iloc[point['idx']]['Date']
+        gap_days = int((point_date - prev_date).days)
+        if gap_days <= max_gap_days:
+            current.append(point)
+        else:
+            grouped.append(current)
+            current = [point]
+    grouped.append(current)
+
+    out = []
+    for group in grouped[-max_windows:]:
+        if bullish:
+            rep = min(group, key=lambda x: (x['price_level'], x['idx']))
+        else:
+            rep = max(group, key=lambda x: (x['price_level'], -x['idx']))
+        out.append({
+            'start_date': df.iloc[group[0]['idx']]['Date'].strftime('%Y-%m-%d'),
+            'end_date': df.iloc[group[-1]['idx']]['Date'].strftime('%Y-%m-%d'),
+            'representative_date': df.iloc[rep['idx']]['Date'].strftime('%Y-%m-%d'),
+            'representative_price': round(float(rep['price_level']), 2),
+            'count': len(group),
+        })
+    return out
+
+
+def frame_health(df, stderr_path: str = '', tag: str = ''):
+    '''清洗單只日線幀並給出有效根數（原 us_pattern_scan.frame_health 口徑）。
+    返回 (清洗後的幀, 有效根數, 丟棄的全 NaN 行數, 丟棄的平 bar 數)。
+    只刪行、不補值、不前向填充。'''
+    if df is None or len(df) == 0:
+        return df, 0, 0, 0
+    sub = [c for c in ('Open', 'High', 'Low', 'Close', 'Volume') if c in df.columns]
+    d = df.dropna(subset=sub)
+    dropped_nan = int(len(df) - len(d))
+    dropped_flat = 0
+    if DROP_ZERO_FLAT_BARS and len(d) > 0:
+        flat = ((d['Volume'].fillna(0) <= 0) & (d['Open'] == d['High']) &
+                (d['High'] == d['Low']) & (d['Low'] == d['Close']))
+        dropped_flat = int(flat.sum())
+        if dropped_flat > 0:
+            d = d[~flat]
+    d = d.reset_index(drop=True)
+    return d, len(d), dropped_nan, dropped_flat
+
+
+# ---------------------------------------------------------------- shelf_scan（v1）
+
+def atr_of(df: pd.DataFrame, period: int = 20) -> float:
+    """ATR 均值（與原 avg_tr 同一算法，取最近 period 根）。無效時返回 -1。"""
+    seg = df.tail(period)
+    if len(seg) < 10:
+        return -1.0
+    prev_close = seg['Close'].shift(1)
+    tr = pd.concat([
+        seg['High'] - seg['Low'],
+        (seg['High'] - prev_close).abs(),
+        (seg['Low'] - prev_close).abs(),
+    ], axis=1).max(axis=1).dropna()
+    if len(tr) == 0:
+        return -1.0
+    val = float(tr.mean())
+    return val if np.isfinite(val) and val > 0 else -1.0
+
+
+def find_pivots_uncapped(df: pd.DataFrame, kind: str, lookback: int,
+                         window: int = SWING_WINDOW):
+    """局部極值，**不做 base.local_extrema 的 `idxs[-10:]` 截斷**。"""
+    sdf = df.tail(lookback).reset_index(drop=True)
+    arr = sdf['Low'].to_numpy() if kind == 'low' else sdf['High'].to_numpy()
+    idxs = []
+    for i in range(window, len(sdf) - window):
+        seg = arr[i - window:i + window + 1]
+        if kind == 'low':
+            if arr[i] == np.nanmin(seg) and int(np.argmin(seg)) == window:
+                idxs.append(i)
+        else:
+            if arr[i] == np.nanmax(seg) and int(np.argmax(seg)) == window:
+                idxs.append(i)
+    return sdf, idxs
+
+
+# ---------------------------------------------------------------- line_scan（L2）
+
+ZP_LOOKBACK = 90              # 籌碼分布回看根數
+ZP_BINS = 24                  # 價格分檔數
+ZP_TOP_WEIGHT = 0.45          # 取權重合計前 45% 的價格檔作為密集區
+ZP_HALF_LIFE_DAYS = 20        # 時間衰減半衰期（越近的成交權重越高）
+
+
+def leg_points(df: pd.DataFrame, lookback: int, atr: float):
+    """把窗口切成「擺動腿(leg)」，取每條腿的極值端點作為畫線錨點。"""
+    d = df.tail(lookback).reset_index(drop=True)
+    n = len(d)
+    if n < 20:
+        return [], [], d
+    closes = d['Close'].to_numpy(dtype=float)
+    lows = d['Low'].to_numpy(dtype=float)
+    highs = d['High'].to_numpy(dtype=float)
+    min_leg = max(3.0, 1.2 * atr)
+    piv_idx, piv_val, piv_kind = [0], [float(closes[0])], ['S']
+    last_idx, last_val, last_kind = 0, float(closes[0]), 'S'
+    run_hi, run_hi_i = float(highs[0]), 0
+    run_lo, run_lo_i = float(lows[0]), 0
+    for i in range(1, n):
+        if float(highs[i]) > run_hi:
+            run_hi, run_hi_i = float(highs[i]), i
+        if float(lows[i]) < run_lo:
+            run_lo, run_lo_i = float(lows[i]), i
+        if last_kind != 'H' and run_hi - last_val >= min_leg:
+            if run_lo_i > last_idx and run_lo < last_val:
+                piv_idx.append(run_lo_i); piv_val.append(run_lo); piv_kind.append('L')
+            last_idx, last_val, last_kind = run_hi_i, run_hi, 'H'
+            piv_idx.append(last_idx); piv_val.append(last_val); piv_kind.append(last_kind)
+            run_lo, run_lo_i = float(lows[run_hi_i]), run_hi_i
+        elif last_kind != 'L' and last_val - run_lo >= min_leg:
+            if run_hi_i > last_idx and run_hi > last_val:
+                piv_idx.append(run_hi_i); piv_val.append(run_hi); piv_kind.append('H')
+            last_idx, last_val, last_kind = run_lo_i, run_lo, 'L'
+            piv_idx.append(last_idx); piv_val.append(last_val); piv_kind.append(last_kind)
+            run_hi, run_hi_i = float(highs[run_lo_i]), run_lo_i
+    highs_pts = [(i, v) for i, v, k in zip(piv_idx, piv_val, piv_kind) if k == 'H']
+    lows_pts = [(i, v) for i, v, k in zip(piv_idx, piv_val, piv_kind) if k == 'L']
+
+    # 補錨點：腿端點會漏掉「腿內部的小轉折點」。
+    for i in range(2, n - 2):
+        if lows[i] == min(lows[i - 2:i + 3]) and lows[i] < lows[i - 1] and lows[i] <= lows[i + 1]:
+            lows_pts.append((i, float(lows[i])))
+        if highs[i] == max(highs[i - 2:i + 3]) and highs[i] > highs[i - 1] and highs[i] >= highs[i + 1]:
+            highs_pts.append((i, float(highs[i])))
+
+    def dedup(pts):
+        seen = {}
+        for i, v in pts:
+            if i not in seen or abs(seen[i] - v) < 1e-9:
+                seen[i] = float(v)
+        return sorted(seen.items())
+    return dedup(highs_pts), dedup(lows_pts), d
+
+
+def volume_profile_zone(df: pd.DataFrame, idx: int, lookback: int = ZP_LOOKBACK,
+                        bins: int = ZP_BINS, top_w: float = ZP_TOP_WEIGHT,
+                        flip: bool = False):
+    """籌碼密集區（成交量按價格分檔，帶時間半衰期）。返回 None 表示無有效分布。"""
+    left = max(0, idx - lookback + 1)
+    seg = df.iloc[left:idx + 1].dropna(subset=['High', 'Low', 'Close', 'Volume'])
+    if len(seg) < 20:
+        return None
+    vols = seg['Volume'].astype(float).to_numpy()
+    if float(np.nansum(vols)) <= 0:
+        return None
+    p_lo = float(seg['Low'].min())
+    p_hi = float(seg['High'].max())
+    if not (np.isfinite(p_lo) and np.isfinite(p_hi)) or p_hi <= p_lo:
+        return None
+    edges = np.linspace(p_lo, p_hi, bins + 1)
+    w = np.zeros(bins, dtype=float)
+    days_ago = np.arange(len(seg) - 1, -1, -1)
+    decay = 0.5 ** (days_ago / ZP_HALF_LIFE_DAYS)
+    for r, (_, row) in enumerate(seg.iterrows()):
+        lo, hi, vol = float(row['Low']), float(row['High']), max(float(row['Volume']), 0.0)
+        if not (np.isfinite(lo) and np.isfinite(hi)) or hi < lo or vol <= 0:
+            continue
+        touched = np.where((edges[:-1] < hi) & (edges[1:] > lo))[0]
+        if len(touched) == 0:
+            j = int(np.clip(np.searchsorted(edges, (lo + hi) / 2.0, side='right') - 1, 0, bins - 1))
+            w[j] += vol * decay[r]
+            continue
+        span = hi - lo
+        for j in touched:
+            overlap = max(0.0, min(hi, edges[j + 1]) - max(lo, edges[j]))
+            if overlap > 0:
+                w[j] += vol * (overlap / span) * decay[r]
+    total = float(w.sum())
+    if total <= 0:
+        return None
+    order = np.argsort(w)[::-1]
+    acc, picked = 0.0, []
+    for j in order:
+        picked.append(j)
+        acc += w[j]
+        if acc >= top_w * total:
+            break
+    zone_lo = float(edges[min(picked)])
+    zone_hi = float(edges[max(picked)])
+    peak = int(order[0])
+    denom = max(abs(zone_hi), 1e-9) if flip else max(zone_lo, 1e-9)
+    return {'lo': zone_lo, 'hi': zone_hi,
+            'mid': float((edges[peak] + edges[peak + 1]) / 2.0),
+            'width_pct': (zone_hi - zone_lo) / denom * 100.0}

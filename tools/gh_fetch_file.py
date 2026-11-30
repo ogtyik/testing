@@ -1,1 +1,47 @@
-IiIiZ2hfZmV0Y2hfZmlsZSDigJQg5oqK5YCJ5bqr5p+Q5YCL5YiG5pSv5LiK55qE5qqU5qGI5Y6f5bCB5LiN5YuV5oqT5LiL5L6G77yI55So5pa86Lef5pys5Zyw6YCQ6KGMIGRpZmbvvInjgIIKCueUqOazlTogJGVudjpHSF9QQVQ9KEdldC1Db250ZW50IC4uXFwuZ2hfcGF0IC1SYXcpLlRyaW0oKQogICAgICBweXRob24gdG9vbHMvZ2hfZmV0Y2hfZmlsZS5weSAtLW93bmVyIG9ndHlpayAtLXJlcG8gdGVzdGluZyBcCiAgICAgICAgICAgICAtLXBhdGggLmdpdGh1Yi93b3JrZmxvd3Mvc2Nhbi55bWwgLS1yZWYgbWFpbiAtLW91dCAuLlxcX3NjcmF0Y2hcXHNjYW5fZ2gueW1sCiIiIgpmcm9tIF9fZnV0dXJlX18gaW1wb3J0IGFubm90YXRpb25zCgppbXBvcnQgYXJncGFyc2UKaW1wb3J0IGJhc2U2NAppbXBvcnQganNvbgppbXBvcnQgb3MKaW1wb3J0IHN5cwppbXBvcnQgdXJsbGliLmVycm9yCmltcG9ydCB1cmxsaWIucmVxdWVzdAoKCmRlZiBtYWluKCk6CiAgICBhcCA9IGFyZ3BhcnNlLkFyZ3VtZW50UGFyc2VyKCkKICAgIGFwLmFkZF9hcmd1bWVudCgiLS1vd25lciIsIHJlcXVpcmVkPVRydWUpCiAgICBhcC5hZGRfYXJndW1lbnQoIi0tcmVwbyIsIHJlcXVpcmVkPVRydWUpCiAgICBhcC5hZGRfYXJndW1lbnQoIi0tcGF0aCIsIHJlcXVpcmVkPVRydWUpCiAgICBhcC5hZGRfYXJndW1lbnQoIi0tcmVmIiwgZGVmYXVsdD0ibWFpbiIpCiAgICBhcC5hZGRfYXJndW1lbnQoIi0tb3V0IiwgcmVxdWlyZWQ9VHJ1ZSkKICAgIGEgPSBhcC5wYXJzZV9hcmdzKCkKICAgIHRvayA9IG9zLmVudmlyb24uZ2V0KCJHSF9QQVQiKSBvciBvcy5lbnZpcm9uLmdldCgiR0hfVE9LRU4iKSBvciAiIgogICAgdXJsID0gKGYiaHR0cHM6Ly9hcGkuZ2l0aHViLmNvbS9yZXBvcy97YS5vd25lcn0ve2EucmVwb30vY29udGVudHMve2EucGF0aH0/cmVmPXthLnJlZn0iKQogICAgciA9IHVybGxpYi5yZXF1ZXN0LlJlcXVlc3QodXJsKQogICAgci5hZGRfaGVhZGVyKCJBdXRob3JpemF0aW9uIiwgZiJCZWFyZXIge3Rva30iKQogICAgci5hZGRfaGVhZGVyKCJBY2NlcHQiLCAiYXBwbGljYXRpb24vdm5kLmdpdGh1Yitqc29uIikKICAgIHIuYWRkX2hlYWRlcigiWC1HaXRIdWItQXBpLVZlcnNpb24iLCAiMjAyMi0xMS0yOCIpCiAgICB0cnk6CiAgICAgICAgd2l0aCB1cmxsaWIucmVxdWVzdC51cmxvcGVuKHIsIHRpbWVvdXQ9NDApIGFzIHg6CiAgICAgICAgICAgIGRvYyA9IGpzb24ubG9hZHMoeC5yZWFkKCkuZGVjb2RlKCJ1dGYtOCIsICJyZXBsYWNlIikpCiAgICBleGNlcHQgdXJsbGliLmVycm9yLkhUVFBFcnJvciBhcyBlOgogICAgICAgIHByaW50KGYiSFRUUCB7ZS5jb2RlfToge2UucmVhZCgpLmRlY29kZSgndXRmLTgnLCdyZXBsYWNlJylbOjMwMF19IikKICAgICAgICByZXR1cm4gMQogICAgY29udGVudCA9IGJhc2U2NC5iNjRkZWNvZGUoZG9jWyJjb250ZW50Il0pLmRlY29kZSgidXRmLTgiLCAicmVwbGFjZSIpCiAgICB3aXRoIG9wZW4oYS5vdXQsICJ3IiwgZW5jb2Rpbmc9InV0Zi04IiwgbmV3bGluZT0iXG4iKSBhcyBmaDoKICAgICAgICBmaC53cml0ZShjb250ZW50KQogICAgcHJpbnQoZiLlt7LlrZgge2Eub3V0fSAgYnl0ZXM9e2xlbihjb250ZW50LmVuY29kZSgndXRmLTgnKSl9ICAiCiAgICAgICAgICBmInNoYT17ZG9jLmdldCgnc2hhJyl9ICBsaW5lcz17Y29udGVudC5jb3VudChjaHIoMTApKSArIDF9IikKICAgIHJldHVybiAwCgoKaWYgX19uYW1lX18gPT0gIl9fbWFpbl9fIjoKICAgIHJhaXNlIFN5c3RlbUV4aXQobWFpbigpKQo=
+"""gh_fetch_file — 把倉庫某個分支上的檔案原封不動抓下來（用於跟本地逐行 diff）。
+
+用法: $env:GH_PAT=(Get-Content ..\\.gh_pat -Raw).Trim()
+      python tools/gh_fetch_file.py --owner ogtyik --repo testing \
+             --path .github/workflows/scan.yml --ref main --out ..\\_scratch\\scan_gh.yml
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--owner", required=True)
+    ap.add_argument("--repo", required=True)
+    ap.add_argument("--path", required=True)
+    ap.add_argument("--ref", default="main")
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args()
+    tok = os.environ.get("GH_PAT") or os.environ.get("GH_TOKEN") or ""
+    url = (f"https://api.github.com/repos/{a.owner}/{a.repo}/contents/{a.path}?ref={a.ref}")
+    r = urllib.request.Request(url)
+    r.add_header("Authorization", f"Bearer {tok}")
+    r.add_header("Accept", "application/vnd.github+json")
+    r.add_header("X-GitHub-Api-Version", "2022-11-28")
+    try:
+        with urllib.request.urlopen(r, timeout=40) as x:
+            doc = json.loads(x.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as e:
+        print(f"HTTP {e.code}: {e.read().decode('utf-8','replace')[:300]}")
+        return 1
+    content = base64.b64decode(doc["content"]).decode("utf-8", "replace")
+    with open(a.out, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(content)
+    print(f"已存 {a.out}  bytes={len(content.encode('utf-8'))}  "
+          f"sha={doc.get('sha')}  lines={content.count(chr(10)) + 1}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

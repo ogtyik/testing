@@ -1,1 +1,9 @@
-X19weWNhY2hlX18vCioucHljCm91dHB1dC8Kc2l0ZS8KdGVzdHMvaGFybmVzcy9ub2RlX21vZHVsZXMvCnRlc3RzL2hhcm5lc3MvcGFja2FnZS1sb2NrLmpzb24KdGVzdHMvXyoKLnRtcC8KLkRTX1N0b3JlCg==
+__pycache__/
+*.pyc
+output/
+site/
+tests/harness/node_modules/
+tests/harness/package-lock.json
+tests/_*
+.tmp/
+.DS_Store

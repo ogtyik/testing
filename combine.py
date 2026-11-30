@@ -1,1 +1,193 @@
-IiIiY29tYmluZSDigJQg5ZCI5L215omA5pyJIHdvcmtlciDnlKLlh7og4oaSIOe1seS4gCByZXN1bHRzLmpzb24gKyBrbGluZXMvICsg5qac5ZauIE1EICsgc3VtbWFyeeOAggoK55So5rOVOgogIHB5dGhvbiBjb21iaW5lLnB5IC0tc2hhcmRzLWRpciBvdXRwdXQvU1RBTVAvc2hhcmRzIC0tb3V0LWRpciBzaXRlIFstLXdlYi1kaXIgd2ViXSBbLS1rZWVwLXNpdGVdCiIiIgpmcm9tIF9fZnV0dXJlX18gaW1wb3J0IGFubm90YXRpb25zCgppbXBvcnQgYXJncGFyc2UKaW1wb3J0IGdsb2IKaW1wb3J0IGltcG9ydGxpYgppbXBvcnQganNvbgppbXBvcnQgb3MKaW1wb3J0IHNodXRpbAppbXBvcnQgc3lzCmZyb20gZGF0ZXRpbWUgaW1wb3J0IGRhdGV0aW1lLCB0aW1lem9uZQoKc3lzLnBhdGguaW5zZXJ0KDAsIG9zLnBhdGguZGlybmFtZShvcy5wYXRoLmFic3BhdGgoX19maWxlX18pKSkKZnJvbSBjb3JlIGltcG9ydCBoZXJtZXNfY29yZSBhcyBoYyAgIyBub3FhOiBFNDAyCgpTQ0FOTkVSX01PRFVMRVMgPSB7CiAgICAiZmFrZV9icmVha291dCI6ICJzY2FubmVycy5mYWtlX2JyZWFrb3V0IiwKICAgICJwdWxsYmFjayI6ICJzY2FubmVycy5wdWxsYmFjayIsCiAgICAidmNwIjogInNjYW5uZXJzLnZjcCIsCiAgICAiaGVhZF9zaG91bGRlciI6ICJzY2FubmVycy5oZWFkX3Nob3VsZGVyIiwKfQpTQ0FOTkVSX0xBQkVMUyA9IHsKICAgICJmYWtlX2JyZWFrb3V0IjogIuWBh+eqgeegtO+8j+egtOW6lee/uyIsCiAgICAicHVsbGJhY2siOiAi56C05bqV57+75Zue6Lip77yI5Zue6Kq/6LK36bue77yJIiwKICAgICJ2Y3AiOiAiVkNQ77yP5p2v5p+EIiwKICAgICJoZWFkX3Nob3VsZGVyIjogIumbmemggumbmeW6leWbnuiqvyIsCn0KCgpkZWYgYXBwbHlfbGlzdF9maWx0ZXJzKHNjYW5uZXI6IHN0ciwgaGl0czogbGlzdFtkaWN0XSkgLT4gbGlzdFtkaWN0XToKICAgIHRyeToKICAgICAgICBtb2QgPSBpbXBvcnRsaWIuaW1wb3J0X21vZHVsZShTQ0FOTkVSX01PRFVMRVNbc2Nhbm5lcl0pCiAgICAgICAgbGYgPSBtb2QuZ2V0X2xpc3RfZmlsdGVycygpIG9yIHt9CiAgICBleGNlcHQgRXhjZXB0aW9uOgogICAgICAgIGxmID0ge30KICAgIG91dCA9IFtdCiAgICBmb3IgaCBpbiBoaXRzOgogICAgICAgIGRldCA9IGguZ2V0KCJkZXRhaWwiKSBvciB7fQogICAgICAgIGlmICJzY29yZV9taW4iIGluIGxmIGFuZCAoaC5nZXQoInNjb3JlIikgb3IgMCkgPCBsZlsic2NvcmVfbWluIl06CiAgICAgICAgICAgIGNvbnRpbnVlCiAgICAgICAgaWYgImNvbmZfbWluIiBpbiBsZjoKICAgICAgICAgICAgY29uZiA9IGRldC5nZXQoImhpdF9jb25mbHVlbmNlIikKICAgICAgICAgICAgaWYgY29uZiBpcyBub3QgTm9uZSBhbmQgY29uZiA8IGxmWyJjb25mX21pbiJdOgogICAgICAgICAgICAgICAgY29udGludWUKICAgICAgICBpZiAiczIwMF90b3VjaF9saXN0X21heCIgaW4gbGY6CiAgICAgICAgICAgIHQgPSBkZXQuZ2V0KCJzMjAwX3RvdWNoX2NvdW50IikKICAgICAgICAgICAgaWYgdCBpcyBub3QgTm9uZSBhbmQgdCA+IGxmWyJzMjAwX3RvdWNoX2xpc3RfbWF4Il06CiAgICAgICAgICAgICAgICBjb250aW51ZQogICAgICAgIG91dC5hcHBlbmQoaCkKICAgIHJldHVybiBvdXQKCgpkZWYgc2lnbmFsX2RhdGUoaDogZGljdCkgLT4gc3RyOgogICAgZm9yIGsgaW4gKCJ0cmlnZ2VyX2RhdGUiLCAicHVsbGJhY2tfZGF0ZSIsICJjb25maXJtX2RhdGUiLCAiZXZlbnRfZGF0ZSIpOgogICAgICAgIGlmIGguZ2V0KGspOgogICAgICAgICAgICByZXR1cm4gaFtrXQogICAgcmV0dXJuICIiCgoKZGVmIG1haW4oKToKICAgIGFwID0gYXJncGFyc2UuQXJndW1lbnRQYXJzZXIoKQogICAgYXAuYWRkX2FyZ3VtZW50KCItLXNoYXJkcy1kaXIiLCByZXF1aXJlZD1UcnVlKQogICAgYXAuYWRkX2FyZ3VtZW50KCItLW91dC1kaXIiLCBkZWZhdWx0PSJzaXRlIikKICAgIGFwLmFkZF9hcmd1bWVudCgiLS13ZWItZGlyIiwgZGVmYXVsdD0id2ViIikKICAgIGFwLmFkZF9hcmd1bWVudCgiLS1zdGFtcCIsIGRlZmF1bHQ9Tm9uZSkKICAgIGFyZ3MgPSBhcC5wYXJzZV9hcmdzKCkKCiAgICBmaWxlcyA9IHNvcnRlZChnbG9iLmdsb2Iob3MucGF0aC5qb2luKGFyZ3Muc2hhcmRzX2RpciwgIndvcmtlcl8qLmpzb24iKSkpCiAgICBpZiBub3QgZmlsZXM6CiAgICAgICAgcHJpbnQoZiJubyB3b3JrZXIganNvbiB1bmRlciB7YXJncy5zaGFyZHNfZGlyfSIsIGZpbGU9c3lzLnN0ZGVycikKICAgICAgICBzeXMuZXhpdCgyKQoKICAgIGhpdHNfYnlfc2Nhbm5lcjogZGljdFtzdHIsIGxpc3RdID0ge30KICAgIGtsaW5lczogZGljdFtzdHIsIGRpY3RdID0ge30KICAgIHN0YXRzOiBkaWN0W3N0ciwgZGljdF0gPSB7fQogICAgbWV0YV9zYyA9IHt9CiAgICBkb3dubG9hZGVkID0gbWlzc2VzID0gMAogICAgc2hhcmRfY291bnQgPSAwCiAgICBmb3IgZnAgaW4gZmlsZXM6CiAgICAgICAgdHJ5OgogICAgICAgICAgICB3ID0ganNvbi5sb2FkKG9wZW4oZnAsIGVuY29kaW5nPSJ1dGYtOCIpKQogICAgICAgIGV4Y2VwdCBFeGNlcHRpb24gYXMgZXhjOgogICAgICAgICAgICBwcmludChmInNraXAge2ZwfToge2V4Y30iLCBmaWxlPXN5cy5zdGRlcnIpCiAgICAgICAgICAgIGNvbnRpbnVlCiAgICAgICAgc2hhcmRfY291bnQgKz0gMQogICAgICAgIGRvd25sb2FkZWQgKz0gdy5nZXQoImRvd25sb2FkZWRfc3ltYm9scyIsIDApCiAgICAgICAgbWlzc2VzICs9IGxlbih3LmdldCgibWlzc19zeW1ib2xzIiwgW10pKQogICAgICAgIGZvciBzYywgbHN0IGluICh3LmdldCgiaGl0cyIpIG9yIHt9KS5pdGVtcygpOgogICAgICAgICAgICBoaXRzX2J5X3NjYW5uZXIuc2V0ZGVmYXVsdChzYywgW10pLmV4dGVuZChsc3QpCiAgICAgICAgICAgIHN0ID0gc3RhdHMuc2V0ZGVmYXVsdChzYywgeyJwb29sX2luX3NoYXJkIjogMCwgImxpcXVpZCI6IDAsICJ0b29fZmV3X2JhcnMiOiAwLCAiaGl0cyI6IDB9KQogICAgICAgICAgICB3cyA9ICh3LmdldCgic3RhdHMiKSBvciB7fSkuZ2V0KHNjKSBvciB7fQogICAgICAgICAgICBmb3IgayBpbiBsaXN0KHN0KToKICAgICAgICAgICAgICAgIHN0W2tdICs9IHdzLmdldChrLCAwKQogICAgICAgIGtsaW5lcy51cGRhdGUody5nZXQoImtsaW5lcyIpIG9yIHt9KQogICAgICAgIG1ldGFfc2MgPSB7InBlcmlvZCI6IHcuZ2V0KCJwZXJpb2QiKX0KCiAgICBhc29mID0gIiIKICAgIGZvciBrbCBpbiBrbGluZXMudmFsdWVzKCk6CiAgICAgICAgaWYga2wuZ2V0KCJkYXRlcyIpOgogICAgICAgICAgICBhc29mID0gbWF4KGFzb2YsIGtsWyJkYXRlcyJdWy0xXSkKICAgIGlmIG5vdCBhc29mOgogICAgICAgIGFzb2YgPSBkYXRldGltZS5ub3codGltZXpvbmUudXRjKS5zdHJmdGltZSgiJVktJW0tJWQiKQoKICAgIGhpdHNfb3V0ID0gW10KICAgIHN1bW1hcnkgPSB7fQogICAgZm9yIHNjLCBsc3QgaW4gaGl0c19ieV9zY2FubmVyLml0ZW1zKCk6CiAgICAgICAgcmFua2VkID0gYXBwbHlfbGlzdF9maWx0ZXJzKHNjLCBsc3QpCiAgICAgICAgIyDljrvph43vvJrlkIwgc2Nhbm5lci9zeW1ib2wvZGlyZWN0aW9uL3BhdHRlcm4g5L+d55WZ5YiG6auY6ICF77yb5ZCM6IKh5LiN5ZCM5LqL5Lu277yIcHVsbGJhY2tfZGF0ZSDkuI3lkIzvvInpg73kv53nlZkKICAgICAgICBiZXN0ID0ge30KICAgICAgICBmb3IgaCBpbiByYW5rZWQ6CiAgICAgICAgICAgIGtleSA9IChoLmdldCgic3ltYm9sIiksIGguZ2V0KCJkaXJlY3Rpb24iKSwgaC5nZXQoInBhdHRlcm4iKSwgaC5nZXQoInB1bGxiYWNrX2RhdGUiKSBvciBoLmdldCgiZXZlbnRfZGF0ZSIpKQogICAgICAgICAgICBpZiBrZXkgbm90IGluIGJlc3Qgb3IgKGguZ2V0KCJzY29yZSIpIG9yIDApID4gKGJlc3Rba2V5XS5nZXQoInNjb3JlIikgb3IgMCk6CiAgICAgICAgICAgICAgICBiZXN0W2tleV0gPSBoCiAgICAgICAgcmFua2VkID0gc29ydGVkKGJlc3QudmFsdWVzKCksIGtleT1sYW1iZGEgaDogKHNpZ25hbF9kYXRlKGgpLCBoLmdldCgic2NvcmUiKSBvciAwKSwgcmV2ZXJzZT1UcnVlKQogICAgICAgIGZvciBpLCBoIGluIGVudW1lcmF0ZShyYW5rZWQsIDEpOgogICAgICAgICAgICBoWyJpZCJdID0gZiJ7c2N9LXtpOjAzZH0te2guZ2V0KCdzeW1ib2wnKX0iCiAgICAgICAgICAgIGhbInJhbmsiXSA9IGkKICAgICAgICAgICAgc2QgPSBzaWduYWxfZGF0ZShoKQogICAgICAgICAgICB0cnk6CiAgICAgICAgICAgICAgICBoWyJkYXlzX3NpbmNlIl0gPSAoZGF0ZXRpbWUuc3RycHRpbWUoYXNvZiwgIiVZLSVtLSVkIikgLSBkYXRldGltZS5zdHJwdGltZShzZFs6MTBdLCAiJVktJW0tJWQiKSkuZGF5cwogICAgICAgICAgICBleGNlcHQgRXhjZXB0aW9uOgogICAgICAgICAgICAgICAgaFsiZGF5c19zaW5jZSJdID0gTm9uZQogICAgICAgICAgICBoaXRzX291dC5hcHBlbmQoaCkKICAgICAgICBwYXR0ZXJucyA9IHt9CiAgICAgICAgZm9yIGggaW4gcmFua2VkOgogICAgICAgICAgICBwYXR0ZXJuc1toLmdldCgicGF0dGVybiIpXSA9IHBhdHRlcm5zLmdldChoLmdldCgicGF0dGVybiIpLCAwKSArIDEKICAgICAgICBzdW1tYXJ5W3NjXSA9IHsibGFiZWwiOiBTQ0FOTkVSX0xBQkVMUy5nZXQoc2MsIHNjKSwgInJhd19oaXRzIjogbGVuKGxzdCksCiAgICAgICAgICAgICAgICAgICAgICAgInJhbmtlZF9oaXRzIjogbGVuKHJhbmtlZCksICJwYXR0ZXJucyI6IHBhdHRlcm5zLCAic3RhdHMiOiBzdGF0cy5nZXQoc2MsIHt9KX0KCiAgICAjIHJlc3VsdHMuanNvbgogICAgZGF0YV9kaXIgPSBvcy5wYXRoLmpvaW4oYXJncy5vdXRfZGlyLCAiZGF0YSIpCiAgICBrbF9kaXIgPSBvcy5wYXRoLmpvaW4oZGF0YV9kaXIsICJrbGluZXMiKQogICAgb3MubWFrZWRpcnMoa2xfZGlyLCBleGlzdF9vaz1UcnVlKQogICAgcmVzdWx0cyA9IHsKICAgICAgICAibWV0YSI6IHsKICAgICAgICAgICAgImdlbmVyYXRlZF9hdF91dGMiOiBoYy5ub3dfdXRjKCksCiAgICAgICAgICAgICJydW5fc3RhbXAiOiBhcmdzLnN0YW1wIG9yIG9zLnBhdGguYmFzZW5hbWUob3MucGF0aC5kaXJuYW1lKGFyZ3Muc2hhcmRzX2Rpci5yc3RyaXAoIi8iKSkpIG9yICIiLAogICAgICAgICAgICAiYXNfb2ZfdHJhZGVfZGF0ZSI6IGFzb2YsCiAgICAgICAgICAgICJzaGFyZF9maWxlcyI6IHNoYXJkX2NvdW50LAogICAgICAgICAgICAiZG93bmxvYWRlZF9zeW1ib2xzIjogZG93bmxvYWRlZCwKICAgICAgICAgICAgIm1pc3Nfc3ltYm9scyI6IG1pc3NlcywKICAgICAgICAgICAgImtsaW5lX3N5bWJvbHMiOiBsZW4oa2xpbmVzKSwKICAgICAgICAgICAgInBlcmlvZCI6IG1ldGFfc2MuZ2V0KCJwZXJpb2QiKSwKICAgICAgICB9LAogICAgICAgICJzdW1tYXJ5Ijogc3VtbWFyeSwKICAgICAgICAiaGl0cyI6IGhpdHNfb3V0LAogICAgfQogICAgd2l0aCBvcGVuKG9zLnBhdGguam9pbihkYXRhX2RpciwgInJlc3VsdHMuanNvbiIpLCAidyIsIGVuY29kaW5nPSJ1dGYtOCIpIGFzIGZoOgogICAgICAgIGpzb24uZHVtcChyZXN1bHRzLCBmaCwgZW5zdXJlX2FzY2lpPUZhbHNlLCBzZXBhcmF0b3JzPSgiLCIsICI6IikpCgogICAgZm9yIHN5bSwga2wgaW4ga2xpbmVzLml0ZW1zKCk6CiAgICAgICAgd2l0aCBvcGVuKG9zLnBhdGguam9pbihrbF9kaXIsIGYie3N5bX0uanNvbiIpLCAidyIsIGVuY29kaW5nPSJ1dGYtOCIpIGFzIGZoOgogICAgICAgICAgICBqc29uLmR1bXAoeyJzeW1ib2wiOiBzeW0sICoqa2x9LCBmaCwgZW5zdXJlX2FzY2lpPUZhbHNlLCBzZXBhcmF0b3JzPSgiLCIsICI6IikpCgogICAgIyDnsr7nsKHmppzllq4gTUTvvIhEaXNjb3Jk77yPc3RlcCBzdW1tYXJ5IOeUqO+8iQogICAgcmVwX2RpciA9ICJyZXBvcnRzIgogICAgb3MubWFrZWRpcnMocmVwX2RpciwgZXhpc3Rfb2s9VHJ1ZSkKICAgIHdpdGggb3Blbihvcy5wYXRoLmpvaW4ocmVwX2RpciwgImNvbWJpbmVkX3RvcC5tZCIpLCAidyIsIGVuY29kaW5nPSJ1dGYtOCIpIGFzIGZoOgogICAgICAgIGZoLndyaXRlKGYiIyDnvo7ogqHlvaLmhYvmjoPmj4/nuL3mppzvvIh7YXNvZn3vvIlcblxu5pW45pOa5pel5pyfIHthc29mfe+9nOWRveS4rSB7bGVuKGhpdHNfb3V0KX0g5qKd772cS+e3muimhuiTiyB7bGVuKGtsaW5lcyl9IOaqlFxuIikKICAgICAgICBmb3Igc2MgaW4gU0NBTk5FUl9NT0RVTEVTOgogICAgICAgICAgICBsc3QgPSBbaCBmb3IgaCBpbiBoaXRzX291dCBpZiBoWyJzY2FubmVyIl0gPT0gc2NdWzoxNV0KICAgICAgICAgICAgaWYgbm90IGxzdDoKICAgICAgICAgICAgICAgIGNvbnRpbnVlCiAgICAgICAgICAgIGZoLndyaXRlKGYiXG4jIyB7U0NBTk5FUl9MQUJFTFMuZ2V0KHNjLCBzYyl9XG5cbnwgIyB8IOS7o+eivCB8IOW9ouaFiyB8IOaWueWQkSB8IOS/oeiZn+aXpSB8IOWIhuaVuCB8XG58LS0tfC0tLXwtLS18LS0tfC0tLXwtLS18XG4iKQogICAgICAgICAgICBmb3IgaCBpbiBsc3Q6CiAgICAgICAgICAgICAgICBmaC53cml0ZShmInwge2hbJ3JhbmsnXX0gfCB7aFsnc3ltYm9sJ119IHwge2guZ2V0KCdwYXR0ZXJuJyl9IHwge2guZ2V0KCdkaXJlY3Rpb24nKX0gfCIKICAgICAgICAgICAgICAgICAgICAgICAgIGYiIHtzaWduYWxfZGF0ZShoKVs6MTBdfSB8IHtoLmdldCgnc2NvcmUnKX0gfFxuIikKCiAgICB3aXRoIG9wZW4ob3MucGF0aC5qb2luKGRhdGFfZGlyLCAic3VtbWFyeS5qc29uIiksICJ3IiwgZW5jb2Rpbmc9InV0Zi04IikgYXMgZmg6CiAgICAgICAganNvbi5kdW1wKHsibWV0YSI6IHJlc3VsdHNbIm1ldGEiXSwgInN1bW1hcnkiOiBzdW1tYXJ5fSwgZmgsIGVuc3VyZV9hc2NpaT1GYWxzZSwgaW5kZW50PTEpCgogICAgIyB3ZWIg6Z2c5oWL5qqU6KSH6KO95YiwIHNpdGUv77yI5L+d55WZ5bey55Sf5oiQ55qEIGRhdGEv77yJCiAgICBpZiBhcmdzLndlYl9kaXIgYW5kIG9zLnBhdGguaXNkaXIoYXJncy53ZWJfZGlyKToKICAgICAgICBmb3IgZW50cnkgaW4gb3MubGlzdGRpcihhcmdzLndlYl9kaXIpOgogICAgICAgICAgICBzcmMgPSBvcy5wYXRoLmpvaW4oYXJncy53ZWJfZGlyLCBlbnRyeSkKICAgICAgICAgICAgZHN0ID0gb3MucGF0aC5qb2luKGFyZ3Mub3V0X2RpciwgZW50cnkpCiAgICAgICAgICAgIGlmIG9zLnBhdGguaXNkaXIoc3JjKToKICAgICAgICAgICAgICAgIGlmIG9zLnBhdGguZXhpc3RzKGRzdCk6CiAgICAgICAgICAgICAgICAgICAgc2h1dGlsLnJtdHJlZShkc3QpCiAgICAgICAgICAgICAgICBzaHV0aWwuY29weXRyZWUoc3JjLCBkc3QpCiAgICAgICAgICAgIGVsc2U6CiAgICAgICAgICAgICAgICBzaHV0aWwuY29weTIoc3JjLCBkc3QpCgogICAgcHJpbnQoanNvbi5kdW1wcyh7ImFzX29mIjogYXNvZiwgImhpdHMiOiBsZW4oaGl0c19vdXQpLCAia2xpbmVfZmlsZXMiOiBsZW4oa2xpbmVzKSwKICAgICAgICAgICAgICAgICAgICAgICJieV9zY2FubmVyIjoge2s6IHZbInJhbmtlZF9oaXRzIl0gZm9yIGssIHYgaW4gc3VtbWFyeS5pdGVtcygpfX0sIGVuc3VyZV9hc2NpaT1GYWxzZSkpCgoKaWYgX19uYW1lX18gPT0gIl9fbWFpbl9fIjoKICAgIG1haW4oKQo=
+"""combine — 合併所有 worker 產出 → 統一 results.json + klines/ + 榜單 MD + summary。
+
+用法:
+  python combine.py --shards-dir output/STAMP/shards --out-dir site [--web-dir web] [--keep-site]
+"""
+from __future__ import annotations
+
+import argparse
+import glob
+import importlib
+import json
+import os
+import shutil
+import sys
+from datetime import datetime, timezone
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from core import hermes_core as hc  # noqa: E402
+
+SCANNER_MODULES = {
+    "fake_breakout": "scanners.fake_breakout",
+    "pullback": "scanners.pullback",
+    "vcp": "scanners.vcp",
+    "head_shoulder": "scanners.head_shoulder",
+}
+SCANNER_LABELS = {
+    "fake_breakout": "假突破／破底翻",
+    "pullback": "破底翻回踩（回調買點）",
+    "vcp": "VCP／杯柄",
+    "head_shoulder": "雙頂雙底回調",
+}
+
+
+def apply_list_filters(scanner: str, hits: list[dict]) -> list[dict]:
+    try:
+        mod = importlib.import_module(SCANNER_MODULES[scanner])
+        lf = mod.get_list_filters() or {}
+    except Exception:
+        lf = {}
+    out = []
+    for h in hits:
+        det = h.get("detail") or {}
+        if "score_min" in lf and (h.get("score") or 0) < lf["score_min"]:
+            continue
+        if "conf_min" in lf:
+            conf = det.get("hit_confluence")
+            if conf is not None and conf < lf["conf_min"]:
+                continue
+        if "s200_touch_list_max" in lf:
+            t = det.get("s200_touch_count")
+            if t is not None and t > lf["s200_touch_list_max"]:
+                continue
+        out.append(h)
+    return out
+
+
+def signal_date(h: dict) -> str:
+    for k in ("trigger_date", "pullback_date", "confirm_date", "event_date"):
+        if h.get(k):
+            return h[k]
+    return ""
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--shards-dir", required=True)
+    ap.add_argument("--out-dir", default="site")
+    ap.add_argument("--web-dir", default="web")
+    ap.add_argument("--stamp", default=None)
+    args = ap.parse_args()
+
+    files = sorted(glob.glob(os.path.join(args.shards_dir, "worker_*.json")))
+    if not files:
+        print(f"no worker json under {args.shards_dir}", file=sys.stderr)
+        sys.exit(2)
+
+    hits_by_scanner: dict[str, list] = {}
+    klines: dict[str, dict] = {}
+    stats: dict[str, dict] = {}
+    meta_sc = {}
+    downloaded = misses = 0
+    shard_count = 0
+    for fp in files:
+        try:
+            w = json.load(open(fp, encoding="utf-8"))
+        except Exception as exc:
+            print(f"skip {fp}: {exc}", file=sys.stderr)
+            continue
+        shard_count += 1
+        downloaded += w.get("downloaded_symbols", 0)
+        misses += len(w.get("miss_symbols", []))
+        for sc, lst in (w.get("hits") or {}).items():
+            hits_by_scanner.setdefault(sc, []).extend(lst)
+            st = stats.setdefault(sc, {"pool_in_shard": 0, "liquid": 0, "too_few_bars": 0, "hits": 0})
+            ws = (w.get("stats") or {}).get(sc) or {}
+            for k in list(st):
+                st[k] += ws.get(k, 0)
+        klines.update(w.get("klines") or {})
+        meta_sc = {"period": w.get("period")}
+
+    asof = ""
+    for kl in klines.values():
+        if kl.get("dates"):
+            asof = max(asof, kl["dates"][-1])
+    if not asof:
+        asof = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    hits_out = []
+    summary = {}
+    for sc, lst in hits_by_scanner.items():
+        ranked = apply_list_filters(sc, lst)
+        # 去重：同 scanner/symbol/direction/pattern 保留分高者；同股不同事件（pullback_date 不同）都保留
+        best = {}
+        for h in ranked:
+            key = (h.get("symbol"), h.get("direction"), h.get("pattern"), h.get("pullback_date") or h.get("event_date"))
+            if key not in best or (h.get("score") or 0) > (best[key].get("score") or 0):
+                best[key] = h
+        ranked = sorted(best.values(), key=lambda h: (signal_date(h), h.get("score") or 0), reverse=True)
+        for i, h in enumerate(ranked, 1):
+            h["id"] = f"{sc}-{i:03d}-{h.get('symbol')}"
+            h["rank"] = i
+            sd = signal_date(h)
+            try:
+                h["days_since"] = (datetime.strptime(asof, "%Y-%m-%d") - datetime.strptime(sd[:10], "%Y-%m-%d")).days
+            except Exception:
+                h["days_since"] = None
+            hits_out.append(h)
+        patterns = {}
+        for h in ranked:
+            patterns[h.get("pattern")] = patterns.get(h.get("pattern"), 0) + 1
+        summary[sc] = {"label": SCANNER_LABELS.get(sc, sc), "raw_hits": len(lst),
+                       "ranked_hits": len(ranked), "patterns": patterns, "stats": stats.get(sc, {})}
+
+    # results.json
+    data_dir = os.path.join(args.out_dir, "data")
+    kl_dir = os.path.join(data_dir, "klines")
+    os.makedirs(kl_dir, exist_ok=True)
+    results = {
+        "meta": {
+            "generated_at_utc": hc.now_utc(),
+            "run_stamp": args.stamp or os.path.basename(os.path.dirname(args.shards_dir.rstrip("/"))) or "",
+            "as_of_trade_date": asof,
+            "shard_files": shard_count,
+            "downloaded_symbols": downloaded,
+            "miss_symbols": misses,
+            "kline_symbols": len(klines),
+            "period": meta_sc.get("period"),
+        },
+        "summary": summary,
+        "hits": hits_out,
+    }
+    with open(os.path.join(data_dir, "results.json"), "w", encoding="utf-8") as fh:
+        json.dump(results, fh, ensure_ascii=False, separators=(",", ":"))
+
+    for sym, kl in klines.items():
+        with open(os.path.join(kl_dir, f"{sym}.json"), "w", encoding="utf-8") as fh:
+            json.dump({"symbol": sym, **kl}, fh, ensure_ascii=False, separators=(",", ":"))
+
+    # 精簡榜單 MD（Discord／step summary 用）
+    rep_dir = "reports"
+    os.makedirs(rep_dir, exist_ok=True)
+    with open(os.path.join(rep_dir, "combined_top.md"), "w", encoding="utf-8") as fh:
+        fh.write(f"# 美股形態掃描總榜（{asof}）\n\n數據日期 {asof}｜命中 {len(hits_out)} 條｜K線覆蓋 {len(klines)} 檔\n")
+        for sc in SCANNER_MODULES:
+            lst = [h for h in hits_out if h["scanner"] == sc][:15]
+            if not lst:
+                continue
+            fh.write(f"\n## {SCANNER_LABELS.get(sc, sc)}\n\n| # | 代碼 | 形態 | 方向 | 信號日 | 分數 |\n|---|---|---|---|---|---|\n")
+            for h in lst:
+                fh.write(f"| {h['rank']} | {h['symbol']} | {h.get('pattern')} | {h.get('direction')} |"
+                         f" {signal_date(h)[:10]} | {h.get('score')} |\n")
+
+    with open(os.path.join(data_dir, "summary.json"), "w", encoding="utf-8") as fh:
+        json.dump({"meta": results["meta"], "summary": summary}, fh, ensure_ascii=False, indent=1)
+
+    # web 靜態檔複製到 site/（保留已生成的 data/）
+    if args.web_dir and os.path.isdir(args.web_dir):
+        for entry in os.listdir(args.web_dir):
+            src = os.path.join(args.web_dir, entry)
+            dst = os.path.join(args.out_dir, entry)
+            if os.path.isdir(src):
+                if os.path.exists(dst):
+                    shutil.rmtree(dst)
+                shutil.copytree(src, dst)
+            else:
+                shutil.copy2(src, dst)
+
+    print(json.dumps({"as_of": asof, "hits": len(hits_out), "kline_files": len(klines),
+                      "by_scanner": {k: v["ranked_hits"] for k, v in summary.items()}}, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

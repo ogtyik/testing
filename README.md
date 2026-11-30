@@ -1,1 +1,102 @@
-IyB1cy1hbGwtc2Nhbm5lciDigJQg576O6IKh5b2i5oWL5o6D5o+P5Zub5ZCI5LiAICsgUGFnZXMg55yL5p2/Cgrmiorljp/mnKzlm5vlgIvnjajnq4vlgInnmoTmjoPmj4/lmajlkIjkvbXmiJDkuIDlgIvlgInluqvjgIHkuIDmrKHmipPmlbjjgIHlm5vlgIvlvaLmhYvlvJXmk47vvIzntZDmnpzntbHkuIDovLjlh7rliLAKR2l0SHViIFBhZ2VzIOeahOS6kuWLleeci+adv++8iOWLvumBuOW9ouaFi+OAgeaOkuihjOamnOOAgeaXpee3miBLIOe3muW4tuW9ouaFi+aomeiomO+8ieOAggoKfCDlvJXmk44gfCDljp/lgIkgfCDlvaLmhYsgfAp8LS0tfC0tLXwtLS18CnwgYHNjYW5uZXJzL2Zha2VfYnJlYWtvdXQucHlgIHwgdXMtZmFrZS1icmVha291dC1zY2FubmVyIHwg5YGH56qB56C056K66KqN77yI5YGa56m677yJ77yP56C05bqV57+756K66KqN77yI5YGa5aSa77yJIHwKfCBgc2Nhbm5lcnMvcHVsbGJhY2sucHlgIHwgVVMtcHVsbGJhY2stc2Nhbm5lciAocmV0ZXN0X3NjYW4pIHwg56C05bqV57+75Zue6Lip5o+Q6YaS77yI5YGa5aSa77yJ77yP56C06aCC57+75Zue5oq977yI5YGa56m66Y+h5YOP77yJIHwKfCBgc2Nhbm5lcnMvdmNwLnB5YCB8IFZDUC1TY2FubmVyIHwgVkNQIOazouWLleaUtue4ru+8j+adr+afhO+8iOWQq+aUtue4ruasoeaVuOiIh+avj+asoea3seW6pu+8iSB8CnwgYHNjYW5uZXJzL2hlYWRfc2hvdWxkZXIucHlgIHwgaGVhZC1zaG91bGRlciB8IOmbmemgguKGkuegtOW6lee/u+KGkuWbnuiqv+iyt+m7nu+8iCtmYWxsYmFja++8ie+8j+mbmeW6leKGkuWBh+eqgeegtOKGkuWbnuiqv+izo+m7nu+8iCtmYWxsYmFja++8iSB8CgojIyDkuIDmrKHpg6jnvbIKCjEuIEdpdEh1YiDmlrDlu7rnqbrlgInvvIjkvovvvJpgdXMtYWxsLXNjYW5uZXJg77yJ77yM5oqK5pys55uu6YyEIHB1c2gg5LiK5Y6777yIYGdpdCBpbml0ICYmIGdpdCBhZGQgLiAmJiBnaXQgY29tbWl0ICYmIGdpdCByZW1vdGUgYWRkIC4uLiAmJiBnaXQgcHVzaCAtdSBvcmlnaW4gbWFpbmDvvInjgIIKMi4g5YCJ5bqrICoqU2V0dGluZ3Mg4oaSIFBhZ2VzIOKGkiBCdWlsZCBzb3VyY2Ug6YG4IGBHaXRIdWIgQWN0aW9uc2AqKu+8iHdvcmtmbG93IOW3suWQqyBkZXBsb3kg5q2l6amf77yM54Sh6ZyA5YW25LuW6Kit5a6a77yJ44CCCjMuIOiCoeelqOaxoOayv+eUqOWFqeS7veWFseS6q+WAie+8iHB1YmxpY++8ie+8mmBvZ3R5aWsvZGF0YS1zaGFyZWDvvIhmYWtlX2JyZWFrb3V044CBVkNQ77yJ6IiHIGBjeWJlcmdweHNlZS9kYXRhLXNoYXJlYO+8iHB1bGxiYWNr44CBaGVhZC1zaG91bGRlcu+8ie+8jHdvcmtmbG93IOWft+ihjOaZguiHquWLlSBjaGVja291dCDms6jlhaXvvJvlgInluqvlhacgYGRhdGEvdW5pdmVyc2VfYXxiYCDmmK/ljp/lgInnmoTpm6Lnt5rlgpnmj7TjgIIKNC4g77yI6YG455So77yJU2VjcmV0IGBESVNDT1JEX1dFQkhPT0tfVVJMYCDlrZjlnKjmmYLmnIPnmbznsr7nsKHnuL3mppzjgIIKCiMjIOinuOeZvOaOg+aPj++8iOS9oOimgeeahCBjcm9uam9iIOaWueW8j++8iQoK5rKS5pyJ5o6S56iL77yM5omL5YuV5oiW5aSW6YOoIGNyb24g6Ke455m8IGB3b3JrZmxvd19kaXNwYXRjaGDvvJoKCmBgYGJhc2gKY3VybCAtcyAtWCBQT1NUIFwKICBodHRwczovL2FwaS5naXRodWIuY29tL3JlcG9zLzxPV05FUj4vdXMtYWxsLXNjYW5uZXIvYWN0aW9ucy93b3JrZmxvd3Mvc2Nhbi55bWwvZGlzcGF0Y2hlcyBcCiAgLUggIkF1dGhvcml6YXRpb246IEJlYXJlciA8UEFU77yIcmVwbyBzY29wZSDljbPlj6/vvIk+IiBcCiAgLUggIkFjY2VwdDogYXBwbGljYXRpb24vdm5kLmdpdGh1Yitqc29uIiBcCiAgLWQgJ3sicmVmIjoibWFpbiIsImlucHV0cyI6eyJydW5fbW9kZSI6ImZ1bGwifX0nCmBgYAoKQWN0aW9ucyDpobXmiYvliqggUnVuIOS5n+WPr+S7pe+8jGlucHV0c++8mmBydW5fbW9kZWDvvIhmdWxsIC8gc21va2VfMjAw77yJ44CB5YiG54mH5pW477yI6buY6KqNIDE477yJ44CB5L2155m877yINu+8ieOAgeaXpee3mua3seW6pu+8iDJ577yJ44CCCgojIyDnnIvnm6QKCmBodHRwczovLzxPV05FUj4uZ2l0aHViLmlvL3VzLWFsbC1zY2FubmVyL2AKCi0g5bem5YG05Yu+6YG46KaB55yL5ZOq5bm+56iu5b2i5oWL77yI5aSn6aGe77yL5a2Q5b2i5oWL77yJ44CB5pa55ZCR44CB5rWB5YuV5oCn5YiG5bi244CB6L+RIE4g5pel44CB5pyA5L2O5YiG5pW444CB5Luj56K85pCc57Si44CCCi0g5Lit6ZaT5o6S6KGM5qac77yI6KGo6aCt5Y+v5o6S5bqP77yJ77yM6bue5LiA6KGMIOKGkiDlj7PlgbTml6Xnt5rlnJbjgIIKLSDlnJbkuIrmqJnoqJjvvJrlgYfnqoHnoLTlo5Plipsv5pSv5pKQ57ea6IiH6ZuZ6aCC77yI6ZuZ5bqV77yJ6YCj57ea44CBMC42MTgg57ea44CB6ZuZ5bqVL+mgreiCqeW9ouaFi+WciOmBuOiIh+mguOe3muOAgeWbnuiqv+iyt+izo+m7nuOAgVZDUCDmr4/mrKHmlLbnuK7nmoTml6XmnJ/ljYDplpPoiIfmt7HluqYl44CBcGl2b3Qg57ea44CBY2hpcC9mbGF0IOWNgOOAgeatouaQjeiIh+ebruaomeWPg+iAg+e3muOAgU1BMjAw44CB5oiQ5Lqk6YeP44CC5Y+v5YiH5o+bIDMvNi8xMi8yNCDlgIvmnIjnqpflj6PjgIHplovpl5zmqJnoqJjjgIIKLSDlkIzkuIDogqHooqvlpJrlgIvlvJXmk47lkb3kuK3mmYLvvIzlnJbkuIrmlrkgdGFiIOWIh+aPm+OAggoKIyMg5Y+j5b6R77yI6IiH5Y6f5Zub5YCJ55qE5beu55Ww77yM6YeN6KaB77yJCgotICoq5oqT5pW45Y+q5YGa5LiA5qyhKirvvJrmr4/mqpTmipMgMiDlubTml6Xnt5rvvIzlkITlvJXmk47mjInljp/mt7HluqbliIfniYfvvIhGQi9IUyA4bW/jgIFWQ1AgMTBtb+OAgXB1bGxiYWNrIDJ577yJ77yM5LiN5YaNIHN0YWdlMS9zdGFnZTIg5YWp5q615oqT44CCCi0gKirntbHkuIDpoJDoqK3liY3lvqnmrIoqKu+8iOS/ruW+qeWOnyBGQi9WQ1AvSFMg5LiN5b6p5qyK5oqK6Zmk5qyK55W25rOi5YuV55qE5ZWP6aGM77yJ44CC6KaB5Zue5Yiw5Y6f5Y+j5b6R77yaYGNvbmZpZy9zY2FuX2NvbmZpZy55YW1sYCDmlLkgYGFkanVzdDogcmF3YCDmiJblsI3llq7kuIDlvJXmk47opobok4vjgIIKLSDmppzllq7opo/liYfmsr/nlKjlkITlvJXmk47ljp/ploDmqrvvvIhwdWxsYmFjayBzY29yZeKJpTgwL2NvbmbiiaUyL1NNQTIwMOWbnuaKveKJpDLvvJtWQ1Ag5YiG6ZqO5q615pyA5L2O5YiG77ybRkIvSFMg54Sh6ZaA5qq777yJ77yM5Y676YeN6Y215L+u5q2j54K6IGAoZW5naW5lLCBzeW1ib2wsIGRpcmVjdGlvbiwgcGF0dGVybiwg5L+h6Jmf5pelKWDvvIzlkIzogqHlpJrnqbrlhanmop3kuI3lho3kupLlkIPjgIIKLSBoZWFkLXNob3VsZGVyIOWOn+WAiSBidWcg5bey5L+u77yIYGNvbmZpZ2Ag5Y+v6Zec77yJ77ya5Li76Lev5b6R6ZuZ6aCC6ZaT6ZqU4omlNjAg5qC55pmCIGBzY29yZSArPSBMT05HX1NQQU5fQk9OVVNgIOW8leeUqOacquWumue+qeW4uOaVuOaLiyBOYW1lRXJyb3LvvIzoqbLogqHooqvljp/mtYHmsLTnt5rpnZzpu5jkuJ/mo4TvvJvmlrDmtYHnqIvpoJDoqK3lnKjoqbLomZUgKzAg5YiG5LimKirkv53nlZnoqbLogqEqKu+8iOS4jeiHhua4rOeNjumHkeaVuOWAvO+8ieOAguWOnyAxMS0yNyBydW4g5qac5Zau5YWo5pivIGZhbGxiYWNrIOi3r+W+keiIh+atpOe8uumZt+aciemXnOOAggotIGhlYWQtc2hvdWxkZXIg55qEIDMwIOWIhumQmOeiuuiqjeioiuiZn+ebruWJjeWPquWcqOips+aDhemhr+ekuuatt+WPsuashOS9je+8jOacquaWvCBDSSDmipMgMzBt77yI5Y6fIGVucmljaCDlh73mlbjkv53nlZnlnKjmqKHntYTlhafvvIzpnIDopoHnmoToqbHlj6/mjqXlm57vvInjgIIKLSBudmlkaWEg6KaW6Ka6IExMTSDph43miZPliIbjgIFzaGVsZi9saW5lIOWvpumpl+aOg+aPj+OAgURpc2NvcmQg5ZyW5Y2h5pyq6YG356e744CCCgojIyDmnKzmqZ/ot5HvvIjlj6/oppbljJbpqZforYnnlKjvvIkKCmBgYGJhc2gKcGlwIGluc3RhbGwgLXIgcmVxdWlyZW1lbnRzLnR4dApweXRob24gc2Nhbm5lcl93b3JrZXIucHkgLS1zeW1ib2xzIEFBUEwsRUJBWSxUU0xBIC0tb3V0IG91dHB1dC9sb2NhbC93b3JrZXJfOTkuanNvbgpweXRob24gY29tYmluZS5weSAtLXNoYXJkcy1kaXIgb3V0cHV0L2xvY2FsIC0tb3V0LWRpciBzaXRlIC0td2ViLWRpciB3ZWIKcHl0aG9uIC1tIGh0dHAuc2VydmVyIDg3NjUgLS1kaXJlY3Rvcnkgc2l0ZSAgICAjIOmWiyBodHRwOi8vMTI3LjAuMC4xOjg3NjUKYGBgCgrms6jmhI/vvJpZYWhvbyDlsI3os4fmlpnkuK3lv4MgSVAg5Y+L5aW944CB5bCN6YOo5YiG5a625a+sIElQIOacgyA0MjnvvJvmnKzmqZ/ooqvpmZDmtYHmmYLnlKjpm6Lnt5ogcGtsIOmpl+itie+8mgpgcHl0aG9uIHNjYW5uZXJfd29ya2VyLnB5IC0tb2ZmbGluZS1wa2wgPHNoYXJkXzAxX2RhdGEucGtsPiAtLXN5bWJvbHMgLi4uIC0tb3V0IC4uLmAKCiMjIOa4rOippgoK5Zub5byV5pOO56e75qSN6amX6K2J77yI6Zui57ea77yM55So5Y6f5YCJIEFjdGlvbnMgYXJ0aWZhY3Qg55qEIGBzaGFyZF8wMV9kYXRhLnBrbGDvvIzoiIfljp8gcnVuIOWQjOS4gOS7veaVuOaTmu+8jOmAkOaqlOavlOWwjSBwb3J0IOWJjeW+jOWRveS4reiIh+aVuOWAvO+8ie+8mgoKYGBgYmFzaApweXRob24gdGVzdHMvdmVyaWZ5X2Zha2VfYnJlYWtvdXQucHkgICAgIyAxNTQg5qqUIC8gNDkg5ZG95LitCnB5dGhvbiB0ZXN0cy92ZXJpZnlfcHVsbGJhY2sucHkgICAgICAgICAjIDI0MSDmqpQgLyAxNDEg5ZG95LitCnB5dGhvbiB0ZXN0cy92ZXJpZnlfdmNwLnB5ICAgICAgICAgICAgICAjIDMwOSDmqpQgLyA3NiDlkb3kuK0KcHl0aG9uIHRlc3RzL3ZlcmlmeV9oZWFkX3Nob3VsZGVyLnB5ICAgICMgMTU0IOaqlCAvIDMyIOWRveS4rQpgYGAKCuiFs+acrOmgkOioreWOn+WAiSBhcnRpZmFjdCDop6Plo5PlnKjmnKzlgInlkIzlsaTnmoQgYC4uXGV4dHJhY3RlZFw8cnVuLWlkPlxg77yI6Lev5b6R5a+r5q275Zyo6IWz5pys6aCC6YOo77yM5Y+v6Ieq6KGM5pS577yJ77yb6YCZ5Zub5YCL6IWz5pys5LiN5ZyoIENJIOi3ke+8jOWOn+WAieaVuOaTmuS5n+S4jemAsuacrOWAieOAggoK55yL5p2/5Zue5q2477yI6ZyAIGBjZCB0ZXN0cy9oYXJuZXNzICYmIG5wbSBpYCDoo4UganNkb23vvInvvJoKCmBgYGJhc2gKcHl0aG9uIHRlc3RzL21ha2VfZmFrZV9zaXRlLnB5ICAgICAgICAgICAgICAgICAgICAgICMg55Si5YGH5pW45pOa5YiwIHNpdGUvCnB5dGhvbiAtbSBodHRwLnNlcnZlciA4NzY1IC0tZGlyZWN0b3J5IHNpdGUgICAgICAgICAjIOWPpumWi+S4gOWAi+imlueqlwpjZCB0ZXN0cy9oYXJuZXNzICYmIG5vZGUgc21va2UuanMgICAgICAgICAgICAgICAgICAgIyDlgYfmlbjmk5ogMTMg6aCFCgpweXRob24gLW0gaHR0cC5zZXJ2ZXIgODc2NSAtLWRpcmVjdG9yeSBzaXRlICAgICAgICAgIyDnnJ/mlbjmk5rot5HlrozmjoPmj4/lvowKY2QgdGVzdHMvaGFybmVzcyAmJiBub2RlIHNtb2tlMi5qcyAgICAgICAgICAgICAgICAgICMg55yf5pW45pOaIDEzIOmghQpgYGAKCmBzbW9rZS5qc2Ag5Y+q5bCNIGBtYWtlX2Zha2Vfc2l0ZS5weWAg55qE5YGH5pW45pOa5pyJ5pWI77yI5pyD6KaG6JOLIGBzaXRlL2RhdGFg77yM6LeR5a6M6KuL6YeN5pawIGBjb21iaW5lLnB5YO+8ie+8m2BzbW9rZTIuanNgIOWwjeecn+WvpuaOg+aPj+eUoueJqeacieaViOOAggoKV29ya2Zsb3cg6Zui57ea5qCh6amX77yI5pS55a6MIHltbCDlv4Xot5HvvIzpgb/lhY3mjqjkuIrljrvlvowgZGlzcGF0Y2gg55u05o6l6KKr5ouS77yJ77yaCgpgYGBiYXNoCnB5dGhvbiB0b29scy9jaGVja193b3JrZmxvdy5weSAgICAgICAgICAjIFlBTUwg57WQ5qeLIC8g6KGo6YGU5byPIC8gc3RlcCBpZCDkuqTlj4nmqqLmn6UKYGBgCgojIyDnlpHpm6PmjpLop6MKCi0gQWN0aW9ucyDpoIHpu54gUnVuIHdvcmtmbG93IOWHuuePvuOAjFdvcmtmbG93IGRpc3BhdGNoIGZhaWxlZCDigJQgV29ya2Zsb3cgY291bGQgbm90IGJlIHJ1buOAje+8mumAmeWPpeaYr+Wll+auvOioiuaBr++8jOecn+ato+WOn+WboOWPquaciSBSRVNUIEFQSSDmnIPoqqrjgILot5EgYHB5dGhvbiB0b29scy9naF9kaWFnLnB5YO+8iOWFiCBgJGVudjpHSF9QQVQ9Li4uYO+8ieacg+aJk+WHuuWAieW6q+WPr+imi+aAp+OAgeWIhuaUr+OAgeipsuWIhuaUr+S4iiBzY2FuLnltbCDnmoTlhaflrrnjgIFBY3Rpb25zIOasiumZkOOAgXdvcmtmbG93IOiou+WGiueLgOaFi+OAgeWFjeiyu+WIhumQmOaVuOmkmOmhje+8jOS7peWPiiBkaXNwYXRjaCDnmoTljp/lp4vpjK/oqqTvvJvliqAgYC0tZGlzcGF0Y2hgIOacg+ecn+eahOinuOeZvOS4gOasoSBzbW9rZV8yMDDDlzQgc2hhcmRz44CCCi0g5bey55+l6Lip6YGO55qE5Z2R5LiA77yaYCR7eyBzdGVwcy5kZXBsb3ltZW50Lm91dHB1dHMucGFnZS11cmwgfX1gIOKAlOKAlCDooajpgZTlvI/oo6HnmoTpgKPlrZfomZ/mnIPooqvop6PmnpDmiJDmuJvomZ/vvIhgVW5yZWNvZ25pemVkIG5hbWVkLXZhbHVlOiAndXJsJ2DvvInvvIxgYWN0aW9ucy9kZXBsb3ktcGFnZXNgIOeahOi8uOWHuuWQjeaYr+W6lee3miBgcGFnZV91cmxg44CCCi0g5bey55+l6Lip6YGO55qE5Z2R5LqM77ya5pys5Zyw5YiG5pSv5pivIGBtYXN0ZXJg44CBQWN0aW9ucyDpnaLmnb/kuIvmi4npgbggYG1haW5g77yM5L+u5q2j5Y+qIHB1c2gg5YiwIGBtYXN0ZXJgIOaZgu+8jEdpdEh1YiDkuIrooqsgZGlzcGF0Y2gg55qEIGBtYWluYCDku43mmK/oiIrmqpTjgILlhYjplosgYGh0dHBzOi8vZ2l0aHViLmNvbS88T1dORVI+L3VzLWFsbC1zY2FubmVyL2Jsb2IvbWFpbi8uZ2l0aHViL3dvcmtmbG93cy9zY2FuLnltbGAg56K66KqN56ysIDQ1IOihjOaYr+S4jeaYryBgcGFnZV91cmxg44CCCi0g6IulIHltbCDmoKHpqZfpgY7kuobpgoTmmK/kuI3og73ot5HvvJpTZXR0aW5ncyDihpIgUGFnZXMg4oaSIEJ1aWxkIHNvdXJjZSDlv4XpoIjmmK8gYEdpdEh1YiBBY3Rpb25zYO+8m1NldHRpbmdzIOKGkiBBY3Rpb25zIOKGkiBHZW5lcmFsIOKGkiBBY3Rpb25zIHBlcm1pc3Npb25zIOW/hemgiOWFgeioseacrOWAiSBhY3Rpb25z44CCCi0gYHdvcmtmbG93X2Rpc3BhdGNoYCDlj6rog73op7jnmbzjgIzmiYDpgInliIbmlK/jgI3kuIrlrZjlnKjnmoQgd29ya2Zsb3fjgILmnKzlgInmnKzlnLDliIbmlK/mmK8gYG1hc3RlcmDvvIzmjqjkuYvliY3lhYggYGdpdCBicmFuY2ggLU0gbWFpbmDvvIzmiJbnm7TmjqXlnKjkuIvmi4npgbjllq7pgbggYG1hc3RlcmDjgIIK
+# us-all-scanner — 美股形態掃描四合一 + Pages 看板
+
+把原本四個獨立倉的掃描器合併成一個倉庫、一次抓數、四個形態引擎，結果統一輸出到
+GitHub Pages 的互動看板（勾選形態、排行榜、日線 K 線帶形態標記）。
+
+| 引擎 | 原倉 | 形態 |
+|---|---|---|
+| `scanners/fake_breakout.py` | us-fake-breakout-scanner | 假突破確認（做空）／破底翻確認（做多） |
+| `scanners/pullback.py` | US-pullback-scanner (retest_scan) | 破底翻回踩提醒（做多）／破頂翻回抽（做空鏡像） |
+| `scanners/vcp.py` | VCP-Scanner | VCP 波動收縮／杯柄（含收縮次數與每次深度） |
+| `scanners/head_shoulder.py` | head-shoulder | 雙頂→破底翻→回調買點（+fallback）／雙底→假突破→回調賣點（+fallback） |
+
+## 一次部署
+
+1. GitHub 新建空倉（例：`us-all-scanner`），把本目錄 push 上去（`git init && git add . && git commit && git remote add ... && git push -u origin main`）。
+2. 倉庫 **Settings → Pages → Build source 選 `GitHub Actions`**（workflow 已含 deploy 步驟，無需其他設定）。
+3. 股票池沿用兩份共享倉（public）：`ogtyik/data-share`（fake_breakout、VCP）與 `cybergpxsee/data-share`（pullback、head-shoulder），workflow 執行時自動 checkout 注入；倉庫內 `data/universe_a|b` 是原倉的離線備援。
+4. （選用）Secret `DISCORD_WEBHOOK_URL` 存在時會發精簡總榜。
+
+## 觸發掃描（你要的 cronjob 方式）
+
+沒有排程，手動或外部 cron 觸發 `workflow_dispatch`：
+
+```bash
+curl -s -X POST \
+  https://api.github.com/repos/<OWNER>/us-all-scanner/actions/workflows/scan.yml/dispatches \
+  -H "Authorization: Bearer <PAT（repo scope 即可）>" \
+  -H "Accept: application/vnd.github+json" \
+  -d '{"ref":"main","inputs":{"run_mode":"full"}}'
+```
+
+Actions 页手动 Run 也可以，inputs：`run_mode`（full / smoke_200）、分片數（默認 18）、併發（6）、日線深度（2y）。
+
+## 看盤
+
+`https://<OWNER>.github.io/us-all-scanner/`
+
+- 左側勾選要看哪幾種形態（大類＋子形態）、方向、流動性分帶、近 N 日、最低分數、代碼搜索。
+- 中間排行榜（表頭可排序），點一行 → 右側日線圖。
+- 圖上標記：假突破壓力/支撐線與雙頂（雙底）連線、0.618 線、雙底/頭肩形態圈選與頸線、回調買賣點、VCP 每次收縮的日期區間與深度%、pivot 線、chip/flat 區、止損與目標參考線、MA200、成交量。可切換 3/6/12/24 個月窗口、開關標記。
+- 同一股被多個引擎命中時，圖上方 tab 切換。
+
+## 口徑（與原四倉的差異，重要）
+
+- **抓數只做一次**：每檔抓 2 年日線，各引擎按原深度切片（FB/HS 8mo、VCP 10mo、pullback 2y），不再 stage1/stage2 兩段抓。
+- **統一預設前復權**（修復原 FB/VCP/HS 不復權把除權當波動的問題）。要回到原口徑：`config/scan_config.yaml` 改 `adjust: raw` 或對單一引擎覆蓋。
+- 榜單規則沿用各引擎原門檻（pullback score≥80/conf≥2/SMA200回抽≤2；VCP 分階段最低分；FB/HS 無門檻），去重鍵修正為 `(engine, symbol, direction, pattern, 信號日)`，同股多空兩條不再互吃。
+- head-shoulder 原倉 bug 已修（`config` 可關）：主路徑雙頂間隔≥60 根時 `score += LONG_SPAN_BONUS` 引用未定義常數拋 NameError，該股被原流水線靜默丟棄；新流程預設在該處 +0 分並**保留該股**（不臆測獎金數值）。原 11-27 run 榜單全是 fallback 路徑與此缺陷有關。
+- head-shoulder 的 30 分鐘確認訊號目前只在詳情顯示歷史欄位，未於 CI 抓 30m（原 enrich 函數保留在模組內，需要的話可接回）。
+- nvidia 視覺 LLM 重打分、shelf/line 實驗掃描、Discord 圖卡未遷移。
+
+## 本機跑（可視化驗證用）
+
+```bash
+pip install -r requirements.txt
+python scanner_worker.py --symbols AAPL,EBAY,TSLA --out output/local/worker_99.json
+python combine.py --shards-dir output/local --out-dir site --web-dir web
+python -m http.server 8765 --directory site    # 開 http://127.0.0.1:8765
+```
+
+注意：Yahoo 對資料中心 IP 友好、對部分家寬 IP 會 429；本機被限流時用離線 pkl 驗證：
+`python scanner_worker.py --offline-pkl <shard_01_data.pkl> --symbols ... --out ...`
+
+## 測試
+
+四引擎移植驗證（離線，用原倉 Actions artifact 的 `shard_01_data.pkl`，與原 run 同一份數據，逐檔比對 port 前後命中與數值）：
+
+```bash
+python tests/verify_fake_breakout.py    # 154 檔 / 49 命中
+python tests/verify_pullback.py         # 241 檔 / 141 命中
+python tests/verify_vcp.py              # 309 檔 / 76 命中
+python tests/verify_head_shoulder.py    # 154 檔 / 32 命中
+```
+
+腳本預設原倉 artifact 解壓在本倉同層的 `..\extracted\<run-id>\`（路徑寫死在腳本頂部，可自行改）；這四個腳本不在 CI 跑，原倉數據也不進本倉。
+
+看板回歸（需 `cd tests/harness && npm i` 装 jsdom）：
+
+```bash
+python tests/make_fake_site.py                      # 產假數據到 site/
+python -m http.server 8765 --directory site         # 另開一個視窗
+cd tests/harness && node smoke.js                   # 假數據 13 項
+
+python -m http.server 8765 --directory site         # 真數據跑完掃描後
+cd tests/harness && node smoke2.js                  # 真數據 13 項
+```
+
+`smoke.js` 只對 `make_fake_site.py` 的假數據有效（會覆蓋 `site/data`，跑完請重新 `combine.py`）；`smoke2.js` 對真實掃描產物有效。
+
+Workflow 離線校驗（改完 yml 必跑，避免推上去後 dispatch 直接被拒）：
+
+```bash
+python tools/check_workflow.py          # YAML 結構 / 表達式 / step id 交叉檢查
+```
+
+## 疑難排解
+
+- Actions 頁點 Run workflow 出現「Workflow dispatch failed — Workflow could not be run」：這句是套殼訊息，真正原因只有 REST API 會說。跑 `python tools/gh_diag.py`（先 `$env:GH_PAT=...`）會打出倉庫可見性、分支、該分支上 scan.yml 的內容、Actions 權限、workflow 註冊狀態、免費分鐘數餘額，以及 dispatch 的原始錯誤；加 `--dispatch` 會真的觸發一次 smoke_200×4 shards。
+- 已知踩過的坑一：`${{ steps.deployment.outputs.page-url }}` —— 表達式裡的連字號會被解析成減號（`Unrecognized named-value: 'url'`），`actions/deploy-pages` 的輸出名是底線 `page_url`。
+- 已知踩過的坑二：本地分支是 `master`、Actions 面板下拉選 `main`，修正只 push 到 `master` 時，GitHub 上被 dispatch 的 `main` 仍是舊檔。先開 `https://github.com/<OWNER>/us-all-scanner/blob/main/.github/workflows/scan.yml` 確認第 45 行是不是 `page_url`。
+- 若 yml 校驗過了還是不能跑：Settings → Pages → Build source 必須是 `GitHub Actions`；Settings → Actions → General → Actions permissions 必須允許本倉 actions。
+- `workflow_dispatch` 只能觸發「所选分支」上存在的 workflow。本倉本地分支是 `master`，推之前先 `git branch -M main`，或直接在下拉選單選 `master`。

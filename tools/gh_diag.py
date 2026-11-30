@@ -1,1 +1,134 @@
-IiIiZ2hfZGlhZyDigJQg5bCNIEdpdEh1YiDlgInluqvlgZrlj6roroDoqLrmlrcgKyDkuIDmrKHnnJ/mraPnmoQgZGlzcGF0Y2jvvIzmioogR2l0SHViIOeahOWOn+Wni+mMr+iqpOioiuaBr+aJk+WHuuS+huOAggoKQWN0aW9ucyBVSSDnmoTjgIxXb3JrZmxvdyBjb3VsZCBub3QgYmUgcnVu44CN5piv5aWX5q686KiK5oGv77yMUkVTVCBBUEkg5pyD5Zue5a+m6Zqb5Y6f5ZugCu+8iHdvcmtmbG93IOaqlOeEoeaViCAvIOWIhuaUr+S4iuaykuacieipsiB3b3JrZmxvdyAvIEFjdGlvbnMg6KKr6ZecIC8g5YiG6ZCY5pW455So5a6MIC8g5qyK6ZmQ5LiN6Laz77yJ44CCCgrnlKjms5XvvIhQb3dlclNoZWxs77yM5YWI6Kit5aW9IHRva2Vu77yM5LiN6KaB6LK85Yiw5bCN6Kmx6KOh77yJ77yaCiAgICAkZW52OkdIX1BBVCA9ICJnaXRodWJfcGF0Xy4uLiIKICAgIHB5dGhvbiB0b29scy9naF9kaWFnLnB5ICAgICAgICAgICAgICAgICAjIOWAieW6q+mgkOiorSBvZ3R5aWsvdXMtYWxsLXNjYW5uZXIKICAgIHB5dGhvbiB0b29scy9naF9kaWFnLnB5IC0tb3duZXIgb2d0eWlrIC0tcmVwbyB1cy1hbGwtc2Nhbm5lciAtLXJlZiBtYWluIC0tZGlzcGF0Y2gKCi0tZGlzcGF0Y2gg5omN5pyD55yf55qE5omT5LiA5qyhIFBPU1TvvIjmiJDlip/nmoToqbEgcnVuIOacg+mWi+Wni+i3ke+8ie+8m+S4jeW4tiAtLWRpc3BhdGNoIOWFqOmDqOWUr+iugOOAggoiIiIKZnJvbSBfX2Z1dHVyZV9fIGltcG9ydCBhbm5vdGF0aW9ucwoKaW1wb3J0IGFyZ3BhcnNlCmltcG9ydCBiYXNlNjQKaW1wb3J0IGpzb24KaW1wb3J0IG9zCmltcG9ydCBzeXMKaW1wb3J0IHVybGxpYi5lcnJvcgppbXBvcnQgdXJsbGliLnJlcXVlc3QKCkFQSSA9ICJodHRwczovL2FwaS5naXRodWIuY29tIgoKCmRlZiByZXEobWV0aG9kOiBzdHIsIHBhdGg6IHN0ciwgdG9rOiBzdHIsIGJvZHk9Tm9uZSk6CiAgICB1cmwgPSBwYXRoIGlmIHBhdGguc3RhcnRzd2l0aCgiaHR0cCIpIGVsc2UgQVBJICsgcGF0aAogICAgZGF0YSA9IGpzb24uZHVtcHMoYm9keSkuZW5jb2RlKCkgaWYgYm9keSBpcyBub3QgTm9uZSBlbHNlIE5vbmUKICAgIHIgPSB1cmxsaWIucmVxdWVzdC5SZXF1ZXN0KHVybCwgZGF0YT1kYXRhLCBtZXRob2Q9bWV0aG9kKQogICAgaWYgdG9rOgogICAgICAgIHIuYWRkX2hlYWRlcigiQXV0aG9yaXphdGlvbiIsIGYiQmVhcmVyIHt0b2t9IikKICAgIHIuYWRkX2hlYWRlcigiQWNjZXB0IiwgImFwcGxpY2F0aW9uL3ZuZC5naXRodWIranNvbiIpCiAgICByLmFkZF9oZWFkZXIoIlgtR2l0SHViLUFwaS1WZXJzaW9uIiwgIjIwMjItMTEtMjgiKQogICAgaWYgZGF0YToKICAgICAgICByLmFkZF9oZWFkZXIoIkNvbnRlbnQtVHlwZSIsICJhcHBsaWNhdGlvbi9qc29uIikKICAgIHRyeToKICAgICAgICB3aXRoIHVybGxpYi5yZXF1ZXN0LnVybG9wZW4ociwgdGltZW91dD0zMCkgYXMgcmVzcDoKICAgICAgICAgICAgcmF3ID0gcmVzcC5yZWFkKCkuZGVjb2RlKCJ1dGYtOCIsICJyZXBsYWNlIikKICAgICAgICAgICAgcmV0dXJuIHJlc3Auc3RhdHVzLCAoanNvbi5sb2FkcyhyYXcpIGlmIHJhdy5zdHJpcCgpIGVsc2Uge30pCiAgICBleGNlcHQgdXJsbGliLmVycm9yLkhUVFBFcnJvciBhcyBlOgogICAgICAgIHJhdyA9IGUucmVhZCgpLmRlY29kZSgidXRmLTgiLCAicmVwbGFjZSIpCiAgICAgICAgdHJ5OgogICAgICAgICAgICByZXR1cm4gZS5jb2RlLCBqc29uLmxvYWRzKHJhdykKICAgICAgICBleGNlcHQgRXhjZXB0aW9uOgogICAgICAgICAgICByZXR1cm4gZS5jb2RlLCB7Im1lc3NhZ2UiOiByYXdbOjQwMF19CiAgICBleGNlcHQgRXhjZXB0aW9uIGFzIGU6ICAjIG5vcWE6IEJMRTAwMQogICAgICAgIHJldHVybiAtMSwgeyJtZXNzYWdlIjogZiJ7dHlwZShlKS5fX25hbWVfX306IHtlfSJ9CgoKZGVmIHNob3codGFnOiBzdHIsIHN0YXR1czogaW50LCBvYmosIHBpY2s9Tm9uZSk6CiAgICBpZiBzdGF0dXMgPT0gMjAwOgogICAgICAgIHByaW50KGYiW3t0YWd9XSBIVFRQIHtzdGF0dXN9IE9LICIgKyAocGljayhvYmopIGlmIHBpY2sgZWxzZSAiIikpCiAgICBlbHNlOgogICAgICAgIG1zZyA9IG9iai5nZXQoIm1lc3NhZ2UiKSBpZiBpc2luc3RhbmNlKG9iaiwgZGljdCkgZWxzZSBvYmoKICAgICAgICBwcmludChmIlt7dGFnfV0gSFRUUCB7c3RhdHVzfSAge21zZ30iKQogICAgICAgIGlmIGlzaW5zdGFuY2Uob2JqLCBkaWN0KSBhbmQgb2JqLmdldCgiZXJyb3JzIik6CiAgICAgICAgICAgIGZvciBlciBpbiBvYmpbImVycm9ycyJdOgogICAgICAgICAgICAgICAgcHJpbnQoZiIgICAgICAgIGVycm9yczoge2pzb24uZHVtcHMoZXIsIGVuc3VyZV9hc2NpaT1GYWxzZSl9IikKCgpkZWYgbWFpbigpOgogICAgYXAgPSBhcmdwYXJzZS5Bcmd1bWVudFBhcnNlcigpCiAgICBhcC5hZGRfYXJndW1lbnQoIi0tb3duZXIiLCBkZWZhdWx0PSJvZ3R5aWsiKQogICAgYXAuYWRkX2FyZ3VtZW50KCItLXJlcG8iLCBkZWZhdWx0PSJ1cy1hbGwtc2Nhbm5lciIpCiAgICBhcC5hZGRfYXJndW1lbnQoIi0tcmVmIiwgZGVmYXVsdD0ibWFpbiIpCiAgICBhcC5hZGRfYXJndW1lbnQoIi0td2YiLCBkZWZhdWx0PSJzY2FuLnltbCIpCiAgICBhcC5hZGRfYXJndW1lbnQoIi0tZGlzcGF0Y2giLCBhY3Rpb249InN0b3JlX3RydWUiKQogICAgYXAuYWRkX2FyZ3VtZW50KCItLWJhcmUiLCBhY3Rpb249InN0b3JlX3RydWUiLCBoZWxwPSJkaXNwYXRjaCDkuI3luLYgaW5wdXRz77yM5YWo55SoIHdvcmtmbG93IOmgkOioreWAvCIpCiAgICBhcC5hZGRfYXJndW1lbnQoIi0tcnVuLW1vZGUiLCBkZWZhdWx0PSJmdWxsIikKICAgIGFwLmFkZF9hcmd1bWVudCgiLS1zaGFyZHMiLCB0eXBlPWludCwgZGVmYXVsdD00KQogICAgYSA9IGFwLnBhcnNlX2FyZ3MoKQogICAgdG9rID0gb3MuZW52aXJvbi5nZXQoIkdIX1BBVCIpIG9yIG9zLmVudmlyb24uZ2V0KCJHSF9UT0tFTiIpIG9yICIiCiAgICBpZiBub3QgdG9rOgogICAgICAgIHByaW50KCLorablkYrvvJrmspLlgbXmuKzliLAgJGVudjpHSF9QQVTvvIzmlLnku6XljL/lkI3llK/oroDot5HvvIjnp4HlgInmnIMgNDA077yM5Y+q6amX6IWz5pys5pys6Lqr5Y+v55So77yJXG4iKQogICAgbywgciwgd2YsIHJlZiA9IGEub3duZXIsIGEucmVwbywgYS53ZiwgYS5yZWYKICAgIHByaW50KGYi55uu5qiZIHtvfS97cn0gIGRpc3BhdGNoIHJlZj17cmVmfSAgd29ya2Zsb3c9e3dmfVxuIikKCiAgICBzdCwgcmVwbyA9IHJlcSgiR0VUIiwgZiIvcmVwb3Mve299L3tyfSIsIHRvaykKICAgIHNob3coIjEg5YCJ5bqr5a2Y5ZyoL+WPr+imiyIsIHN0LCByZXBvLCBsYW1iZGEgeDogKGYicHJpdmF0ZT17eC5nZXQoJ3ByaXZhdGUnKX0gIgogICAgICAgICBmImRlZmF1bHRfYnJhbmNoPXt4LmdldCgnZGVmYXVsdF9icmFuY2gnKX0gaGFzX3BhZ2VzPXt4LmdldCgnaGFzX3BhZ2VzJyl9IikpCgogICAgc3QsIGJyID0gcmVxKCJHRVQiLCBmIi9yZXBvcy97b30ve3J9L2JyYW5jaGVzP3Blcl9wYWdlPTEwMCIsIHRvaykKICAgIHNob3coIjIg5YiG5pSv5riF5ZauIiwgc3QsIGJyLCBsYW1iZGEgeDogImJyYW5jaGVzPSIgKyAiLCIuam9pbihiWyJuYW1lIl0gZm9yIGIgaW4geCkpCgogICAgc3QsIGNmID0gcmVxKCJHRVQiLCBmIi9yZXBvcy97b30ve3J9L2NvbnRlbnRzLy5naXRodWIvd29ya2Zsb3dzL3t3Zn0/cmVmPXtyZWZ9IiwgdG9rKQogICAgaWYgc3QgPT0gMjAwOgogICAgICAgIHR4dCA9IGJhc2U2NC5iNjRkZWNvZGUoY2ZbImNvbnRlbnQiXSkuZGVjb2RlKCJ1dGYtOCIsICJyZXBsYWNlIikKICAgICAgICBsaW5lID0gbmV4dCgobC5zdHJpcCgpIGZvciBsIGluIHR4dC5zcGxpdGxpbmVzKCkgaWYgInBhZ2UiIGluIGwgYW5kICJ1cmwiIGluIGwubG93ZXIoKSksICI/IikKICAgICAgICBzaGEgPSBjZi5nZXQoInNoYSIsICIiKQogICAgICAgIHByaW50KGYiWzMge3JlZn0g5LiK55qEIHt3Zn1dIOWtmOWcqO+8jGNvbW1pdCBzaGE9e3NoYX1cbiAgICAgICAg6Zec6Y216KGMOiB7bGluZX0iKQogICAgICAgIGlmICJwYWdlLXVybCIgaW4gdHh0OgogICAgICAgICAgICBwcmludCgiICAgICAgICDihpEg6YCZ5piv6IiK55qE5aOe5a+r5rOV77yI6YCj5a2X6Jmf5pyD6KKr55W25oiQ5rib6Jmf77yJ77yM5Luj6KGo5L+u5q2j5rKS6YCy5Yiw6YCZ5YCL5YiG5pSvIikKICAgIGVsc2U6CiAgICAgICAgc2hvdyhmIjMge3JlZn0g5LiK55qEIHt3Zn0iLCBzdCwgY2YpCgogICAgc3QsIGNtID0gcmVxKCJHRVQiLCBmIi9yZXBvcy97b30ve3J9L2NvbW1pdHM/c2hhPXtyZWZ9JnBlcl9wYWdlPTMiLCB0b2spCiAgICBzaG93KCI0IOipsuWIhuaUr+acgOi/kSBjb21taXQiLCBzdCwgY20sIGxhbWJkYSB4OiAiIHwgIi5qb2luKGYie2NbJ3NoYSddWzo3XX0ge2NbJ2NvbW1pdCddWydtZXNzYWdlJ10uc3BsaXRsaW5lcygpWzBdfSIgZm9yIGMgaW4geCkpCgogICAgc3QsIHBlcm0gPSByZXEoIkdFVCIsIGYiL3JlcG9zL3tvfS97cn0vYWN0aW9ucy9wZXJtaXNzaW9ucyIsIHRvaykKICAgIHNob3coIjUgQWN0aW9ucyDmmK/lkKblhYHoqLEiLCBzdCwgcGVybSwgbGFtYmRhIHg6IGYiZW5hYmxlZD17eC5nZXQoJ2VuYWJsZWQnKX0gYWxsb3dlZD17eC5nZXQoJ2FsbG93ZWRfYWN0aW9ucycpfSBzaGFfcGlubmVkPXt4LmdldCgnc2hhX3Bpbm5lZF9yZXBvc2l0b3J5Jyl9IikKCiAgICBzdCwgd2ZzID0gcmVxKCJHRVQiLCBmIi9yZXBvcy97b30ve3J9L2FjdGlvbnMvd29ya2Zsb3dzIiwgdG9rKQogICAgc2hvdygiNiB3b3JrZmxvdyDoqLvlhorni4DmhYsiLCBzdCwgd2ZzLCBsYW1iZGEgeDogIiB8ICIuam9pbigKICAgICAgICBmInt3WydwYXRoJ119IHN0YXRlPXt3WydzdGF0ZSddfSAiIGZvciB3IGluIHguZ2V0KCJ3b3JrZmxvd3MiLCBbXSkpKQoKICAgIHN0LCBydW5zID0gcmVxKCJHRVQiLCBmIi9yZXBvcy97b30ve3J9L2FjdGlvbnMvcnVucz9wZXJfcGFnZT0zIiwgdG9rKQogICAgc2hvdygiNyDmnIDov5EgcnVuIiwgc3QsIHJ1bnMsIGxhbWJkYSB4OiBmInRvdGFsPXt4LmdldCgndG90YWxfY291bnQnKX0gIiArICIgfCAiLmpvaW4oCiAgICAgICAgZiJ7d1snbmFtZSddfSN7d1sncnVuX251bWJlciddfSB7d1snc3RhdHVzJ119L3t3LmdldCgnY29uY2x1c2lvbicpfSBoZWFkPXt3WydoZWFkX2JyYW5jaCddfSIKICAgICAgICBmb3IgdyBpbiB4LmdldCgid29ya2Zsb3dfcnVucyIsIFtdKSkpCgogICAgc3QsIGJpbGwgPSByZXEoIkdFVCIsICIvdXNlci9zZXR0aW5ncy9iaWxsaW5nL2FjdGlvbnMiLCB0b2spCiAgICBzaG93KCI4IOWFjeiyu+aWueahiOeahCBBY3Rpb25zIOWIhumQmOaVuCIsIHN0LCBiaWxsLCBsYW1iZGEgeDogZiJ1c2VkPXt4LmdldCgndG90YWwnKX0gLyBpbmNsdWRlZD17eC5nZXQoJ2luY2x1ZGVkJyl977yMIgogICAgICAgICBmIm1heD17eC5nZXQoJ21heF9jb25jdXJyZW50X2pvYnMnKX0iKQogICAgaWYgc3QgIT0gMjAwOgogICAgICAgIHN0LCBiaWxsMiA9IHJlcSgiR0VUIiwgIi91c2Vycy8iICsgbyArICIvc2V0dGluZ3MvYmlsbGluZy9hY3Rpb25zIiwgdG9rKQogICAgICAgIHNob3coIjhiIOWQjOS4iu+8iOS7luW4s+iZn++8iSIsIHN0LCBiaWxsMiwgbGFtYmRhIHg6IGYidXNlZD17eC5nZXQoJ3RvdGFsJyl9IC8gaW5jbHVkZWQ9e3guZ2V0KCdpbmNsdWRlZCcpfSIpCgogICAgZGlzcCA9IE5vbmUKICAgIGlmIGEuZGlzcGF0Y2g6CiAgICAgICAgYm9keSA9IHsicmVmIjogcmVmfQogICAgICAgIGlmIG5vdCBhLmJhcmU6CiAgICAgICAgICAgIGJvZHlbImlucHV0cyJdID0geyJydW5fbW9kZSI6IGEucnVuX21vZGUsICJ1bml2ZXJzZV9zaGFyZHMiOiBhLnNoYXJkcywKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIndvcmtlcl9jb25jdXJyZW5jeSI6IDMsICJzdGFnZTJfcGVyaW9kIjogIjJ5IiwKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgInBvc3RfZGlzY29yZCI6IEZhbHNlfQogICAgICAgIHN0LCByZXMgPSByZXEoIlBPU1QiLCBmIi9yZXBvcy97b30ve3J9L2FjdGlvbnMvd29ya2Zsb3dzL3t3Zn0vZGlzcGF0Y2hlcyIsIHRvaywgYm9keSkKICAgICAgICBzaG93KGYiOSDlr6bpmpsgZGlzcGF0Y2jvvIh7J+S4jeW4tiBpbnB1dHMnIGlmIGEuYmFyZSBlbHNlIGEucnVuX21vZGUgKyBmJ8OXe2Euc2hhcmRzfSBzaGFyZHMnfe+8iSIsIHN0LCByZXMpCiAgICAgICAgZGlzcCA9IHN0CiAgICAgICAgaWYgc3QgaW4gKDIwMCwgMjA0KToKICAgICAgICAgICAgcHJpbnQoIiAgIOKGkiBkaXNwYXRjaCDlt7LooqvmjqXlj5fvvIznrYkgNeKAkzIwIOenkuW+jOmHjei3keacrOiFs+acrOesrCA3IOmgheWwseacg+eci+WIsCBydW4iKQogICAgcmV0dXJuIDAgaWYgZGlzcCBpbiAoMjAwLCAyMDQpIG9yIGRpc3AgaXMgTm9uZSBlbHNlIDEKCgppZiBfX25hbWVfXyA9PSAiX19tYWluX18iOgogICAgcmFpc2UgU3lzdGVtRXhpdChtYWluKCkpCg==
+"""gh_diag — 對 GitHub 倉庫做只讀診斷 + 一次真正的 dispatch，把 GitHub 的原始錯誤訊息打出來。
+
+Actions UI 的「Workflow could not be run」是套殼訊息，REST API 會回實際原因
+（workflow 檔無效 / 分支上沒有該 workflow / Actions 被關 / 分鐘數用完 / 權限不足）。
+
+用法（PowerShell，先設好 token，不要貼到對話裡）：
+    $env:GH_PAT = "github_pat_..."
+    python tools/gh_diag.py                 # 倉庫預設 ogtyik/us-all-scanner
+    python tools/gh_diag.py --owner ogtyik --repo us-all-scanner --ref main --dispatch
+
+--dispatch 才會真的打一次 POST（成功的話 run 會開始跑）；不帶 --dispatch 全部唯讀。
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+API = "https://api.github.com"
+
+
+def req(method: str, path: str, tok: str, body=None):
+    url = path if path.startswith("http") else API + path
+    data = json.dumps(body).encode() if body is not None else None
+    r = urllib.request.Request(url, data=data, method=method)
+    if tok:
+        r.add_header("Authorization", f"Bearer {tok}")
+    r.add_header("Accept", "application/vnd.github+json")
+    r.add_header("X-GitHub-Api-Version", "2022-11-28")
+    if data:
+        r.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(r, timeout=30) as resp:
+            raw = resp.read().decode("utf-8", "replace")
+            return resp.status, (json.loads(raw) if raw.strip() else {})
+    except urllib.error.HTTPError as e:
+        raw = e.read().decode("utf-8", "replace")
+        try:
+            return e.code, json.loads(raw)
+        except Exception:
+            return e.code, {"message": raw[:400]}
+    except Exception as e:  # noqa: BLE001
+        return -1, {"message": f"{type(e).__name__}: {e}"}
+
+
+def show(tag: str, status: int, obj, pick=None):
+    if status == 200:
+        print(f"[{tag}] HTTP {status} OK " + (pick(obj) if pick else ""))
+    else:
+        msg = obj.get("message") if isinstance(obj, dict) else obj
+        print(f"[{tag}] HTTP {status}  {msg}")
+        if isinstance(obj, dict) and obj.get("errors"):
+            for er in obj["errors"]:
+                print(f"        errors: {json.dumps(er, ensure_ascii=False)}")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--owner", default="ogtyik")
+    ap.add_argument("--repo", default="us-all-scanner")
+    ap.add_argument("--ref", default="main")
+    ap.add_argument("--wf", default="scan.yml")
+    ap.add_argument("--dispatch", action="store_true")
+    ap.add_argument("--bare", action="store_true", help="dispatch 不帶 inputs，全用 workflow 預設值")
+    ap.add_argument("--run-mode", default="full")
+    ap.add_argument("--shards", type=int, default=4)
+    a = ap.parse_args()
+    tok = os.environ.get("GH_PAT") or os.environ.get("GH_TOKEN") or ""
+    if not tok:
+        print("警告：沒偵測到 $env:GH_PAT，改以匿名唯讀跑（私倉會 404，只驗腳本本身可用）\n")
+    o, r, wf, ref = a.owner, a.repo, a.wf, a.ref
+    print(f"目標 {o}/{r}  dispatch ref={ref}  workflow={wf}\n")
+
+    st, repo = req("GET", f"/repos/{o}/{r}", tok)
+    show("1 倉庫存在/可見", st, repo, lambda x: (f"private={x.get('private')} "
+         f"default_branch={x.get('default_branch')} has_pages={x.get('has_pages')}"))
+
+    st, br = req("GET", f"/repos/{o}/{r}/branches?per_page=100", tok)
+    show("2 分支清單", st, br, lambda x: "branches=" + ",".join(b["name"] for b in x))
+
+    st, cf = req("GET", f"/repos/{o}/{r}/contents/.github/workflows/{wf}?ref={ref}", tok)
+    if st == 200:
+        txt = base64.b64decode(cf["content"]).decode("utf-8", "replace")
+        line = next((l.strip() for l in txt.splitlines() if "page" in l and "url" in l.lower()), "?")
+        sha = cf.get("sha", "")
+        print(f"[3 {ref} 上的 {wf}] 存在，commit sha={sha}\n        關鍵行: {line}")
+        if "page-url" in txt:
+            print("        ↑ 這是舊的壞寫法（連字號會被當成減號），代表修正沒進到這個分支")
+    else:
+        show(f"3 {ref} 上的 {wf}", st, cf)
+
+    st, cm = req("GET", f"/repos/{o}/{r}/commits?sha={ref}&per_page=3", tok)
+    show("4 該分支最近 commit", st, cm, lambda x: " | ".join(f"{c['sha'][:7]} {c['commit']['message'].splitlines()[0]}" for c in x))
+
+    st, perm = req("GET", f"/repos/{o}/{r}/actions/permissions", tok)
+    show("5 Actions 是否允許", st, perm, lambda x: f"enabled={x.get('enabled')} allowed={x.get('allowed_actions')} sha_pinned={x.get('sha_pinned_repository')}")
+
+    st, wfs = req("GET", f"/repos/{o}/{r}/actions/workflows", tok)
+    show("6 workflow 註冊狀態", st, wfs, lambda x: " | ".join(
+        f"{w['path']} state={w['state']} " for w in x.get("workflows", [])))
+
+    st, runs = req("GET", f"/repos/{o}/{r}/actions/runs?per_page=3", tok)
+    show("7 最近 run", st, runs, lambda x: f"total={x.get('total_count')} " + " | ".join(
+        f"{w['name']}#{w['run_number']} {w['status']}/{w.get('conclusion')} head={w['head_branch']}"
+        for w in x.get("workflow_runs", [])))
+
+    st, bill = req("GET", "/user/settings/billing/actions", tok)
+    show("8 免費方案的 Actions 分鐘數", st, bill, lambda x: f"used={x.get('total')} / included={x.get('included')}，"
+         f"max={x.get('max_concurrent_jobs')}")
+    if st != 200:
+        st, bill2 = req("GET", "/users/" + o + "/settings/billing/actions", tok)
+        show("8b 同上（他帳號）", st, bill2, lambda x: f"used={x.get('total')} / included={x.get('included')}")
+
+    disp = None
+    if a.dispatch:
+        body = {"ref": ref}
+        if not a.bare:
+            body["inputs"] = {"run_mode": a.run_mode, "universe_shards": a.shards,
+                              "worker_concurrency": 3, "stage2_period": "2y",
+                              "post_discord": False}
+        st, res = req("POST", f"/repos/{o}/{r}/actions/workflows/{wf}/dispatches", tok, body)
+        show(f"9 實際 dispatch（{'不帶 inputs' if a.bare else a.run_mode + f'×{a.shards} shards'}）", st, res)
+        disp = st
+        if st in (200, 204):
+            print("   → dispatch 已被接受，等 5–20 秒後重跑本腳本第 7 項就會看到 run")
+    return 0 if disp in (200, 204) or disp is None else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,1 +1,190 @@
-IyA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KIyDnvo7ogqEgVkNQICsg5p2v5p+E5o6D5o+P5Zmo5Y+D5pW46YWN572u77yI5qW15bqm5pS+5a+s54mI77yJCiMg55Kw5aKD6K6K6YeP5Y+v6KaG6JOL5pys5paH5Lu25Lit55qE5Lu75L2V5YC877yI6K6K6YeP5ZCN6KaL6Ki76YeL77yJCiMgPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09CgojIC0tLS0tLS0tLS0g6Lao5Yui6YGO5r++IC0tLS0tLS0tLS0KdHJlbmRfZmlsdGVyOgogICMg5YO55qC855u45bCN5pa8IDUyIOmAsemrmOm7nueahOacgOWwj+avlOS+i++8iOioreeCuiAwIOihqOekuuS4jemZkOWItu+8iQogICMg55Kw5aKD6K6K6YePOiBIRVJNRVNfVkNQX01JTl9QUklDRV9UT19ZRUFSX0hJR0hfUENUCiAgbWluX3ByaWNlX3RvX3llYXJfaGlnaF9wY3Q6IDAuMAoKIyAtLS0tLS0tLS0tIFZDUCDlvaLmhYvmoLjlv4Plj4PmlbggLS0tLS0tLS0tLQp2Y3A6CiAgIyDlsIvmib7lg7nmoLzpq5jpu57nmoTlm57nnIvlpKnmlbgKICBwcmljZV9oaWdoX2xvb2tiYWNrOiAxMjAKICAjIOaUtue4ruW9ouaFi+WIhuaekOeahOWbnueci+WkqeaVuAogIGNvbnRyYWN0aW9uX2xvb2tiYWNrOiA4MAogICMg6KiI566XIHBpdm9077yI5pSv6bue77yJ5pmC5Y+D6ICD55qE56qX5Y+j5aSn5bCPCiAgcGl2b3Rfd2luZG93OiAxNQogICMg5pyA5b6MIE4g5qC5IEsg57ea6KaB5rGC5pS255uk57eK5a+G5pS257iuCiAgbGFzdF90aWdodF93aW5kb3c6IDEwCgogICMg5p2v5p+E55u46Zec77yI5Lmf55So5pa8IFZDUCDlhbHnlKjpgo/ovK/vvIkKICBjdXBfbG9va2JhY2s6IDE4MAogIGN1cF9taW5fYmFyczogMzAKICBoYW5kbGVfbWluX2JhcnM6IDE0CiAgaGFuZGxlX21heF9iYXJzOiA2MAoKICAjIC0tLS0tLS0tLS0g5Zue5pKk5Y+D5pW477yI5qW15bqm5pS+5a+s77ya5Y+q6KaB5b6M5rOiIDwg5YmN5rOi5Y2z5Y+v77yJIC0tLS0tLS0tLS0KICAjIOWWruasoeWbnuaSpOacgOWwj+W5heW6pu+8iDMl77yJCiAgbWluX2RyYXdkb3duOiAwLjAzCiAgIyDllq7mrKHlm57mkqTmnIDlpKfluYXluqbvvIgzNSXvvIkKICBtYXhfZHJhd2Rvd246IDAuMzUKCiAgIyDlm57mkqTpgZ7muJvlm6DlrZDvvJroqK3ngrogMS4w77yMb2Zmc2V0IOiorSAw77yM5Y+q6KaB5b6M5rOiIDwg5YmN5rOi5Y2z5Y+vCiAgZHJhd2Rvd25fZGVjcmVhc2VfZmFjdG9yOiAxLjAKICBkcmF3ZG93bl9kZWNyZWFzZV9vZmZzZXQ6IDAuMAoKICAjIOS9jum7nuWuueW/jeW6pu+8muioreeCuiAxLjDvvIzlhYHoqLHkvY7pu57lubPpvYrmiJbnlaXlvq7kuIvmjqIKICBsb3dfcHJpY2VfdG9sZXJhbmNlOiAxLjAKCiAgIyDlhanmrKHlm57mkqTkvY7pu57kuYvplpPnmoTmnIDlsI/plpPpmpTvvIjkuqTmmJPml6XvvIkKICBtaW5fYmFyc19iZXR3ZWVuX2xvd3M6IDUKCiAgIyDmnIDlsJHlm57mkqTmrKHmlbgKICBtaW5fcHVsbGJhY2tzOiAyCiAgIyDmnIDlpJrlm57mkqTmrKHmlbjvvIjnlKjmlrzmkJzntKLluo/liJfvvIkKICBtYXhfcHVsbGJhY2tzOiA0CgogICMg5pyA5b6M5LiA5YCL5L2O6bue6Led6Zui55W25YmN5pel5pyf55qE5pyA5aSn5aSp5pW4CiAgbGFzdF9sb3dfcmVjZW5jeTogMzAKCiAgIyDmnIDov5EgMTAg5pel5YO55qC85Y2A6ZaT5oyv5bmF5pyA5aSn55m+5YiG5q+U77yI5qW15bqm5pS+5a+s77yJCiAgdGlnaHRfcmFuZ2VfbWF4X3BjdDogMjAuMAoKICAjIOacgOW+jOS9jum7nuacgOWwj+aIkOS6pOmhje+8iOWPr+mFjee9ru+8jOmgkOiorSAxMDAwIOiQrO+8iQogIGxhc3RfbG93X21pbl9kb2xsYXJfdm9sdW1lOiAxMDAwMDAwMAoKIyAtLS0tLS0tLS0tIOi/keeqgeegtCAvIOeqgeegtOeql+WPo++8iOalteW6puaUvuWvrO+8iSAtLS0tLS0tLS0tCm5lYXJfcGl2b3Q6CiAgIyDot53pm6IgcGl2b3TvvIjmlK/pu57vvInnmoTlg7nmoLznr4TlnI3vvIgtMzAlIH4gKzUl77yJCiAgd2luZG93X21pbl9wY3Q6IC0zMC4wCiAgd2luZG93X21heF9wY3Q6IDUuMAoKIyAtLS0tLS0tLS0tIOaIkOS6pOmHj+WPg+aVuO+8iOaUueeCuuWKoOWIhumghe+8jOmWvuWAvOiorealteWvrOmshu+8iSAtLS0tLS0tLS0tCnZvbHVtZToKICAjIOe4rumHj+mWvuWAvO+8muioreeCuiAxLjDvvIjlub7kuY7kuI3op7jnmbznoazmgKfpgY7mv77vvIzpnaDoqZXliIbliqDliIbvvIkKICBkcnlfdGhyZXNob2xkOiAxLjAKICAjIOeqgeegtOaUvumHj+WAjeaVuO+8muioreeCuiAwLjXvvIjmpbXkvY7ploDmqrvvvIzpnaDoqZXliIbliqDliIbvvIkKICBicmVha291dF92b2xfbXVsdGlwbGllcjogMC41CiAgIyDmlLbnuK7ph4/liKTmlrfvvIjnlKjmlrzliqDliIbvvIkKICBzaHJpbmtfdGhyZXNob2xkOiAxLjAKCiMgLS0tLS0tLS0tLSDntZDmp4sgLyDotqjli6Lnt5rlj4PmlbggLS0tLS0tLS0tLQpzdHJ1Y3R1cmU6CiAgc2hvcnRfdHJlbmRfbG9va2JhY2s6IDMwCiAgbG9uZ190cmVuZF9sb29rYmFjazogOTAKICBzd2luZ193aW5kb3c6IDMKICBtaW5fYmFyc19iZXR3ZWVuX3N3aW5nczogNQogIGxvbmdfdGVybV90cmVuZF9ib251czogNS4wCgojIC0tLS0tLS0tLS0g5paQ5rOi6YKj5aWRIDAuNjE4IOebuOmXnCAtLS0tLS0tLS0tCmZpYm9uYWNjaToKICBtYXhfcmVjbGFpbV9kYXlzOiA1CiAgcmVjbGFpbV9jbG9zZV9hYm92ZTogdHJ1ZQogIHJlY2xhaW1fZ2FwX29rOiB0cnVlCiAgdG91Y2hfdG9sZXJhbmNlX3BjdDogMC4wMTUKCiMgLS0tLS0tLS0tLSDnorroqo3ml6XvvIjooJ/nh63os6rph4/vvInlj4PmlbggLS0tLS0tLS0tLQpjb25maXJtYXRpb246CiAgbWluX2JvZHlfc2hyaW5rX3BjdDogMC44NQogIG1pbl90cl9zaHJpbmtfcGN0OiAwLjkwCiAgdm9sX3Nocmlua190aHJlc2hvbGQ6IDEuMAoKIyAtLS0tLS0tLS0tIOipleWIhuasiumHje+8iOWKoOW8t+WKoOWIhumgheasiumHje+8iSAtLS0tLS0tLS0tCnNjb3Jpbmc6CiAgdmNwOgogICAgYmFzZV9zY29yZTogNTAuMAogICAgcGVyX2NvbnRyYWN0aW9uOiA4LjAKICAgIGRpc3RhbmNlX3dlaWdodDogMi4wCiAgICB0aWdodF9yYW5nZV93ZWlnaHQ6IDAuOAogICAgdHJlbmRfc3RyZW5ndGhfd2VpZ2h0OiAwLjYKICAgIHZvbHVtZV9kcnlfYm9udXM6IDEyLjAKICAgIGJyZWFrb3V0X3ZvbF9ib251czogMTIuMAogICAgYnJlYWtvdXRfdG9kYXlfYm9udXM6IDguMAogICAgc3Ryb25nX2NvbnRyYWN0aW9uX2JvbnVzOiAxMC4wCiAgICAjIOaWsOWinuWKoOWIhumghe+8iOmcgOS7o+eivOmFjeWQiO+8iQogICAgYXRyX2NvbnRyYWN0aW9uX2JvbnVzOiA4LjAKICAgIGhpZ2hzX2NvbnZlcmdlbmNlX2JvbnVzOiA4LjAKICAgIHRyZW5kX3N0cnVjdHVyZV9ib251czogMTAuMAoKICBjdXBfaGFuZGxlOgogICAgYmFzZV9zY29yZTogNTYuMAogICAgZGlzdGFuY2Vfd2VpZ2h0OiAyLjAKICAgIGN1cF9kZXB0aF93ZWlnaHQ6IDMwLjAKICAgIGhhbmRsZV9kZXB0aF93ZWlnaHQ6IDgwLjAKICAgIHRyZW5kX3N0cmVuZ3RoX3dlaWdodDogMC42CiAgICB2b2x1bWVfZHJ5X2JvbnVzOiAxMC4wCiAgICBicmVha291dF92b2xfYm9udXM6IDEyLjAKICAgIGJyZWFrb3V0X3RvZGF5X2JvbnVzOiA4LjAKICAgIGhhbmRsZV9kYXlzX2JvbnVzOiA1LjAKICAgICMg5paw5aKe5Yqg5YiG6aCF77yI6ZyA5Luj56K86YWN5ZCI77yJCiAgICBhdHJfY29udHJhY3Rpb25fYm9udXM6IDguMAogICAgaGlnaHNfY29udmVyZ2VuY2VfYm9udXM6IDguMAogICAgdHJlbmRfc3RydWN0dXJlX2JvbnVzOiAxMC4wCgojIC0tLS0tLS0tLS0g5YuV5oWL6Kq/5pW077yI5Z+65pa8IEFUUu+8iSAtLS0tLS0tLS0tCmR5bmFtaWNfYWRqdXN0bWVudDoKICBlbmFibGVkOiB0cnVlCiAgYXRyX3BlcmlvZDogMTQKICBoaWdoX3ZvbGF0aWxpdHlfcGVyY2VudGlsZTogODAKICBsb3dfdm9sYXRpbGl0eV9wZXJjZW50aWxlOiAyMAoKIyDmna/mn4TlvaLmhYvlsIjnlKjlj4PmlbjvvIjmpbXluqbmlL7lr6zvvIkgLS0tLS0tLS0tLQpjdXBfaGFuZGxlOgogICMg5p+E5L2O5pa85p2v6Lqr5Lit57ea55qE5omj5YiG77yI5rib6LyV5oey572w77yJCiAgaGFuZGxlX2JlbG93X21pZGxpbmVfcGVuYWx0eTogLTEuMAogICMg5bem5Y+z5p2v5rK/5bCN6b2K55qE5pyA5bCPL+acgOWkp+avlOS+i++8iOWPs+adr+ayv+S4jeW+l+mrmOaWvOW3puadr+ayvyAxJe+8iQogIHJpbV9hbGlnbm1lbnRfbWluOiAwLjcwCiAgcmltX2FsaWdubWVudF9tYXg6IDEuMDEKICAjIOadr+i6q+a3seW6puevhOWcje+8iOaUvuWvrO+8iQogIGN1cF9kZXB0aF9taW46IDAuMDgKICBjdXBfZGVwdGhfbWF4OiAwLjUwCiAgIyDmn4Tmt7Hluqbnr4TlnI3vvIjmpbXluqbmlL7lr6zvvIkKICBoYW5kbGVfZGVwdGhfbWluOiAwLjAxCiAgaGFuZGxlX2RlcHRoX21heDogMC4zMAogICMg5p+E55u45bCN5pa85p2v6Lqr5Lit57ea55qE5pyA5aSn6auY5bqm5q+U5L6L77yI5pS+5a+s77yJCiAgaGFuZGxlX21heF9oZWlnaHRfcGN0OiAwLjIwCiAgIyDmmK/lkKblhYHoqLHmn4Tot4znoLTmna/ouqvkuK3nt5rvvIjmlLnngrogZmFsc2XvvIzmlLnnlKggMC42MTgg5paQ5rOi6YKj5aWR6ZmQ5Yi277yJCiAgaGFuZGxlX2FsbG93X2JlbG93X21pZGxpbmU6IGZhbHNlCiAgIyDmn4TkuI3lvpfot4znoLTmna/ouqsgMC42MTgg5paQ5rOi6YKj5aWR5Zue5pKk5L2NCiAgaGFuZGxlX21heF9maWJfcmV0cmFjZW1lbnQ6IDAuNjE4CgojIC0tLS0tLS0tLS0g5pW45pOa542y5Y+WIC0tLS0tLS0tLS0KZGF0YV9mZXRjaDoKICBzdGFnZTFfcGVyaW9kOiAiMjBkIgogIHN0YWdlMl9wZXJpb2Q6ICIxMG1vIgogIHN0YWdlMV9iYXRjaDogOTAKICBzdGFnZTJfYmF0Y2g6IDEwMAogIGRvd25sb2FkX3RpbWVvdXQ6IDMwCiAgbWF4X3JldHJpZXM6IDMKICByZXRyeV9kZWxheTogNS4wCiAgbmFzZGFxX2NhY2hlX2hvdXJzOiAyNAoKIyAtLS0tLS0tLS0tIOS4puihjOiZleeQhiAtLS0tLS0tLS0tCnBhcmFsbGVsOgogIHN0YWdlMV9iYXRjaF9zaXplOiA5MAogIHN0YWdlMl9iYXRjaF9zaXplOiAxMDAKICBtYXhfd29ya2VyczogOAogIHVuaXZlcnNlX3NoYXJkX2NvdW50OiAxOAogIHdvcmtlcl9jb25jdXJyZW5jeTogNgoKIyAtLS0tLS0tLS0tIOi8uOWHuiAtLS0tLS0tLS0tCm91dHB1dDoKICB0b3BfbjogMjAKICBtYXJrZG93bl9mb3JtYXQ6IHRydWUKICBpbmNsdWRlX2xvZ2ljOiB0cnVlCiAgaW5jbHVkZV9yZWNlbnRfd2luZG93czogdHJ1ZQoKIyAtLS0tLS0tLS0tIOizqumHj+mBjua/vu+8iOmZjeS9jumWgOaqu+mFjeWQiOaUvuWvrOaineS7tu+8iSAtLS0tLS0tLS0tCnF1YWxpdHlfZmlsdGVyOgogIGVuYWJsZWQ6IHRydWUKICBtaW5fc2NvcmVfYnlfc3RhZ2U6CiAgICDliZvnqoHnoLQ6IDUwLjAKICAgIOi/keeqgeegtOm7njogNDAuMAogICAg5pW055CG5pyr56uvOiAzMC4wCiAgZGVmYXVsdF9taW5fc2NvcmU6IDM1LjAKCiMgLS0tLS0tLS0tLSDpoqjpmqrmj5DnpLrvvIjmlofmnKzvvIkgLS0tLS0tLS0tLQpyaXNrX2Rpc2NsYWltZXI6ICLpgJnmmK8gQUkg5o6D5o+P5Ye655qE5Y+D6ICD6LK36LOj6bue77yM5LiN5raJ5Y+K5oqV6LOH5bu66K2w77yM5YGa5aSaL+WBmuepuuaciemiqOmaquOAgiI=
+# ============================================================
+# 美股 VCP + 杯柄掃描器參數配置（極度放寬版）
+# 環境變量可覆蓋本文件中的任何值（變量名見註釋）
+# ============================================================
+
+# ---------- 趨勢過濾 ----------
+trend_filter:
+  # 價格相對於 52 週高點的最小比例（設為 0 表示不限制）
+  # 環境變量: HERMES_VCP_MIN_PRICE_TO_YEAR_HIGH_PCT
+  min_price_to_year_high_pct: 0.0
+
+# ---------- VCP 形態核心參數 ----------
+vcp:
+  # 尋找價格高點的回看天數
+  price_high_lookback: 120
+  # 收縮形態分析的回看天數
+  contraction_lookback: 80
+  # 計算 pivot（支點）時參考的窗口大小
+  pivot_window: 15
+  # 最後 N 根 K 線要求收盤緊密收縮
+  last_tight_window: 10
+
+  # 杯柄相關（也用於 VCP 共用邏輯）
+  cup_lookback: 180
+  cup_min_bars: 30
+  handle_min_bars: 14
+  handle_max_bars: 60
+
+  # ---------- 回撤參數（極度放寬：只要後波 < 前波即可） ----------
+  # 單次回撤最小幅度（3%）
+  min_drawdown: 0.03
+  # 單次回撤最大幅度（35%）
+  max_drawdown: 0.35
+
+  # 回撤遞減因子：設為 1.0，offset 設 0，只要後波 < 前波即可
+  drawdown_decrease_factor: 1.0
+  drawdown_decrease_offset: 0.0
+
+  # 低點容忍度：設為 1.0，允許低點平齊或略微下探
+  low_price_tolerance: 1.0
+
+  # 兩次回撤低點之間的最小間隔（交易日）
+  min_bars_between_lows: 5
+
+  # 最少回撤次數
+  min_pullbacks: 2
+  # 最多回撤次數（用於搜索序列）
+  max_pullbacks: 4
+
+  # 最後一個低點距離當前日期的最大天數
+  last_low_recency: 30
+
+  # 最近 10 日價格區間振幅最大百分比（極度放寬）
+  tight_range_max_pct: 20.0
+
+  # 最後低點最小成交額（可配置，預設 1000 萬）
+  last_low_min_dollar_volume: 10000000
+
+# ---------- 近突破 / 突破窗口（極度放寬） ----------
+near_pivot:
+  # 距離 pivot（支點）的價格範圍（-30% ~ +5%）
+  window_min_pct: -30.0
+  window_max_pct: 5.0
+
+# ---------- 成交量參數（改為加分項，閾值設極寬鬆） ----------
+volume:
+  # 縮量閾值：設為 1.0（幾乎不觸發硬性過濾，靠評分加分）
+  dry_threshold: 1.0
+  # 突破放量倍數：設為 0.5（極低門檻，靠評分加分）
+  breakout_vol_multiplier: 0.5
+  # 收縮量判斷（用於加分）
+  shrink_threshold: 1.0
+
+# ---------- 結構 / 趨勢線參數 ----------
+structure:
+  short_trend_lookback: 30
+  long_trend_lookback: 90
+  swing_window: 3
+  min_bars_between_swings: 5
+  long_term_trend_bonus: 5.0
+
+# ---------- 斐波那契 0.618 相關 ----------
+fibonacci:
+  max_reclaim_days: 5
+  reclaim_close_above: true
+  reclaim_gap_ok: true
+  touch_tolerance_pct: 0.015
+
+# ---------- 確認日（蠟燭質量）參數 ----------
+confirmation:
+  min_body_shrink_pct: 0.85
+  min_tr_shrink_pct: 0.90
+  vol_shrink_threshold: 1.0
+
+# ---------- 評分權重（加強加分項權重） ----------
+scoring:
+  vcp:
+    base_score: 50.0
+    per_contraction: 8.0
+    distance_weight: 2.0
+    tight_range_weight: 0.8
+    trend_strength_weight: 0.6
+    volume_dry_bonus: 12.0
+    breakout_vol_bonus: 12.0
+    breakout_today_bonus: 8.0
+    strong_contraction_bonus: 10.0
+    # 新增加分項（需代碼配合）
+    atr_contraction_bonus: 8.0
+    highs_convergence_bonus: 8.0
+    trend_structure_bonus: 10.0
+
+  cup_handle:
+    base_score: 56.0
+    distance_weight: 2.0
+    cup_depth_weight: 30.0
+    handle_depth_weight: 80.0
+    trend_strength_weight: 0.6
+    volume_dry_bonus: 10.0
+    breakout_vol_bonus: 12.0
+    breakout_today_bonus: 8.0
+    handle_days_bonus: 5.0
+    # 新增加分項（需代碼配合）
+    atr_contraction_bonus: 8.0
+    highs_convergence_bonus: 8.0
+    trend_structure_bonus: 10.0
+
+# ---------- 動態調整（基於 ATR） ----------
+dynamic_adjustment:
+  enabled: true
+  atr_period: 14
+  high_volatility_percentile: 80
+  low_volatility_percentile: 20
+
+# 杯柄形態專用參數（極度放寬） ----------
+cup_handle:
+  # 柄低於杯身中線的扣分（減輕懲罰）
+  handle_below_midline_penalty: -1.0
+  # 左右杯沿對齊的最小/最大比例（右杯沿不得高於左杯沿 1%）
+  rim_alignment_min: 0.70
+  rim_alignment_max: 1.01
+  # 杯身深度範圍（放寬）
+  cup_depth_min: 0.08
+  cup_depth_max: 0.50
+  # 柄深度範圍（極度放寬）
+  handle_depth_min: 0.01
+  handle_depth_max: 0.30
+  # 柄相對於杯身中線的最大高度比例（放寬）
+  handle_max_height_pct: 0.20
+  # 是否允許柄跌破杯身中線（改為 false，改用 0.618 斐波那契限制）
+  handle_allow_below_midline: false
+  # 柄不得跌破杯身 0.618 斐波那契回撤位
+  handle_max_fib_retracement: 0.618
+
+# ---------- 數據獲取 ----------
+data_fetch:
+  stage1_period: "20d"
+  stage2_period: "10mo"
+  stage1_batch: 90
+  stage2_batch: 100
+  download_timeout: 30
+  max_retries: 3
+  retry_delay: 5.0
+  nasdaq_cache_hours: 24
+
+# ---------- 並行處理 ----------
+parallel:
+  stage1_batch_size: 90
+  stage2_batch_size: 100
+  max_workers: 8
+  universe_shard_count: 18
+  worker_concurrency: 6
+
+# ---------- 輸出 ----------
+output:
+  top_n: 20
+  markdown_format: true
+  include_logic: true
+  include_recent_windows: true
+
+# ---------- 質量過濾（降低門檻配合放寬條件） ----------
+quality_filter:
+  enabled: true
+  min_score_by_stage:
+    剛突破: 50.0
+    近突破點: 40.0
+    整理末端: 30.0
+  default_min_score: 35.0
+
+# ---------- 風險提示（文本） ----------
+risk_disclaimer: "這是 AI 掃描出的參考買賣點，不涉及投資建議，做多/做空有風險。"

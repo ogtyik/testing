@@ -1,1 +1,127 @@
-IyB1cy1hbGwtc2Nhbm5lciDigJQg5Zub5ZCI5LiA576O6IKh5b2i5oWL5o6D5o+PICsgR2l0SHViIFBhZ2VzIOeci+advwojIOinuOeZvO+8muWDhSB3b3JrZmxvd19kaXNwYXRjaO+8iOWklumDqCBjcm9uam9iIOaJkyBHaXRIdWIgQVBJIOinuOeZvOWNs+WPr++8iQpuYW1lOiB1cy1hbGwtc2Nhbm5lcgoKb246CiAgd29ya2Zsb3dfZGlzcGF0Y2g6CiAgICBpbnB1dHM6CiAgICAgIHJ1bl9tb2RlOgogICAgICAgIGRlc2NyaXB0aW9uOiAiZnVsbCA9IOWFqOiCoeelqOaxoO+8m3Ntb2tlXzIwMCA9IOWPquaOgyAyMDAg5qqU5b+r6YCf6amX6K2JIgogICAgICAgIHR5cGU6IGNob2ljZQogICAgICAgIGNob2ljZXM6IFtmdWxsLCBzbW9rZV8yMDBdCiAgICAgICAgZGVmYXVsdDogZnVsbAogICAgICB1bml2ZXJzZV9zaGFyZHM6CiAgICAgICAgZGVzY3JpcHRpb246ICJ1bml2ZXJzZSDliIbniYfmlbgiCiAgICAgICAgdHlwZTogbnVtYmVyCiAgICAgICAgZGVmYXVsdDogMTgKICAgICAgd29ya2VyX2NvbmN1cnJlbmN5OgogICAgICAgIGRlc2NyaXB0aW9uOiAi5ZCM5qmf5L2155m8IHdvcmtlciDmlbgiCiAgICAgICAgdHlwZTogbnVtYmVyCiAgICAgICAgZGVmYXVsdDogNgogICAgICBzdGFnZTJfcGVyaW9kOgogICAgICAgIGRlc2NyaXB0aW9uOiAi57Wx5LiA5pel57ea5oqT5Y+W5rex5bqm77yI5ZCE5o6D5o+P5Zmo5YaN5YiH54mH77yJIgogICAgICAgIHR5cGU6IHN0cmluZwogICAgICAgIGRlZmF1bHQ6ICIyeSIKICAgICAgcG9zdF9kaXNjb3JkOgogICAgICAgIGRlc2NyaXB0aW9uOiAi5a6M5oiQ5b6M55m8IERpc2NvcmQgd2ViaG9va++8iHNlY3JldCBESVNDT1JEX1dFQkhPT0tfVVJM77yJIgogICAgICAgIHR5cGU6IGJvb2wKICAgICAgICBkZWZhdWx0OiB0cnVlCiAgICAgIHB1Ymxpc2hfcGFnZXM6CiAgICAgICAgZGVzY3JpcHRpb246ICLnmbzliLAgR2l0SHViIFBhZ2Vz77yI56eB5YCJ77yP5pyq6ZaLIFBhZ2VzIOiri+mXnO+8jOeci+adv+aUueeUsSBhcnRpZmFjdCDkuIvovInvvIkiCiAgICAgICAgdHlwZTogYm9vbAogICAgICAgIGRlZmF1bHQ6IHRydWUKCnBlcm1pc3Npb25zOgogIGNvbnRlbnRzOiByZWFkCiAgcGFnZXM6IHdyaXRlCiAgaWQtdG9rZW46IHdyaXRlCgpjb25jdXJyZW5jeToKICBncm91cDogdXMtYWxsLXNjYW5uZXIKICBjYW5jZWwtaW4tcHJvZ3Jlc3M6IGZhbHNlCgpqb2JzOgogIHNjYW46CiAgICBydW5zLW9uOiB1YnVudHUtbGF0ZXN0CiAgICB0aW1lb3V0LW1pbnV0ZXM6IDEyMAogICAgIyDopoHorpMgcnVuIOmAo+e1kOWIsCBQYWdlcyDnkrDlooPlj6/lnKjpgJnoo6HliqAgZW52aXJvbm1lbnQ6IHtuYW1lOiBnaXRodWItcGFnZXMsCiAgICAjIHVybDogJHt7IHN0ZXBzLmRlcGxveW1lbnQub3V0cHV0cy5wYWdlX3VybCB9fe+8m+engeWAieacqumWiyBQYWdlcyDmmYLnlZnnqbrmr5TovIPnqLMKICAgIHN0ZXBzOgogICAgICAtIHVzZXM6IGFjdGlvbnMvY2hlY2tvdXRAdjQKCiAgICAgIC0gdXNlczogYWN0aW9ucy9zZXR1cC1weXRob25AdjUKICAgICAgICB3aXRoOgogICAgICAgICAgcHl0aG9uLXZlcnNpb246ICIzLjExIgoKICAgICAgLSBuYW1lOiBJbnN0YWxsIGRlcHMKICAgICAgICBydW46IHBpcCBpbnN0YWxsIC1yIHJlcXVpcmVtZW50cy50eHQKCiAgICAgIC0gbmFtZTogUHVsbCBzaGFyZWQgdW5pdmVyc2UgQSAoZmFrZV9icmVha291dCAvIHZjcCkKICAgICAgICB1c2VzOiBhY3Rpb25zL2NoZWNrb3V0QHY0CiAgICAgICAgd2l0aDoKICAgICAgICAgIHJlcG9zaXRvcnk6IG9ndHlpay9kYXRhLXNoYXJlCiAgICAgICAgICBwYXRoOiAudG1wL3VuaXZlcnNlX2EKICAgICAgICAgIHBlcnNpc3QtY3JlZGVudGlhbHM6IGZhbHNlCgogICAgICAtIG5hbWU6IFB1bGwgc2hhcmVkIHVuaXZlcnNlIEIgKHB1bGxiYWNrIC8gaGVhZF9zaG91bGRlcikKICAgICAgICB1c2VzOiBhY3Rpb25zL2NoZWNrb3V0QHY0CiAgICAgICAgd2l0aDoKICAgICAgICAgIHJlcG9zaXRvcnk6IGN5YmVyZ3B4c2VlL2RhdGEtc2hhcmUKICAgICAgICAgIHBhdGg6IC50bXAvdW5pdmVyc2VfYgogICAgICAgICAgcGVyc2lzdC1jcmVkZW50aWFsczogZmFsc2UKCiAgICAgIC0gbmFtZTogTWVyZ2Ugc2hhcmVkIHVuaXZlcnNlcwogICAgICAgIHJ1bjogfAogICAgICAgICAgaWYgWyAtZCAudG1wL3VuaXZlcnNlX2EvZGF0YS91bml2ZXJzZSBdOyB0aGVuIGNwIC1mIC50bXAvdW5pdmVyc2VfYS9kYXRhL3VuaXZlcnNlLyogZGF0YS91bml2ZXJzZV9hLyB8fCB0cnVlOyBmaQogICAgICAgICAgaWYgWyAtZCAudG1wL3VuaXZlcnNlX2IvZGF0YS91bml2ZXJzZSBdOyB0aGVuIGNwIC1mIC50bXAvdW5pdmVyc2VfYi9kYXRhL3VuaXZlcnNlLyogZGF0YS91bml2ZXJzZV9iLyB8fCB0cnVlOyBmaQogICAgICAgICAgbHMgLWxhIGRhdGEvdW5pdmVyc2VfYSBkYXRhL3VuaXZlcnNlX2IKCiAgICAgIC0gbmFtZTogUnVuIHNjYW4gKDQgc2Nhbm5lcnMgw5cgc2hhcmRzKQogICAgICAgIGVudjoKICAgICAgICAgIEhFUk1FU19TQ0FOX1VOSVZFUlNFX1NIQVJEUzogJHt7IGlucHV0cy51bml2ZXJzZV9zaGFyZHMgfHwgMTggfX0KICAgICAgICAgIEhFUk1FU19TQ0FOX1dPUktFUl9DT05DVVJSRU5DWTogJHt7IGlucHV0cy53b3JrZXJfY29uY3VycmVuY3kgfHwgNiB9fQogICAgICAgICAgSEVSTUVTX1NDQU5fU1RBR0UyX1BFUklPRDogJHt7IGlucHV0cy5zdGFnZTJfcGVyaW9kIHx8ICcyeScgfX0KICAgICAgICAgIEhFUk1FU19TQ0FOX01BWF9TWU1CT0xTOiAke3sgaW5wdXRzLnJ1bl9tb2RlID09ICdzbW9rZV8yMDAnICYmIDIwMCB8fCAwIH19CiAgICAgICAgcnVuOiBiYXNoIHNjcmlwdHMvcnVuX2FsbC5zaAoKICAgICAgLSBuYW1lOiBVcGxvYWQgcmF3IHNjYW4gYXJ0aWZhY3RzCiAgICAgICAgdXNlczogYWN0aW9ucy91cGxvYWQtYXJ0aWZhY3RAdjQKICAgICAgICB3aXRoOgogICAgICAgICAgbmFtZTogdXMtYWxsLXNjYW5uZXItJHt7IGdpdGh1Yi5ydW5faWQgfX0KICAgICAgICAgIHBhdGg6IHwKICAgICAgICAgICAgb3V0cHV0LwogICAgICAgICAgICBzaXRlLwogICAgICAgICAgICByZXBvcnRzLwogICAgICAgICAgcmV0ZW50aW9uLWRheXM6IDE0CiAgICAgICAgICBpZi1uby1maWxlcy1mb3VuZDogd2FybgoKICAgICAgLSBuYW1lOiBKb2Igc3VtbWFyeQogICAgICAgIHJ1bjogfAogICAgICAgICAgY2F0IHJlcG9ydHMvY29tYmluZWRfdG9wLm1kID4+ICIkR0lUSFVCX1NURVBfU1VNTUFSWSIgfHwgdHJ1ZQogICAgICAgICAgU0lURT1zaXRlL2RhdGEvcmVzdWx0cy5qc29uOyBbIC1mICIkU0lURSIgXSAmJiBkdSAtaCAiJFNJVEUiID4+ICIkR0lUSFVCX1NURVBfU1VNTUFSWSIKCiAgICAgIC0gbmFtZTogUG9zdCB0byBEaXNjb3JkIChvcHRpb25hbCkKICAgICAgICBpZjogJHt7IGlucHV0cy5wb3N0X2Rpc2NvcmQgfX0KICAgICAgICBlbnY6CiAgICAgICAgICBESVNDT1JEX1dFQkhPT0tfVVJMOiAke3sgc2VjcmV0cy5ESVNDT1JEX1dFQkhPT0tfVVJMIH19CiAgICAgICAgcnVuOiB8CiAgICAgICAgICBpZiBbIC1uICIkRElTQ09SRF9XRUJIT09LX1VSTCIgXSAmJiBbIC1mIHJlcG9ydHMvY29tYmluZWRfdG9wLm1kIF07IHRoZW4KICAgICAgICAgICAgcHl0aG9uIHNjcmlwdHMvcG9zdF90b19kaXNjb3JkLnB5IHJlcG9ydHMvY29tYmluZWRfdG9wLm1kIHx8IHRydWUKICAgICAgICAgIGVsc2UKICAgICAgICAgICAgZWNobyAic2tpcCBkaXNjb3JkIChubyB3ZWJob29rIG9yIHJlcG9ydCkiCiAgICAgICAgICBmaQoKICAgICAgLSBuYW1lOiBTZXR1cCBQYWdlcwogICAgICAgIGlmOiAke3sgaW5wdXRzLnB1Ymxpc2hfcGFnZXMgfX0KICAgICAgICB1c2VzOiBhY3Rpb25zL2NvbmZpZ3VyZS1wYWdlc0B2NAoKICAgICAgLSBuYW1lOiBVcGxvYWQgUGFnZXMgYXJ0aWZhY3QKICAgICAgICBpZjogJHt7IGlucHV0cy5wdWJsaXNoX3BhZ2VzIH19CiAgICAgICAgdXNlczogYWN0aW9ucy91cGxvYWQtcGFnZXMtYXJ0aWZhY3RAdjMKICAgICAgICB3aXRoOgogICAgICAgICAgcGF0aDogc2l0ZS8KCiAgICAgIC0gbmFtZTogRGVwbG95IHRvIEdpdEh1YiBQYWdlcwogICAgICAgIGlmOiAke3sgaW5wdXRzLnB1Ymxpc2hfcGFnZXMgfX0KICAgICAgICBpZDogZGVwbG95bWVudAogICAgICAgIHVzZXM6IGFjdGlvbnMvZGVwbG95LXBhZ2VzQHY0Cg==
+# us-all-scanner — 四合一美股形態掃描 + GitHub Pages 看板
+# 觸發：僅 workflow_dispatch（外部 cronjob 打 GitHub API 觸發即可）
+name: us-all-scanner
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_mode:
+        description: "full = 全股票池；smoke_200 = 只掃 200 檔快速驗證"
+        type: choice
+        choices: [full, smoke_200]
+        default: full
+      universe_shards:
+        description: "universe 分片數"
+        type: number
+        default: 18
+      worker_concurrency:
+        description: "同機併發 worker 數"
+        type: number
+        default: 6
+      stage2_period:
+        description: "統一日線抓取深度（各掃描器再切片）"
+        type: string
+        default: "2y"
+      post_discord:
+        description: "完成後發 Discord webhook（secret DISCORD_WEBHOOK_URL）"
+        type: bool
+        default: true
+      publish_pages:
+        description: "發到 GitHub Pages（私倉／未開 Pages 請關，看板改由 artifact 下載）"
+        type: bool
+        default: true
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: us-all-scanner
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    # 要讓 run 連結到 Pages 環境可在這裡加 environment: {name: github-pages,
+    # url: ${{ steps.deployment.outputs.page_url }}；私倉未開 Pages 時留空比較稳
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install deps
+        run: pip install -r requirements.txt
+
+      - name: Pull shared universe A (fake_breakout / vcp)
+        uses: actions/checkout@v4
+        with:
+          repository: ogtyik/data-share
+          path: .tmp/universe_a
+          persist-credentials: false
+
+      - name: Pull shared universe B (pullback / head_shoulder)
+        uses: actions/checkout@v4
+        with:
+          repository: cybergpxsee/data-share
+          path: .tmp/universe_b
+          persist-credentials: false
+
+      - name: Merge shared universes
+        run: |
+          if [ -d .tmp/universe_a/data/universe ]; then cp -f .tmp/universe_a/data/universe/* data/universe_a/ || true; fi
+          if [ -d .tmp/universe_b/data/universe ]; then cp -f .tmp/universe_b/data/universe/* data/universe_b/ || true; fi
+          ls -la data/universe_a data/universe_b
+
+      - name: Run scan (4 scanners × shards)
+        env:
+          HERMES_SCAN_UNIVERSE_SHARDS: ${{ inputs.universe_shards || 18 }}
+          HERMES_SCAN_WORKER_CONCURRENCY: ${{ inputs.worker_concurrency || 6 }}
+          HERMES_SCAN_STAGE2_PERIOD: ${{ inputs.stage2_period || '2y' }}
+          HERMES_SCAN_MAX_SYMBOLS: ${{ inputs.run_mode == 'smoke_200' && 200 || 0 }}
+        run: bash scripts/run_all.sh
+
+      - name: Upload raw scan artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: us-all-scanner-${{ github.run_id }}
+          path: |
+            output/
+            site/
+            reports/
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Job summary
+        run: |
+          cat reports/combined_top.md >> "$GITHUB_STEP_SUMMARY" || true
+          SITE=site/data/results.json; [ -f "$SITE" ] && du -h "$SITE" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Post to Discord (optional)
+        if: ${{ inputs.post_discord }}
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          if [ -n "$DISCORD_WEBHOOK_URL" ] && [ -f reports/combined_top.md ]; then
+            python scripts/post_to_discord.py reports/combined_top.md || true
+          else
+            echo "skip discord (no webhook or report)"
+          fi
+
+      - name: Setup Pages
+        if: ${{ inputs.publish_pages }}
+        uses: actions/configure-pages@v4
+
+      - name: Upload Pages artifact
+        if: ${{ inputs.publish_pages }}
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/
+
+      - name: Deploy to GitHub Pages
+        if: ${{ inputs.publish_pages }}
+        id: deployment
+        uses: actions/deploy-pages@v4

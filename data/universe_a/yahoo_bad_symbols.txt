@@ -1,1 +1,10 @@
-IyBPbmUgc3ltYm9sIHBlciBsaW5lLiBDb21tZW50cyBhbmQgYmxhbmsgbGluZXMgYXJlIGlnbm9yZWQuCiMgU3ltYm9scyBoZXJlIGFyZSBleGNsdWRlZCBiZWZvcmUgc2hhcmRpbmcgdGhlIHVuaXZlcnNlLgpETUMKSE9OQQpMQURNCk1CR0wtVgpNV0hTCk9UQUkKUFNFUApTUEdJLVYK
+# One symbol per line. Comments and blank lines are ignored.
+# Symbols here are excluded before sharding the universe.
+DMC
+HONA
+LADM
+MBGL-V
+MWHS
+OTAI
+PSEP
+SPGI-V

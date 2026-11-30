@@ -1,1 +1,43 @@
-IyEvdXNyL2Jpbi9lbnYgcHl0aG9uMwppbXBvcnQganNvbgppbXBvcnQgb3MKaW1wb3J0IHN5cwpmcm9tIHBhdGhsaWIgaW1wb3J0IFBhdGgKZnJvbSB1cmxsaWIucmVxdWVzdCBpbXBvcnQgUmVxdWVzdCwgdXJsb3BlbgoKTUFYX0NPTlRFTlQgPSAxOTAwCgoKZGVmIG1haW4oKSAtPiBOb25lOgogICAgaWYgbGVuKHN5cy5hcmd2KSAhPSAyOgogICAgICAgIHJhaXNlIFN5c3RlbUV4aXQoJ1VzYWdlOiBwb3N0X3RvX2Rpc2NvcmQucHkgcGF0aC90by9yZXBvcnQubWQnKQoKICAgIHdlYmhvb2sgPSBvcy5lbnZpcm9uLmdldCgnRElTQ09SRF9XRUJIT09LX1VSTCcsICcnKS5zdHJpcCgpCiAgICBpZiBub3Qgd2ViaG9vazoKICAgICAgICByYWlzZSBTeXN0ZW1FeGl0KCdESVNDT1JEX1dFQkhPT0tfVVJMIGlzIG5vdCBzZXQnKQoKICAgIHJlcG9ydF9wYXRoID0gUGF0aChzeXMuYXJndlsxXSkKICAgIHRleHQgPSByZXBvcnRfcGF0aC5yZWFkX3RleHQoZW5jb2Rpbmc9J3V0Zi04Jykuc3RyaXAoKQogICAgaWYgbm90IHRleHQ6CiAgICAgICAgcmFpc2UgU3lzdGVtRXhpdCgncmVwb3J0IG1hcmtkb3duIGlzIGVtcHR5JykKCiAgICAjIERpc2NvcmQgbWVzc2FnZSBsaW1pdCBpcyAyMDAwIGNoYXJzOyBrZWVwIHNvbWUgaGVhZHJvb20uCiAgICBpZiBsZW4odGV4dCkgPiBNQVhfQ09OVEVOVDoKICAgICAgICB0ZXh0ID0gdGV4dFs6TUFYX0NPTlRFTlQgLSAyMF0ucnN0cmlwKCkgKyAnXG5cblvlhoXlrrnov4fplb/vvIzlt7LmiKrmlq1dJwoKICAgIHBheWxvYWQgPSBqc29uLmR1bXBzKHsiY29udGVudCI6IHRleHR9LCBlbnN1cmVfYXNjaWk9RmFsc2UpLmVuY29kZSgndXRmLTgnKQogICAgcmVxID0gUmVxdWVzdCgKICAgICAgICB3ZWJob29rLAogICAgICAgIGRhdGE9cGF5bG9hZCwKICAgICAgICBoZWFkZXJzPXsiQ29udGVudC1UeXBlIjogImFwcGxpY2F0aW9uL2pzb24iLCAiVXNlci1BZ2VudCI6ICJwdWxsYmFjay1zY2FuLWdpdGh1Yi1hY3Rpb24vMS4wIn0sCiAgICAgICAgbWV0aG9kPSdQT1NUJywKICAgICkKICAgIHdpdGggdXJsb3BlbihyZXEsIHRpbWVvdXQ9MzApIGFzIHJlc3A6CiAgICAgICAgYm9keSA9IHJlc3AucmVhZCgpLmRlY29kZSgndXRmLTgnLCBlcnJvcnM9J3JlcGxhY2UnKQogICAgICAgIHByaW50KGYnRGlzY29yZCB3ZWJob29rIHN0YXR1cz17cmVzcC5zdGF0dXN9JykKICAgICAgICBpZiBib2R5OgogICAgICAgICAgICBwcmludChib2R5KQoKCmlmIF9fbmFtZV9fID09ICdfX21haW5fXyc6CiAgICBtYWluKCkK
+#!/usr/bin/env python3
+import json
+import os
+import sys
+from pathlib import Path
+from urllib.request import Request, urlopen
+
+MAX_CONTENT = 1900
+
+
+def main() -> None:
+    if len(sys.argv) != 2:
+        raise SystemExit('Usage: post_to_discord.py path/to/report.md')
+
+    webhook = os.environ.get('DISCORD_WEBHOOK_URL', '').strip()
+    if not webhook:
+        raise SystemExit('DISCORD_WEBHOOK_URL is not set')
+
+    report_path = Path(sys.argv[1])
+    text = report_path.read_text(encoding='utf-8').strip()
+    if not text:
+        raise SystemExit('report markdown is empty')
+
+    # Discord message limit is 2000 chars; keep some headroom.
+    if len(text) > MAX_CONTENT:
+        text = text[:MAX_CONTENT - 20].rstrip() + '\n\n[内容过长，已截断]'
+
+    payload = json.dumps({"content": text}, ensure_ascii=False).encode('utf-8')
+    req = Request(
+        webhook,
+        data=payload,
+        headers={"Content-Type": "application/json", "User-Agent": "pullback-scan-github-action/1.0"},
+        method='POST',
+    )
+    with urlopen(req, timeout=30) as resp:
+        body = resp.read().decode('utf-8', errors='replace')
+        print(f'Discord webhook status={resp.status}')
+        if body:
+            print(body)
+
+
+if __name__ == '__main__':
+    main()

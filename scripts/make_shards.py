@@ -1,1 +1,34 @@
-IiIibWFrZV9zaGFyZHMg4oCUIOS+nSBzY2FuX2NvbmZpZyDnmoTmsaDlj5boga/pm4bvvIzliIcgc2hhcmQg5qqU44CCIiIiCmZyb20gX19mdXR1cmVfXyBpbXBvcnQgYW5ub3RhdGlvbnMKaW1wb3J0IGFyZ3BhcnNlLCBqc29uLCBvcywgc3lzCnN5cy5wYXRoLmluc2VydCgwLCBvcy5wYXRoLmRpcm5hbWUob3MucGF0aC5kaXJuYW1lKG9zLnBhdGguYWJzcGF0aChfX2ZpbGVfXykpKSkKZnJvbSBjb3JlIGltcG9ydCBoZXJtZXNfY29yZSBhcyBoYwoKZGVmIG1haW4oKToKICAgIGFwID0gYXJncGFyc2UuQXJndW1lbnRQYXJzZXIoKQogICAgYXAuYWRkX2FyZ3VtZW50KCItLW91dC1kaXIiLCByZXF1aXJlZD1UcnVlKQogICAgYXAuYWRkX2FyZ3VtZW50KCItLXNoYXJkcyIsIHR5cGU9aW50LCBkZWZhdWx0PTE4KQogICAgYXAuYWRkX2FyZ3VtZW50KCItLWNvbmZpZyIsIGRlZmF1bHQ9ImNvbmZpZy9zY2FuX2NvbmZpZy55YW1sIikKICAgIGFyZ3MgPSBhcC5wYXJzZV9hcmdzKCkKICAgIGNmZyA9IGhjLmxvYWRfY29uZmlnKGFyZ3MuY29uZmlnKQogICAgbWFudWFsID0gaGMubG9hZF9tYW51YWxfZXhjbHVkZXMoImNvbmZpZy9leGNsdWRlX3N5bWJvbHMudHh0IikKICAgIHBvb2xzID0ge30KICAgIGZvciBuYW1lLCBzYyBpbiBjZmdbInNjYW5uZXJzIl0uaXRlbXMoKToKICAgICAgICBpZiBub3Qgc2MuZ2V0KCJlbmFibGVkIiwgVHJ1ZSk6CiAgICAgICAgICAgIGNvbnRpbnVlCiAgICAgICAgZCA9ICJkYXRhLyIgKyBzYy5nZXQoInBvb2wiLCAidW5pdmVyc2VfYSIpCiAgICAgICAgcG9vbHNbbmFtZV0gPSBzZXQoaGMubG9hZF9wb29sKGQsIG1hbnVhbCkpCiAgICB1bmlvbiA9IHNvcnRlZChzZXQoKS51bmlvbigqcG9vbHMudmFsdWVzKCkpKSBpZiBwb29scyBlbHNlIFtdCiAgICBvcy5tYWtlZGlycyhhcmdzLm91dF9kaXIsIGV4aXN0X29rPVRydWUpCiAgICBzaGFyZHMgPSBoYy5zcGxpdF9pbnRvX3NoYXJkcyh1bmlvbiwgYXJncy5zaGFyZHMpCiAgICBmb3IgaSwgc2ggaW4gZW51bWVyYXRlKHNoYXJkcywgMSk6CiAgICAgICAgd2l0aCBvcGVuKG9zLnBhdGguam9pbihhcmdzLm91dF9kaXIsIGYic3ltYm9sc197aTowMmR9LnR4dCIpLCAidyIsIGVuY29kaW5nPSJ1dGYtOCIpIGFzIGZoOgogICAgICAgICAgICBmaC53cml0ZSgiXG4iLmpvaW4oc2gpICsgIlxuIikKICAgIG1ldGEgPSB7InVuaW9uIjogbGVuKHVuaW9uKSwgInBvb2xzIjoge2s6IGxlbih2KSBmb3IgaywgdiBpbiBwb29scy5pdGVtcygpfSwKICAgICAgICAgICAgInNoYXJkX2NvdW50IjogbGVuKHNoYXJkcyl9CiAgICB3aXRoIG9wZW4ob3MucGF0aC5qb2luKGFyZ3Mub3V0X2RpciwgInNoYXJkX21ldGEuanNvbiIpLCAidyIsIGVuY29kaW5nPSJ1dGYtOCIpIGFzIGZoOgogICAgICAgIGpzb24uZHVtcChtZXRhLCBmaCwgZW5zdXJlX2FzY2lpPUZhbHNlLCBpbmRlbnQ9MSkKICAgIHByaW50KGpzb24uZHVtcHMobWV0YSwgZW5zdXJlX2FzY2lpPUZhbHNlKSkKCmlmIF9fbmFtZV9fID09ICJfX21haW5fXyI6CiAgICBtYWluKCkK
+"""make_shards — 依 scan_config 的池取聯集，切 shard 檔。"""
+from __future__ import annotations
+import argparse, json, os, sys
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from core import hermes_core as hc
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out-dir", required=True)
+    ap.add_argument("--shards", type=int, default=18)
+    ap.add_argument("--config", default="config/scan_config.yaml")
+    args = ap.parse_args()
+    cfg = hc.load_config(args.config)
+    manual = hc.load_manual_excludes("config/exclude_symbols.txt")
+    pools = {}
+    for name, sc in cfg["scanners"].items():
+        if not sc.get("enabled", True):
+            continue
+        d = "data/" + sc.get("pool", "universe_a")
+        pools[name] = set(hc.load_pool(d, manual))
+    union = sorted(set().union(*pools.values())) if pools else []
+    os.makedirs(args.out_dir, exist_ok=True)
+    shards = hc.split_into_shards(union, args.shards)
+    for i, sh in enumerate(shards, 1):
+        with open(os.path.join(args.out_dir, f"symbols_{i:02d}.txt"), "w", encoding="utf-8") as fh:
+            fh.write("\n".join(sh) + "\n")
+    meta = {"union": len(union), "pools": {k: len(v) for k, v in pools.items()},
+            "shard_count": len(shards)}
+    with open(os.path.join(args.out_dir, "shard_meta.json"), "w", encoding="utf-8") as fh:
+        json.dump(meta, fh, ensure_ascii=False, indent=1)
+    print(json.dumps(meta, ensure_ascii=False))
+
+if __name__ == "__main__":
+    main()

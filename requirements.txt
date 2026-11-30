@@ -1,1 +1,5 @@
-eWZpbmFuY2U9PTAuMi42NQpwYW5kYXM+PTIuMiw8My4wCm51bXB5Pj0xLjI2LDwyLjMKcHl5YW1sPj02LjAKb3BlbnB5eGw+PTMuMSw8NC4wCg==
+yfinance==0.2.65
+pandas>=2.2,<3.0
+numpy>=1.26,<2.3
+pyyaml>=6.0
+openpyxl>=3.1,<4.0
