@@ -20,6 +20,18 @@ import sys
 import urllib.error
 import urllib.request
 
+
+
+def _tok_from_env() -> str:
+    """只取第一個 token（去掉空白/換行/BOM），避免多行內容被當成 header 值而外洩在錯誤訊息裡。"""
+    import os as _os
+    raw = _os.environ.get("GH_PAT") or _os.environ.get("GH_TOKEN") or ""
+    for line in raw.replace("\ufeff", "").splitlines():
+        line = line.strip()
+        if line.lower().startswith(("ghp_", "github_pat_", "gho_", "ghu_", "ghs_")):
+            return line
+    parts = raw.replace("\ufeff", "").split()
+    return parts[0].strip() if parts else ""
 API = "https://api.github.com"
 
 
@@ -70,7 +82,7 @@ def main():
     ap.add_argument("--shards", type=int, default=4)
     ap.add_argument("--publish-pages", action="store_true", help="dispatch 時把 Pages 發布轉 on")
     a = ap.parse_args()
-    tok = os.environ.get("GH_PAT") or os.environ.get("GH_TOKEN") or ""
+    tok = _tok_from_env()
     if not tok:
         print("警告：沒偵測到 $env:GH_PAT，改以匿名唯讀跑（私倉會 404，只驗腳本本身可用）\n")
     o, r, wf, ref = a.owner, a.repo, a.wf, a.ref
