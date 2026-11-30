@@ -95,8 +95,8 @@ python tools/check_workflow.py          # YAML 結構 / 表達式 / step id 交�
 
 ## 疑難排解
 
-- Actions 頁點 Run workflow 出現「Workflow dispatch failed — Workflow could not be run」：這句是套殼訊息，真正原因只有 REST API 會說。跑 `python tools/gh_diag.py`（先 `$env:GH_PAT=...`）會打出倉庫可見性、分支、該分支上 scan.yml 的內容、Actions 權限、workflow 註冊狀態、免費分鐘數餘額，以及 dispatch 的原始錯誤；加 `--dispatch` 會真的觸發一次 smoke_200×4 shards。
-- 已知踩過的坑一：`${{ steps.deployment.outputs.page-url }}` —— 表達式裡的連字號會被解析成減號（`Unrecognized named-value: 'url'`），`actions/deploy-pages` 的輸出名是底線 `page_url`。
-- 已知踩過的坑二：本地分支是 `master`、Actions 面板下拉選 `main`，修正只 push 到 `master` 時，GitHub 上被 dispatch 的 `main` 仍是舊檔。先開 `https://github.com/<OWNER>/us-all-scanner/blob/main/.github/workflows/scan.yml` 確認第 45 行是不是 `page_url`。
-- 若 yml 校驗過了還是不能跑：Settings → Pages → Build source 必須是 `GitHub Actions`；Settings → Actions → General → Actions permissions 必須允許本倉 actions。
-- `workflow_dispatch` 只能觸發「所选分支」上存在的 workflow。本倉本地分支是 `master`，推之前先 `git branch -M main`，或直接在下拉選單選 `master`。
+- Actions 頁點 Run workflow 出現「Workflow dispatch failed — Workflow could not be run」：這句是套殼訊息，真正原因只有 REST API 會回。跑 `python tools/gh_diag.py --owner <OWNER> --repo <REPO> --dispatch`（先 `$env:GH_PAT=...`）會打出倉庫可見性、分支、該分支上 scan.yml 的實際內容、Actions 權限、workflow 註冊狀態與 dispatch 的原始錯誤；失敗 run 用 `python tools/gh_run_log.py --owner … --repo … --run <號>` 看每个 step 的結論。
+- **真元凶（本專案踩過）**：`workflow_dispatch` 的選項鍵是 **`options`**，不是 `choices`。寫成 `choices` 時 GitHub 不報語法錯、workflow 狀態照常 active，只是把那個 input 的允許值清單留空 → 任何值都被拒 `422 Provided value '…' for input 'run_mode' not in the list of allowed values`，UI 只顯示上面那句套殼訊息。`tools/check_workflow.py` 現在會擋：`type: choice` 缺 `options`、`default` 不在 `options`、出現 `choices` 等未知鍵。
+- 另兩個小坑：表達式點取不能帶連字號（`${{ steps.x.outputs.page-url }}` 會被當減號 → `Unrecognized named-value: 'url'`；`actions/deploy-pages` 的輸出是底線 `page_url`）；用 API 打 dispatch 時 inputs 的值必須是**字串**（`"18"`，不是 `18`）。
+- Pages 步驟紅但掃描已成功：`Setup Pages` 失敗代表倉庫 Settings → Pages → Build and deployment 要選 `GitHub Actions`；不想發 Pages 就把 input `publish_pages` 關掉（預設 off），看板改從 run 的 artifact `us-all-scanner-<run_id>`（含 `site/`）下載，解壓後 `python -m http.server 8765 --directory site`。
+- `workflow_dispatch` 只認「下拉選的那個分支上存在的 workflow」。本倉本地分支是 `master`，推之前先 `git branch -M main`，或在下拉選 `master`。

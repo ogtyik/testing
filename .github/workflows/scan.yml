@@ -27,9 +27,9 @@ on:
         type: bool
         default: true
       publish_pages:
-        description: "發到 GitHub Pages（私倉／未開 Pages 請關，看板改由 artifact 下載）"
+        description: "發到 GitHub Pages（要先在 Settings→Pages 選 GitHub Actions；關掉則看板走 artifact 下載）"
         type: bool
-        default: true
+        default: false
 
 permissions:
   contents: read

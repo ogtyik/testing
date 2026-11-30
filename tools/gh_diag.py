@@ -68,6 +68,7 @@ def main():
     ap.add_argument("--bare", action="store_true", help="dispatch 不帶 inputs，全用 workflow 預設值")
     ap.add_argument("--run-mode", default="full")
     ap.add_argument("--shards", type=int, default=4)
+    ap.add_argument("--publish-pages", action="store_true", help="dispatch 時把 Pages 發布轉 on")
     a = ap.parse_args()
     tok = os.environ.get("GH_PAT") or os.environ.get("GH_TOKEN") or ""
     if not tok:
@@ -119,9 +120,11 @@ def main():
     if a.dispatch:
         body = {"ref": ref}
         if not a.bare:
-            body["inputs"] = {"run_mode": a.run_mode, "universe_shards": a.shards,
-                              "worker_concurrency": 3, "stage2_period": "2y",
-                              "post_discord": False}
+            # GitHub 規定 workflow_dispatch 的 inputs 值必須是字串（型別由 workflow 檔的 type 決定）
+            body["inputs"] = {"run_mode": a.run_mode, "universe_shards": str(a.shards),
+                              "worker_concurrency": "3", "stage2_period": "2y",
+                              "post_discord": "false",
+                              "publish_pages": "true" if a.publish_pages else "false"}
         st, res = req("POST", f"/repos/{o}/{r}/actions/workflows/{wf}/dispatches", tok, body)
         show(f"9 實際 dispatch（{'不帶 inputs' if a.bare else a.run_mode + f'×{a.shards} shards'}）", st, res)
         disp = st
