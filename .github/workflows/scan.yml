@@ -8,7 +8,7 @@ on:
       run_mode:
         description: "full = 全股票池；smoke_200 = 只掃 200 檔快速驗證"
         type: choice
-        choices: [full, smoke_200]
+        options: [full, smoke_200]
         default: full
       universe_shards:
         description: "universe 分片數"
