@@ -34,6 +34,10 @@ const BASE = process.argv[2] || "http://127.0.0.1:8765/index.html";
   if (tr) { tr.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await new Promise(r => setTimeout(r, 1200)); }
   const opt = w.__opts;
   check("chart option", !!opt);
+  if (!opt) {
+    console.log(`  診斷: 表格列數=${rows().length}（期望 ${nHits}）目標列=${best.id} 找到=${!!tr} ` +
+                `符號=${best.symbol} marks=${bestTypes}`);
+  }
   const candle = opt && opt.series.find(s => s.type === "candlestick");
   check("蠟燭資料 >100 根", candle && candle.data.length > 100);
   check("成交量副圖", opt && opt.series.some(s => s.type === "bar" && s.xAxisIndex === 1));
@@ -42,7 +46,7 @@ const BASE = process.argv[2] || "http://127.0.0.1:8765/index.html";
     check("markLine 有內容", candle && candle.markLine.data.length >= 1);
   if (bestTypes.includes("rect")) check("markArea 有內容", candle && candle.markArea.data.length >= 1);
   if (bestTypes.includes("point") || bestTypes.includes("path"))
-    check("scatter/line 標記存在", opt.series.some(s => s.type === "scatter" || (s.type === "line" && s.name !== "MA200")));
+    check("scatter/line 標記存在", opt && opt.series.some(s => s.type === "scatter" || (s.type === "line" && s.name !== "MA200" && s.name !== "20日均量")));
   check("detail 顯示該股", doc.getElementById("detail").textContent.includes(best.symbol));
 
   // 搜索實際代碼
