@@ -111,7 +111,7 @@ jobs:
 
       # 方式 A（推薦）：成品推到另一個 public 倉，那裡開免費 Pages；源碼留在这个私倉
       - name: Deploy site to public Pages repo
-        if: ${{ inputs.publish_pages == 'repo' }}
+        if: ${{ inputs.publish_pages == 'repo' || inputs.publish_pages == true }}
         id: pages
         env:
           PAGES_REPO: ${{ vars.PAGES_REPO }}
@@ -137,8 +137,10 @@ jobs:
         uses: actions/deploy-pages@v4
 
       # 有看板網址就發連結；沒有才附上單檔看板
+      # 注意用 != 'off' 而不是 == 'on'：GitHub 的 inputs 解析有時會滯留在舊布林版，
+      # 用 == 'on' 會讓 Discord 被靜默跳過
       - name: Post to Discord (optional)
-        if: ${{ inputs.post_discord == 'on' }}
+        if: ${{ inputs.post_discord != 'off' }}
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           BOARD_URL: ${{ steps.pages.outputs.url || steps.deployment.outputs.page_url }}
