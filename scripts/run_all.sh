@@ -33,6 +33,15 @@ for f in "$OUT"/worker_*_stderr.log; do
   [ -s "$f" ] && echo "[stderr] $(basename "$f"): $(tail -c 400 "$f")"
 done
 
-python combine.py --shards-dir "$SH" --out-dir site --web-dir web --stamp "$STAMP" \
-  --standalone "${HERMES_BUILD_STANDALONE:-off}"
-echo "SITE_READY output/$STAMP site/"
+STANDALONE=${HERMES_BUILD_STANDALONE:-off}
+case "$(printf '%s' "$STANDALONE" | tr '[:upper:]' '[:lower:]')" in
+  on|true|1|yes|y) STANDALONE=on ;;
+  *) STANDALONE=off ;;
+esac
+python combine.py --shards-dir "$SH" --out-dir site --web-dir web --stamp "$STAMP" --standalone "$STANDALONE"
+rc=$?
+if [ "$rc" -ne 0 ]; then
+  echo "::error::combine.py 失敗（exit $rc）→ site/ 沒產出，後面 Pages/Discord 拿到的東西不可信"
+  exit "$rc"
+fi
+echo "SITE_READY output/$STAMP site/ standalone=$STANDALONE"
