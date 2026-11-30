@@ -106,7 +106,8 @@ jobs:
       - name: Job summary
         run: |
           cat reports/combined_top.md >> "$GITHUB_STEP_SUMMARY" || true
-          SITE=site/data/results.json; [ -f "$SITE" ] && du -h "$SITE" >> "$GITHUB_STEP_SUMMARY"
+          SITE=site/data/results.json
+          if [ -f "$SITE" ]; then du -h "$SITE" >> "$GITHUB_STEP_SUMMARY"; else echo "site/data/results.json 不存在" >> "$GITHUB_STEP_SUMMARY"; fi
 
       # 方式 A（推薦）：成品推到另一個 public 倉，那裡開免費 Pages；源碼留在这个私倉
       - name: Deploy site to public Pages repo
