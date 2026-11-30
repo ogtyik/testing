@@ -22,12 +22,18 @@ GitHub Pages 的互動看板（勾選形態、排行榜、日線 K 線帶形態�
 沒有排程，手動或外部 cron 觸發 `workflow_dispatch`：
 
 ```bash
+# 最抗快取的寫法：不帶 inputs，全用 workflow 裡的預設值（full + Discord on + Pages=repo + 單檔 off）
 curl -s -X POST \
   https://api.github.com/repos/<OWNER>/us-all-scanner/actions/workflows/scan.yml/dispatches \
   -H "Authorization: Bearer <PAT（repo scope 即可）>" \
   -H "Accept: application/vnd.github+json" \
-  -d '{"ref":"main","inputs":{"run_mode":"full"}}'
+  -d '{"ref":"main"}'
+
+# 要指定參數時，值必須是「字串」，且要跟 GitHub 已解析的 options 清單一致
+#   -d '{"ref":"main","inputs":{"run_mode":"smoke_200","universe_shards":"4","publish_pages":"repo"}}'
 ```
+
+⚠️ **改過 workflow 的 inputs 定義後，GitHub 要幾分鐘才會重新解析**；其間 dispatch 會回 `422 Provided value '…' for input '…' not in the list of allowed values`（UI 只会顯示「Workflow could not be run」）。所以：**input 名稱與選項值盡量別改**；改完要觸發就先等幾分鐘，或直接用上面不帶 inputs 的那條。
 
 Actions 页手动 Run 也可以，inputs：`run_mode`（full / smoke_200）、分片數（默認 18）、併發（6）、日線深度（2y）。
 
