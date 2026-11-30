@@ -1,0 +1,32 @@
+# us-all-scanner 運行配置
+# adjust: adjusted = 前復權（統一口徑，修復原 FB/VCP/HS 不復權缺陷）；raw = 原樣不復權
+# 每個掃描器可用 adjust 覆蓋全局值做對照
+adjust: adjusted
+stage2_period: 2y          # 統一抓 2 年日線，各掃描器再按自己 period 切片
+liquidity:
+  min_avg20d_usd: 20000000 # 20 日均成交額門檻（沿用四倉一致的原則）
+  days: 20
+scanners:
+  fake_breakout:
+    enabled: true
+    pool: universe_a        # data-share(ogtyik) 池
+    period: 8mo             # 原 stage2 硬編碼深度
+    adjust: null
+  pullback:
+    enabled: true
+    pool: universe_b        # data-share(cybergpxsee) 池
+    period: 24mo
+    adjust: null
+  vcp:
+    enabled: true
+    pool: universe_a
+    period: 10mo
+    adjust: null
+  head_shoulder:
+    enabled: true
+    pool: universe_b
+    period: 8mo
+    adjust: null
+    # 原倉 bug：主路徑 gap≥60 時 `score += LONG_SPAN_BONUS`（未定義常數）拋 NameError，
+    # 該股被靜默丟棄。true = 該處 +0 分並保留該股（不猜獎金值）；false = 忠实照抄原缺陷
+    fix_missing_long_span_bonus: true

@@ -1,10 +1,9 @@
 __pycache__/
 *.pyc
-.cache/
-output/*
-!output/.gitkeep
-data/live_input.json
-.pytest_cache/
-.ruff_cache/
-.mypy_cache/
-.venv/
+output/
+site/
+tests/harness/node_modules/
+tests/harness/package-lock.json
+tests/_*
+.tmp/
+.DS_Store

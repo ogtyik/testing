@@ -188,33 +188,3 @@ quality_filter:
 
 # ---------- 風險提示（文本） ----------
 risk_disclaimer: "這是 AI 掃描出的參考買賣點，不涉及投資建議，做多/做空有風險。"
-
-# ---------- J.Law 融合富化（大盤環境提醒 + RS + 風控倉位） ----------
-# 大盤環境僅作文字提醒，不過濾、不關閉任何信號。
-# 環境變量可覆蓋下列各值（變量名見 jlaw_enrich.py load_config）。
-jlaw_enrich:
-  # 大盤基準指數（SPY / QQQ / ^GSPC）
-  market_index:
-    symbol: SPY
-    rs_period: 60            # RS 相對強度計算週期（交易日）
-
-  # 止損：ATR 倍數法
-  stop:
-    atr_period: 14
-    atr_multiple: 2.5
-
-  # 目標價：進場價 + 風險距離 × 目標風回比
-  target:
-    target_rr: 2.0
-
-  # 倉位計算所用賬戶參數（僅參考，不下單）
-  account:
-    capital: 100000          # 總資金
-    risk_pct: 1.0            # 單筆風險百分比
-
-  features:
-    enable_rs: true
-    enable_position: true
-
-  # 距樞紐低於此百分比時標註「距樞紐偏遠」（僅提示，不收緊門檻）
-  far_pivot_pct: -5.0

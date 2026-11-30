@@ -1,0 +1,197 @@
+"""scanner_worker — 單 shard 統一掃描入口。
+
+抓一次 2y 日線（auto_adjust=False，core 內本地換算前復權），
+四個掃描器各自選池、切片、跑偵測器，輸出 worker JSON。
+
+用法:
+  python scanner_worker.py --shard-file symbols_01.txt --out output/STAMP/shards/worker_01.json
+  python scanner_worker.py --symbols AAPL,EBAY --out w.json --offline-pkl shard_01_data.pkl
+  可選: --config config/scan_config.yaml --scanners fake_breakout,pullback,vcp,head_shoulder
+        --max-symbols N --period 2y
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from core import hermes_core as hc  # noqa: E402
+
+SCANNER_MODULES = {
+    "fake_breakout": "scanners.fake_breakout",
+    "pullback": "scanners.pullback",
+    "vcp": "scanners.vcp",
+    "head_shoulder": "scanners.head_shoulder",
+}
+
+POOL_DIRS = {"universe_a": "data/universe_a", "universe_b": "data/universe_b"}
+POOL_FALLBACKS = {
+    "universe_a": "data/universe_a",
+    "universe_b": "data/universe_b",
+}
+
+
+def load_offline_frames(pkl_path):
+    import pandas as pd
+    obj = pd.read_pickle(pkl_path)
+    frames = {}
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if isinstance(v, pd.DataFrame):
+                f = hc._normalize_frame(v)
+                if f is not None:
+                    frames[str(k)] = f
+    return frames
+
+
+def build_kline(df):
+    d = {"dates": [], "o": [], "h": [], "l": [], "c": [], "v": [], "ma200": []}
+    closes = df["Close"]
+    ma200 = closes.rolling(200).mean()
+    for idx, row in df.iterrows():
+        d["dates"].append(hc.date_str(idx))
+        d["o"].append(round(float(row["Open"]), 4))
+        d["h"].append(round(float(row["High"]), 4))
+        d["l"].append(round(float(row["Low"]), 4))
+        d["c"].append(round(float(row["Close"]), 4))
+        v = row.get("Volume")
+        d["v"].append(int(v) if v == v and v is not None else 0)
+        m = ma200.loc[idx]
+        d["ma200"].append(round(float(m), 4) if m == m else None)
+    return d
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--shard-file")
+    ap.add_argument("--symbols", help="逗號分隔，覆蓋 shard-file")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--config", default="config/scan_config.yaml")
+    ap.add_argument("--scanners", default=",".join(SCANNER_MODULES))
+    ap.add_argument("--period", default=None)
+    ap.add_argument("--max-symbols", type=int, default=0)
+    ap.add_argument("--offline-pkl", default=None,
+                    help="用 pickle 的 {sym: OHLCV} 取代網路抓數（驗證/離線用）")
+    ap.add_argument("--kline-out-dir", default=None,
+                    help="另存命中股票 kline 單檔（combine 也能直接讀 worker 內嵌的）")
+    args = ap.parse_args()
+
+    cfg = hc.load_config(args.config)
+    period = args.period or cfg.get("stage2_period", "2y")
+    enabled = [s for s in args.scanners.split(",") if s.strip() in SCANNER_MODULES]
+    mods = {}
+    for name in enabled:
+        import importlib
+        mods[name] = importlib.import_module(SCANNER_MODULES[name])
+
+    if args.symbols:
+        shard_symbols = [s.strip() for s in args.symbols.split(",") if s.strip()]
+    elif args.shard_file:
+        shard_symbols = [l.strip() for l in open(args.shard_file, encoding="utf-8") if l.strip() and not l.startswith("#")]
+    else:
+        ap.error("need --shard-file or --symbols")
+    if args.max_symbols:
+        shard_symbols = shard_symbols[:args.max_symbols]
+
+    # 每個掃描器自己的池（沿用兩份 data-share 股票池）
+    manual = hc.load_manual_excludes(os.path.join("config", "exclude_symbols.txt"))
+    pool_sets = {}
+    pool_errors = {}
+    for name in enabled:
+        pool_key = cfg["scanners"].get(name, {}).get("pool", "universe_a")
+        d = POOL_DIRS.get(pool_key, POOL_DIRS["universe_a"])
+        try:
+            pool_sets[name] = set(hc.load_pool(d, manual))
+        except FileNotFoundError as exc:
+            pool_errors[name] = str(exc)
+            pool_sets[name] = set(shard_symbols)  # 退化：shard 全跑
+
+    names = sorted(set(shard_symbols))
+    if args.offline_pkl:
+        frames = load_offline_frames(args.offline_pkl)
+        frames = {s: frames[s] for s in names if s in frames}
+    else:
+        frames = hc.download_daily(names, period=period)
+
+    liq_days = int(cfg.get("liquidity", {}).get("days", 20))
+    liq_min = float(cfg.get("liquidity", {}).get("min_avg20d_usd", 20_000_000))
+
+    hits = {name: [] for name in enabled}
+    stats = {name: {"pool_in_shard": 0, "liquid": 0, "too_few_bars": 0, "hits": 0, "gated": []}
+             for name in enabled}
+    downloaded = sorted(frames)
+
+    for name, mod in mods.items():
+        sc = cfg["scanners"].get(name, {})
+        adjust = hc.scanner_adjust_mode(cfg, name)
+        base_cache = {}
+        for sym in downloaded:
+            if sym not in pool_sets[name]:
+                continue
+            st = stats[name]
+            st["pool_in_shard"] += 1
+            raw = frames[sym]
+            adv = hc.trailing_avg_dollar_volume(raw, liq_days)
+            if adv < liq_min:
+                continue
+            st["liquid"] += 1
+            ck = (sym, adjust)
+            if ck not in base_cache:
+                base_cache[ck] = hc.select_base(raw, adjust)
+            df = hc.slice_period(base_cache[ck], sc.get("period", mod.DEFAULT_PERIOD))
+            min_bars = int(getattr(mod, "MIN_BARS", 120))
+            if len(df) < min_bars:
+                st["too_few_bars"] += 1
+                st["gated"].append({"symbol": sym, "valid_bars": len(df)})
+                continue
+            try:
+                got = mod.scan_symbol(sym, df, sc) or []
+            except Exception as exc:  # 單股失敗不拖垮 worker
+                st.setdefault("errors", []).append({"symbol": sym, "error": repr(exc)[:200]})
+                continue
+            for h in got:
+                h.setdefault("symbol", sym)
+                h["scanner"] = name
+                h.setdefault("band", hc.liquidity_band(adv))
+                h.setdefault("avg_20d_dollar_volume", round(adv, 2))
+            hits[name].extend(got)
+            st["hits"] += len(got)
+
+    # klines：命中股票（前復權 2y + MA200），嵌進 worker JSON
+    klines = {}
+    hit_syms = sorted({h["symbol"] for lst in hits.values() for h in lst})
+    for sym in hit_syms:
+        raw = frames.get(sym)
+        if raw is None:
+            continue
+        adj = hc.make_adjusted(hc.slice_period(raw, period))
+        klines[sym] = build_kline(adj)
+        if args.kline_out_dir:
+            os.makedirs(args.kline_out_dir, exist_ok=True)
+            with open(os.path.join(args.kline_out_dir, f"{sym}.json"), "w", encoding="utf-8") as fh:
+                json.dump({"symbol": sym, **klines[sym]}, fh, ensure_ascii=False, separators=(",", ":"))
+
+    out = {
+        "generated_at_utc": hc.now_utc(),
+        "period": period,
+        "scanners": enabled,
+        "shard_symbols": len(shard_symbols),
+        "downloaded_symbols": len(downloaded),
+        "miss_symbols": [s for s in names if s not in frames],
+        "pool_errors": pool_errors,
+        "stats": stats,
+        "hits": hits,
+        "klines": klines,
+    }
+    os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
+    with open(args.out, "w", encoding="utf-8") as fh:
+        json.dump(out, fh, ensure_ascii=False, separators=(",", ":"))
+    print(json.dumps({k: out[k] for k in ("shard_symbols", "downloaded_symbols")} |
+                     {"stats": {n: s["hits"] for n, s in stats.items()}}, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
