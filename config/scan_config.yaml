@@ -12,16 +12,124 @@ scanners:
     pool: universe_a        # data-share(ogtyik) 池
     period: 8mo             # 原 stage2 硬編碼深度
     adjust: null
+    # ---- 2026-12-01 兩腳配對／形態失效參數（fb、pullback、head_shoulder 三引擎共用語意）----
+    # 規則 2：兩腳價位差同時要滿足 ≤feet_max_level_diff_pct（%）**與** ≤feet_max_atr_multiple×ATR14
+    #          （低價股 3% 太鬆、高價股太緊 → ATR 正規化補尺度），
+    #          且間隔要在 feet_min_bars–feet_max_bars 根；超出容差 → 不宣稱雙頂/雙底、不進榜。
+    #          來源標記：§5 表「兩腳價差（%）」【未】、「兩腳價差（ATR 正規化）」【統】(v2.1:40-41 尺度)
+    #          、「兩腳時間間隔 20–80 根」【未】。
+    # 規則 3／8：在任何信號日之前（錨點＝形態自身的破底日／突破日；無該事件的 fallback 用右腳日），
+    #          收盤已越過該形態頸線 break_invalid_pct 以上，或連續 break_invalid_streak 根在頸線另一側
+    #          → 形態作廢（不進榜、不画線）。pattern_completed_invalidates=true 時算的是
+    #          「完成突破」；【課】預設嚴格：曾被突破過就失效，後來收回也不保留（見 keep_reclaimed_neck）。
+    #          break_invalid_lookback_bars>0 可縮短回看範圍（0＝整個掃描切片）。
+    feet_max_level_diff_pct: 3.0   # 百分點（3.0 = 3%）【未】
+    feet_max_atr_multiple: 0.5     # ×ATR14（與上一條 AND）【統】尺度／【未】搬到兩腳
+    feet_atr_period: 14            # ATR 週期【未】
+    feet_min_bars: 15              # 兩腳最小間隔（根）【未】
+    feet_max_bars: 80              # 兩腳最大間隔（根）【未】
+    break_invalid_pct: 2.0         # 百分點（2.0 = 2%）【統】F2 0.25×med 的量級換算【未】
+    break_invalid_streak: 2        # 連續 N 根收盤在頸線另一側【未】
+    break_invalid_lookback_bars: 0 # 0 = 整個切片；60/90/120 為收緊回看的對照檔【未】
+    pattern_completed_invalidates: true   # 規則 8：只算「完成突破」+ 信號點位置判據【課】C5/C7
+    # keep_reclaimed_neck：頸線曾被「完成突破」後又收回，是否仍准留榜。
+    #   【課】使用者明確指令（2026-12-01）：「所有雙頂或雙底只要曾被突破過就失效，就不能算了」
+    #   false（預設，嚴格）：信號日之前該形態頸線一旦被完成突破（break_invalid_pct／break_invalid_streak
+    #         判定）→ 一律作廢、不進榜、不画線，**不再因為後來收回而保留**。
+    #   true（舊寬口徑，只作對照）：曾被突破但之後收回 ≥0.5×ATR14 → 保留，
+    #         記 detail.neck_reclaimed=true，label 標「（曾被突破後已收回）」。
+    #   環境變數覆蓋（優先於本檔；三個引擎共用同一個變數，命名對齊倉內 HERMES_* 風格）：
+    #     HERMES_KEEP_RECLAIMED_NECK = 1|on|yes|true → 寬口徑（收回例外）
+    #     HERMES_KEEP_RECLAIMED_NECK = 0|off|no|false|空 → 嚴格（與預設一致）
+    #   legacy 路徑（tests/verify_*.py 原倉逐欄比對）不受本開關影響（legacy 下 pattern_completed 恆 False）。
+    keep_reclaimed_neck: false
+    break_check_all_necklines: false     # 規則 3(c)【未】對照開關，預設關：兩腳/兩頂之間每一條擺動頸線都驗
+    break_check_prev_structure: false    # 規則 3(d)【未】對照開關，預設關：形態起點之前的頸線也不能被穿越
+    neck_max_depth_pct: 0.0              # 規則 3(e)：頸線深度上限（%）；0＝不設限（見下方實測分布→預設關）
+    neck_max_depth_atr_multiple: 0.0     # 規則 3(e)：同上，×ATR14 口徑；0＝不設限
+    # ---- 2026-12-01 規則 3「曾被突破過就失效」的四個口子（fb／pullback／head_shoulder 同語意）----
+    # (a) keep_reclaimed_neck：頸線曾被完成突破後又收回，是否仍准留榜。
+    #     【課】使用者指令：「所有雙頂或雙底只要曾被突破過就失效，就不能算了」→ 預設 false＝嚴格；
+    #     true＝舊寬口徑（收回 ≥0.5×ATR14 → 保留、記 detail.neck_reclaimed、label 標「曾被突破後已收回」）。
+    #     環境覆蓋 HERMES_KEEP_RECLAIMED_NECK=1|0|on|off（優先於本檔）。
+    # (b) 回看窗口＝形態自身存續期間：起點＝左腳/左頂（形態自己的起點），終點＝信號根。
+    #     【課】形態成形之前的價格穿越不算「這個形態被突破」→ 這是上一輪殺掉 59–65% 命中的主因。
+    #     break_invalid_lookback_bars 只當「額外再往前多看 N 根」的對照欄（預設 0），不是主要手段。
+    # (c) break_check_all_necklines：兩腳（兩頂）之間**每一條**擺動極值頸線都要過規則 3
+    #     （較淺的那條從它自己成立那天起算）。環境覆蓋 HERMES_BREAK_CHECK_ALL_NECKLINES=0 退回舊口徑。
+    # (d) break_check_prev_structure：純結構比較——雙頂的谷不得低於「左頂之前那段結構的擺動低點」，
+    #     雙底的反彈高點不得高於「左腳之前的擺動高點」；否則兩腳/兩頂之間已走完一段破底/突破，
+    #     該配對屬跨結構 → 不宣稱形態。ALSN 2026-11 的雙頂（132.08/131.21，中間谷 104.84，
+    #     左頂前擺動低點 120.28）就是被這條擋掉。【未】預設 false＝關：
+    #     已量測（B 之上再開）＝命中 827→321，殺 61.2%（fb 202→51、pullback 480→253、
+    #     head_shoulder 145→17）→ 殺Too多，只留作對照（環境 HERMES_BREAK_CHECK_PREV_STRUCTURE=1）。
+    # (e) neck_max_depth_pct / neck_max_depth_atr_multiple（批准的第二條防線，但實測不採用）：
+    #     673 檔快取、嚴格＋窗口修正後的 809 條 production 命中，頸線深度
+    #       深度%  p50 16.3｜p75 22.0｜p90 29.8｜max 94.1（fb p50 15.6／pullback 14.3／head_shoulder 22.3）
+    #       深度×ATR14  p50 4.8｜p75 6.3｜p90 7.7｜max 13.7
+    #     ALSN 三條配對的深度只有 19.0%/19.5%/20.4%（5.0–5.8×ATR）＝分布在正中間，
+    #     10%/15%/20% 任一上限都會連帶殺掉 86%/56%/32% 的命中 → 深度口徑無法區分，
+    #     預設 0＝關；要開用 neck_max_depth_pct: 20.0 + neck_max_depth_atr_multiple: 8.0（較溫和的組合）。
+    # ---- 追加（skill_rules §6.1／§5 表）----
+    box_min_atr_multiple: 3.0      # 箱體波幅（兩腳跨度 High/Low 包絡）≥ N×ATR14 才算有效箱體
+                                   # 【課】E3（80/100 點級不夠）；N 屬【未】
+    reclaim_max_bars: 12           # 破底翻 reclaim：破底後 N 根內**收盤**返入面（建議 6–15）【未】
+    reclaim_intraday_bonus: 6.0    # 只有盤中 high 觸及 → 降為加分，不再等於收盤口徑【統】v2.3:91
+    prior_level_touches: 2         # F7：插穿／回踩位必須是先決支撐/阻力 → 之前至少 N 次觸及且守住
+                                   # 【課】E1/E2＋【統】F7（+42.6pp，實測唯一有區分力的單一條件）
+    require_prior_level: true      # F7 硬條件開關（false = 關掉，只做對照統計）
+    prior_level_tol_atr: 0.5       # 觸及判定容差（×ATR14）【未】
+    prior_level_min_span: 10       # 計入的觸及須跨至少 N 根（一段橫盤只算一次）【未】
+    prior_level_touch_gap: 5       # 相鄰兩次觸及至少相隔 N 根【未】
+    # legacy: true                # 原倉逐欄一致路徑（tests/verify_fake_breakout.py 用）
   pullback:
     enabled: true
     pool: universe_b        # data-share(cybergpxsee) 池
     period: 24mo
     adjust: null
+    # 三條規則同 fake_breakout（參數共用語意）。production 不再画
+    # 「雙底區/雙頂區 前箱/後箱」，改画 左腳/右腳（或 左頂/右頂）+ 連接兩腳的線。
+    # 追加：feet ATR 正規化、reclaim_max_bars 收窄（原倉 RECLAIM_BARS=60 只在 legacy 保留，
+    # 並標為破底翻分支、不用來證明 2B【統】v2.3:91）、require_prior_level（F7 硬條件）、
+    # pattern_completed_invalidates（回踩買點/回抽賣點仍須在形態未完成側）。
+    feet_max_level_diff_pct: 3.0
+    feet_max_atr_multiple: 0.5
+    feet_atr_period: 14
+    feet_min_bars: 15
+    feet_max_bars: 80
+    break_invalid_pct: 2.0
+    break_invalid_streak: 2
+    break_invalid_lookback_bars: 0
+    pattern_completed_invalidates: true   # 規則 8：只算「完成突破」；信號點仍須在形態未完成側
+    # keep_reclaimed_neck: false（預設）＝嚴格【課】使用者指令「曾被突破過就失效，就不能算了」：
+    #   雙底/雙頂頸線在破底日（本引擎錨點＝break_date）之前已被完成突破 → 直接不作廢除，
+    #   不再走「收回 ≥0.5×ATR14 就保留」的例外；要重現舊寬口徑設 true
+    #   或 HERMES_KEEP_RECLAIMED_NECK=1（三個引擎共用同一個環境變數）。
+    keep_reclaimed_neck: false
+    break_check_all_necklines: false     # 規則 3(c)【未】對照開關，預設關：兩腳/兩頂之間每一條擺動頸線都驗
+    break_check_prev_structure: false    # 規則 3(d)【未】對照開關，預設關：形態起點之前的頸線也不能被穿越
+    neck_max_depth_pct: 0.0              # 規則 3(e)：頸線深度上限（%）；0＝不設限（見下方實測分布→預設關）
+    neck_max_depth_atr_multiple: 0.0     # 規則 3(e)：同上，×ATR14 口徑；0＝不設限
+    reclaim_max_bars: 12
+    reclaim_intraday_bonus: 6.0
+    prior_level_touches: 2
+    prior_level_tol_atr: 0.5
+    prior_level_min_span: 10
+    prior_level_touch_gap: 5
+    # legacy: true                # tests/verify_pullback.py 用（原 retest_scan 逐欄比對）
   vcp:
     enabled: true
     pool: universe_a
     period: 10mo
     adjust: null
+    # 形態判定與打分的參數不在這裡（一律讀 config/vcp_params.yaml + HERMES_VCP_* 環境覆蓋）。
+    # 第四輪重點：回撤下限改成「依段序分級」vcp.min_drawdown_by_index: [0.05, 0.05, 0.03, 0.03]
+    #   （【課】JLAW 03-patterns.md:31-33 第 3 段 3–8%；第 1、2 段維持 0.05 不放寬）。
+    #   單一最低回撤 min_drawdown: 0.05 對所有段一致時，JLAW 明文允許的 3–8% 第 3/4 段會被全部殺掉
+    #   （673 檔快取實測：命中 11、段數分布 {2:11}，沒有 3 段）。
+    #   覆蓋：HERMES_VCP_MIN_DRAWDOWN_BY_INDEX="0.05,0.05,0.03,0.03"（空字串＝關掉分級）
+    #         HERMES_VCP_MIN_DRAWDOWN_3RD=0.03（只改單一段）。
+    #   對原倉逐欄比對的 legacy 路徑由 RULES_LEGACY 釘回 0.03 ＋ 分級表設空，不受本輪影響。
   head_shoulder:
     enabled: true
     pool: universe_b
@@ -30,3 +138,24 @@ scanners:
     # 原倉 bug：主路徑 gap≥60 時 `score += LONG_SPAN_BONUS`（未定義常數）拋 NameError，
     # 該股被靜默丟棄。true = 該處 +0 分並保留該股（不猜獎金值）；false = 忠实照抄原缺陷
     fix_missing_long_span_bonus: true
+    # 三條規則同 fake_breakout（參數共用語意）。head_shoulder 原倉本來就有
+    # 雙頂/雙底間隔 20–80 根、價差 ≤2% 的口徑，production 的 feet_* 與之取交集
+    # （間隔 20–80、價差 ≤2% ∧ ≤0.5×ATR14），不放鬆原口徑。
+    # 規則 8 在這一檔是關鍵：回調買點必須仍在雙頂頸線之上、回調賣點必須仍在雙底頸線之下。
+    # 【課】嚴格口徑下（keep_reclaimed_neck: false），ALSN 那類「雙頂頸線 120.33 曾被收盤跌破到 104、
+    # 之後又收回 121」的形態一律失效 → 不再以「雙頂→右側回調買點」上榜（tests/verify_head_shoulder.py 有回歸斷言）。
+    feet_max_level_diff_pct: 3.0
+    feet_max_atr_multiple: 0.5
+    feet_atr_period: 14
+    feet_min_bars: 15
+    feet_max_bars: 80
+    break_invalid_pct: 2.0
+    break_invalid_streak: 2
+    break_invalid_lookback_bars: 0
+    pattern_completed_invalidates: true
+    keep_reclaimed_neck: false        # 同 fake_breakout：曾被完成突破就失效（預設嚴格，不留收回例外）
+    break_check_all_necklines: false     # 規則 3(c)【未】對照開關，預設關：兩腳/兩頂之間每一條擺動頸線都驗
+    break_check_prev_structure: false    # 規則 3(d)【未】對照開關，預設關：形態起點之前的頸線也不能被穿越
+    neck_max_depth_pct: 0.0              # 規則 3(e)：頸線深度上限（%）；0＝不設限（見下方實測分布→預設關）
+    neck_max_depth_atr_multiple: 0.0     # 規則 3(e)：同上，×ATR14 口徑；0＝不設限
+    # legacy: true                # tests/verify_head_shoulder.py 用

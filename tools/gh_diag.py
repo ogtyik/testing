@@ -20,6 +20,18 @@ import sys
 import urllib.error
 import urllib.request
 
+
+
+def _tok_from_env() -> str:
+    """只取第一個 token（去掉空白/換行/BOM），避免多行內容被當成 header 值而外洩在錯誤訊息裡。"""
+    import os as _os
+    raw = _os.environ.get("GH_PAT") or _os.environ.get("GH_TOKEN") or ""
+    for line in raw.replace("\ufeff", "").splitlines():
+        line = line.strip()
+        if line.lower().startswith(("ghp_", "github_pat_", "gho_", "ghu_", "ghs_")):
+            return line
+    parts = raw.replace("\ufeff", "").split()
+    return parts[0].strip() if parts else ""
 API = "https://api.github.com"
 
 
@@ -68,9 +80,12 @@ def main():
     ap.add_argument("--bare", action="store_true", help="dispatch 不帶 inputs，全用 workflow 預設值")
     ap.add_argument("--run-mode", default="full")
     ap.add_argument("--shards", type=int, default=4)
-    ap.add_argument("--publish-pages", action="store_true", help="dispatch 時把 Pages 發布轉 on")
+    ap.add_argument("--pages", default="repo", choices=["off", "repo", "self"],
+                    help="publish_pages input（repo=推到 public 倉）")
+    ap.add_argument("--post-discord", default="on", choices=["off", "on"])
+    ap.add_argument("--build-standalone", default="off", choices=["off", "on"])
     a = ap.parse_args()
-    tok = os.environ.get("GH_PAT") or os.environ.get("GH_TOKEN") or ""
+    tok = _tok_from_env()
     if not tok:
         print("警告：沒偵測到 $env:GH_PAT，改以匿名唯讀跑（私倉會 404，只驗腳本本身可用）\n")
     o, r, wf, ref = a.owner, a.repo, a.wf, a.ref
@@ -123,8 +138,9 @@ def main():
             # GitHub 規定 workflow_dispatch 的 inputs 值必須是字串（型別由 workflow 檔的 type 決定）
             body["inputs"] = {"run_mode": a.run_mode, "universe_shards": str(a.shards),
                               "worker_concurrency": "3", "stage2_period": "2y",
-                              "post_discord": "off",
-                              "publish_pages": "on" if a.publish_pages else "off"}
+                              "post_discord": a.post_discord,
+                              "build_standalone": a.build_standalone,
+                              "publish_pages": a.pages}
         st, res = req("POST", f"/repos/{o}/{r}/actions/workflows/{wf}/dispatches", tok, body)
         show(f"9 實際 dispatch（{'不帶 inputs' if a.bare else a.run_mode + f'×{a.shards} shards'}）", st, res)
         disp = st

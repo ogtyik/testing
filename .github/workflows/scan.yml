@@ -106,11 +106,12 @@ jobs:
       - name: Job summary
         run: |
           cat reports/combined_top.md >> "$GITHUB_STEP_SUMMARY" || true
-          SITE=site/data/results.json; [ -f "$SITE" ] && du -h "$SITE" >> "$GITHUB_STEP_SUMMARY"
+          SITE=site/data/results.json
+          if [ -f "$SITE" ]; then du -h "$SITE" >> "$GITHUB_STEP_SUMMARY"; else echo "site/data/results.json 不存在" >> "$GITHUB_STEP_SUMMARY"; fi
 
       # 方式 A（推薦）：成品推到另一個 public 倉，那裡開免費 Pages；源碼留在这个私倉
       - name: Deploy site to public Pages repo
-        if: ${{ inputs.publish_pages == 'repo' }}
+        if: ${{ inputs.publish_pages == 'repo' || inputs.publish_pages == true }}
         id: pages
         env:
           PAGES_REPO: ${{ vars.PAGES_REPO }}
@@ -136,8 +137,10 @@ jobs:
         uses: actions/deploy-pages@v4
 
       # 有看板網址就發連結；沒有才附上單檔看板
+      # 注意用 != 'off' 而不是 == 'on'：GitHub 的 inputs 解析有時會滯留在舊布林版，
+      # 用 == 'on' 會讓 Discord 被靜默跳過
       - name: Post to Discord (optional)
-        if: ${{ inputs.post_discord == 'on' }}
+        if: ${{ inputs.post_discord != 'off' }}
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           BOARD_URL: ${{ steps.pages.outputs.url || steps.deployment.outputs.page_url }}
@@ -145,12 +148,15 @@ jobs:
           if [ -z "$DISCORD_WEBHOOK_URL" ] || [ ! -f reports/combined_top.md ]; then
             echo "skip discord (no webhook or report)"; exit 0
           fi
+          SUM=$(python scripts/summary_line.py site/data/summary.json)
           if [ -n "$BOARD_URL" ]; then
             echo "Discord 發連結：$BOARD_URL"
-            python scripts/post_to_discord.py reports/combined_top.md --link "$BOARD_URL" || true
+            python scripts/post_to_discord.py reports/combined_top.md --link "$BOARD_URL" \
+              --report-as-file --summary "$SUM" || true
           elif [ -f site/board-standalone.html ]; then
-            python scripts/post_to_discord.py reports/combined_top.md --attach site/board-standalone.html || true
+            python scripts/post_to_discord.py reports/combined_top.md --report-as-file \
+              --attach site/board-standalone.html || true
           else
-            echo "無 Pages 連結、且 build_standalone=off → 只發榜單文字（看板在 run 的 artifact）"
-            python scripts/post_to_discord.py reports/combined_top.md || true
+            echo "無 Pages 連結、且 build_standalone=off → 只發榜單附件"
+            python scripts/post_to_discord.py reports/combined_top.md --report-as-file || true
           fi

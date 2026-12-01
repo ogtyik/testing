@@ -28,12 +28,61 @@ const BASE = process.argv[2] || "http://127.0.0.1:8765/index.html";
   check(`表格渲染全數 ${nHits} 筆`, rows().length === nHits);
   check("四大引擎過濾組存在", doc.querySelectorAll("#filterGroups input[data-sc]:not([data-pat])").length === 4);
 
+  // 圖層預設值檢查（使用者指定：預設只有 形態框 / 雙頂雙底線 / 買賣點 開）
+  const lay = {};
+  doc.querySelectorAll("#layerBox input").forEach(c => { lay[c.dataset.layer] = c.checked; });
+  check("預設開: 形態框", lay.box === true);
+  check("預設開: 雙頂雙底連線", lay.struct === true);
+  check("預設開: 買賣點", lay.trade === true);
+  check("預設關: 0.618", lay.fib === false);
+  check("預設關: 支撐壓力", lay.sr === false);
+  check("預設關: 止損目標", lay.stop === false);
+  check("預設關: 籌碼箱體線（chip）", lay.chip === false);
+  check("圖層至少 8 個開關", Object.keys(lay).length >= 8);
+
+  // 之後要驗標記，先把全部圖層打開
+  doc.querySelectorAll("#layerBox input").forEach(c => { c.checked = true; });
+  doc.querySelectorAll("#layerBox input")[0].dispatchEvent(new w.Event("change", { bubbles: true }));
+
+  // 收縮次數 / 共振次數 篩選存在
+  check("有 VCP 收縮次數篩選", !!doc.getElementById("minContr"));
+  check("有共振次數篩選", !!doc.getElementById("minConf"));
+  const mc = doc.getElementById("minContr");
+  if (mc) {
+    mc.value = "3"; mc.dispatchEvent(new w.Event("change", { bubbles: true }));
+    await new Promise(r => setTimeout(r, 400));
+    const n3 = rows().length;
+    const cc3 = res.hits.filter(h => h.scanner === "vcp" && ((h.detail || {}).contraction_count || 0) >= 3).length;
+    const vcpLess = res.hits.filter(h => h.scanner === "vcp" &&
+        (((h.detail || {}).contraction_count == null) || ((h.detail || {}).contraction_count || 0) < 3)).length;
+    // 收縮次數篩選只作用于 VCP 列：非 VCP 一律留，VCP 不足段數的才消失
+    check(`VCP 三段收縮可篩出（cc≥3 ${cc3} 筆；應減少 ${vcpLess} 列，實際 ${nHits - n3} 列）`,
+          nHits - n3 === vcpLess);
+    check("段序分級回撤生效：資料裡存在 cc≥3 的 VCP", cc3 >= 1);
+    mc.value = "0"; mc.dispatchEvent(new w.Event("change", { bubbles: true }));
+    await new Promise(r => setTimeout(r, 400));
+    check("收縮次數篩選生效", n3 <= nHits && rows().length === nHits);
+  }
+  const cf = doc.getElementById("minConf");
+  if (cf) {
+    cf.value = "3"; cf.dispatchEvent(new w.Event("change", { bubbles: true }));
+    await new Promise(r => setTimeout(r, 400));
+    const c3 = rows().length;
+    check("共振次數篩選生效", c3 <= nHits);
+    cf.value = "0"; cf.dispatchEvent(new w.Event("change", { bubbles: true }));
+    await new Promise(r => setTimeout(r, 400));
+  }
+
   // 點擊 marks 最全的那條
   const tr = rows().find(x => x.dataset.id === best.id);
   check(`找到目標列 ${best.id}`, !!tr);
   if (tr) { tr.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await new Promise(r => setTimeout(r, 1200)); }
   const opt = w.__opts;
   check("chart option", !!opt);
+  if (!opt) {
+    console.log(`  診斷: 表格列數=${rows().length}（期望 ${nHits}）目標列=${best.id} 找到=${!!tr} ` +
+                `符號=${best.symbol} marks=${bestTypes}`);
+  }
   const candle = opt && opt.series.find(s => s.type === "candlestick");
   check("蠟燭資料 >100 根", candle && candle.data.length > 100);
   check("成交量副圖", opt && opt.series.some(s => s.type === "bar" && s.xAxisIndex === 1));
@@ -42,8 +91,48 @@ const BASE = process.argv[2] || "http://127.0.0.1:8765/index.html";
     check("markLine 有內容", candle && candle.markLine.data.length >= 1);
   if (bestTypes.includes("rect")) check("markArea 有內容", candle && candle.markArea.data.length >= 1);
   if (bestTypes.includes("point") || bestTypes.includes("path"))
-    check("scatter/line 標記存在", opt.series.some(s => s.type === "scatter" || (s.type === "line" && s.name !== "MA200")));
+    check("scatter/line 標記存在", opt && opt.series.some(s => s.type === "scatter" || (s.type === "line" && s.name !== "MA200" && s.name !== "20日均量")));
   check("detail 顯示該股", doc.getElementById("detail").textContent.includes(best.symbol));
+
+  // 籌碼箱體線（chip_top/mid/lo）應只屬於 chip 圖層：關掉它 markLine 要少 3 條
+  const chipHit = res.hits.find(h => (h.marks || []).some(m => /^chip_(top|mid|lo)/i.test(String(m.label || ""))));
+  if (chipHit) {
+    const ctr = rows().find(x => x.dataset.id === chipHit.id);
+    if (ctr) { ctr.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await new Promise(r => setTimeout(r, 1200)); }
+    const allOn = () => { doc.querySelectorAll("#layerBox input").forEach(c => { c.checked = true; });
+      doc.querySelectorAll("#layerBox input")[0].dispatchEvent(new w.Event("change", { bubbles: true })); };
+    const toggle = (layer, on) => { const c = [...doc.querySelectorAll("#layerBox input")].find(x => x.dataset.layer === layer);
+      if (!c) return false; c.checked = on; c.dispatchEvent(new w.Event("change", { bubbles: true })); return true; };
+    allOn(); await new Promise(r => setTimeout(r, 900));
+    const onN = ((w.__opts.series.find(s => s.type === "candlestick") || {}).markLine || {}).data.length || 0;
+    check("chip 圖層開關存在", toggle("chip", false));
+    await new Promise(r => setTimeout(r, 900));
+    const offN = ((w.__opts.series.find(s => s.type === "candlestick") || {}).markLine || {}).data.length || 0;
+    check(`chip 只影響 chip 圖層（開 ${onN} 條 → 關 ${offN} 條）`, onN - offN >= 3);
+    toggle("chip", true); await new Promise(r => setTimeout(r, 600));
+    // 重新選回原本那條，後續檢查照舊
+    if (tr) { tr.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await new Promise(r => setTimeout(r, 1200)); }
+  }
+
+  // 深連結：#sym=<代碼> 應直接选中該股並畫圖（Discord 裡可以直接貼到某檔）
+  {
+    const sym = res.hits[0].symbol;
+    const dom2 = await JSDOM.fromURL(`${BASE}#sym=${encodeURIComponent(sym)}`, {
+      runScripts: "dangerously", pretendToBeVisual: true,
+      beforeParse(window) {
+        window.fetch = (u, ...rest) => fetch(new URL(String(u), BASE).href, ...rest);
+        window.__opts = null;
+        window.echarts = { init: () => ({ setOption(o) { window.__opts = o; }, resize() {},
+          getDom() { return window.document.getElementById("kchart"); } }) };
+      },
+    });
+    const w2 = dom2.window; await new Promise(r => setTimeout(r, 1600));
+    const sel = w2.document.querySelector("#tbody tr.sel");
+    check(`深連結 #sym=${sym} 自動選取`, !!sel && sel.textContent.includes(sym));
+    check("深連結會畫圖", !!(w2.__opts && w2.__opts.series && w2.__opts.series.length));
+    // 不要 dom2.window.close()：頁面還有 in-flight 的 fetch，關掉視窗會讓非同步回呼拿到
+    // undefined document，node 直接崩（之前那個 TypeError 就是這樣來的）。
+  }
 
   // 搜索實際代碼
   const sb = doc.getElementById("searchBox");

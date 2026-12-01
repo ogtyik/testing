@@ -22,12 +22,18 @@ GitHub Pages 的互動看板（勾選形態、排行榜、日線 K 線帶形態�
 沒有排程，手動或外部 cron 觸發 `workflow_dispatch`：
 
 ```bash
+# 最抗快取的寫法：不帶 inputs，全用 workflow 裡的預設值（full + Discord on + Pages=repo + 單檔 off）
 curl -s -X POST \
   https://api.github.com/repos/<OWNER>/us-all-scanner/actions/workflows/scan.yml/dispatches \
   -H "Authorization: Bearer <PAT（repo scope 即可）>" \
   -H "Accept: application/vnd.github+json" \
-  -d '{"ref":"main","inputs":{"run_mode":"full"}}'
+  -d '{"ref":"main"}'
+
+# 要指定參數時，值必須是「字串」，且要跟 GitHub 已解析的 options 清單一致
+#   -d '{"ref":"main","inputs":{"run_mode":"smoke_200","universe_shards":"4","publish_pages":"repo"}}'
 ```
+
+⚠️ **改過 workflow 的 inputs 定義後，GitHub 要幾分鐘才會重新解析**；其間 dispatch 會回 `422 Provided value '…' for input '…' not in the list of allowed values`（UI 只会顯示「Workflow could not be run」）。所以：**input 名稱與選項值盡量別改**；改完要觸發就先等幾分鐘，或直接用上面不帶 inputs 的那條。
 
 Actions 页手动 Run 也可以，inputs：`run_mode`（full / smoke_200）、分片數（默認 18）、併發（6）、日線深度（2y）。
 
@@ -49,7 +55,7 @@ Actions 页手动 Run 也可以，inputs：`run_mode`（full / smoke_200）、�
 
 `publish_pages=off` 時不發布，只能從 artifact 看，Discord 改傳單檔附件。單檔版預設**不產**（7–8 MB 太大），要時把 workflow input `build_standalone` 選 `on`（或本機 `python combine.py --standalone on` / 環境變數 `HERMES_BUILD_STANDALONE=on`）；代碼留在 `combine.py: build_standalone()`。
 
-`post_discord` 預設 **on**。有三種結果，依序自動選擇：有 Pages 連結 → 只發連結；沒連結但有單檔 → 發附件；兩者都沒有 → 只發榜單文字，並提示去 run 的 artifact 下載。
+`post_discord` 預設 **on**。榜單**不再貼成長文字**（會被 Discord 截斷）：訊息只有「看板連結 + 一句提醒（建議電腦開啟）+ 一行命中摘要」，完整榜單以 `combined_top.md` **附件**送出。有四種結果，依序自動選擇：有 Pages 連結 → 連結＋提醒＋摘要，附件 `combined_top.md`；沒連結但有單檔 → 單檔也一起附；兩者都沒 → 連結段落留空、仍附件；webhook 未設 → 步驟直接 skip。要回到舊的純文字模式：把 `--report-as-file` 拿掉即可。
 
 1. `site/board-standalone.html` — **單檔版，雙擊就能看**（需 `build_standalone=on`；資料以 zlib+base64 內嵌、前端 `DecompressionStream` 解壓，不需要任何伺服器）。
 2. `site/start_board.bat` — 雙擊起本地伺服器並開瀏覽器（`combine.py` 每次都會產生）。
@@ -58,10 +64,45 @@ Actions 页手动 Run 也可以，inputs：`run_mode`（full / smoke_200）、�
 注意：Pages 是公開的，`data/results.json`、`data/klines/*` 裡就是榜單與 K 線，任何拿到連結的人都讀得到。要只有自己能看，就得用附件路線或付費方案的訪問控制。
 
 - 左側勾選要看哪幾種形態（大類＋子形態）、方向、流動性分帶、近 N 日、最低分數、代碼搜索。
-- 圖表上方「**圖層**」可單獨開關：0.618／支撐壓力線／形態框與雙頂雙底連線／回調買賣點／止損目標／突破觸發／日期註記；另有 MA200、20 日均量線、箱體量能著色三個開關。
+- **VCP 最少收縮次數**（不限/≥2/≥3/≥4）與**回調買／賣點最少共振次數**（≥2…≥5）兩個數字篩選，只對有該欄位的引擎生效；套用後面板會顯示「已套用：…（剩 N 筆）」。
+- 圖表上方「**圖層**」可單獨開關，預設只勾三項：**形態框／整理區**、**雙頂雙底連線與腳頂點**、**回調買賣點**；0.618、支撐／壓力線、止損／目標線、突破／觸發、日期註記預設**關**。另有 MA200、20 日均量線、箱體量能著色三個開關。
+- 圖層分派依標記的 `role` 欄位（`box`/`base`/`tight_range`/`contraction` → 形態框；`feet_line`/`tops_line`/`neckline`/`foot_point`/`top_point`/`shoulder` → 雙頂雙底；`fib`/`support`/`resist`/`stop`/`target`/`trigger`/`note` 各自對應）。舊產物沒有 `role` 時退回以顏色推斷，不會整個消失。
 - 圖上只顯示短標籤，完整標記清單與數值列在詳情卡（含每個箱體的「區間高/低、跨 N 根、寬 x.x%」）。
 - **成交量區間**：20 日均量線＋與箱體/整理段對齊的虛線框；詳情卡列出每個箱體的「區間均量 / 前 20 根均量 / 倍數 / 量縮或量增」判讀（<0.8× 記量縮、>1.2× 記量增）。
 - 同一股被多個引擎命中時，圖上方 tab 切換。
+
+## 形態規則口徑（2026-12-01 這一版收緊了什麼）
+
+三個引擎（假突破／回踩／雙頂雙底）新增兩條硬規則，參數在 `config/scan_config.yaml`：
+
+- **兩腳要配得準**：`feet_min_bars: 15`、`feet_max_bars: 80`、`feet_max_level_diff_pct: 3.0`，選腳時偏好「價差最小」的組合；超過容許範圍就不宣稱形態（不進榜、不畫線）。畫法改成只標**左腳/右腳（或左頂/右頂）**加一條**接近水平的連線**（`role=feet_line`/`tops_line`）與頸線，**不再畫前箱/後箱**。
+- **曾被突破過就失效（嚴格，三引擎一致）**：雙頂／雙底的頸線，只要在**形態自身存續期間**（起點＝左腳／左頂那一根，終點＝信號根）收盤越過頸線 `break_invalid_pct: 2.0`%（或連續 `break_invalid_streak: 2` 根收在另一側），整個形態作廢——**沒有**「突破後又收回所以留榜」的例外（使用者指令：所有雙頂或雙底只要曾被突破過就失效，就不能算了）。
+  - 三個開關（`config/scan_config.yaml`，fb／pullback／head_shoulder 三段同名，預設值如下）：
+
+    | 開關 | 預設 | 作用 | 環境覆蓋 |
+    |---|---|---|---|
+    | `keep_reclaimed_neck` | `false` | 曾被完成突破後又收回，是否仍准留榜（`true`＝舊寬口徑，會記 `detail.neck_reclaimed` 並在 label 標「曾被突破後已收回」） | `HERMES_KEEP_RECLAIMED_NECK=1/0` |
+    | `break_invalid_lookback_bars` | `0` | **只**是「額外再往前多看 N 根」的對照欄；主要窗口已是形態自身存續期間 | — |
+    | `break_check_all_necklines` | `false` | 兩腳/兩頂之間**每一條**擺動頸線都要過規則 3（搭配 `neck_candidate_mode: extreme/first/all`） | `HERMES_BREAK_CHECK_ALL_NECKLINES=1/0` |
+    | `break_check_prev_structure` | `false` | 形態起點**之前**那段結構的頸線也不能被穿越（抓跨結構配對） | `HERMES_BREAK_CHECK_PREV_STRUCTURE=1/0` |
+    | `neck_max_depth_pct` / `neck_max_depth_atr_multiple` | `0`（關） | 頸線相對兩腳均價的深度上限（%、×ATR14 任一超過即不宣稱形態） | — |
+
+  - 673 檔快取重放（raw 命中，combine 去重前）：基線 202/480/145＝827 → 嚴格＋窗口修正 **186/371/145＝702（殺 15.1%）**。兩個對照開關單獨開啟的代價：全頸線候補 44/127/35＝206（殺 75.1%）、防線三 51/253/17＝321（殺 61.2%），兩個都開 9/90/7＝106（殺 87%）→ 所以預設關，只留作對照。
+  - 深度上限（`neck_max_depth_*`）為何預設關：B 口徑下 809 條命中的頸線深度 p50 16.3%／p75 22.0%／p90 29.8%（fb p50 15.6／pullback 14.3／head_shoulder 22.3），ATR 口徑 p50 4.84×／p90 7.71×；門檻 10%/15%/20% 會各殺掉 85.9%/55.9%/32.3%。**ALSN 那三條的深度只有 18.95%/19.50%/20.36%（5.0–5.8×ATR），落在分布正中**，深度口徑分不出來 → 這屬「配對口徑」問題不是「失效規則」問題。若要開，建議 `20.0` + `6.0`（≈殺 30% 以內）。
+  - **已知漏網（ALSN 2026-11-27，預設 B 之下仍在榜）**：pullback 破底翻回踩提醒／做多（深度 18.95%）、pullback 破顶翻回抽提醒（做空鏡像）／做空（19.50%）、head_shoulder 雙頂→右側回調買點／做多（20.36%）。三條的頸線在形態自身窗口內都**沒有**被完成跌破/收復，所以嚴格版留牠們；要擋掉必須開上面兩個對照開關（代价 61–75%）。PINS 2026-11-27 的三條在窗口修正後已被規則 3 自行擋掉（只剩 pullback 做多一條）。
+  - 回歸防呆：`tests/verify_fake_breakout.py`、`tests/verify_pullback.py`、`tests/verify_head_shoulder.py` 會逐條複算窗口並斷言 production 不得出現 `neck_reclaimed=true` 或含「曾被突破」的 label；`tools/check_neck_assert.py` 檢查回調買點不低于頸線／回調賣點不高于頸線。
+- 所有 marks 都帶 `role`；原倉逐欄比對改走 `legacy` 路徑（`config/scan_config.yaml` 的 `legacy: true` 或 `RULES_LEGACY`），production 走新規則。
+
+VCP（`config/vcp_params.yaml`）三條結構規則＋JLAW 明文數字：
+
+- **每段收縮前必須先有上漲段**：局部低點 → 該段 swing high 的腿，間隔 5–90 根、中間無更高高點、漲幅 ≥15% 或 ≥2×ATR14（`require_upleg_before_contraction`）。
+- **深度必須嚴格遞減**：d1>d2>d3>d4，連 1 位小數口徑都要遞減；**不遞減整筆不進榜**（不再修剪段數）。
+- **收縮後要有盤整區**：最後一段之後存在高度 ≤10%、5–60 根的窄幅區間（`require_final_base`），畫成 `role=base` 的框，label 寫區間/根數/高度%。
+- 依來源收緊：`min_drawdown 0.05`、`max_drawdown 0.25`、`contraction_decrease_factor 0.80`、`contraction_min_decrease_pp 2.0`、`low_price_tolerance 0.995`（碼內是倍數口徑，0.995＝允許下探 0.5%）、`tight_range_max_pct 10`、`near_pivot.window_min_pct -15`、`breakout_vol_multiplier 1.3`（只對「剛突破」生效）、`min_price_to_year_high_pct 0.75`。
+- **回撤下限改成「依段序分級」**：`vcp.min_drawdown_by_index: [0.05, 0.05, 0.03, 0.03]` = 第 1/2/3/4 段收縮各自的最低回撤（列表第 n-1 個，超出長度沿用最後一個，設 `null` 該段退回 `min_drawdown`，整條 `[]` = 關掉分級）。【課】JLAW 03-patterns.md:31-33（第1次 10–25%、第2次 5–12%、**第3次 3–8%**）→ 第 3、4 段放行到 3%；第 1、2 段仍維持 0.05（【未】工程判斷，不為湊段數放寬前兩段）。`min_drawdown: 0.05` 退成「沒有分級設定時」的統一下限，`max_drawdown 0.25` 不分級。段序口徑：**該段在收縮序列中的第幾段**（候補生成層先用「候選依時間先後的排序位置」預篩，序列層再按真正的段序嚴格複驗，所以時間上排第 3 但深度 4% 的候選拿去當第 1 段照樣被擋）。深度帶 `contraction_depth_pct_bands` 仍是**軟性扣分**，沒有變成硬條件。覆蓋：`HERMES_VCP_MIN_DRAWDOWN_BY_INDEX="0.05,0.05,0.03,0.03"`（空字串＝關掉）／`HERMES_VCP_MIN_DRAWDOWN_3RD=0.03`（只改單一段）。673 檔快取重放實測：命中 11（不減）、段數分布 **{2:11} → {2:10, 3:1}**，AHR 的 4.1% 第三段被收下（分數 141.6→151.6）；`tests/verify_vcp.py` 的 legacy 路徑仍由 `RULES_LEGACY` 釘回原倉單一下限 0.03，逐欄 fidelity 76/76 不變。
+- 另兩道 JLAW 明文硬門：`require_prior_advance`（形態前須有 ≥20% 上漲段，回看 120 根；畫成 `role=prior_advance` 的斜線）與 `require_pattern_age`（基底 25–75 根＝5–15 週，起點用 `pattern_start_anchor: first_high`，只量基底、不重複計價上腿）。
+- 軟性（只加扣分與欄位，不剔）：分段深度帶 10–25／5–12／3–8%（`depth_band_ok`）、末 10 根縮量 `dry_threshold 0.85`、**口袋樞紐點**（量>前 50 根均量＋收高＋仍在 pivot 上方 2% 內＋樞紐運行 ≥3 根 → +8 分、`stage_label` 標「口袋樞紐」）。
+- **榜面大小主要由兩個開關決定**（663 檔樣本實測）：放寬版 222 → 結構規則 74 → 全部收緊 5；`pattern_start_anchor: first_high`（現預設）得 **13 檔**，`upleg_peak_max_above_pct` 設 1～2 得 15／21 檔。**不建議**把 `upleg_require_leg_peak` 關成 false：那會把「下跌中途反彈的較低高點」當收縮起點（ALL／RTX／FDS 就是這類）。
 
 ## 口徑（與原四倉的差異，重要）
 

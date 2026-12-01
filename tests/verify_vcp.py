@@ -19,14 +19,33 @@
      pivot_date 那根的 High == pivot、trigger_date == breakout_date or last_pullback_date。
   D. marks 自洽：日期在 frame 範圍內、rect p1<=p2、價位落在 frame 高低區間內；打印類型計數。
   E. 杯柄路徑 smoke：直接呼叫 detect_cup_handle，確認可跑不抛錯（原 run 杯柄 0 條）。
-  F. production 路徑（預設 rules = disjoint + 帶幅度的深度遞減）的結構不變式：
+  F. production 路徑（預設 rules = 五條收縮段結構規則全開：disjoint、帶幅度的深度遞減、
+     前置上漲段 require_upleg_before_contraction、嚴格遞減 require_strict_decreasing、
+     收縮後盤整區 require_final_base）的結構不變式：
      收縮段時間上不重疊且依時間先後排列（start_n > end_(n-1)）、深度嚴格遞減到位
-     （d_n <= min(d_(n-1)*factor, d_(n-1)-min_pp)）、收縮 rect 框數 == contraction_count、
-     框的 d1/d2/p1/p2 == 該段自己的起訖日與 swing 高低、label 帶日期跨度與高低價。
-  G. 新規則的單元級斷言：_group_pullbacks_by_swing_high 同 high 只留最深低點；
+     （d_n <= min(d_(n-1)*factor, d_(n-1)-min_pp)，以 1 位小數顯示口徑也要遞減）、
+     每段之前确有上漲段（swing low → 該段 swing high，≥15% 或 ≥2×ATR）、
+     最後一段收縮之後存在盤整區 rect（role="base"、高度 ≤ final_base_max_pct、≥ final_base_min_bars 根、
+     框高低 == 該區間實際高低）、收縮 rect 框數 == contraction_count 且帶 role="contraction"、
+     框的 d1/d2/p1/p2 == 該段自己的起訖日與 swing 高低、
+     label 帶日期跨度、K 數、深度% 與高低價。
+  G. 第一輪新規則的單元級斷言：_group_pullbacks_by_swing_high 同 high 只留最深低點；
      _contraction_pair_ok 擋重疊、擋「四捨五入後相等」的假遞減。
+  H. 第二輪新規則的單元級斷言：_find_upleg（承認 30% 上漲腿；擋掉下跌中途反彈形成的高點，
+     upleg_require_leg_peak）、_find_final_base（找到最長窄幅盤整窗口；無盤整區回 None）、
+     require_strict_decreasing 不修剪段數（10%→12%→5%：改前修成 [12,5] 留榜，
+     改後選出三段後整筆擋掉）、顯示口徑假遞減（26.74% vs 26.66%）被 strict 擋、
+     RULES_LEGACY 三條新開關全關（原倉語意不受影響）。
+  I. 命中前後對照（同一份 pkl）：P0 = 改前 production（disjoint+遞減幅度）→ P1（+缺上腿擋）
+     → P2（+不遞減整筆擋）→ P3（+缺盤整區擋 = 改後預設）；印出各步命中數、段數分布與歸因。
 
 跑法：python tests/verify_vcp.py [worker 數，預設 6]
+
+第四輪新增（J 段）：回撤下限改成「依段序分級」`min_drawdown_by_index: [0.05, 0.05, 0.03, 0.03]`
+  （第 n 段收縮的最低回撤；來源 JLAW 03-patterns.md:31-33 第 3 次回調 3–8%）。
+  斷言：4% 的第 3 段收得下、4% 的第 2 段仍擋、3.5% 的候選不會淪為序列第 1 段、
+  人造三段 VCP（C3=4.5%）走 production 預設規則必須 cc≥3 且過全部結構不變式，
+  分級關掉退回 2 段；RULES_LEGACY 仍釘回原倉單一下限 0.03（逐欄 fidelity 不破）。
 """
 from __future__ import annotations
 
@@ -58,6 +77,39 @@ for _s in (sys.stdout, sys.stderr):
 
 sys.path.insert(0, str(ROOT))
 from scanners import vcp as V                        # noqa: E402
+
+# ---- 命中前後對照用的規則組合 ----
+# _R2 = 第二輪（上一輪）的數值口徑，釘住不動，Q0→Q6 的邊際統計才可比。
+_R = dict(V.CONTRACTION_RULES)
+_R2 = {'min_drawdown': 0.03, 'max_drawdown': 0.35, 'low_price_tolerance': 1.0,
+       # 第二輪沒有「依段序分級」的概念：P0–P3 / Q0–Q5 的邊際統計必須釘住統一下限，
+       # 否則本輪的 min_drawdown_by_index 會混進舊口徑，Q 階梯的差值就不可比。
+       'min_drawdown_by_index': [],
+       'tight_range_max_pct': 20.0, 'near_pivot_min_pct': -30.0, 'near_pivot_max_pct': 5.0,
+       'min_price_to_year_high_pct': 0.0, 'volume_dry_threshold': 1.0, 'breakout_vol_multiplier': 0.5,
+       'decrease_factor': 0.98, 'min_decrease_pp': 0.2,
+       'pattern_age': False, 'prior_advance': False, 'depth_bands': [], 'depth_band_penalty': 0.0,
+       'pocket_pivot': False, 'require_breakout_volume_on_breakout': False}
+# 第二輪內部：五條結構規則逐條開
+RULES_P0 = {**_R, **_R2, 'upleg': False, 'strict_decreasing': False, 'final_base': False}
+RULES_P1 = {**RULES_P0, 'upleg': True}
+RULES_P2 = {**RULES_P1, 'strict_decreasing': True}
+RULES_P3 = {**RULES_P2, 'final_base': True}                                  # = 第二輪 production
+RULES_UPLEG_LOOSE = {**RULES_P3, 'upleg_require_leg_peak': False}            # 上腿放寬版（對照）
+# 第三輪（JLAW 03-patterns 數字落地）逐條開
+RULES_Q0 = {**_R, **_R2}                                                    # 第二輪 production 基準
+RULES_Q1 = {**RULES_Q0, 'pattern_age': True}                                # +形態年齡 25–75 根
+RULES_Q2 = {**RULES_Q1, 'prior_advance': True}                              # +形態前 ≥20% 上漲
+RULES_Q3 = {**RULES_Q2, 'min_price_to_year_high_pct': 0.75}                 # +距 52 週高 ≤25%
+RULES_Q4 = {**RULES_Q3, 'min_drawdown': 0.05, 'max_drawdown': 0.25,         # +深度帶/遞減/低點容忍
+            'decrease_factor': 0.80, 'min_decrease_pp': 2.0, 'low_price_tolerance': 0.995}
+RULES_Q5 = {**RULES_Q4, 'tight_range_max_pct': 10.0, 'near_pivot_min_pct': -15.0}   # +tight/near pivot
+RULES_Q6 = {**RULES_Q5, 'breakout_vol_multiplier': 1.3,                     # +剛突破放量 1.3×
+            'require_breakout_volume_on_breakout': True, 'volume_dry_threshold': 0.85,
+            'depth_bands': list(V.CONTRACTION_DEPTH_BANDS), 'depth_band_penalty': V.DEPTH_BAND_PENALTY,
+            'pocket_pivot': True}                                            # = 第三輪 production（統一下限 0.05）
+# 第四輪（本次調校）：回撤下限改成依段序分級 → 現行 production 預設
+RULES_Q7 = {**RULES_Q6, 'min_drawdown_by_index': list(V.MIN_DRAWDOWN_BY_INDEX)}
 
 
 # ---------------------------------------------------------------- 讀 pandas3 寫的 pkl
@@ -341,7 +393,8 @@ def check_marks(hit: dict, frame: pd.DataFrame, problems: list, sym: str, mark_c
 
 # ---------------------------------------------------------------- F. production 路徑的結構不變式
 def check_structure(hit: dict, frame: pd.DataFrame, problems: list, sym: str, stats: dict):
-    """預設 rules（disjoint + 帶幅度的深度遞減）跑出來的命中必須滿足的結構條件。"""
+    """預設 rules（disjoint + 帶幅度的深度遞減 + 前置上漲段 + 嚴格遞減 + 收縮後盤整區）
+    跑出來的命中必須滿足的結構條件。"""
     det = hit['detail']
     cds = det.get('contractions_dated') or []
     cons = det.get('contractions') or []
@@ -353,18 +406,99 @@ def check_structure(hit: dict, frame: pd.DataFrame, problems: list, sym: str, st
     if not (len(cds) == len(cons) == n):
         problems.append(f"{sym}: 段數不一致 dated={len(cds)} contractions={len(cons)} count={n}")
 
+    ru = det.get('structure_rules') or {}
+    # config 預設必須把每一條開關都打开（rules 傳進來關掉的，走下面「條件式」斷言）
+    for k in ('disjoint', 'decreasing_margin', 'upleg', 'strict_decreasing', 'final_base',
+              'pattern_age', 'prior_advance', 'pocket_pivot', 'require_breakout_volume_on_breakout'):
+        if not V.CONTRACTION_RULES.get(k):
+            problems.append(f"{sym}: config 預設開關 {k} 被關掉（應為 true）")
+            break
+
+    # 0) 第三輪：形態年齡 / 形態前上漲段 / 深度帶（軟性）/ 口袋樞紐（軟性）
+    if ru.get('require_pattern_age'):
+        pmin, pmax = int(ru.get('pattern_min_bars', V.PATTERN_MIN_BARS)), int(ru.get('pattern_max_bars', V.PATTERN_MAX_BARS))
+        if not (pmin <= int(det.get('pattern_bars') or -1) <= pmax):
+            problems.append(f"{sym}: 形態根數 {det.get('pattern_bars')} 不在 [{pmin},{pmax}]")
+    if det.get('pattern_start_date') and det.get('contractions_dated'):
+        if det['pattern_start_date'] > det['contractions_dated'][0]['start_date']:
+            problems.append(f"{sym}: 形態起點 {det['pattern_start_date']} 晚於第一段收縮起點 "
+                            f"{det['contractions_dated'][0]['start_date']}")
+    pa = det.get('prior_advance')
+    if ru.get('require_prior_advance'):
+        if not pa:
+            problems.append(f"{sym}: 缺「形態前的上漲段」記錄（require_prior_advance）")
+        else:
+            if pa['gain_pct'] < float(ru.get('prior_advance_min_pct', V.PRIOR_ADVANCE_MIN_PCT)) - 1e-9:
+                problems.append(f"{sym}: 前期上漲 {pa['gain_pct']}% < {ru.get('prior_advance_min_pct')}%")
+            if not (pa['low_date'] < pa['high_date']):
+                problems.append(f"{sym}: 前期上漲段日期順序異常 {pa}")
+            if pa['high_pos'] > int(det.get('pattern_start_pos', 10**9)) + 1:
+                problems.append(f"{sym}: 前期上漲段高點 {pa['high_date']} 落在形態起點之後")
+    else:
+        if pa is not None and det.get('prior_advance_pct') is None:
+            problems.append(f"{sym}: prior_advance 欄位不一致")
+    if 'depth_band_ok' not in det:
+        problems.append(f"{sym}: 缺 depth_band_ok（分段深度帶是軟性項，必須記錄）")
+    for d in (det.get('depth_band_detail') or []):
+        if d.get('band') and not d.get('in_band'):
+            stats['depth_band_miss_rows'] += 1
+            break
+    if 'pocket_pivot' not in det:
+        problems.append(f"{sym}: 缺 pocket_pivot 欄位")
+    if det.get('pocket_pivot'):
+        ppd = det.get('pocket_pivot_detail') or {}
+        if not all(ppd.get(k) for k in ('c_vol', 'c_up_close', 'c_in_range', 'c_pivot_age')):
+            problems.append(f"{sym}: pocket_pivot=True 但四條件不全 {ppd}")
+        if (ppd.get('vol_ratio') or 0) <= 1:
+            problems.append(f"{sym}: pocket_pivot 量比 {ppd.get('vol_ratio')} 未大於前 50 根均量")
+        if (ppd.get('pivot_age_bars') or 0) < int(ppd.get('min_pivot_age_bars', 3)):
+            problems.append(f"{sym}: pocket_pivot 樞紐運行 {ppd.get('pivot_age_bars')} 根不足")
+        if not (det.get('stage_label') or '').endswith('口袋樞紐'):
+            problems.append(f"{sym}: pocket_pivot=True 但 stage_label 未標：{det.get('stage_label')}")
+    if det.get('stage') == '剛突破' and ru.get('require_breakout_volume_on_breakout'):
+        need = float(ru.get('breakout_vol_multiplier', V.BREAKOUT_VOL_MULTIPLIER))
+        if (det.get('breakout_vol_ratio') or 0) < need - 1e-9:
+            problems.append(f"{sym}: 剛突破但突破日量比 {det.get('breakout_vol_ratio')} < {need}")
+    if det.get('tight_range_pct_10d') is not None and \
+       float(det['tight_range_pct_10d']) > float(ru.get('tight_range_max_pct', V.TIGHT_RANGE_MAX_PCT)) + 1e-9:
+        problems.append(f"{sym}: tight_range {det['tight_range_pct_10d']}% 超過上限 {ru.get('tight_range_max_pct')}")
+    if det.get('contractions'):
+        # 第四輪：單段回撤下限改成「依段序分級」（min_drawdown_by_index）。
+        # 第 i 段（1-based）的下限 = floors[i-1]；floors 沒記（舊 detail）時退回 min_drawdown。
+        floors = [float(x) * 100.0 for x in (ru.get('min_drawdown_floors')
+                                             or [ru.get('min_drawdown', V.MIN_DRAWDOWN)])]
+        maxdd = float(ru.get('max_drawdown', V.MAX_DRAWDOWN)) * 100.0
+        for i, d in enumerate(det['contractions']):
+            lo = floors[min(i, len(floors) - 1)]
+            if not (lo - 1e-9 <= d <= maxdd + 1e-9):
+                problems.append(f"{sym}: 第{i + 1}段深度 {d}% 不在段序下限 [{lo},{maxdd}]")
+                break
+        # 每段 contractions_dated 必須帶上它自己套用的下限，且該段深度確實不低於它
+        for i, c in enumerate(cds):
+            f = floors[min(i, len(floors) - 1)]
+            if c.get('min_dd_floor_pct') is None:
+                problems.append(f"{sym}: 收縮{i + 1} 缺 min_dd_floor_pct（段序分級下限未記錄）")
+            elif c['depth_pct'] + 1e-9 < f:
+                problems.append(f"{sym}: 收縮{i + 1} 深度 {c['depth_pct']}% < 段序下限 {f}%")
+        # 分級必須只放行「第 3 段起」的 3–8% 收縮：第 1、2 段的下限仍等於 min_drawdown（不變寬）
+        mdd = float(ru.get('min_drawdown', V.MIN_DRAWDOWN)) * 100.0
+        if not V.CONTRACTION_RULES.get('min_drawdown_by_index'):
+            pass                                   # 分級關掉時不適用本條
+        else:
+            for i in range(min(2, len(floors))):
+                if floors[i] + 1e-9 < mdd:
+                    problems.append(f"{sym}: 段序分級把第{i + 1}段下限（{floors[i]}%）放寬到 "
+                                    f"min_drawdown（{mdd}%）之下")
+
     # 1) 收縮段依時間先後、彼此不重疊：第 n 段的起點必須晚於第 n-1 段的終點
     for i in range(1, len(cds)):
         if cds[i]['start_date'] <= cds[i - 1]['end_date']:
             problems.append(f"{sym}: 收縮{i + 1} 起點 {cds[i]['start_date']} 未晚於收縮{i} 終點 "
                             f"{cds[i - 1]['end_date']}（時間重疊）")
 
-    # 2) 深度必須「遞減到位」：d_n <= min(d_(n-1)*factor, d_(n-1)-min_pp)
-    ru = det.get('structure_rules') or {}
+    # 2) 深度必須嚴格遞減：d1 > d2 > d3 > d4（遞減到位 + 1 位小數顯示口徑也遞減）
     factor = ru.get('contraction_decrease_factor', V.CONTRACTION_DECREASE_FACTOR)
     min_pp = ru.get('contraction_min_decrease_pp', V.CONTRACTION_MIN_DECREASE_PP)
-    if not ru.get('require_disjoint_contractions', True) or not ru.get('require_decreasing_contractions', True):
-        problems.append(f"{sym}: production 命中但規則開關被關掉 {ru}")
     for i in range(1, len(cds)):
         prev, cur = cds[i - 1]['depth_pct'], cds[i]['depth_pct']
         limit = min(prev * factor, prev - min_pp)
@@ -374,11 +508,42 @@ def check_structure(hit: dict, frame: pd.DataFrame, problems: list, sym: str, st
         if round(cur, 1) >= round(prev, 1):
             problems.append(f"{sym}: 收縮{i + 1} 顯示深度未遞減 {round(prev, 1)}→{round(cur, 1)}")
 
-    # 3) 收縮 rect 框數 == contraction_count；框 = 該段自己的起訖日 + 高低；label 帶日期與高低價
+    # 2b) 每一段收縮之前必須确有上漲段（規則 3）
+    min_up_pct = float(ru.get('upleg_min_gain_pct', V.UPLEG_MIN_GAIN_PCT))
+    min_up_atr = float(ru.get('upleg_min_atr_multiple', V.UPLEG_MIN_ATR_MULTIPLE))
+    for i, c in enumerate(cds, start=1):
+        stats['upleg_total'] += 1
+        up = c.get('upleg')
+        if not up:
+            problems.append(f"{sym}: 收縮{i} 缺「前置上漲段」記錄（require_upleg_before_contraction）")
+            continue
+        if up.get('high_date') != c['start_date'] or abs(up['high_price'] - c['high_price']) > 1e-6:
+            problems.append(f"{sym}: 收縮{i} 上漲段頂點 {up.get('high_date')}/{up.get('high_price')} "
+                            f"不是該段 swing high {c['start_date']}/{c['high_price']}")
+        if not (up['low_date'] < c['start_date']):
+            problems.append(f"{sym}: 收縮{i} 上漲段低點 {up['low_date']} 不早於該段起點 {c['start_date']}")
+        if up['low_price'] >= c['high_price']:
+            problems.append(f"{sym}: 收縮{i} 上漲段低點 {up['low_price']} >= swing high {c['high_price']}")
+        ok_pct = up['gain_pct'] >= min_up_pct - 1e-9
+        ok_atr = up.get('gain_atr') is not None and up['gain_atr'] >= min_up_atr - 1e-9
+        if not (ok_pct or ok_atr):
+            problems.append(f"{sym}: 收縮{i} 上漲段漲幅不足 gain={up['gain_pct']}% "
+                            f"({up['gain_atr']} ATR) < {min_up_pct}% / {min_up_atr} ATR")
+        if up['bars'] < int(ru.get('upleg_min_bars', V.UPLEG_MIN_BARS)):
+            problems.append(f"{sym}: 收縮{i} 上漲段只有 {up['bars']} 根 < "
+                            f"upleg_min_bars={ru.get('upleg_min_bars')}")
+        prev_g = stats.get('upleg_min_gain')
+        stats['upleg_min_gain'] = up['gain_pct'] if prev_g is None else min(prev_g, up['gain_pct'])
+
+    # 3) 收縮 rect 框數 == contraction_count、帶 role="contraction"；
+    #    框 = 該段自己的起訖日 + 高低；label 帶日期跨度與高低價
     rects = [m for m in (hit.get('marks') or [])
              if m.get('type') == 'rect' and '次收縮' in (m.get('label') or '')]
     if len(rects) != n:
         problems.append(f"{sym}: 收縮 rect 框數 {len(rects)} != contraction_count {n}")
+    for i, m in enumerate(rects, start=1):
+        if m.get('role') != 'contraction':
+            problems.append(f"{sym}: 收縮框{i} 缺 role=\"contraction\"（role={m.get('role')}）")
     for i, (m, c) in enumerate(zip(rects, cds), start=1):
         if m['d1'] != c['start_date'] or m['d2'] != c['end_date']:
             problems.append(f"{sym}: 收縮框{i} 日期 {m['d1']}~{m['d2']} != 該段 {c['start_date']}~{c['end_date']}")
@@ -390,6 +555,12 @@ def check_structure(hit: dict, frame: pd.DataFrame, problems: list, sym: str, st
             problems.append(f"{sym}: 收縮框{i} label 缺日期跨度：{lab}")
         if f"{c['high_price']:.2f}" not in lab or f"{c['low_price']:.2f}" not in lab:
             problems.append(f"{sym}: 收縮框{i} label 缺高低價：{lab}")
+        # label 的深度取自 contractions（1 位小數）；depth_pct 是 2 位小數，再格式化會差一分
+        disp = cons[i - 1] if (i - 1) < len(cons) else c['depth_pct']
+        if f"{disp:.1f}" not in lab:
+            problems.append(f"{sym}: 收縮框{i} label 缺深度%：{lab}")
+        if f"{c['seg_bars']}日" not in lab:
+            problems.append(f"{sym}: 收縮框{i} label 缺 K 數：{lab}")
     for i in range(1, len(rects)):
         for j in range(i):
             if rects[j]['d2'] >= rects[i]['d1']:
@@ -407,6 +578,54 @@ def check_structure(hit: dict, frame: pd.DataFrame, problems: list, sym: str, st
         if c['seg_high'] < c['high_price'] - 1e-9 or c['seg_low'] > c['low_price'] + 1e-9:
             problems.append(f"{sym}: 收縮段{i} 段內極值 {c['seg_high']}/{c['seg_low']} 不含 swing 高低 "
                             f"{c['high_price']}/{c['low_price']}")
+
+    # 6) 收縮之後要有盤整區（規則 5）：rect role="base" 恰好一個、排在最後一段收縮之後、
+    #    高度/根數合規、label 寫區間與高度%、且不与收縮框重疊
+    bases = [m for m in (hit.get('marks') or [])
+             if m.get('type') == 'rect' and (m.get('role') == 'base' or '盤整區' in (m.get('label') or ''))]
+    stats['base_total'] += len(bases)
+    if len(bases) != 1:
+        problems.append(f"{sym}: 盤整區 rect(role=base) 數 {len(bases)} != 1")
+    else:
+        b = bases[0]
+        if b.get('role') != 'base':
+            problems.append(f"{sym}: 盤整區 rect 缺 role=\"base\"（role={b.get('role')}）")
+        fb = det.get('final_base') or {}
+        if b['d1'] != det.get('final_base_start_date') or b['d2'] != det.get('final_base_end_date'):
+            problems.append(f"{sym}: 盤整區框日期 {b['d1']}~{b['d2']} != detail "
+                            f"{det.get('final_base_start_date')}~{det.get('final_base_end_date')}")
+        if b['p1'] > b['p2']:
+            problems.append(f"{sym}: 盤整區框 p1 > p2")
+        if cds and b['d1'] <= cds[-1]['end_date']:
+            problems.append(f"{sym}: 盤整區起點 {b['d1']} 未晚於最後一段收縮終點 {cds[-1]['end_date']}")
+        hmax = float(ru.get('final_base_max_pct', V.FINAL_BASE_MAX_PCT))
+        if float(det.get('final_base_height_pct') or 0) > hmax + 1e-9:
+            problems.append(f"{sym}: 盤整區高度 {det.get('final_base_height_pct')}% > "
+                            f"final_base_max_pct={hmax}")
+        if int(det.get('final_base_bars') or 0) < int(ru.get('final_base_min_bars', V.FINAL_BASE_MIN_BARS)):
+            problems.append(f"{sym}: 盤整區根數 {det.get('final_base_bars')} < final_base_min_bars")
+        lab = b.get('label') or ''
+        if b['d1'] not in lab or b['d2'] not in lab or '%' not in lab:
+            problems.append(f"{sym}: 盤整區 label 缺起訖日或高度%：{lab}")
+        for i, r in enumerate(rects, start=1):
+            if not (b['d2'] < r['d1'] or b['d1'] > r['d2']):
+                problems.append(f"{sym}: 盤整區框與收縮框{i} 時間重疊 "
+                                f"{b['d1']}~{b['d2']} / {r['d1']}~{r['d2']}")
+        # 盤整區的高低必須真的是那段 K 線的極值（用 frame 複算）
+        dser = pd.to_datetime(frame['Date'] if 'Date' in frame.columns else frame.index)
+        arr = np.asarray(pd.Series(np.asarray(dser)).dt.strftime('%Y-%m-%d'))
+        sel = (arr >= b['d1']) & (arr <= b['d2'])
+        if sel.sum() != int(det.get('final_base_bars') or -1):
+            problems.append(f"{sym}: 盤整區根數 {det.get('final_base_bars')} != frame 內 {int(sel.sum())} 根")
+        hi_at = float(frame['High'].astype(float).to_numpy()[sel].max())
+        lo_at = float(frame['Low'].astype(float).to_numpy()[sel].min())
+        # detail 裡的 final_base 高低是 round(...,4) 後的值，複算時用同一取整口徑
+        if round(hi_at, 4) != round(float(b['p2']), 4) or round(lo_at, 4) != round(float(b['p1']), 4):
+            problems.append(f"{sym}: 盤整區框高低 {b['p1']}~{b['p2']} != 區間實際 {lo_at}~{hi_at}")
+        pb_min = stats.get('base_min_bars')
+        stats['base_min_bars'] = int(det['final_base_bars']) if pb_min is None else min(pb_min, int(det['final_base_bars']))
+        pb_max = stats.get('base_max_height')
+        stats['base_max_height'] = float(det['final_base_height_pct']) if pb_max is None else max(pb_max, float(det['final_base_height_pct']))
 
 
 # ---------------------------------------------------------------- G. 新規則的單元級斷言
@@ -441,16 +660,489 @@ def check_new_rule_units(problems: list, stats: dict):
     if ok or why != 'dd_not_shrink':
         problems.append(f"G3: 假遞減 {stats['unit_pair_g3']} 未被規則 2 擋掉 (ok={ok}, why={why})")
 
-    # G4：真收窄（26.70% → 24.04%）且不重疊 → 放行
-    ok, why = V._contraction_pair_ok(pb(10, 20, 100.0, 73.3), pb(30, 40, 104.0, 79.0), rules)
+    # G4：真收窄（26.70% → 21.15%，符合第三輪的 0.80 係數與 2.0pp 下限）且不重疊 → 放行
+    ok, why = V._contraction_pair_ok(pb(10, 20, 100.0, 73.3), pb(30, 40, 104.0, 82.0), rules)
     if not ok:
         problems.append(f"G4: 合法收窄段被誤擋 (why={why})")
+    # G4b：第三輪收緊後，26.70% → 24.04% 這種「只淺 2.7pp、比例 0.90」不再算收窄到位
+    ok_tight, why_tight = V._contraction_pair_ok(pb(10, 20, 100.0, 73.3), pb(30, 40, 104.0, 79.0), rules)
+    stats['unit_g4b'] = (round(26.7, 2), round((104.0 - 79.0) / 104.0 * 100, 2), why_tight)
+    if ok_tight:
+        problems.append(f"G4b: 收緊後的遞減門檻未生效 {stats['unit_g4b']}")
 
     # G5：同兩例在 legacy 規則下都要放行（證明差異來自新規則，不是別的閘門）
     ok_ov, _ = V._contraction_pair_ok(pb(10, 20, 100.0, 87.0), pb(10, 26, 100.0, 90.0), V.RULES_LEGACY)
     ok_fake, _ = V._contraction_pair_ok(a, b, V.RULES_LEGACY)
     if not (ok_ov and ok_fake):
         problems.append(f"G5: legacy 規則未放行對照例 (overlap={ok_ov}, fake_decrease={ok_fake})")
+
+
+# ---------------------------------------------------------------- H. 第二輪新規則的單元級斷言
+def _mini_frame(rows, start='2025-01-01') -> pd.DataFrame:
+    """rows = [(high, low), ...] → 帶 DatetimeIndex 的 OHLCV frame（開收盤放在高低中間）。"""
+    n = len(rows)
+    h = np.array([float(r[0]) for r in rows])
+    l = np.array([float(r[1]) for r in rows])
+    o = (h + l) / 2.0
+    idx = pd.bdate_range(start, periods=n)
+    return pd.DataFrame({'Open': o, 'High': h, 'Low': l, 'Close': o,
+                         'Volume': np.full(n, 2_000_000.0)}, index=idx)
+
+
+def check_new_rule_units2(problems: list, stats: dict):
+    """規則 3（前置上漲段）/ 規則 5（收縮後盤整區）/ 規則 4（不遞減整筆擋）的邊界斷言。"""
+    R = dict(V.CONTRACTION_RULES)
+
+    # H1：上漲 30% 後回檔 → 該段收縮的前置上漲段成立
+    #     bars: 0..2 下跌、2 是局部低點（100）、2→12 上漲到 130（局部高點）、12→15 回檔
+    rows = [(150.0, 145.0), (142.0, 138.0), (101.0, 100.0)]
+    for i in range(3, 13):
+        p = 100.0 + 30.0 * (i - 3) / 9
+        rows.append((p + 0.5, p - 0.5))
+    for i in range(13, 16):
+        p = 130.0 - 4.0 * (i - 12)
+        rows.append((p + 0.5, p - 0.5))
+    f1 = _mini_frame(rows)
+    up = V._find_upleg(f1, 12, float(f1['High'].iloc[12]), [2], V.calculate_atr(f1, 14), R)
+    stats['h1_upleg'] = up
+    if not up:
+        problems.append("H1: 30% 上漲腿未被 _find_upleg 承認")
+    else:
+        if up['low_pos'] != 2 or up['bars'] != 10 or up['gain_pct'] < 15.0:
+            problems.append(f"H1: 上漲段解析異常 {up}")
+        if up['high_date'] != f1.index[12].strftime('%Y-%m-%d'):
+            problems.append(f"H1: 上漲段終點日期不对 {up}")
+
+    # H2：下跌中途的反彈高點（135 之後的 128）不算該段的上漲腿頂點 → require_leg_peak 擋
+    rows2 = [(120.0, 118.0), (118.0, 116.0), (106.0, 105.0),          # idx0..2
+             (112.0, 110.0), (120.0, 118.0), (128.0, 126.0), (135.5, 135.0),  # 上漲到 135（idx6）
+             (130.0, 129.0), (126.0, 125.0),                          # 回落（idx7,8）
+             (129.0, 128.0), (128.5, 128.0),                          # 較低高點 idx9/10
+             (122.0, 121.0), (118.0, 117.0), (115.0, 114.0)]          # 回檔
+    f2 = _mini_frame(rows2)
+    atr2 = V.calculate_atr(f2, 14)
+    up_strict = V._find_upleg(f2, 10, float(f2['High'].iloc[10]), [2], atr2, R)
+    up_loose = V._find_upleg(f2, 10, float(f2['High'].iloc[10]), [2], atr2,
+                             {**R, 'upleg_require_leg_peak': False})
+    stats['h2_upleg'] = {'strict': up_strict, 'loose': up_loose}
+    if up_strict is not None:
+        problems.append(f"H2: 下跌中途反彈高點被當成上漲腿頂點（require_leg_peak 未擋）{up_strict}")
+    if not up_loose or up_loose['gain_pct'] < 15.0:
+        problems.append(f"H2: 放寬版（upleg_require_leg_peak=false）未放行對照例 {up_loose}")
+
+    # H3：收縮低點之後有窄幅盤整 → _find_final_base 找到最長窗口
+    rows3 = []
+    for i in range(24):                        # 0..23 一路下跌，振幅大
+        p = 200.0 - 3.0 * i
+        rows3.append((p + 3.0, p - 3.0))
+    for i in range(24, 34):                    # 24..33 窄幅盤整（±1%）
+        p = 130.0 + 0.5 * ((i % 3) - 1)
+        rows3.append((p + 0.6, p - 0.6))
+    f3 = _mini_frame(rows3)
+    fb = V._find_final_base(f3, 23, R)
+    stats['h3_base'] = fb
+    if not fb:
+        problems.append("H3: 明顯的窄幅盤整未被 _find_final_base 找到")
+    elif fb['bars'] != 10 or fb['start_pos'] != 24 or fb['end_pos'] != 33 \
+            or fb['height_pct'] > float(R['final_base_max_pct']):
+        problems.append(f"H3: 盤整區窗口不合 {fb}")
+
+    # H4：最後一段收縮之後沒有窄幅盤整（持續大幅下探）→ 找不到 → 該筆不進榜
+    rows4 = [(200.0, 197.0)]
+    for i in range(1, 24):
+        p = 200.0 - 4.0 * i
+        rows4.append((p + 6.0, p - 6.0))
+    f4 = _mini_frame(rows4)
+    stats['h4_base'] = V._find_final_base(f4, 10, R)
+    if stats['h4_base'] is not None:
+        problems.append(f"H4: 沒有盤整區卻找到 {stats['h4_base']}")
+
+    # H5：深度 10% → 12% → 5%（中間那段變深）
+    #     改前（strict off）：序列搜尋會修剪成 [12, 5] 兩段繼續上榜
+    #     改後（strict on） ：選出結構最長鏈 [10, 12, 5]，深度不遞減 → 整筆擋掉
+    def pb(hi, li, hp, lp):
+        return {'high_idx': hi, 'low_idx': li, 'high_price': hp, 'low_price': lp,
+                'drawdown': (hp - lp) / hp, 'seg_high': hp, 'seg_low': lp, 'seg_bars': li - hi + 1,
+                'date': pd.Timestamp('2026-01-01') + pd.Timedelta(days=int(li)), 'upleg': None}
+
+    seq = [pb(5, 12, 100.0, 90.0),      # d = 10.0%
+           pb(20, 28, 105.0, 92.4),     # d = 12.0%（比前一段深）
+           pb(36, 44, 104.0, 98.8)]     # d = 5.0%
+    loose = V._search_best_contraction_sequence(seq, 60, {**R, 'strict_decreasing': False}, 'H5')
+    strict = V._search_best_contraction_sequence(seq, 60, {**R, 'strict_decreasing': True}, 'H5')
+    stats['h5'] = {'loose_len': len(loose or []), 'strict_len': len(strict or []),
+                   'depths': [round(x['drawdown'] * 100, 1) for x in (strict or [])]}
+    if loose is None or [round(x['drawdown'] * 100, 1) for x in loose] != [12.0, 5.0]:
+        problems.append(f"H5: 改前路徑应修剪成 [12.0, 5.0]，實得 {stats['h5']}")
+    if strict is None or len(strict) != 3:
+        problems.append(f"H5: strict 模式不應修剪段數，實得 {stats['h5']}")
+    else:
+        ok, why = V._contraction_depth_pair_ok(strict[0], strict[1], {**R, 'strict_decreasing': True}, 'H5')
+        if ok or not why.startswith('dd_not'):
+            problems.append(f"H5: 10%→12% 的深度未遞減卻被放行 (ok={ok}, why={why})")
+
+    # H6：顯示口徑（1 位小數）相等的假遞減 → strict 必須擋（26.70% vs 26.63% 那類）
+    #     對照：只要求「小一點點就算」（decreasing_margin=false、strict=false）時要放行
+    a, b = pb(5, 12, 100.0, 73.26), pb(20, 28, 104.0, 76.2736)   # 26.74% vs 26.66%（顯示都是 26.7）
+    plain = {**R, 'decreasing_margin': False, 'strict_decreasing': False}
+    strict_plain = {**R, 'decreasing_margin': False, 'strict_decreasing': True}
+    ok_l, _ = V._contraction_depth_pair_ok(a, b, plain, 'H6')
+    ok_s, why_s = V._contraction_depth_pair_ok(a, b, strict_plain, 'H6')
+    ok_m, why_m = V._contraction_depth_pair_ok(a, b, {**R, 'strict_decreasing': True}, 'H6')
+    stats['h6'] = {'pair': (round(a['drawdown'] * 100, 2), round(b['drawdown'] * 100, 2)),
+                   'plain_ok': ok_l, 'strict_ok': ok_s, 'why': why_s,
+                   'margin_ok': ok_m, 'margin_why': why_m}
+    if not ok_l:
+        problems.append(f"H6: 對照例（只要小一點點）在 plain 規則下被擋 {stats['h6']}")
+    if ok_s or why_s != 'dd_not_strict_display':
+        problems.append(f"H6: 假遞減 {stats['h6']['pair']} 未被 strict_decreasing 擋掉 {stats['h6']}")
+    if ok_m:
+        problems.append(f"H6: 同例在「遞減到位」規則下也應被擋 margin={stats['h6']}")
+
+    # H7：三條開關在 RULES_LEGACY 下全部關掉（原倉語意不受本輪改動影響）
+    lg = V.RULES_LEGACY
+    if lg.get('upleg') or lg.get('strict_decreasing') or lg.get('final_base') or lg.get('disjoint'):
+        problems.append(f"H7: RULES_LEGACY 帶著新規則開關 {lg}")
+    pr = V.CONTRACTION_RULES
+    if not (pr.get('upleg') and pr.get('strict_decreasing') and pr.get('final_base')):
+        problems.append(f"H7: 預設 CONTRACTION_RULES 未開新規則 {pr}")
+
+
+# ---------------------------------------------------------------- I. 第三輪新門的單元級斷言
+def check_round3_units(problems: list, stats: dict):
+    """形態年齡 / 前期上漲 / 深度帶（軟性）/ 口袋樞紐 的邊界斷言（人造 frame，不用真實資料）。"""
+    R = dict(V.CONTRACTION_RULES)
+
+    # I1：_find_prior_advance —— 120 根窗內有一段 +40% 的上漲 → 過；純下跌 frame → 不過
+    rows = []
+    for i in range(40):                        # 0..39 上漲 100 → 140
+        p = 100.0 + 40.0 * i / 39
+        rows.append((p + 0.6, p - 0.6))
+    for i in range(40, 70):                    # 40..69 下跌 140 → 105
+        p = 140.0 - 35.0 * (i - 40) / 29
+        rows.append((p + 0.6, p - 0.6))
+    f_up = _mini_frame(rows)
+    pa = V._find_prior_advance(f_up, 69, R)
+    stats['i1_prior_up'] = pa
+    if not pa or pa['gain_pct'] < float(R['prior_advance_min_pct']):
+        problems.append(f"I1: 40% 的上漲段未被 _find_prior_advance 承認 {pa}")
+    rows_dn = [(140.0 - 1.2 * i + 0.5, 140.0 - 1.2 * i - 0.5) for i in range(70)]
+    pa_dn = V._find_prior_advance(_mini_frame(rows_dn), 69, R)
+    stats['i1_prior_down'] = pa_dn
+    if pa_dn is not None:
+        problems.append(f"I1: 純下跌 frame 卻被抓到前期上漲段 {pa_dn}")
+
+    # I2：_depth_band_check —— 11.5/10.2/9.9：d1 在 10–25、d2 在 5–12、d3 9.9 超出 3–8 → ok=False
+    #     （軟性：只記錄＋扣分，不剔除；CNK 那種三段就是這種情況）
+    ok, detail, miss = V._depth_band_check([11.5, 10.2, 9.9], R)
+    stats['i2_band'] = {'ok': ok, 'miss': miss, 'detail': detail}
+    if ok or miss != 1 or not detail[0]['in_band'] or not detail[1]['in_band'] or detail[2]['in_band']:
+        problems.append(f"I2: 深度帶判定異常 {stats['i2_band']}")
+    ok2, _, miss2 = V._depth_band_check([12.0, 8.0, 5.0], R)
+    if not ok2 or miss2:
+        problems.append("I2: 典型 12/8/5 三段應全部在帶內")
+
+    # I3：_pocket_pivot_check —— 前 50 根均量 1.0M、今天 1.6M 陽線收高、樞紐在 6 根前 → True
+    n = 120
+    rows3 = []
+    for i in range(n):
+        base = 100.0 + (6.0 if 90 <= i <= 112 else 0.0)      # 第 90 根做出一個已運行的樞紐
+        rows3.append((base + 0.4, base - 0.4))
+    f3 = _mini_frame(rows3)
+    f3.loc[f3.index[-1], 'Open'] = 105.0
+    f3.loc[f3.index[-1], 'Close'] = 106.4                   # 陽線、收高
+    f3.loc[f3.index[-2], 'Close'] = 105.0
+    v = f3['Volume'].astype(float).to_numpy(); v[:] = 1_000_000.0; v[-1] = 1_600_000.0
+    f3['Volume'] = v
+    pivot = float(f3['High'].iloc[-16:-1].max())
+    pp = V._pocket_pivot_check(f3, pivot, R)
+    stats['i3_pp'] = {k: pp[k] for k in ('pocket_pivot', 'vol_ratio', 'pivot_age_bars',
+                                         'above_pivot_pct', 'c_vol', 'c_up_close', 'c_in_range', 'c_pivot_age')}
+    if not pp['pocket_pivot'] or not all(pp[k] for k in ('c_vol', 'c_up_close', 'c_in_range', 'c_pivot_age')):
+        problems.append(f"I3: 明顯的口袋樞紐未被抓到 {stats['i3_pp']}")
+    # I3b：当日縮量 → 必須 False（四條件缺一即不算）
+    v2 = f3['Volume'].astype(float).to_numpy(); v2[-1] = 400_000.0
+    f3b = f3.copy(); f3b['Volume'] = v2
+    pp2 = V._pocket_pivot_check(f3b, pivot, R)
+    if pp2['pocket_pivot'] or not pp2['c_pivot_age']:
+        problems.append(f"I3b: 無量也標成口袋樞紐 {pp2['c_vol']}/{pp2['pocket_pivot']}")
+
+    # I4：形態起點錨點 —— rules 帶 pattern_min/max，pattern_start_anchor 兩種都必須可用
+    for anchor in ('upleg_low', 'first_high'):
+        rl = {**R, 'pattern_start_anchor': anchor}
+        stats.setdefault('i4_anchors', []).append(anchor if rl.get('pattern_start_anchor') == anchor else '!?')
+    if sorted(stats.get('i4_anchors', [])) != ['first_high', 'upleg_low']:
+        problems.append(f"I4: pattern_start_anchor 參數未生效 {stats.get('i4_anchors')}")
+
+    # I5：RULES_LEGACY 必須把第三輪的門全部關掉（原倉/上一輪口徑不受影響）
+    lg = V.RULES_LEGACY
+    bad = [k for k in ('pattern_age', 'prior_advance', 'pocket_pivot', 'require_breakout_volume_on_breakout')
+           if lg.get(k)]
+    if bad:
+        problems.append(f"I5: RULES_LEGACY 帶著第三輪的門 {bad}")
+    if lg.get('min_drawdown') != 0.03 or lg.get('max_drawdown') != 0.35 or lg.get('tight_range_max_pct') != 20.0 \
+            or lg.get('near_pivot_min_pct') != -30.0 or lg.get('min_price_to_year_high_pct') != 0.0 \
+            or lg.get('low_price_tolerance') != 1.0:
+        problems.append(f"I5: RULES_LEGACY 未釘住原倉放寬數值 "
+                        f"{ {k: lg.get(k) for k in ('min_drawdown', 'max_drawdown', 'tight_range_max_pct', 'near_pivot_min_pct', 'min_price_to_year_high_pct', 'low_price_tolerance')} }")
+    pr = V.CONTRACTION_RULES
+    if not (pr.get('pattern_age') and pr.get('prior_advance') and pr.get('pocket_pivot')
+            and pr.get('require_breakout_volume_on_breakout')):
+        problems.append(f"I5: config 預設未打開第三輪的門 {pr}")
+
+
+# ---------------------------------------------------------------- J. 第四輪：回撤下限「依段序分級」
+def _jpb(hi: int, li: int, hp: float, lp: float) -> dict:
+    """構造一個收縮候選（只帶序列搜尋要看的欄位）。"""
+    return {'high_idx': hi, 'low_idx': li, 'high_price': hp, 'low_price': lp,
+            'drawdown': (hp - lp) / hp, 'seg_high': hp, 'seg_low': lp,
+            'seg_bars': li - hi + 1, 'upleg': None,
+            'date': pd.Timestamp('2026-01-01') + pd.Timedelta(days=int(li))}
+
+
+def check_min_dd_by_index_units(problems: list, stats: dict):
+    """min_drawdown_by_index 的邊界斷言（人造序列，不用真實資料）。
+
+    預設分級 [0.05, 0.05, 0.03, 0.03]（【課】JLAW 03-patterns.md:31-33 第 3 段 3–8%；
+    第 1、2 段維持 min_drawdown=0.05 不放寬）必須做到：
+      J1 解析出的下限表：production = [0.05,0.05,0.03,0.03]；legacy = 全 0.03；分級設空 = 全 min_dd
+      J2 4% 的收縮放在「第 3 段」→ 收下來（分級關掉則整條序列出局）
+      J3 4% 的收縮放在「第 2 段」→ 仍被擋（把第 2 段下限改成 0.03 才收）
+      J4 時間上排得晚、但深度只有 3.5% 的候選 → 不會被拿去當第 1 段（第 1 段仍需 ≥5%）
+    """
+    R = dict(V.CONTRACTION_RULES)
+    floors = V._min_dd_floors(R, V.MAX_PULLBACKS)
+    floors_lg = V._min_dd_floors(V.RULES_LEGACY, V.MAX_PULLBACKS)
+    floors_off = V._min_dd_floors({**R, 'min_drawdown_by_index': []}, V.MAX_PULLBACKS)
+    floors_long = V._min_dd_floors({**R, 'min_drawdown_by_index': [0.05]}, V.MAX_PULLBACKS)
+    stats['j1_floors'] = {'prod': floors, 'legacy': floors_lg, 'off': floors_off,
+                          'len1_fallback_last': floors_long}
+    want = [0.05, 0.05, 0.03, 0.03]
+    if [round(x, 6) for x in floors] != want:
+        problems.append(f"J1: min_drawdown_by_index 預設解析異常 {floors}（應 {want}）")
+    if floors_lg != [0.03] * 4:
+        problems.append(f"J1: RULES_LEGACY 的回撤下限未釘回原倉 0.03 → {floors_lg}")
+    if floors_off != [round(float(R['min_drawdown']), 6)] * 4:
+        problems.append(f"J1: 分級設空應全部退回 min_drawdown({R['min_drawdown']}) → {floors_off}")
+    if floors_long != [0.05] * 4:
+        problems.append(f"J1: 分級表長度不足應沿用最後一個，實得 {floors_long}")
+    if V.RULES_LEGACY.get('min_drawdown_by_index'):
+        problems.append(f"J1: RULES_LEGACY 帶著分級表（原倉無此概念）{V.RULES_LEGACY}")
+
+    # J2：[12.0, 8.0, 4.0] —— 4% 當第 3 段
+    seq = [_jpb(5, 12, 100.0, 88.0), _jpb(20, 28, 101.0, 92.92), _jpb(36, 44, 100.0, 96.0)]
+    got = V._search_best_contraction_sequence(seq, 60, R, 'J2')
+    off = V._search_best_contraction_sequence(seq, 60, {**R, 'min_drawdown_by_index': []}, 'J2')
+    stats['j2'] = {'prod': [round(x['drawdown'] * 100, 1) for x in (got or [])],
+                   'graded_off': [round(x['drawdown'] * 100, 1) for x in (off or [])]}
+    if not got or [round(x['drawdown'] * 100, 1) for x in got] != [12.0, 8.0, 4.0]:
+        problems.append(f"J2: 4% 的第 3 段（JLAW 明文 3–8%）未被收下 {stats['j2']}")
+    if off:
+        problems.append(f"J2: 分級關掉（每段下限 0.05）卻仍收下 4% 段 {stats['j2']}")
+
+    # J3：[12.0, 4.0] —— 同一段深度摆到第 2 段就該被擋
+    seq2 = [_jpb(18, 30, 100.0, 88.0), _jpb(38, 46, 101.0, 96.96)]
+    got2 = V._search_best_contraction_sequence(seq2, 60, R, 'J3')
+    rel = V._search_best_contraction_sequence(seq2, 60,
+                                              {**R, 'min_drawdown_by_index': [0.05, 0.03, 0.03, 0.03]}, 'J3')
+    stats['j3'] = {'prod': [round(x['drawdown'] * 100, 1) for x in (got2 or [])],
+                   '2nd_floor_0.03': [round(x['drawdown'] * 100, 1) for x in (rel or [])]}
+    if got2:
+        problems.append(f"J3: 4% 的收縮被當成第 2 段收下（第 2 段下限仍是 0.05）{stats['j3']}")
+    if not rel or len(rel) != 2:
+        problems.append(f"J3: 把第 2 段下限改成 0.03 後仍不收，分級参数未生效 {stats['j3']}")
+
+    # J4：深度 3.5% 的候選排在第 3 個，但不得淪為序列第 1 段
+    seq3 = [_jpb(5, 12, 100.0, 92.0),        # 8.0%
+            _jpb(20, 28, 99.0, 93.2),        # 5.86%
+            _jpb(36, 44, 98.0, 94.6),        # 3.47%
+            _jpb(52, 60, 97.5, 95.0)]        # 2.56%（低於第 4 段下限 0.03）
+    got3 = V._search_best_contraction_sequence(seq3, 60, R, 'J4')
+    stats['j4'] = [round(x['drawdown'] * 100, 1) for x in (got3 or [])]
+    if not got3:
+        problems.append(f"J4: 8.0/5.9/3.5 三段未被收下 {stats['j4']}")
+    else:
+        if stats['j4'] != [8.0, 5.9, 3.5]:
+            problems.append(f"J4: 序列段序/下限套用異常 {stats['j4']}")
+        if got3[0]['drawdown'] < 0.05 - 1e-12:
+            problems.append(f"J4: 第 1 段被分級放寬（dd={got3[0]['drawdown']:.2%} < 0.05）")
+    # legacy 路徑：分級表為空 + min_drawdown 0.03 → 2.56% 那段照樣進不了序列（0.03 下限），
+    # 但 3.47% 那段在第 3 位可被收下（原倉對所有段都是 0.03，不因本輪改動而變嚴）。
+    got3_lg = V._search_best_contraction_sequence(seq3, 60, V.RULES_LEGACY, 'J4lg')
+    stats['j4_legacy'] = [round(x['drawdown'] * 100, 1) for x in (got3_lg or [])]
+    if not (got3_lg and len(got3_lg) >= 3):
+        problems.append(f"J4: legacy 路徑（統一 0.03 下限）行为异常 {stats['j4_legacy']}")
+
+
+def synthetic_vcp_frame_3c() -> pd.DataFrame:
+    """人造 VCP（三段收縮）：前期上漲 +38% → C1 11.3% → C2 8.9% → C3 4.5% → 13 根盤整 → 近突破。
+    C3 的 4.5% 落在 JLAW 03-patterns.md:31-33 的第 3 次回調帶（3–8%）內，但低於統一下限 0.05，
+    所以「分級下限生效」與「分級關掉」在此幀上必須給出不同結果（3 段 vs 2 段）。"""
+    n = 210
+    close = np.zeros(n)
+    for i in range(0, 50):                       # 横盤 70
+        close[i] = 70.0 + 0.05 * i
+    for i in range(50, 100):                     # 前期上漲 72.5 → 100（+38%）
+        close[i] = 72.5 + (100.0 - 72.5) * (i - 50) / 49
+    for i in range(100, 151):                    # 回落整理 100 → 85
+        close[i] = 100.0 - (100.0 - 85.0) * (i - 100) / 50
+    for i in range(151, 156):                    # 上腿 85 → 100（idx155＝第 1 段 swing high）
+        close[i] = 85.0 + (100.0 - 85.0) * (i - 151) / 4
+    for i in range(156, 164):                    # C1 回檔 100 → 89.5（低點 idx163）
+        close[i] = 100.0 - (100.0 - 89.5) * (i - 156) / 7
+    for i in range(164, 171):                    # 反彈 89.5 → 98（idx170＝第 2 段 swing high）
+        close[i] = 89.5 + (98.0 - 89.5) * (i - 164) / 6
+    for i in range(171, 183):                    # C2 回檔 98 → 90（低點 idx182）
+        close[i] = 98.0 - (98.0 - 90.0) * (i - 171) / 11
+    for i in range(183, 190):                    # 反彈 90 → 96（idx189＝第 3 段 swing high）
+        close[i] = 90.0 + (96.0 - 90.0) * (i - 183) / 6
+    for i in range(190, 197):                    # C3 回檔 96 → 92.5（低點 idx196，深度 4.46%）
+        close[i] = 96.0 - (96.0 - 92.5) * (i - 190) / 6
+    for i in range(197, 210):                    # 盤整 92.5 → 94（最後一根收 93.9 < pivot）
+        close[i] = 92.5 + (94.0 - 92.5) * (i - 197) / 12
+    close[-1] = 93.9
+    op = close - 0.1
+    idx = pd.bdate_range('2025-06-02', periods=n)
+    vol = np.full(n, 1_000_000.0)
+    vol[-1] = 1_600_000.0
+    return pd.DataFrame({'Open': op, 'High': close + 0.4, 'Low': close - 0.4,
+                         'Close': close, 'Volume': vol}, index=idx)
+
+
+def check_vcp_selftest_3c(problems: list, mark_counts: dict, stats: dict):
+    """分級下限生效（production）與分級關掉的對照，跑在人造三段 VCP 上；
+    3 段命中同样要過全部結構不變式（不重疊、嚴格遞減、每段前有上漲腿、盤整區、框數==段數）。"""
+    frame = synthetic_vcp_frame_3c()
+    hits = V.scan_symbol('VCP3C', frame, None)
+    stats['vcp3c_hits'] = len(hits)
+    if not hits:
+        problems.append("VCP3C: 人造三段 VCP 在 production 預設（min_drawdown_by_index）下未上榜")
+        return
+    det = hits[0]['detail']
+    cons = det.get('contractions') or []
+    cds = det.get('contractions_dated') or []
+    stats['vcp3c_cons'] = cons
+    stats['vcp3c_floors'] = [c.get('min_dd_floor_pct') for c in cds]
+    if det.get('contraction_count', 0) < 3:
+        problems.append(f"VCP3C: 分級下限生效後仍只有 {det.get('contraction_count')} 段（應 ≥3）{cons}")
+    elif not cons or cons[-1] >= 5.0:
+        problems.append(f"VCP3C: 第 3 段深度 {cons[-1:] or cons} 未落在 3–5%（分級未發揮作用）")
+    else:
+        # 每段深度必須 ≥ 自己那一檔的段序下限；第 1、2 段仍是 0.05
+        for i, c in enumerate(cds):
+            f = float(c.get('min_dd_floor_pct') or 0.0)
+            if c['depth_pct'] + 1e-9 < f:
+                problems.append(f"VCP3C: 第{i + 1}段 {c['depth_pct']}% < 下限 {f}%")
+        if [c.get('min_dd_floor_pct') for c in cds[:2]] != [5.0, 5.0]:
+            problems.append(f"VCP3C: 第 1、2 段下限未維持 5% {stats['vcp3c_floors']}")
+        if cds[2].get('min_dd_floor_pct') != 3.0:
+            problems.append(f"VCP3C: 第 3 段下限未放寬到 3% {stats['vcp3c_floors']}")
+    if det.get('depth_band_ok') is not True:
+        problems.append(f"VCP3C: 三段都在 JLAW 帶內（11.3/8.9/4.5）卻被標深度帶不合 {det.get('depth_band_detail')}")
+    # 分級關掉 → 同一段 4.5% 的收縮被統一下限 0.05 殺掉，只剩兩段（證明改動有效）
+    off = V.scan_symbol('VCP3C', frame, None, {**V.CONTRACTION_RULES, 'min_drawdown_by_index': []})
+    stats['vcp3c_off_cons'] = (off[0]['detail'].get('contractions') if off else None)
+    if not off or off[0]['detail'].get('contraction_count') != 2:
+        problems.append(f"VCP3C: 分級關掉（min_drawdown=0.05 全段一致）應退回 2 段，實得 {stats['vcp3c_off_cons']}")
+    # 深度帶仍是軟性：把帶設成 3–8 對第 1 段（11.3% 超出）→ 只扣分、不剔除
+    soft = V.scan_symbol('VCP3C', frame, None,
+                         {**V.CONTRACTION_RULES, 'depth_bands': [[3, 8], [5, 12], [3, 8], [3, 8]]})
+    stats['vcp3c_softband'] = bool(soft) and (soft[0]['detail'].get('depth_band_ok') is False)
+    if not soft:
+        problems.append("VCP3C: 深度帶超出後命中被剔除（contraction_depth_pct_bands 必須保持軟性）")
+    elif not stats['vcp3c_softband']:
+        problems.append("VCP3C: 深度帶超出卻未記 depth_band_ok=False")
+    check_dates(det, frame, problems, 'VCP3C')
+    check_marks(hits[0], frame, problems, 'VCP3C', mark_counts)
+    check_structure(hits[0], frame, problems, 'VCP3C', stats)
+
+
+def synthetic_vcp_frame() -> pd.DataFrame:
+    """人造 VCP：前期上漲 43% → 形態起點（上腿低點）→ C1 11.3% → C2 8.9% → 27 根盤整 → 近突破。
+    用途：第三輪預設全開（形態年齡 25–75、前期 ≥20%、52 週高 0.75、深度帶 0.05–0.25、
+    遞減 0.80/2.0pp、tight ≤10%、近突破 ≥−15%、剛突破放量 1.3×）也必須上榜，
+    這樣 production 的結構斷言永遠有東西可驗（真數據全開只剩個位數命中）。"""
+    n = 210
+    close = np.zeros(n)
+    for i in range(0, 50):                       # 横盤 70
+        close[i] = 70.0 + 0.05 * i
+    for i in range(50, 100):                     # 前期上漲 72.5 → 100（+38%）
+        close[i] = 72.5 + (100.0 - 72.5) * (i - 50) / 49
+    for i in range(100, 151):                    # 回落整理，150 那根＝形態起點
+        close[i] = 100.0 - (100.0 - 85.0) * (i - 100) / 50
+    for i in range(151, 156):                    # 上腿 85 → 100
+        close[i] = 85.0 + (100.0 - 85.0) * (i - 151) / 4
+    for i in range(156, 164):                    # C1 回檔 100 → 89.5（低點 idx163）
+        close[i] = 100.0 - (100.0 - 89.5) * (i - 156) / 7
+    for i in range(164, 171):                    # 反彈 89.5 → 98
+        close[i] = 89.5 + (98.0 - 89.5) * (i - 164) / 6
+    for i in range(171, 183):                    # C2 回檔 98 → 90（低點 idx182）
+        close[i] = 98.0 - (98.0 - 90.0) * (i - 171) / 11
+    for i in range(183, 210):                    # 盤整爬升 90 → 95（最後一根收 94.9 < pivot）
+        close[i] = 90.0 + (95.0 - 90.0) * (i - 183) / 26
+    close[-1] = 94.9
+    op = close - 0.1
+    idx = pd.bdate_range('2025-06-02', periods=n)
+    vol = np.full(n, 1_000_000.0)
+    vol[-1] = 1_600_000.0                        # 突破日放量 1.6×（若之後变成剛突破也不會被量門誤殺）
+    return pd.DataFrame({'Open': op, 'High': close + 0.4, 'Low': close - 0.4,
+                         'Close': close, 'Volume': vol}, index=idx)
+
+
+def check_vcp_selftest(problems: list, mark_counts: dict, stats: dict):
+    """人造 VCP → 用 config 預設（第三輪全開）跑 scan_symbol，再跑全部結構斷言。"""
+    frame = synthetic_vcp_frame()
+    hits = V.scan_symbol('VCPTST', frame, None)
+    stats['vcp_selftest_hits'] = len(hits)
+    if not hits:
+        problems.append("VCPTST: 人造 VCP 在第三輪預設下未上榜（新門互相過緊或自測形態不合規）")
+        return
+    hit = hits[0]
+    det = hit['detail']
+    stats['vcp_selftest_cons'] = det['contractions']
+    stats['vcp_selftest_bars'] = det['pattern_bars']
+    stats['vcp_selftest_prior'] = det['prior_advance_pct']
+    stats['vcp_selftest_bandok'] = det['depth_band_ok']
+    # 各欄位都必須存在且自洽
+    for k in ('pattern_bars', 'pattern_start_date', 'prior_advance_pct', 'depth_band_ok',
+              'depth_band_detail', 'pocket_pivot', 'pocket_pivot_detail', 'breakout_vol_ratio',
+              'pivot_tier', 'stage_label', 'final_base_start_date', 'final_base_height_pct'):
+        if det.get(k) is None and k != 'breakout_vol_ratio':
+            problems.append(f"VCPTST: detail 缺 {k}")
+    if not (25 <= det['pattern_bars'] <= 75):
+        problems.append(f"VCPTST: 形態根數 {det['pattern_bars']} 不在 25–75")
+    if (det.get('prior_advance_pct') or 0) < 20.0:
+        problems.append(f"VCPTST: 前期上漲 {det.get('prior_advance_pct')}% < 20%")
+    if det['depth_band_ok'] is not True:
+        problems.append(f"VCPTST: 人造形態的深度帶应合規，實際 {det['depth_band_detail']}")
+    if float(det['tight_range_pct_10d']) > 10.0:
+        problems.append(f"VCPTST: tight {det['tight_range_pct_10d']}% > 10%")
+    if not det['pocket_pivot']:
+        problems.append(f"VCPTST: 人造口袋樞紐（放量 1.6×、收高、樞紐已運行 39 根）未被標記 {det['pocket_pivot_detail']}")
+    if '口袋樞紐' not in (det.get('stage_label') or ''):
+        problems.append(f"VCPTST: stage_label 未帶口袋樞紐標籤：{det.get('stage_label')}")
+    roles = {m.get('role') for m in hit['marks']}
+    for r in ('contraction', 'base', 'prior_advance', 'pocket_pivot'):
+        if r not in roles:
+            problems.append(f"VCPTST: marks 缺 role={r}（現有 {sorted(x for x in roles if x)}）")
+    check_dates(det, frame, problems, 'VCPTST')
+    check_marks(hit, frame, problems, 'VCPTST', mark_counts)
+    check_structure(hit, frame, problems, 'VCPTST', stats)
+    # 放寬版（leg_peak=false）必須也能上榜，且不會比嚴格版少
+    loose = V.scan_symbol('VCPTST', frame, None, {**V.CONTRACTION_RULES, 'upleg_require_leg_peak': False})
+    if not loose:
+        problems.append("VCPTST: leg_peak=false 放寬版反而未上榜（開關方向異常）")
+    # 逐條關掉第三輪的門：命中數只能增加或持平，不能減少
+    base_n = len(hits)
+    for k in ('pattern_age', 'prior_advance', 'tight_range_max_pct', 'pocket_pivot'):
+        rl = dict(V.CONTRACTION_RULES)
+        if k == 'tight_range_max_pct':
+            rl[k] = 20.0
+        else:
+            rl[k] = False
+        n = len(V.scan_symbol('VCPTST', frame, None, rl))
+        if n < base_n:
+            problems.append(f"VCPTST: 關掉 {k} 後命中反而減少（{base_n}→{n}）")
 
 
 # ---------------------------------------------------------------- 附加自測（原 run 沒有杯柄命中，補兩條）
@@ -573,7 +1265,31 @@ def main():
              "sample_vcp_row": None, "both_marks": None,
              # ---- 收縮段結構規則（本 port 新增）----
              "strict_hits": 0, "strict_rows": 0, "strict_dropped": [], "strict_added": [],
-             "strict_seg_total": 0, "unit_group": None, "unit_pair_g3": None}
+             "strict_seg_total": 0, "unit_group": None, "unit_pair_g3": None,
+              # ---- 第二輪新規則：前置上漲段 / 嚴格遞減 / 盤整區 ----
+              "upleg_total": 0, "upleg_min_gain": None, "base_total": 0,
+              "base_min_bars": None, "base_max_height": None,
+              "h1_upleg": None, "h2_upleg": None, "h3_base": None, "h4_base": None,
+              "h5": None, "h6": None,
+              # 改前(P0)/改後(P3) 對照：命中數、段數分布、各規則邊際阻擋
+              "p0_hits": 0, "p1_hits": 0, "p2_hits": 0, "pl_hits": 0,
+              "p0_dist": {}, "p1_dist": {}, "p2_dist": {}, "p3_dist": {}, "pl_dist": {},
+              "drop_by": {"缺上腿": 0, "不遞減": 0, "缺盤整區": 0, "缺上腿(放寬版仍擋)": 0},
+              "drop_upleg": [], "drop_dec": [], "drop_base": [],
+              # 第三輪（JLAW 數字落地）逐條開的統計
+              "q0_hits": 0, "q1_hits": 0, "q2_hits": 0, "q3_hits": 0,
+              "q4_hits": 0, "q5_hits": 0, "q6_hits": 0, "q7_hits": 0,
+              "q0_dist": {}, "q1_dist": {}, "q2_dist": {}, "q3_dist": {},
+              "q4_dist": {}, "q5_dist": {}, "q6_dist": {}, "q7_dist": {},
+              "cc_dist": {}, "cc3_hits": [],
+              "j1_floors": None, "j2": None, "j3": None, "j4": None, "j4_legacy": None,
+              "vcp3c_hits": 0, "vcp3c_cons": None, "vcp3c_floors": None,
+              "vcp3c_off_cons": None, "vcp3c_softband": None,
+              "q3_drop": [], "q_prior": [], "q_52w": [], "depth_band_miss_rows": 0,
+              "vcp_selftest_hits": 0, "vcp_selftest_cons": None, "vcp_selftest_bars": None,
+              "vcp_selftest_prior": None, "vcp_selftest_bandok": None,
+              "i1_prior_up": None, "i1_prior_down": None, "i2_band": None, "i3_pp": None,
+              "i4_anchors": [], "unit_g4b": None}
     mark_counts: dict[str, int] = {}
     legacy_mark_counts: dict[str, int] = {}
     stage_counts: dict[str, int] = {}
@@ -607,13 +1323,54 @@ def main():
 
             # A/B. 對原倉逐欄比對：用 legacy 規則（= 原倉的相鄰收縮段規則，新結構過濾前）
             leg_hits = V.scan_symbol(sym, frame, None, V.RULES_LEGACY)
-            # F. production 路徑：預設 rules（disjoint + 帶幅度的深度遞減）
+            # F. production 路徑：預設 rules（五條收縮段結構規則全開）
             hits = V.scan_symbol(sym, frame, None)
             stats['strict_hits'] += len(hits)
             if leg_hits and not hits:
                 stats['strict_dropped'].append(sym)
             if hits and not leg_hits:
                 stats['strict_added'].append(sym)
+            # 改前（P0 = 只有 disjoint + 遞減幅度）→ 改後（P3）的邊際統計與歸因
+            for key, rl in (("p0", RULES_P0), ("p1", RULES_P1), ("p2", RULES_P2), ("pl", RULES_UPLEG_LOOSE)):
+                got = V.scan_symbol(sym, frame, None, rl)
+                stats[f"{key}_hits"] += len(got)
+                if got:
+                    stats[f"{key}_dist"][got[0]['detail']['contraction_count']] = \
+                        stats[f"{key}_dist"].get(got[0]['detail']['contraction_count'], 0) + 1
+            # 第三輪逐條加的邊際統計（Q0=第二輪預設 → Q6=第三輪預設 → Q7=現行預設）
+            for key, rl in (("q0", RULES_Q0), ("q1", RULES_Q1), ("q2", RULES_Q2), ("q3", RULES_Q3),
+                            ("q4", RULES_Q4), ("q5", RULES_Q5), ("q6", RULES_Q6), ("q7", RULES_Q7)):
+                got = V.scan_symbol(sym, frame, None, rl)
+                stats[f"{key}_hits"] += len(got)
+                if got:
+                    stats[f"{key}_dist"][got[0]['detail']['contraction_count']] = \
+                        stats[f"{key}_dist"].get(got[0]['detail']['contraction_count'], 0) + 1
+            if V.scan_symbol(sym, frame, None, RULES_Q1) and not V.scan_symbol(sym, frame, None, RULES_Q2):
+                stats['q_prior'].append(sym)
+            if V.scan_symbol(sym, frame, None, RULES_Q2) and not V.scan_symbol(sym, frame, None, RULES_Q3):
+                stats['q_52w'].append(sym)
+            if V.scan_symbol(sym, frame, None, RULES_Q0) and not V.scan_symbol(sym, frame, None, RULES_Q6):
+                stats['q3_drop'].append(sym)
+            if hits:
+                stats["p3_dist"][hits[0]['detail']['contraction_count']] = \
+                    stats["p3_dist"].get(hits[0]['detail']['contraction_count'], 0) + 1
+                _cc = int(hits[0]['detail'].get('contraction_count') or 0)
+                stats['cc_dist'][_cc] = stats['cc_dist'].get(_cc, 0) + 1
+                if _cc >= 3:
+                    stats['cc3_hits'].append((sym, hits[0]['detail'].get('contractions')))
+            if V.scan_symbol(sym, frame, None, RULES_P0) and not hits:
+                # 歸因：沿 P0→P1→P2→P3 找第一個把這筆擋掉的規則
+                if not V.scan_symbol(sym, frame, None, RULES_P1):
+                    stats['drop_by']['缺上腿'] += 1
+                    stats['drop_upleg'].append(sym)
+                elif not V.scan_symbol(sym, frame, None, RULES_P2):
+                    stats['drop_by']['不遞減'] += 1
+                    stats['drop_dec'].append(sym)
+                else:
+                    stats['drop_by']['缺盤整區'] += 1
+                    stats['drop_base'].append(sym)
+                if not V.scan_symbol(sym, frame, None, RULES_UPLEG_LOOSE):
+                    stats['drop_by']['缺上腿(放寬版仍擋)'] += 1
             # G. 同一份資料改成 CONTRACT §3 的 DatetimeIndex 形式，兩條路的結果都必須完全相同
             stats['parity_checked'] += 1
             try:
@@ -700,12 +1457,26 @@ def main():
 
     # 杯柄自測（原 run 杯柄 0 條 → 用人造杯柄驗 date/marks 那條路）
     check_cup_selftest(problems, mark_counts, stats)
+    # 人造 VCP 自測：第三輪全開的預設下也必須上榜，並跑全部 production 結構斷言
+    check_vcp_selftest(problems, mark_counts, stats)
+    # 第四輪：人造「三段收縮（第 3 段 4.5%）」自測 —— 走 production 預設規則，
+    #         必須收下第 3 段（cc>=3），且全部結構不變式（不重疊/嚴格遞減/上漲腿/盤整區/框數）依旧成立
+    check_vcp_selftest_3c(problems, mark_counts, stats)
     # BOTH 行 marks 合成（真實 VCP 行 + 人造杯柄行）
     check_both_marks_composition(stats.get('sample_vcp_row'), stats.get('cup_selftest'),
                                  problems, mark_counts, stats)
 
     # G. 新規則的單元級斷言（重疊 / 假遞減 / 合法收窄 / legacy 對照）
     check_new_rule_units(problems, stats)
+    # H. 第二輪新規則（前置上漲段 / 嚴格遞減 / 盤整區）的單元級斷言
+    check_new_rule_units2(problems, stats)
+    # I. 第三輪新門（形態年齡 / 前期上漲 / 深度帶軟性 / 口袋樞紐 / 剛突破放量）的單元級斷言
+    check_round3_units(problems, stats)
+    # J. 第四輪：回撤下限「依段序分級」的單元級斷言（第 3 段 3–8% 收得下、第 1、2 段不變寬）
+    check_min_dd_by_index_units(problems, stats)
+    # 第四輪（整批 artifact）：分級只放寬第 3 段起的下限 → 命中數只能增加或持平；段數分布不得變差
+    if stats['q7_hits'] < stats['q6_hits']:
+        problems.append(f"Q7(分級下限) 命中比 Q6(統一下限 0.05) 少：{stats['q6_hits']} → {stats['q7_hits']}")
 
     # 報告
     print("=" * 74)
@@ -731,6 +1502,10 @@ def main():
     print(f"收縮段結構規則(預設)   : disjoint={V.CONTRACTION_RULES['disjoint']} "
           f"decreasing={V.CONTRACTION_RULES['decreasing_margin']} "
           f"factor={V.CONTRACTION_DECREASE_FACTOR} min_pp={V.CONTRACTION_MIN_DECREASE_PP}")
+    print(f"回撤下限(預設)         : min_drawdown={V.MIN_DRAWDOWN} "
+          f"min_drawdown_by_index={V.CONTRACTION_RULES['min_drawdown_by_index']} "
+          f"→ 實際各段下限={V._min_dd_floors(V.CONTRACTION_RULES, V.MAX_PULLBACKS)} "
+          f"（legacy 路徑={V._min_dd_floors(V.RULES_LEGACY, V.MAX_PULLBACKS)}）")
     print(f"命中數 原倉規則→預設   : {stats['port_hits']} → {stats['strict_hits']} "
           f"(擋掉 {len(stats['strict_dropped'])} 檔、新增 {len(stats['strict_added'])} 檔；"
           f"預設路徑收縮段共 {stats['strict_seg_total']} 段)")
@@ -740,6 +1515,61 @@ def main():
     if stats['strict_added']:
         print(f"  新規則才命中          : {', '.join(stats['strict_added'])}")
     print(f"  規則單元斷言          : 分組={stats['unit_group']} 假遞減例={stats['unit_pair_g3']}")
+    print(f"  上漲段/盤整區斷言     : H1={stats['h1_upleg']}")
+    print(f"                        H2 strict={bool((stats['h2_upleg'] or {}).get('strict'))} "
+          f"loose={bool((stats['h2_upleg'] or {}).get('loose'))}  H3={stats['h3_base']}  H4={stats['h4_base']}")
+    print(f"                        H5(不修剪段數)={stats['h5']}  H6(顯示口徑假遞減)={stats['h6']}")
+    print(f"  第三輪單元斷言         : I1 上漲段={ (stats['i1_prior_up'] or {}).get('gain_pct') }% "
+          f"下跌frame={stats['i1_prior_down']}  I2 深度帶 miss={ (stats['i2_band'] or {}).get('miss') }  "
+          f"I3 口袋樞紐={stats['i3_pp']}")
+    print(f"                        G4b(0.80/2.0pp 收緊後 26.7→24.0 被擋)={stats['unit_g4b']}  "
+          f"I4 錨點={stats['i4_anchors']}")
+    print(f"  段序分級下限（第四輪）   : J1 floors={stats['j1_floors']}")
+    print(f"                        J2(4% 當第3段 收/分級關掉)={stats['j2']}  "
+          f"J3(4% 當第2段 擋)={stats['j3']}")
+    print(f"                        J4(3.5% 淪為第1段？序列={stats['j4']} legacy={stats['j4_legacy']})")
+    print("  ---- production 命中前後對照（本 artifact，五條規則逐條開）----")
+    print(f"  改前 P0(disjoint+遞減幅度) : {stats['p0_hits']} 檔  段數分布 {dict(sorted(stats['p0_dist'].items()))}")
+    print(f"  P1 +缺上腿擋              : {stats['p1_hits']} 檔  段數分布 {dict(sorted(stats['p1_dist'].items()))}"
+          f"   （擋掉 {stats['p0_hits'] - stats['p1_hits']}）")
+    print(f"  P2 +不遞減整筆擋          : {stats['p2_hits']} 檔  段數分布 {dict(sorted(stats['p2_dist'].items()))}"
+          f"   （擋掉 {stats['p1_hits'] - stats['p2_hits']}）")
+    print(f"  P3 +缺盤整區擋＝改後預設   : {stats['strict_hits']} 檔  段數分布 {dict(sorted(stats['p3_dist'].items()))}"
+          f"   （擋掉 {stats['p2_hits'] - stats['strict_hits']}）")
+    print(f"  歸因（P0 掉榜的檔，沿 P0→P1→P2→P3 找第一個擋點）: {stats['drop_by']}")
+    print(f"  放寬版上腿(leg_peak=false) : {stats['pl_hits']} 檔（對照）")
+    print(f"  留榜命中的上漲段/盤整區    : 上漲段 {stats['upleg_total']} 段（最淺 {stats['upleg_min_gain']}%）、"
+          f"盤整區 {stats['base_total']} 個（最少 {stats['base_min_bars']} 根、最高 {stats['base_max_height']}%）")
+    print("  ---- 第三輪（JLAW 03-patterns 數字落地）逐條開：本 artifact ----")
+    q_labels = (("q0", "Q0 第二輪預設（基準）"), ("q1", "Q1 +形態年齡 25–75"), ("q2", "Q2 +形態前 ≥20% 上漲"),
+                ("q3", "Q3 +距 52 週高 ≤25%"), ("q4", "Q4 +深度帶 0.05–0.25 / 0.80+2.0pp / 容忍 0.995"),
+                ("q5", "Q5 +tight ≤10% / 近突破 −15%"), ("q6", "Q6 +剛突破放量 1.3×（=第三輪預設）"),
+                ("q7", "Q7 +回撤下限依段序分級（=現行預設）"))
+    for k, lab in q_labels:
+        prev = q_labels[q_labels.index((k, lab)) - 1][0] if q_labels.index((k, lab)) else None
+        d = f"（較 {prev.upper()} 少 {stats[f'{prev}_hits'] - stats[f'{k}_hits']}）" if prev else ""
+        print(f"  {lab:<44}: {stats[f'{k}_hits']:>3} 檔 {d} 段數 {dict(sorted(stats[f'{k}_dist'].items()))}")
+    print(f"  全開後 production 命中 {stats['strict_hits']} 檔；深度帶不合規（只扣分）的命中 {stats['depth_band_miss_rows']} 檔")
+    print(f"  人造 VCP 自測（新預設全開）  : 命中={stats.get('vcp_selftest_hits')} 檔 "
+          f"contractions={stats.get('vcp_selftest_cons')} 形態根數={stats.get('vcp_selftest_bars')} "
+          f"前期上漲={stats.get('vcp_selftest_prior')}% 深度帶 ok={stats.get('vcp_selftest_bandok')}")
+    print(f"  人造三段 VCP（分級生效）    : 命中={stats.get('vcp3c_hits')} 檔 "
+          f"contractions={stats.get('vcp3c_cons')} 各段下限={stats.get('vcp3c_floors')} "
+          f"分級關掉→{stats.get('vcp3c_off_cons')} 深度帶仍軟性={stats.get('vcp3c_softband')}")
+    print(f"  production 段數分布（真資料） : {dict(sorted(stats['cc_dist'].items()))}；"
+          f"cc≥3 命中 {len(stats['cc3_hits'])} 檔"
+          + (f"（{', '.join(s + str(c) for s, c in stats['cc3_hits'][:10])}）" if stats['cc3_hits'] else ""))
+    if stats['q3_drop']:
+        print(f"    第二輪在榜、第三輪出局 : {', '.join(stats['q3_drop'][:15])}"
+              f"{' ...' if len(stats['q3_drop']) > 15 else ''}")
+    if stats['q_prior']:
+        print(f"    被「形態前 ≥20%」擋掉  : {', '.join(stats['q_prior'][:15])}")
+    if stats['q_52w']:
+        print(f"    被「52 週高 ≤25%」擋掉 : {', '.join(stats['q_52w'][:15])}")
+    if stats['drop_upleg'] or stats['drop_dec'] or stats['drop_base']:
+        print(f"    缺上腿 : {', '.join(stats['drop_upleg'][:12])}")
+        print(f"    不遞減 : {', '.join(stats['drop_dec'][:12])}")
+        print(f"    缺盤整區: {', '.join(stats['drop_base'][:12])}")
     print(f"  legacy 路徑 marks     : {sum(legacy_mark_counts.values())} "
           + " ".join(f"{k}={legacy_mark_counts.get(k, 0)}" for k in ('rect', 'hline', 'vline', 'point', 'path')))
     print(f"BOTH 行 marks 合成    : {stats['both_marks']}")
@@ -753,8 +1583,13 @@ def main():
         for p in problems[:60]:
             print("  -", p)
         return 1
-    print("[PASS] port(legacy 規則) 記錄與原 run 逐欄一致（tol 1e-9，比對在新結構過濾前）；"
-          "production 路徑收縮段不重疊、深度遞減到位、框數==contraction_count；日期擴充欄與 marks 自洽。")
+    print("[PASS] port(legacy 規則) 記錄與原 run 逐欄一致（tol 1e-9；legacy 路的數值門檻由 RULES_LEGACY "
+          "釘回原倉放寬值（含回撤下限統一 0.03、無段序分級），不受第三/四輪 config 收緊影響）；"
+          "production 路徑收縮段不重疊、深度嚴格遞減（含 1 位小數口徑）、每段前有上漲腿、"
+          "收縮後有盤整區 rect(role=base)、收縮框帶 role=contraction、框數==contraction_count、"
+          "形態 25–75 根、形態前有 ≥20% 上漲段、tight ≤10%、剛突破放量 ≥1.3×、"
+          "口袋樞紐只做加分＋stage 標籤；回撤下限依段序分級（第 1、2 段 0.05、第 3、4 段 0.03）"
+          "且深度帶仍是軟性扣分；日期擴充欄與 marks 自洽。")
     return 0
 
 

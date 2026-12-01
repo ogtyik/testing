@@ -26,6 +26,8 @@
              background:var(--panel2);color:var(--text);min-width:180px}
   #layout{display:grid;grid-template-columns:270px minmax(430px,44%) 1fr;gap:12px;padding:12px;
           align-items:start}
+  /* 「把圖表拉大」：清單縮到最窄，K 線圖拿到剩餘全部寬度（標記多時才看得清） */
+  #layout.wide{grid-template-columns:250px minmax(330px,26%) 1fr}
   .panel{background:var(--panel);border:1px solid var(--line);border-radius:8px}
   /* 過濾面板 */
   #filters{padding:12px;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
@@ -43,6 +45,7 @@
   #resetBtn{width:100%;margin-top:10px;padding:7px;background:var(--panel2);color:var(--text);
             border:1px solid var(--line);border-radius:6px;cursor:pointer}
   #resetBtn:hover{border-color:var(--accent)}
+  .hint{margin-top:8px;font-size:11px;color:var(--muted);line-height:1.4}
   /* 表格 */
   #tablePanel{max-height:calc(100vh - 24px);overflow:auto}
   table{width:100%;border-collapse:collapse;font-size:13px}
@@ -68,7 +71,7 @@
   .layers{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:3px 8px;
           border:1px solid var(--line);border-radius:6px;background:var(--panel2)}
   .layers .lt{color:var(--text);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.05em}
-  #kchart{width:100%;height:520px}
+  #kchart{width:100%;height:clamp(430px,58vh,780px)}
   #detail{border-top:1px solid var(--line);padding-top:10px;font-size:13px;line-height:1.65}
   #detail .kv{display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:6px}
   #detail .kv span b{color:var(--muted);font-weight:500;margin-right:4px}
@@ -119,6 +122,17 @@
     </select>
     <h3>最低分數 <span id="minScoreLbl">0</span></h3>
     <input type="range" id="minScore" min="0" max="160" step="5" value="0">
+    <h3>VCP 最少收縮次數</h3>
+    <select id="minContr">
+      <option value="0">不限</option><option value="2">≥2 次</option>
+      <option value="3">≥3 次</option><option value="4">≥4 次</option>
+    </select>
+    <h3>回調買／賣點 最少共振次數</h3>
+    <select id="minConf">
+      <option value="0">不限</option><option value="2">≥2 線</option>
+      <option value="3">≥3 線</option><option value="4">≥4 線</option><option value="5">≥5 線</option>
+    </select>
+    <div class="hint" id="numHint"></div>
     <button id="resetBtn">重置全部過濾</button>
   </aside>
 
@@ -145,15 +159,18 @@
       </select>
       <label><input type="checkbox" id="showMarks" checked> 全部標記</label>
       <label><input type="checkbox" id="showLabels" checked> 標記文字</label>
+      <label><input type="checkbox" id="wideBtn"> 把圖表拉大</label>
       <div class="layers" id="layerBox">
         <span class="lt">圖層</span>
-        <label><input type="checkbox" data-layer="fib" checked> 0.618</label>
-        <label><input type="checkbox" data-layer="sr" checked> 支撐／壓力線</label>
-        <label><input type="checkbox" data-layer="struct" checked> 形態框／雙頂雙底線</label>
+        <label><input type="checkbox" data-layer="box" checked> 形態框／整理區</label>
+        <label><input type="checkbox" data-layer="struct" checked> 雙頂雙底連線與腳頂點</label>
         <label><input type="checkbox" data-layer="trade" checked> 回調買賣點</label>
-        <label><input type="checkbox" data-layer="stop" checked> 止損／目標線</label>
-        <label><input type="checkbox" data-layer="trigger" checked> 突破／觸發</label>
-        <label><input type="checkbox" data-layer="note" checked> 日期註記</label>
+        <label><input type="checkbox" data-layer="chip"> 籌碼箱體線（chip_top/mid/lo）</label>
+        <label><input type="checkbox" data-layer="fib"> 0.618</label>
+        <label><input type="checkbox" data-layer="sr"> 支撐／壓力線</label>
+        <label><input type="checkbox" data-layer="stop"> 止損／目標線</label>
+        <label><input type="checkbox" data-layer="trigger"> 突破／觸發</label>
+        <label><input type="checkbox" data-layer="note"> 日期註記</label>
       </div>
       <div class="layers">
         <span class="lt">均線／量能</span>
@@ -215,6 +232,23 @@ function boot(){
   $("#mBadges").innerHTML=SC_ORDER.filter(s=>DATA.summary&&DATA.summary[s])
     .map(s=>`<span class="badge">${SC_LABEL[s]} <b>${DATA.summary[s].ranked_hits}</b></span>`).join(" ");
   buildFilters(); bindTableSort(); bindTools(); render();
+  applyHash();   // #sym=CODE 或 #hit=<id> 直接打开對應標的（可分享的深連結）
+  window.addEventListener("hashchange",()=>{const h=parseHash();if(h)selectHit(h);});
+}
+function parseHash(){
+  const raw=String(location.hash||"").replace(/^#/,"");
+  if(!raw)return null;
+  const q=new URLSearchParams(raw);
+  const hit=q.get("hit");
+  if(hit&&DATA.hits.some(x=>x.id===hit))return hit;
+  const sym=(q.get("sym")||raw).toUpperCase();
+  const h=DATA.hits.find(x=>x.symbol.toUpperCase()===sym);
+  return h?h.id:null;
+}
+function applyHash(){
+  const q=new URLSearchParams(String(location.hash||"").replace(/^#/,""));
+  if(q.get("wide")==="1"){const wb=$("#wideBtn");if(wb){wb.checked=true;document.getElementById("layout").classList.add("wide");}}
+  const id=parseHash();if(id)selectHit(id);
 }
 
 /* ---------------- filters ---------------- */
@@ -236,10 +270,13 @@ function buildFilters(){
   $("#bandChks").addEventListener("change",applyFilter);
   $("#recencySel").addEventListener("change",applyFilter);
   $("#minScore").addEventListener("input",()=>{$("#minScoreLbl").textContent=$("#minScore").value;applyFilter();});
+  $("#minContr").addEventListener("change",applyFilter);
+  $("#minConf").addEventListener("change",applyFilter);
   $("#searchBox").addEventListener("input",applyFilter);
   $("#resetBtn").addEventListener("click",()=>{
     document.querySelectorAll("#filters input[type=checkbox]").forEach(c=>c.checked=true);
     $("#recencySel").value="0";$("#minScore").value=0;$("#minScoreLbl").textContent=0;$("#searchBox").value="";
+    $("#minContr").value="0";$("#minConf").value="0";
     applyFilter();
   });
 }
@@ -255,7 +292,9 @@ function currentFilters(){
   });
   document.querySelectorAll("[data-dir]:checked").forEach(c=>dirs.add(c.dataset.dir));
   document.querySelectorAll("[data-band]:checked").forEach(c=>bands.add(c.dataset.band));
-  return {scs,dirs,bands,recency:+$("#recencySel").value,minScore:+$("#minScore").value,q:$("#searchBox").value.trim().toUpperCase()};
+  return {scs,dirs,bands,recency:+$("#recencySel").value,minScore:+$("#minScore").value,
+          minContr:+$("#minContr").value,minConf:+$("#minConf").value,
+          q:$("#searchBox").value.trim().toUpperCase()};
 }
 function applyFilter(){render();}
 
@@ -300,9 +339,23 @@ function render(){
     if(h.band&&!f.bands.has(h.band))return false;
     if(f.recency&&!(h.days_since!=null&&h.days_since<=f.recency))return false;
     if((h.score||0)<f.minScore)return false;
+    if(f.minContr){
+      const n=h.detail&&h.detail.contraction_count;
+      if(n==null){if(h.scanner==="vcp")return false;}
+      else if(n<f.minContr)return false;
+    }
+    if(f.minConf){
+      const n=h.detail&&h.detail.hit_confluence;
+      if(n==null){if(h.scanner==="pullback"||h.scanner==="head_shoulder")return false;}
+      else if(n<f.minConf)return false;
+    }
     if(f.q&&!h.symbol.includes(f.q))return false;
     return true;
   });
+  const hint=[];
+  if(f.minContr)hint.push(`VCP 收縮≥${f.minContr} 次`);
+  if(f.minConf)hint.push(`共振≥${f.minConf} 線`);
+  $("#numHint").textContent=hint.length?"已套用："+hint.join("，")+"（剩 "+filtered.length+" 筆）":"";
   filtered.sort((a,b)=>{
     const va=sortVal(a,sortK),vb=sortVal(b,sortK);
     const r=(va>vb)-(va<vb);
@@ -327,12 +380,30 @@ function render(){
 function bindTools(){
   ["windowSel","showMarks","showLabels","showMA","showVolMA","showVolBox"].forEach(id=>$("#"+id).addEventListener("change",()=>{if(selSymbol)drawForSymbol(selSymbol);}));
   document.querySelectorAll("#layerBox input").forEach(c=>c.addEventListener("change",()=>{if(selSymbol)drawForSymbol(selSymbol);}));
+  const wb=$("#wideBtn");
+  if(wb)wb.addEventListener("change",()=>{
+    document.getElementById("layout").classList.toggle("wide",wb.checked);
+    if(chart)setTimeout(()=>chart.resize(),60);
+  });
   if(window.ResizeObserver){new ResizeObserver(()=>{if(chart)chart.resize();}).observe($("#kchart"));}
   window.addEventListener("resize",()=>{if(chart)chart.resize();});
 }
-// 標記分層：勾選後只画對應層
+// 標記分層：優先看 role（掃描器給的角色欄位），沒有 role 的舊產物退回 color 推斷
+const ROLE_LAYER={contraction:"box",box:"box",base:"box",tight_range:"box",
+                  feet_line:"struct",tops_line:"struct",neckline:"struct",
+                  foot_point:"struct",top_point:"struct",shoulder:"struct",
+                  fib:"fib",support:"sr",resist:"sr",stop:"stop",target:"stop",trigger:"trigger"};
 function layerOf(mk){
   if(mk.type==="point"&&(mk.shape==="buy"||mk.shape==="sell"||mk.shape==="x"))return "trade";
+  // 籌碼箱體三條線（chip_top/chip_mid/chip_lo）掃描器給的 role 是 box，但視覺上要能單獨關掉
+  if(/^chip_(top|mid|lo)/i.test(String(mk.label||"")))return "chip";
+  const r=mk.role;
+  if(r){
+    if(ROLE_LAYER[r])return ROLE_LAYER[r];
+    if(r==="note")return "note";
+  }
+  if(mk.type==="rect")return "box";
+  if(mk.type==="path")return "struct";
   if(mk.color==="fib")return "fib";
   if(mk.color==="support"||mk.color==="resist")return "sr";
   if(mk.color==="stop"||mk.color==="target")return "stop";
@@ -353,6 +424,12 @@ function shortLabel(mk){
 function selectHit(id){
   const h=DATA.hits.find(x=>x.id===id); if(!h)return;
   selSymbol=h.symbol; selHitId=id;
+  const want=`hit=${encodeURIComponent(id)}&sym=${encodeURIComponent(h.symbol)}`;
+  if(location.hash.slice(1)!==want){          // 寫回網址列，方便貼給別人（同值不再觸發 hashchange）
+    // ⚠ 單檔版是用 file:// 開啟的，瀏覽器對 file:// 呼叫 replaceState 會丟 SecurityError；
+    //   這裡必須吞掉，否則整條選取鏈路（含畫圖）會被這一行中斷。
+    try{ history.replaceState(null,"","#"+want); }catch(_e){ /* 不影響功能 */ }
+  }
   document.querySelectorAll("#tbody tr").forEach(tr=>tr.classList.toggle("sel",tr.dataset.id===id));
   drawForSymbol(h.symbol);
 }
@@ -390,7 +467,7 @@ async function drawForSymbol(sym){
     animation:false, backgroundColor:"transparent",
     axisPointer:{link:[{xAxisIndex:[0,1]}],label:{backgroundColor:"#333"}},
     tooltip:{trigger:"axis",axisPointer:{type:"cross"},backgroundColor:"#1d242c",borderColor:"#2a333d",textStyle:{color:"#d8dee6",fontSize:12}},
-    grid:[{left:52,right:18,top:14,height:"58%"},{left:52,right:18,top:"72%",height:"18%"}],
+    grid:[{left:52,right:78,top:14,height:"58%"},{left:52,right:78,top:"72%",height:"18%"}],
     xAxis:[
       {type:"category",data:dates,gridIndex:0,boundaryGap:true,axisLine:{lineStyle:{color:"#2a333d"}},axisLabel:{color:"#8b98a5"},splitLine:{show:false}},
       {type:"category",data:dates,gridIndex:1,axisLabel:{show:false},axisLine:{lineStyle:{color:"#2a333d"}},splitLine:{show:false}}
@@ -429,7 +506,19 @@ function buildSeries(kl,ctx){
   const L=layerState();
   if($("#showMarks").checked&&hit){
     const labels=$("#showLabels").checked;
-    (hit.marks||[]).forEach(mk=>{ if(L[layerOf(mk)])pushMark(series,candle,mk,dates,dateSet,labels); });
+    const marks=(hit.marks||[]).filter(mk=>L[layerOf(mk)]);
+    // 先分桶再画：ECharts 的 hideOverlap/shiftY 只在「同一 series 內」生效。
+    // 之前每個標記各開一個 series，所以左腳/右腳/買點/收縮框的標籤照樣互相壓——
+    // 這才是使用者說「有些重疊」的根因。
+    const pts=[],notes=[],lines=[];
+    marks.forEach(mk=>{
+      if(mk.type==="point")pts.push(mk);
+      else if(mk.type==="vline"){notes.push(mk);pushMark(series,candle,{...mk,label:null},dates,dateSet,labels);}
+      else lines.push(mk);
+    });
+    lines.forEach((mk,i)=>pushMark(series,candle,mk,dates,dateSet,labels,i));
+    pushPointSeries(series,pts,dates,labels,h_);
+    pushNoteLabels(series,notes,dates,h_);
   }
   // 箱體／回踩段在成交量區間同樣位置著色，一眼看出整理期是量縮還是量增
   if($("#showVolBox").checked&&volStats&&volStats.length){
@@ -479,16 +568,59 @@ function nearestDateIdx(dates,d){ // 找 >= d 的第一根；d 早於窗口則�
   for(let i=0;i<dates.length;i++){if(dates[i]>=d)return i;}
   return -1;
 }
-function pushMark(series,candle,mk,dates,dateSet,labels){
+/* 點標記（買賣點、左右腳/左右頂、要點）統一進 scatter：
+   同 series 才有 hideOverlap / moveOverlap:"shiftY"，標籤不會互相壓。*/
+function pushPointSeries(series,pts,dates,labels,h){
+  if(!pts.length)return;
+  const yMax=Math.max.apply(null,h.concat([0]));
+  const groups=[{shape:"buy",size:12},{shape:"sell",size:12},{shape:"",size:9}];
+  groups.forEach(g=>{
+    const list=pts.filter(mk=>{
+      const s=mk.shape||"";
+      return g.shape?s===g.shape:(s!=="buy"&&s!=="sell");
+    });
+    if(!list.length)return;
+    series.push({name:"markpts-"+(g.shape||"dot"),type:"scatter",
+      data:list.map(mk=>{
+        const i=nearestDateIdx(dates,mk.d); if(i<0)return null;
+        const sym=g.shape==="buy"?"triangle":g.shape==="sell"?"triangle":(mk.shape==="x"?"diamond":"circle");
+        return {value:[dates[i],mk.p],symbol:sym,
+                symbolRotate:g.shape==="sell"?180:0,symbolSize:g.shape?12:(mk.shape==="x"?12:9),
+                itemStyle:{color:COLORS[mk.color]||COLORS.note,borderColor:"#101418",borderWidth:1},
+                label:{show:labels&&!!mk.label,formatter:shortLabel(mk),
+                       color:COLORS[mk.color]||COLORS.note,fontSize:11,
+                       position:g.shape==="sell"?"bottom":(mk.role==="foot_point"?"bottom":"top"),
+                       distance:4}};
+      }).filter(Boolean),
+      labelLayout:{hideOverlap:true,moveOverlap:"shiftY"},emphasis:{disabled:true},silent:true});
+  });
+}
+/* 日期註記（vline）的文字改掛在圖頂一排：豎線還是畫，但文字不再跟形態標籤搶同一個位置 */
+function pushNoteLabels(series,notes,dates,h){
+  if(!notes.length)return;
+  const yTop=Math.max.apply(null,h.concat([0]));
+  const data=notes.map(mk=>{
+    const i=nearestDateIdx(dates,mk.d); if(i<0||!mk.label)return null;
+    return {value:[dates[i],yTop],label:{show:true,formatter:shortLabel(mk),
+            color:COLORS[mk.color]||COLORS.note,fontSize:10,position:"top",distance:3}};
+  }).filter(Boolean);
+  if(!data.length)return;
+  series.push({name:"notes-lbl",type:"scatter",symbolSize:0,silent:true,tooltip:{show:false},
+    data,labelLayout:{hideOverlap:true,moveOverlap:"shiftY"}});
+}
+function pushMark(series,candle,mk,dates,dateSet,labels,idx){
   const col=COLORS[mk.color]||COLORS.note;
   const dash=mk.dash||mk.color==="stop";
+  const k=idx|0;
   if(mk.type==="hline"){
     if(mk.p==null)return;
     const i1=mk.d1?nearestDateIdx(dates,mk.d1):0, i2=mk.d2?nearestDateIdx(dates,mk.d2):dates.length-1;
     if(i2<0&&mk.d2)return;
+    // markArea/markLine 的標籤不参与 labelLayout，所以同一價格帶多條線时要交錯擺位
+    const pos=(k%2)?"insideEndTop":"insideStartTop";
     candle.markLine.data.push([
       {coord:[dates[Math.max(0,i1)],mk.p],lineStyle:{color:col,type:dash?"dashed":"solid",width:1.4},
-       label:labels&&mk.label?{show:true,position:"insideStartTop",formatter:shortLabel(mk),color:col,fontSize:11}:{show:false}},
+       label:labels&&mk.label?{show:true,position:pos,formatter:shortLabel(mk),color:col,fontSize:11}:{show:false}},
       {coord:[dates[i2<0?dates.length-1:i2],mk.p]}
     ]);
   }else if(mk.type==="vline"){
@@ -499,10 +631,13 @@ function pushMark(series,candle,mk,dates,dateSet,labels){
     if(mk.p1==null||mk.p2==null)return;
     const i1=nearestDateIdx(dates,mk.d1), i2=nearestDateIdx(dates,mk.d2||dates[dates.length-1]);
     if(i2<0)return;
+    const rpos=(k%2)?"insideBottomLeft":"insideTopLeft";
+    // 只有幾根 K 線寬的框，文字一定疊到旁邊的框/標籤；這種只画框，名字放詳情
+    const showRectLabel=labels&&!!mk.label&&(i2-i1>=6||mk.role==="base");
     candle.markArea.data.push([
       {xAxis:dates[Math.max(0,i1)],yAxis:Math.min(mk.p1,mk.p2),
        itemStyle:{color:(col)+"22",borderColor:col,borderWidth:1,borderType:"solid"},
-       label:labels&&mk.label?{show:true,position:"insideTopLeft",color:col,fontSize:11,formatter:shortLabel(mk)}:{show:false}},
+       label:showRectLabel?{show:true,position:rpos,color:col,fontSize:11,formatter:shortLabel(mk)}:{show:false}},
       {xAxis:dates[i2],yAxis:Math.max(mk.p1,mk.p2)}
     ]);
   }else if(mk.type==="path"){
@@ -516,7 +651,7 @@ function pushMark(series,candle,mk,dates,dateSet,labels){
     if(pts.length<2)return;
     series.push({name:mk.label||"path",type:"line",data:pts,symbol:"circle",symbolSize:6,
       lineStyle:{color:col,width:1.3,type:dash?"dashed":"solid"},
-      itemStyle:{color:col},label:{show:false}});
+      itemStyle:{color:col},label:{show:false},labelLayout:{hideOverlap:true}});
   }else if(mk.type==="point"){
     const i=nearestDateIdx(dates,mk.d); if(i<0)return;
     const d=mk.d;
@@ -529,7 +664,8 @@ function pushMark(series,candle,mk,dates,dateSet,labels){
         ?[{value:[d,mk.p],symbolRotate:180}]
         :[[d,mk.p]],
       itemStyle:{color:col,borderColor:"#101418",borderWidth:1},
-      label:labels&&mk.label?{show:true,position:"top",formatter:shortLabel(mk),color:col,fontSize:11}:{show:false}});
+      label:labels&&mk.label?{show:true,position:mk.shape==="sell"?"bottom":"top",formatter:shortLabel(mk),color:col,fontSize:11}:{show:false},
+      labelLayout:{hideOverlap:true,moveOverlap:"shiftY"}});
   }
 }
 function renderLegend(){
@@ -538,7 +674,7 @@ function renderLegend(){
     .map(([k,zh])=>`<span><i style="background:${COLORS[k]}"></i>${zh}</span>`).join("");
 }
 /* ---------------- detail card ---------------- */
-const LAYER_ZH={fib:"0.618",sr:"支撐/壓力",struct:"形態框/結構",trade:"買賣點",
+const LAYER_ZH={fib:"0.618",sr:"支撐/壓力",struct:"雙頂雙底連線/腳頂點",trade:"買賣點",box:"形態框/整理區",chip:"籌碼箱體線",
                 stop:"止損/目標",trigger:"突破/觸發",note:"日期註記"};
 function renderDetail(h,volStats){
   const d=$("#detail");

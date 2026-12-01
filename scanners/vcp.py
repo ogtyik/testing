@@ -73,6 +73,36 @@ def get_env_int(key: str, default: int) -> int:
     return int(os.environ.get(key, default))
 
 
+def get_env_float_list(key: str, default) -> list:
+    """逗號分隔的浮點列表（"0.05,0.05,0.03,0.03"）；環境變數未設 → 用 default（config 值）。
+    設成空字串 = 明確關掉分級（回傳空列表）。"""
+    raw = os.environ.get(key)
+    if raw is None:
+        return list(default or [])
+    raw = raw.strip()
+    if raw == "":
+        return []
+    return [float(x) for x in raw.replace(';', ',').split(',') if x.strip() != ""]
+
+
+# 單段下限的環境變量覆蓋：HERMES_VCP_MIN_DRAWDOWN_1ST / _2ND / _3RD / _4TH
+_MIN_DD_INDEX_ENV = (("HERMES_VCP_MIN_DRAWDOWN_1ST", 0), ("HERMES_VCP_MIN_DRAWDOWN_2ND", 1),
+                     ("HERMES_VCP_MIN_DRAWDOWN_3RD", 2), ("HERMES_VCP_MIN_DRAWDOWN_4TH", 3))
+
+
+def _apply_min_dd_index_env(vals: list) -> list:
+    """把 HERMES_VCP_MIN_DRAWDOWN_1ST.._4TH 套到分級列表的對應位置（只改單段時不必寫整條列表）。
+    設 0 = 該段不設下限（等同 min_drawdown 之外的完全放行，除錯用）。"""
+    for key, i in _MIN_DD_INDEX_ENV:
+        raw = os.environ.get(key)
+        if raw is None or str(raw).strip() == "":
+            continue
+        while len(vals) <= i:
+            vals.append(None)          # None → 該段沿用 min_drawdown
+        vals[i] = float(raw)
+    return vals
+
+
 _vcp = CONFIG.get("vcp", {})
 _near_pivot = CONFIG.get("near_pivot", {})
 _volume = CONFIG.get("volume", {})
@@ -99,6 +129,21 @@ HANDLE_MIN_BARS = get_env_int("HERMES_VCP_HANDLE_MIN_BARS", _vcp.get("handle_min
 HANDLE_MAX_BARS = get_env_int("HERMES_VCP_HANDLE_MAX_BARS", _vcp.get("handle_max_bars", 25))
 
 MIN_DRAWDOWN = get_env_float("HERMES_VCP_MIN_DRAWDOWN", _vcp.get("min_drawdown", 0.03))
+# ---- 回撤下限「依段序分級」（第四輪，使用者明確要求的調校）----
+# min_drawdown 仍是「沒有分級設定時」的統一下限；min_drawdown_by_index 給出第 n 段收縮
+# （序列中的第 n 段，1-based）各自的最低回撤：列表第 n-1 個；超出長度沿用最後一個；
+# 該位置設 None → 該段退回 min_drawdown；整條为空 → 全部段都用 min_drawdown（= 舊行為）。
+# 段序口徑（兩層，詳見 detect_vcp / _search_best_contraction_sequence 的註解）：
+#   ① 候選生成層：用「候選段在 recent 窗內依時間先後的 swing high→swing low 配對清單中的排序位置」
+#      （chronological rank）決定下限——這是該段「可能坐到的最寬位置」，所以不會把第 1、2 段放寬。
+#   ② 序列判定層：選出序列後，用「該段在序列中的序號」再驗一次下限（嚴格，真正生效的口徑）。
+# 【課】JLAW 03-patterns.md:31-33（第1次 10–25%、第2次 5–12%、第3次 3–8%）→ 第 3 段下限 3%；
+# 【未】第 1、2 段仍取 0.05（= 現行 min_drawdown，不為湊段數而放寬前兩段，工程判斷）。
+# 環境變量（命名風格同本檔現有 HERMES_VCP_*）：
+#   HERMES_VCP_MIN_DRAWDOWN_BY_INDEX="0.05,0.05,0.03,0.03"（整條覆蓋；設空字串＝關掉分級）
+#   HERMES_VCP_MIN_DRAWDOWN_1ST / _2ND / _3RD / _4TH（只改單一段）
+MIN_DRAWDOWN_BY_INDEX = _apply_min_dd_index_env(
+    get_env_float_list("HERMES_VCP_MIN_DRAWDOWN_BY_INDEX", _vcp.get("min_drawdown_by_index", [])))
 MAX_DRAWDOWN = get_env_float("HERMES_VCP_MAX_DRAWDOWN", _vcp.get("max_drawdown", 0.35))
 DRAWDOWN_DECREASE_FACTOR = get_env_float("HERMES_VCP_DRAWDOWN_DECREASE_FACTOR", _vcp.get("drawdown_decrease_factor", 0.80))
 DRAWDOWN_DECREASE_OFFSET = get_env_float("HERMES_VCP_DRAWDOWN_DECREASE_OFFSET", _vcp.get("drawdown_decrease_offset", 0.005))
@@ -120,20 +165,208 @@ REQUIRE_DECREASING_CONTRACTIONS = str(_vcp.get("require_decreasing_contractions"
 CONTRACTION_DECREASE_FACTOR = get_env_float("HERMES_VCP_CONTRACTION_DECREASE_FACTOR", _vcp.get("contraction_decrease_factor", 0.98))
 CONTRACTION_MIN_DECREASE_PP = get_env_float("HERMES_VCP_CONTRACTION_MIN_DECREASE_PP", _vcp.get("contraction_min_decrease_pp", 0.2))
 
-# 預設規則（production 走這條）
+# ---- 收縮段「前置上漲段 / 嚴格遞減 / 收縮後盤整區」規則（使用者要求，可各自關掉）----
+# 規則 3（require_upleg_before_contraction）：每一段收縮都必須是「一段明確上漲之後的回調」。
+#   該段的 swing high 之前必須存在局部低點 L，滿足
+#     (a) L 之後到該 swing high 之間沒有比它更高的高點（真正的 swing low → swing high 上腿），
+#     (b) 漲幅 (swing_high - L) / L * 100 >= upleg_min_gain_pct，
+#         或絕對漲幅 (swing_high - L) >= upleg_min_atr_multiple * ATR(atr_period)；
+#     (c) L 與 swing high 至少間隔 upleg_min_bars 根，且 L 在 upleg_lookback 根之內。
+#   找不到上腿的段不成立 → 湊不出合法序列就不進榜。
+# 規則 4（require_strict_decreasing）：深度必須 d1 > d2 > d3 > d4，而且以顯示口徑
+#   （1 位小數）也要嚴格遞減；不遞減 → 整筆不進榜，不會為了湊遞減去修剪段數
+#   （段數只依結構條件——不重疊、低點不跌破前低、間隔——挑選，最深那段不會被刪掉）。
+# 規則 5（require_final_base）：最後一段收縮低點之後到最後一根 K 之間，必須存在一段窄幅
+#   盤整（高度 <= final_base_max_pct%、至少 final_base_min_bars 根、最多 final_base_max_bars 根）；
+#   找不到 → 不進榜。找到就画 rect（role="base"），label 寫起訖日、根數與高度%。
+REQUIRE_UPLEG_BEFORE_CONTRACTION = str(_vcp.get("require_upleg_before_contraction", True)).lower() not in ("false", "0", "no")
+REQUIRE_STRICT_DECREASING = str(_vcp.get("require_strict_decreasing", True)).lower() not in ("false", "0", "no")
+REQUIRE_FINAL_BASE = str(_vcp.get("require_final_base", True)).lower() not in ("false", "0", "no")
+UPLEG_MIN_GAIN_PCT = get_env_float("HERMES_VCP_UPLEG_MIN_GAIN_PCT", _vcp.get("upleg_min_gain_pct", 15.0))
+UPLEG_MIN_ATR_MULTIPLE = get_env_float("HERMES_VCP_UPLEG_MIN_ATR_MULTIPLE", _vcp.get("upleg_min_atr_multiple", 2.0))
+UPLEG_MIN_BARS = get_env_int("HERMES_VCP_UPLEG_MIN_BARS", _vcp.get("upleg_min_bars", 5))
+UPLEG_LOOKBACK = get_env_int("HERMES_VCP_UPLEG_LOOKBACK", _vcp.get("upleg_lookback", 90))
+# upleg_require_leg_peak=true（預設）：上腿的最高點必須就是該段收縮的 swing high
+#   （從上腿低點到該 swing high 之間不能出現更高的高點）→ 「上漲 → 高點 → 回檔」的順序是真的，
+#   下跌中途反彈形成的較低高點不會被當成收縮起點。
+#   設 false 放寬成「該 swing high 之前某處曾有過 ≥ 門檻的上漲就算」（較寬鬆，容易誤收）。
+UPLEG_REQUIRE_LEG_PEAK = str(_vcp.get("upleg_require_leg_peak", True)).lower() not in ("false", "0", "no")
+# upleg_peak_max_above_pct：allow 上腿區間內的前波高點比該段 swing high 高出幾個百分點。
+#   0（預設）＝完全不得高出（最嚴）；1–2＝容許「差一點點的雙高點」（如 BNY 165.12 vs 164.51），
+#   仍然會拒掉明显下跌結構（RTX 225.56 vs 212.69、FDS 320.48 vs 289.78）。
+#   環境變量: HERMES_VCP_UPLEG_PEAK_MAX_ABOVE_PCT
+UPLEG_PEAK_MAX_ABOVE_PCT = get_env_float("HERMES_VCP_UPLEG_PEAK_MAX_ABOVE_PCT",
+                                         _vcp.get("upleg_peak_max_above_pct", 0.0))
+FINAL_BASE_MAX_PCT = get_env_float("HERMES_VCP_FINAL_BASE_MAX_PCT", _vcp.get("final_base_max_pct", 10.0))
+FINAL_BASE_MIN_BARS = get_env_int("HERMES_VCP_FINAL_BASE_MIN_BARS", _vcp.get("final_base_min_bars", 5))
+FINAL_BASE_MAX_BARS = get_env_int("HERMES_VCP_FINAL_BASE_MAX_BARS", _vcp.get("final_base_max_bars", 60))
+
+# ---- 第三輪（JLAW 03-patterns 明文數字落地）----
+# ①形態年齡：【課】03-patterns.md:43（5–15 週）→ pattern_min_bars/pattern_max_bars
+PATTERN_MIN_BARS = get_env_int("HERMES_VCP_PATTERN_MIN_BARS", _vcp.get("pattern_min_bars", 25))
+PATTERN_MAX_BARS = get_env_int("HERMES_VCP_PATTERN_MAX_BARS", _vcp.get("pattern_max_bars", 75))
+REQUIRE_PATTERN_AGE = str(_vcp.get("require_pattern_age", True)).lower() not in ("false", "0", "no")
+# pattern_start_anchor：形態起點取哪裡。
+#   upleg_low（預設，使用者口徑）= 第一段收縮之前那條上腿的低點（含上腿本身，最嚴）；
+#   first_high = 第一段收縮的 swing high（＝箱體頂，只量「整理段」本身的根數，較寬）。
+PATTERN_START_ANCHOR = str(_vcp.get("pattern_start_anchor", "upleg_low"))
+# ②形態之前的上漲段：【課】03-patterns.md:30/:44/:260（至少 20–25%）
+PRIOR_ADVANCE_MIN_PCT = get_env_float("HERMES_VCP_PRIOR_ADVANCE_MIN_PCT", _vcp.get("prior_advance_min_pct", 20.0))
+PRIOR_ADVANCE_LOOKBACK = get_env_int("HERMES_VCP_PRIOR_ADVANCE_LOOKBACK", _vcp.get("prior_advance_lookback", 120))
+PRIOR_ADVANCE_ANCHOR = str(_vcp.get("prior_advance_anchor", "pattern_start"))
+REQUIRE_PRIOR_ADVANCE = str(_vcp.get("require_prior_advance", True)).lower() not in ("false", "0", "no")
+# ③分段深度帶（軟性）：【課】03-patterns.md:31-33（10–25 / 5–12 / 3–8）
+CONTRACTION_DEPTH_BANDS = _vcp.get("contraction_depth_pct_bands", [[10, 25], [5, 12], [3, 8], [3, 8]]) or []
+DEPTH_BAND_PENALTY = get_env_float("HERMES_VCP_DEPTH_BAND_PENALTY", _vcp.get("depth_band_penalty", -6.0))
+# ④口袋樞紐點（軟性加分＋標籤）：【課】03-patterns.md:55-61、trading_checklist.md:12-14
+POCKET_PIVOT_ENABLED = str(_vcp.get("pocket_pivot", True)).lower() not in ("false", "0", "no")
+PP_VOL_WINDOW = get_env_int("HERMES_VCP_PP_VOL_WINDOW", _vcp.get("pp_vol_window", 50))
+PP_MIN_PIVOT_AGE_BARS = get_env_int("HERMES_VCP_PP_MIN_PIVOT_AGE_BARS", _vcp.get("pp_min_pivot_age_bars", 3))
+PP_MAX_ABOVE_PIVOT_PCT = get_env_float("HERMES_VCP_PP_MAX_ABOVE_PIVOT_PCT", _vcp.get("pp_max_above_pivot_pct", 2.0))
+PP_BONUS = get_env_float("HERMES_VCP_PP_BONUS", _vcp.get("pp_bonus", 8.0))
+# ⑤剛突破必須放量（只約束 stage=剛突破）：【課】03-patterns.md:46-52/:71-82 ＋【統】獵人突破認證
+REQUIRE_BREAKOUT_VOLUME_ON_BREAKOUT = str(_vcp.get("require_breakout_volume_on_breakout", True)).lower() not in ("false", "0", "no")
+# ⑥pivot 距離三档標記：【課】trading_checklist.md:30-32（<5%/<3%/<2%）
+PIVOT_TIERS_PCT = _near_pivot.get("pivot_tiers_pct", [2.0, 3.0, 5.0]) or [2.0, 3.0, 5.0]
+
+# ---- 原倉（CI 那次跑數）用的極度放寬數值：只給 RULES_LEGACY 釘住，
+#      讓 tests/verify_vcp.py 的逐欄 fidelity 比對不受本輪 config 收緊影響。----
+LEGACY_NUMS = {
+    "min_drawdown": 0.03, "max_drawdown": 0.35,
+    # 原倉只有一個統一下限 0.03，沒有「依段序分級」的概念 → 分級表釘回空（每段都用 min_drawdown=0.03）。
+    "min_drawdown_by_index": [],
+    "low_price_tolerance": 1.0,
+    "tight_range_max_pct": 20.0,
+    "near_pivot_min_pct": -30.0, "near_pivot_max_pct": 5.0,
+    "min_price_to_year_high_pct": 0.0,
+    "volume_dry_threshold": 1.0,
+    "breakout_vol_multiplier": 0.5,
+}
+
+# 預設規則（production 走這條；數值門檻一律可由 config/HERMES_VCP_* 覆蓋）
 CONTRACTION_RULES = {
     "disjoint": REQUIRE_DISJOINT_CONTRACTIONS,
     "decreasing_margin": REQUIRE_DECREASING_CONTRACTIONS,
     "decrease_factor": CONTRACTION_DECREASE_FACTOR,
     "min_decrease_pp": CONTRACTION_MIN_DECREASE_PP,
+    "upleg": REQUIRE_UPLEG_BEFORE_CONTRACTION,
+    "upleg_min_gain_pct": UPLEG_MIN_GAIN_PCT,
+    "upleg_min_atr_multiple": UPLEG_MIN_ATR_MULTIPLE,
+    "upleg_min_bars": UPLEG_MIN_BARS,
+    "upleg_lookback": UPLEG_LOOKBACK,
+    "upleg_require_leg_peak": UPLEG_REQUIRE_LEG_PEAK,
+    "upleg_peak_max_above_pct": UPLEG_PEAK_MAX_ABOVE_PCT,
+    "strict_decreasing": REQUIRE_STRICT_DECREASING,
+    "final_base": REQUIRE_FINAL_BASE,
+    "final_base_max_pct": FINAL_BASE_MAX_PCT,
+    "final_base_min_bars": FINAL_BASE_MIN_BARS,
+    "final_base_max_bars": FINAL_BASE_MAX_BARS,
+    # ---- 第三輪：把原先寫死在模組常數裡的放寬值也放進 rules，方便逐條開關做敏感度 ----
+    "min_drawdown": MIN_DRAWDOWN, "max_drawdown": MAX_DRAWDOWN,
+    # 第四輪：回撤下限依段序分級（空列表 = 不分級，全部段用 min_drawdown）
+    "min_drawdown_by_index": list(MIN_DRAWDOWN_BY_INDEX),
+    "low_price_tolerance": LOW_PRICE_TOLERANCE,
+    "tight_range_max_pct": TIGHT_RANGE_MAX_PCT,
+    "near_pivot_min_pct": None, "near_pivot_max_pct": None,      # None → 用 NEAR_PIVOT_*（config）
+    "min_price_to_year_high_pct": None,                          # None → 用 MIN_PRICE_TO_YEAR_HIGH_PCT
+    "volume_dry_threshold": None, "breakout_vol_multiplier": None,
+    "pattern_age": REQUIRE_PATTERN_AGE,
+    "pattern_min_bars": PATTERN_MIN_BARS, "pattern_max_bars": PATTERN_MAX_BARS,
+    "pattern_start_anchor": PATTERN_START_ANCHOR,
+    "prior_advance": REQUIRE_PRIOR_ADVANCE,
+    "prior_advance_min_pct": PRIOR_ADVANCE_MIN_PCT,
+    "prior_advance_lookback": PRIOR_ADVANCE_LOOKBACK,
+    "prior_advance_anchor": PRIOR_ADVANCE_ANCHOR,
+    "depth_bands": CONTRACTION_DEPTH_BANDS, "depth_band_penalty": DEPTH_BAND_PENALTY,
+    "pocket_pivot": POCKET_PIVOT_ENABLED,
+    "pp_vol_window": PP_VOL_WINDOW, "pp_min_pivot_age_bars": PP_MIN_PIVOT_AGE_BARS,
+    "pp_max_above_pivot_pct": PP_MAX_ABOVE_PIVOT_PCT, "pp_bonus": PP_BONUS,
+    "require_breakout_volume_on_breakout": REQUIRE_BREAKOUT_VOLUME_ON_BREAKOUT,
 }
-# 原倉規則（只供測試做逐欄 fidelity 比對用：低點容忍照舊、深度只要小一點點就算）
+# 原倉規則（只供測試做逐欄 fidelity 比對用）：結構規則全關 ＋ 數值門檻釘回 CI 那次跑的放寬值。
 RULES_LEGACY = {
     "disjoint": False,
     "decreasing_margin": False,
     "decrease_factor": 1.0,
     "min_decrease_pp": 0.0,
+    "upleg": False,
+    "upleg_min_gain_pct": UPLEG_MIN_GAIN_PCT,
+    "upleg_min_atr_multiple": UPLEG_MIN_ATR_MULTIPLE,
+    "upleg_min_bars": UPLEG_MIN_BARS,
+    "upleg_lookback": UPLEG_LOOKBACK,
+    "upleg_require_leg_peak": UPLEG_REQUIRE_LEG_PEAK,
+    "upleg_peak_max_above_pct": UPLEG_PEAK_MAX_ABOVE_PCT,
+    "strict_decreasing": False,
+    "final_base": False,
+    "final_base_max_pct": FINAL_BASE_MAX_PCT,
+    "final_base_min_bars": FINAL_BASE_MIN_BARS,
+    "final_base_max_bars": FINAL_BASE_MAX_BARS,
+    "min_drawdown": LEGACY_NUMS["min_drawdown"], "max_drawdown": LEGACY_NUMS["max_drawdown"],
+    # 原倉的單一下限 0.03 對所有段一致：分級表設空 → _min_dd_floors 每段都回 0.03，
+    # tests/verify_vcp.py 的逐欄 fidelity 比對因此不受本輪分級影響。
+    "min_drawdown_by_index": list(LEGACY_NUMS["min_drawdown_by_index"]),
+    "low_price_tolerance": LEGACY_NUMS["low_price_tolerance"],
+    "tight_range_max_pct": LEGACY_NUMS["tight_range_max_pct"],
+    "near_pivot_min_pct": LEGACY_NUMS["near_pivot_min_pct"],
+    "near_pivot_max_pct": LEGACY_NUMS["near_pivot_max_pct"],
+    "min_price_to_year_high_pct": LEGACY_NUMS["min_price_to_year_high_pct"],
+    "volume_dry_threshold": LEGACY_NUMS["volume_dry_threshold"],
+    "breakout_vol_multiplier": LEGACY_NUMS["breakout_vol_multiplier"],
+    "pattern_age": False, "pattern_min_bars": PATTERN_MIN_BARS, "pattern_max_bars": PATTERN_MAX_BARS,
+    "prior_advance": False, "prior_advance_min_pct": PRIOR_ADVANCE_MIN_PCT,
+    "prior_advance_lookback": PRIOR_ADVANCE_LOOKBACK, "prior_advance_anchor": PRIOR_ADVANCE_ANCHOR,
+    "depth_bands": [], "depth_band_penalty": 0.0,
+    "pocket_pivot": False,
+    "pp_vol_window": PP_VOL_WINDOW, "pp_min_pivot_age_bars": PP_MIN_PIVOT_AGE_BARS,
+    "pp_max_above_pivot_pct": PP_MAX_ABOVE_PIVOT_PCT, "pp_bonus": PP_BONUS,
+    "require_breakout_volume_on_breakout": False,
 }
+
+
+def _rgate(rules: dict, key: str, default):
+    """取 rules 裡的數值門檻；rules 沒帶（或帶 None）時退回模組常數（= config 值）。
+    把 min_drawdown / tight_range / near_pivot / 52 週高 / 量能倍數這些原先寫死的門檻放進
+    rules，才能「逐條開關」跑敏感度，也讓 RULES_LEGACY 釘回原倉數值。"""
+    v = rules.get(key)
+    if v is None:
+        return default
+    if isinstance(default, bool):
+        return bool(v)
+    if isinstance(default, int) and not isinstance(default, bool):
+        return int(v)
+    return float(v)
+
+
+def _min_dd_floors(rules: dict, n: int = 0) -> list:
+    """回撤「依段序分級」的下限表：回傳長度 n 的列表，第 i 個 = 第 (i+1) 段收縮的最低回撤（小數）。
+
+    口徑：
+      · rules['min_drawdown_by_index'] 有值 → 第 n 段下限 = 列表第 n-1 個；
+        超出列表長度 → 沿用最後一個（跟 contraction_depth_pct_bands 的處理一致）；
+        該位置是 None → 該段退回 min_drawdown。
+      · 列表為空（原倉/legacy 口徑）→ 每一段都是 min_drawdown（0.03），行為與舊版完全相同。
+    【課】JLAW 03-patterns.md:31-33：第1次 10–25%、第2次 5–12%、第3次 3–8% → 第 3 段下限 0.03。
+    【未】第 1、2 段仍取 0.05（= 現行 min_drawdown）：分級只為了收下 JLAW 明文允許的
+         3–8% 第 3/4 段，不順手放寬前兩段。
+    注意：本函數只做「下限」，上限一律仍是 max_drawdown；深度帶 contraction_depth_pct_bands
+         仍是軟性扣分，不因本項變成硬條件。
+    """
+    min_dd = float(_rgate(rules, 'min_drawdown', MIN_DRAWDOWN))
+    graded = rules.get('min_drawdown_by_index')
+    if graded is None:
+        graded = MIN_DRAWDOWN_BY_INDEX
+    graded = [x for x in (graded or [])]
+    m = int(n)
+    if m <= 0:
+        m = max(len(graded), MAX_PULLBACKS)
+    floors = []
+    for i in range(m):
+        if not graded:
+            floors.append(min_dd)
+            continue
+        v = graded[i] if i < len(graded) else graded[-1]
+        floors.append(min_dd if v is None else float(v))
+    return floors
 
 # 最後低點最小成交額（可配置，預設 1000 萬）
 LAST_LOW_MIN_DOLLAR_VOLUME = get_env_float("HERMES_VCP_LAST_LOW_MIN_DOLLAR_VOLUME", _vcp.get("last_low_min_dollar_volume", 10_000_000))
@@ -368,21 +601,214 @@ def _group_pullbacks_by_swing_high(cands: list) -> list:
     return sorted(grouped.values(), key=lambda p: p['low_idx'])
 
 
-def _contraction_pair_ok(prev: dict, cur: dict, rules: dict, symbol: str = '', stderr_path: str = None):
-    """相鄰兩段收縮能不能排成同一組 VCP。回傳 (ok, reason)。
+def _find_upleg(df: pd.DataFrame, g_hi: int, h_price: float, low_positions: list,
+                atr_series, rules: dict) -> dict | None:
+    """規則 3：找該段收縮「之前的上漲段」（swing low → 該段的 swing high）。
 
-    rules['disjoint']            規則 1：cur 的起點必須在 prev 的終點之後（時間不重疊）。
-                                 （候補已先用 _group_pullbacks_by_swing_high 切過，此處是保險 assertions。）
-    rules['decreasing_margin']   規則 2：深度要「遞減到位」；False 時退回原倉的 d_n < d_(n-1)。
-    低點容忍與低點間隔兩條規則照原倉不動。
+    候選上腿低點 = 全 frame 的局部低點（local_extrema，window=SWING_WINDOW）。
+    條件（全部成立才算一段明確的上漲）：
+      a) 該低點在 swing high 之前，且兩者至少間隔 upleg_min_bars 根、不超過 upleg_lookback 根；
+      b) 該低點到 swing high 之間沒有更高的高點（這條腿真的收在該 swing high，不是中途更高點回落）；
+      c) 漲幅 (h_price - low) / low * 100 >= upleg_min_gain_pct
+         或   絕對漲幅 (h_price - low) >= upleg_min_atr_multiple * ATR(該 high 那根)。
+    回傳涨幅最大的合格上腿（含起訖日、根數、漲幅%、ATR 倍數），找不到回傳 None。
     """
-    # ---- 規則 1：收縮段時間上不重疊（先擋結構性錯誤，再比深度）----
-    if rules.get('disjoint') and cur['high_idx'] <= prev['low_idx']:
-        if stderr_path:
-            append_log(stderr_path, f"DEBUG_VCP {symbol}: contraction fail overlap (prev_low_idx={prev['low_idx']}, cur_high_idx={cur['high_idx']}, prev_high_idx={prev['high_idx']})")
-        return False, 'overlap'
+    min_pct = float(rules.get('upleg_min_gain_pct', UPLEG_MIN_GAIN_PCT))
+    min_atr = float(rules.get('upleg_min_atr_multiple', UPLEG_MIN_ATR_MULTIPLE))
+    min_bars = int(rules.get('upleg_min_bars', UPLEG_MIN_BARS))
+    lookback = int(rules.get('upleg_lookback', UPLEG_LOOKBACK))
+    if g_hi < 1 or not low_positions:
+        return None
+    highs = df['High'].astype(float).to_numpy()
+    lows = df['Low'].astype(float).to_numpy()
+    lo_bound = max(0, g_hi - max(min_bars + 1, lookback))
+    atr_at_hi = None
+    if atr_series is not None:
+        try:
+            v = float(atr_series.iloc[g_hi])
+            atr_at_hi = v if np.isfinite(v) and v > 0 else None
+        except Exception:
+            atr_at_hi = None
+    best = None
+    for j in low_positions:
+        if j < lo_bound:
+            continue
+        if j > g_hi - min_bars:
+            break
+        l_price = float(lows[j])
+        if l_price <= 0 or l_price >= h_price:
+            continue
+        # b) 這條腿的頂點就是該段的 swing high（上腿區間內不得出現比它更高的高點）。
+        #    upleg_peak_max_above_pct 給一點容忍：allowed 前波高點比該段 swing high 高出 X%
+        #    （0＝完全不得高出；1–2＝容許「差不多高」的雙高點，仍拒掉明顯下跌結構）。
+        #    upleg_require_leg_peak=false 則整條放寬。
+        if rules.get('upleg_require_leg_peak', UPLEG_REQUIRE_LEG_PEAK):
+            tol_above = float(rules.get('upleg_peak_max_above_pct', UPLEG_PEAK_MAX_ABOVE_PCT)) / 100.0
+            if float(highs[j:g_hi + 1].max()) > h_price * (1.0 + tol_above) + 1e-9:
+                continue
+        gain_abs = h_price - l_price
+        gain_pct = gain_abs / l_price * 100.0
+        ok_pct = gain_pct >= min_pct - 1e-9
+        ok_atr = (min_atr > 0 and atr_at_hi is not None and gain_abs >= min_atr * atr_at_hi)
+        if not (ok_pct or ok_atr):
+            continue
+        cand = {
+            'low_pos': int(j),
+            'low_date': _date_at(df, j),
+            'low_price': round(l_price, 4),
+            'high_date': _date_at(df, g_hi),
+            'high_price': round(float(h_price), 4),
+            'bars': int(g_hi - j),
+            'gain_pct': round(gain_pct, 2),
+            'gain_atr': round(gain_abs / atr_at_hi, 2) if atr_at_hi else None,
+            'via': 'pct' if ok_pct else 'atr',
+        }
+        if best is None or cand['gain_pct'] > best['gain_pct']:
+            best = cand
+    return best
 
-    # ---- 規則 2：深度遞減 ----
+
+def _find_final_base(df: pd.DataFrame, after_pos: int, rules: dict) -> dict | None:
+    """規則 5：最後一段收縮低點（after_pos）之後的窄幅盤整區。
+
+    在 (after_pos, len(df)-1] 內找「最長、且盡量貼著最後一根 K」的窗口，
+    窗口高度 (區間最高 High - 區間最低 Low) / 最低 Low * 100 <= final_base_max_pct，
+    根數介於 final_base_min_bars .. final_base_max_bars。找不到回傳 None。
+    """
+    max_pct = float(rules.get('final_base_max_pct', FINAL_BASE_MAX_PCT))
+    min_bars = int(rules.get('final_base_min_bars', FINAL_BASE_MIN_BARS))
+    max_bars = int(rules.get('final_base_max_bars', FINAL_BASE_MAX_BARS))
+    last = len(df) - 1
+    start_min = int(after_pos) + 1
+    if start_min > last or min_bars < 1:
+        return None
+    highs = df['High'].astype(float).to_numpy()
+    lows = df['Low'].astype(float).to_numpy()
+    avail = last - start_min + 1
+    for span in range(min(max_bars, avail), min_bars - 1, -1):
+        for end in range(last, start_min + span - 2, -1):
+            start = end - span + 1
+            if start < start_min:
+                break
+            hi = float(highs[start:end + 1].max())
+            lo = float(lows[start:end + 1].min())
+            if lo <= 0:
+                continue
+            height_pct = (hi - lo) / lo * 100.0
+            if height_pct <= max_pct + 1e-9:
+                return {
+                    'start_pos': int(start), 'end_pos': int(end), 'bars': int(span),
+                    'start_date': _date_at(df, start), 'end_date': _date_at(df, end),
+                    'high': round(hi, 4), 'low': round(lo, 4),
+                    'height_pct': round(height_pct, 2),
+                }
+    return None
+
+
+def _find_prior_advance(df: pd.DataFrame, end_pos: int, rules: dict) -> dict | None:
+    """第三輪②：形態之前必須先有一段 ≥prior_advance_min_pct 的上漲（【課】03-patterns.md:30/:44）。
+
+    在 [end_pos - prior_advance_lookback, end_pos] 這段窗口內，找「最低 Low → 其後最高 High」
+    的最大單段漲幅；不到門檻回 None。end_pos 由 prior_advance_anchor 決定：
+      pattern_start（預設）= 形態起點（第一段收縮的上腿低點）之前，
+      first_high            = 第一段收縮的 swing high 之前（把上腿本身也算進去，較寬）。
+    """
+    look = int(rules.get('prior_advance_lookback', PRIOR_ADVANCE_LOOKBACK))
+    min_pct = float(rules.get('prior_advance_min_pct', PRIOR_ADVANCE_MIN_PCT))
+    last = len(df) - 1
+    end_pos = int(min(max(end_pos, 0), last))
+    start = max(0, end_pos - look)
+    if end_pos - start < 5:
+        return None
+    lows = df['Low'].astype(float).to_numpy()
+    highs = df['High'].astype(float).to_numpy()
+    best = None
+    run_min = float(lows[start])
+    run_min_pos = start
+    for i in range(start, end_pos + 1):
+        if float(lows[i]) < run_min:
+            run_min = float(lows[i])
+            run_min_pos = i
+        if run_min <= 0:
+            continue
+        gain = (float(highs[i]) - run_min) / run_min * 100.0
+        if best is None or gain > best['gain_pct']:
+            best = {'low_pos': int(run_min_pos), 'low_date': _date_at(df, run_min_pos),
+                    'low_price': round(run_min, 4), 'high_pos': int(i),
+                    'high_date': _date_at(df, i), 'high_price': round(float(highs[i]), 4),
+                    'bars': int(i - run_min_pos), 'gain_pct': round(gain, 2)}
+    if not best or best['gain_pct'] < min_pct - 1e-9:
+        return None
+    return best
+
+
+def _depth_band_check(depth_pcts: list, rules: dict) -> tuple:
+    """第三輪③：分段深度帶（【課】03-patterns.md:31-33：d1 10–25%、d2 5–12%、d3 3–8%）。
+
+    軟性：不剔除，只回 (ok, detail_list, 超出段數)；呼叫端按 depth_band_penalty 扣分。
+    第 4 段來源未給數字（03-patterns.md:40）→ 沿用最後一條帶（屬【未】）。
+    """
+    bands = rules.get('depth_bands') or []
+    detail, miss = [], 0
+    for i, d in enumerate(depth_pcts):
+        band = bands[i] if i < len(bands) else (bands[-1] if bands else None)
+        if band is None:
+            detail.append({'i': i + 1, 'depth_pct': d, 'band': None, 'in_band': True})
+            continue
+        lo, hi = float(band[0]), float(band[1])
+        ok = (lo - 1e-9) <= d <= (hi + 1e-9)
+        if not ok:
+            miss += 1
+        detail.append({'i': i + 1, 'depth_pct': d, 'band': [lo, hi], 'in_band': ok})
+    return (miss == 0, detail, miss)
+
+
+def _pocket_pivot_check(df: pd.DataFrame, pivot: float, rules: dict) -> dict:
+    """第三輪④：口袋樞紐點（【課】03-patterns.md:55-61、trading_checklist.md:12-14）。
+
+    四條件：①當日量 > 前 pp_vol_window 根均量 ②收高（close>open 且 close>前收）
+    ③仍在收縮/盤整區（收盤不得高於 pivot 超過 pp_max_above_pivot_pct%）
+    ④樞紐（pivot 那根）已運行 >= pp_min_pivot_age_bars 根。
+    只做加分與標籤，不做硬門檻。回傳含各條旗標的 dict（pocket_pivot=全中與否）。
+    """
+    w = int(rules.get('pp_vol_window', PP_VOL_WINDOW))
+    min_age = int(rules.get('pp_min_pivot_age_bars', PP_MIN_PIVOT_AGE_BARS))
+    max_above = float(rules.get('pp_max_above_pivot_pct', PP_MAX_ABOVE_PIVOT_PCT))
+    n = len(df)
+    out = {'pocket_pivot': False, 'vol_ratio': None, 'pivot_age_bars': None,
+           'above_pivot_pct': None, 'c_vol': False, 'c_up_close': False,
+           'c_in_range': False, 'c_pivot_age': False, 'vol_window': w,
+           'min_pivot_age_bars': min_age, 'max_above_pivot_pct': max_above}
+    if n < w + 2 or pivot <= 0:
+        return out
+    vol = df['Volume'].astype(float)
+    o_arr = df['Open'].astype(float).to_numpy()
+    c_arr = df['Close'].astype(float).to_numpy()
+    h_arr = df['High'].astype(float).to_numpy()
+    avg_prev = float(vol.iloc[-(w + 1):-1].mean())          # 前 w 根均量（不含當日）
+    today_v = float(vol.iloc[-1])
+    out['vol_ratio'] = round(today_v / avg_prev, 3) if avg_prev > 0 else None
+    out['c_vol'] = bool(avg_prev > 0 and today_v > avg_prev)
+    out['c_up_close'] = bool(c_arr[-1] > o_arr[-1] and c_arr[-1] > c_arr[-2])
+    above_pct = (float(c_arr[-1]) / pivot - 1.0) * 100.0
+    out['above_pivot_pct'] = round(above_pct, 2)
+    out['c_in_range'] = bool(above_pct <= max_above + 1e-9)
+    seg = h_arr[-(w + 1):-1]                                 # 前 w 根裡最高點＝運行中的樞紐
+    age = (n - 1) - (int(np.argmax(seg)) + (n - 1 - w)) if len(seg) else 0
+    out['pivot_age_bars'] = int(max(age, 0))
+    out['c_pivot_age'] = bool(out['pivot_age_bars'] >= min_age)
+    out['pocket_pivot'] = bool(out['c_vol'] and out['c_up_close'] and out['c_in_range'] and out['c_pivot_age'])
+    return out
+
+
+def _contraction_depth_pair_ok(prev: dict, cur: dict, rules: dict, symbol: str = '',
+                               stderr_path: str = None):
+    """規則 2 / 規則 4：相鄰兩段的深度比較。回傳 (ok, reason)。
+
+    decreasing_margin=False → 原倉語意（cur < prev 即可）。
+    decreasing_margin=True  → 要「遞減到位」：cur <= min(prev*factor, prev - min_pp/100)。
+    strict_decreasing=True  → 再加一條：以顯示口徑（1 位小數）也要嚴格遞減。
+    """
     if rules.get('decreasing_margin'):
         factor = float(rules.get('decrease_factor', 1.0))
         min_pp = float(rules.get('min_decrease_pp', 0.0)) / 100.0
@@ -398,10 +824,46 @@ def _contraction_pair_ok(prev: dict, cur: dict, rules: dict, symbol: str = '', s
                 append_log(stderr_path, f"DEBUG_VCP {symbol}: contraction fail dd_not_decrease (prev_dd={prev['drawdown']:.2%}, cur_dd={cur['drawdown']:.2%})")
             return False, 'dd_not_decrease'
 
-    # 低點容忍：low_price_tolerance=1.0 允許低點平齊或略微下探（原倉規則，未改）
-    if cur['low_price'] < prev['low_price'] * LOW_PRICE_TOLERANCE:
+    if rules.get('strict_decreasing'):
+        d_prev = round(prev['drawdown'] * 100.0, 1)
+        d_cur = round(cur['drawdown'] * 100.0, 1)
+        if d_cur >= d_prev:
+            if stderr_path:
+                append_log(stderr_path, f"DEBUG_VCP {symbol}: contraction fail dd_not_strict_display (prev={d_prev}%, cur={d_cur}%)")
+            return False, 'dd_not_strict_display'
+    return True, ''
+
+
+def _contraction_pair_ok(prev: dict, cur: dict, rules: dict, symbol: str = '', stderr_path: str = None,
+                         check_depth: bool = True):
+    """相鄰兩段收縮能不能排成同一組 VCP。回傳 (ok, reason)。
+
+    rules['disjoint']            規則 1：cur 的起點必須在 prev 的終點之後（時間不重疊）。
+                                 （候補已先用 _group_pullbacks_by_swing_high 切過，此處是保險 assertions。）
+    rules['decreasing_margin']   規則 2：深度要「遞減到位」；False 時退回原倉的 d_n < d_(n-1)。
+    rules['strict_decreasing']   規則 4：顯示口徑（1 位小數）也要嚴格遞減。
+                                 開著時深度比對改在「整條序列」層級做（見 detect_vcp），
+                                 這裡先跳過，免得把不遞減的段修剪掉而不是整筆擋掉。
+    低點容忍與低點間隔兩條規則照原倉不動。
+    """
+    # ---- 規則 1：收縮段時間上不重疊（先擋結構性錯誤，再比深度）----
+    if rules.get('disjoint') and cur['high_idx'] <= prev['low_idx']:
         if stderr_path:
-            append_log(stderr_path, f"DEBUG_VCP {symbol}: contraction fail low_not_higher (prev_low={prev['low_price']:.2f}, cur_low={cur['low_price']:.2f}, tolerance={LOW_PRICE_TOLERANCE})")
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: contraction fail overlap (prev_low_idx={prev['low_idx']}, cur_high_idx={cur['high_idx']}, prev_high_idx={prev['high_idx']})")
+        return False, 'overlap'
+
+    # ---- 規則 2 / 4：深度遞減（strict 模式改在序列層級把關）----
+    if check_depth:
+        ok, reason = _contraction_depth_pair_ok(prev, cur, rules, symbol, stderr_path)
+        if not ok:
+            return False, reason
+
+    # 低點容忍：cur_low >= prev_low * low_price_tolerance（第三輪 1.0 → 0.995，見 config 註解；
+    #           rules 沒帶時退回模組常數，RULES_LEGACY 釘回 1.0）
+    low_tol = _rgate(rules, 'low_price_tolerance', LOW_PRICE_TOLERANCE)
+    if cur['low_price'] < prev['low_price'] * low_tol:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: contraction fail low_not_higher (prev_low={prev['low_price']:.2f}, cur_low={cur['low_price']:.2f}, tolerance={low_tol})")
         return False, 'low_not_higher'
 
     if cur['low_idx'] - prev['low_idx'] < MIN_BARS_BETWEEN_LOWS:
@@ -415,7 +877,20 @@ def _contraction_pair_ok(prev: dict, cur: dict, rules: dict, symbol: str = '', s
 def _search_best_contraction_sequence(pullbacks: list, recent_len: int, rules: dict,
                                       symbol: str = '', stderr_path: str = None):
     """在原倉的序列搜尋（MIN_PULLBACKS..MAX_PULLBACKS 的連續窗口 + 同 tie-break）裡，
-    用 `rules` 決定相鄰兩段是否可排；回傳選中的序列或 None。"""
+    用 `rules` 決定相鄰兩段是否可排；回傳選中的序列或 None。
+
+    strict_decreasing 開著時，深度比對不在這裡做（check_depth=False）：
+    段數只按結構條件選，選完再由 detect_vcp 對「整條序列」驗嚴格遞減，
+    不遞減就整筆擋掉，而不是回頭去修剪段數。
+
+    第四輪「依段序分級的回撤下限」在這裡是嚴格口徑：第 i 段（i 從 1 起算＝這條 VCP 的第幾次
+    收縮）的深度必須 >= floors[i-1]，floors 由 rules['min_drawdown_by_index'] 決定
+    （見 _min_dd_floors）。候補生成層只按「候選段的時間序」預篩（該段可能坐到的最寬位置），
+    真正決定段序的是這裡：一個時間上排第 3、深度 4% 的候選拿去當序列第 1 段（下限 5%）會被拒，
+    所以分級不會把第 1、2 段變寬。floors 全部等於 min_drawdown（原倉/legacy 口徑）時本條
+    永遠不會拒絕，行為與舊版完全相同。"""
+    check_depth = not rules.get('strict_decreasing')
+    floors = _min_dd_floors(rules, MAX_PULLBACKS)
     best = None
     max_len = min(MAX_PULLBACKS, len(pullbacks))
     for seq_len in range(MIN_PULLBACKS, max_len + 1):
@@ -423,8 +898,19 @@ def _search_best_contraction_sequence(pullbacks: list, recent_len: int, rules: d
             seq = pullbacks[start:start + seq_len]
             ok = True
             reject = ''
+            # ---- 依段序的回撤下限（第 n 段收縮 → floors[n-1]）----
+            for i, seg in enumerate(seq):
+                f = float(floors[min(i, len(floors) - 1)])
+                if seg['drawdown'] < f - 1e-12:
+                    ok, reject = False, 'dd_below_floor'
+                    if stderr_path:
+                        append_log(stderr_path, f"DEBUG_VCP {symbol}: contraction #{i + 1} dd={seg['drawdown']:.2%} < 段序下限 {f:.2%} (high_idx={seg['high_idx']}, low_idx={seg['low_idx']})")
+                    break
+            if not ok:
+                continue
             for i in range(1, len(seq)):
-                ok, reject = _contraction_pair_ok(seq[i - 1], seq[i], rules, symbol, stderr_path)
+                ok, reject = _contraction_pair_ok(seq[i - 1], seq[i], rules, symbol, stderr_path,
+                                                  check_depth=check_depth)
                 if not ok:
                     break
             if not ok:
@@ -441,10 +927,14 @@ def _search_best_contraction_sequence(pullbacks: list, recent_len: int, rules: d
 
 def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: dict | None = None):
     """原 us_vcp_scan.py 行 206–486。判定/打分逐行照抄；新增日期擴充欄（標「port 新增」）
-    與收縮段結構規則（規則 1 disjoint / 規則 2 帶幅度的深度遞減，見 config/vcp_params.yaml）。
+    與收縮段結構規則（規則 1 disjoint / 規則 2 帶幅度的深度遞減 / 規則 3 前置上漲段 /
+    規則 4 嚴格遞減 / 規則 5 收縮後盤整區），以及第三輪按 JLAW 03-patterns 明文數字落地的
+    ①形態年齡 25–75 根、②形態前 ≥20% 上漲段、③分段深度帶（軟性扣分）、
+    ④口袋樞紐點（加分＋stage 標籤）、⑤剛突破必須放量 ≥1.3×、並把 52 週高/深度帶/
+    tightness/近突破窗口/量能倍數這些原先寫死的門檻收緊並放進 rules（可逐條開關）。
 
-    rules=None → 用 CONTRACTION_RULES（config + HERMES_VCP_* 覆蓋，預設兩條都開）。
-    rules=RULES_LEGACY → 完全走原倉的相鄰段規則（tests/verify_vcp.py 逐欄比對用）。
+    rules=None → 用 CONTRACTION_RULES（config + HERMES_VCP_* 覆蓋，預設全開）。
+    rules=RULES_LEGACY → 完全走原倉的相鄰段規則與原倉放寬數值（tests/verify_vcp.py 逐欄比對用）。
     """
     rules = dict(CONTRACTION_RULES) if rules is None else rules
     df = _attach_date_col(df)
@@ -482,15 +972,17 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
         sma50_bonus = 3.0
 
     # 價格相對 52 週高點：min_price_to_year_high_pct=0 時不限制
-    min_price_to_year_high = MIN_PRICE_TO_YEAR_HIGH_PCT
+    # 第三輪：預設 0.75（距 52 週高 ≤25%；【課】03-patterns.md:30/:44 的領導股口徑，
+    #   百分比本身屬【未】）。數值走 rules，RULES_LEGACY 釘回原倉的 0.0 以保住逐欄 fidelity。
+    min_price_to_year_high = _rgate(rules, 'min_price_to_year_high_pct', MIN_PRICE_TO_YEAR_HIGH_PCT)
     if DYNAMIC_ADJUSTMENT_ENABLED and len(df) >= ATR_PERIOD + 20:
         atr_series = calculate_atr(df, ATR_PERIOD)
         if not pd.isna(atr_series.iloc[-1]):
             atr_pct = (atr_series.iloc[-1] / latest_close) * 100
             if atr_pct > 3.0:
-                min_price_to_year_high = max(0.55, MIN_PRICE_TO_YEAR_HIGH_PCT - 0.05)
+                min_price_to_year_high = max(0.55, min_price_to_year_high - 0.05)
             elif atr_pct < 1.5:
-                min_price_to_year_high = min(0.75, MIN_PRICE_TO_YEAR_HIGH_PCT + 0.05)
+                min_price_to_year_high = min(0.75, min_price_to_year_high + 0.05)
 
     min_price_threshold = year_high * min_price_to_year_high
     if min_price_to_year_high > 0 and latest_close < min_price_threshold:
@@ -512,7 +1004,33 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
             append_log(stderr_path, f"DEBUG_VCP {symbol}: insufficient extrema (highs={len(highs)}, lows={len(lows)})")
         return None
 
+    # ---- 規則 3（require_upleg_before_contraction）：每段收縮之前必須先有一段明確的上漲。
+    #      上腿候選低點取自「整個 frame」的局部低點，不只 recent，
+    #      否則第一段收縮的上漲腿常被 contraction_lookback=80 的窗口切掉。
+    upleg_low_positions: list = []
+    upleg_atr = None
+    if rules.get('upleg'):
+        _, upleg_low_positions = local_extrema(df, 'low', lookback=len(df),
+                                               window=SWING_WINDOW, max_results=None)
+        upleg_atr = calculate_atr(df, ATR_PERIOD)
+    recent_offset = len(df) - len(recent)
+    # 第三輪：單段深度帶也走 rules（config 0.03/0.35 → 0.05/0.25，【課】03-patterns.md:31-33；
+    #         RULES_LEGACY 釘回 0.03/0.35）
+    min_dd = _rgate(rules, 'min_drawdown', MIN_DRAWDOWN)
+    max_dd = _rgate(rules, 'max_drawdown', MAX_DRAWDOWN)
+    # ---- 第四輪：回撤下限依「段序」分級（第 n 段收縮 → floors[n-1]，【課】03-patterns.md:31-33
+    #      第 3 段 3–8% → 0.03；第 1、2 段仍 0.05）。
+    #      候補生成層的段序口徑：cand_rank ＝「這個 swing high→swing low 配對在 recent 窗內
+    #      依時間先後（low_idx 遞增）排到的第幾個」，也就是它「最早可能是第幾段收縮」。
+    #      因為下限隨段序單調變寬（0.05→0.03），用 cand_rank 當下限＝該候選在任何序列位置
+    #      所能拿到的最寬下限，只做預篩；真正按「該段在序列中的序號」把關的是
+    #      _search_best_contraction_sequence（那里第 1、2 段仍要 ≥5%，所以第 1 段不會變寬）。
+    #      cand_rank 只計「結構上成立的收縮」（有前置 swing high、間隔夠、高低價合理），
+    #      深度不合格的那樣仍然佔一個序，才不會把後面的段誤當第 1 段。----
+    dd_floors = _min_dd_floors(rules, MAX_PULLBACKS)
+
     pullbacks = []
+    cand_rank = 0
     for li in lows:
         prev_highs = [h for h in highs if h < li]
         if not prev_highs:
@@ -524,11 +1042,21 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
         l_price = float(recent.iloc[li]['Low'])
         if h_price <= 0 or l_price <= 0 or l_price >= h_price:
             continue
+        cand_rank += 1
         dd = (h_price - l_price) / h_price
-        if not (MIN_DRAWDOWN <= dd <= MAX_DRAWDOWN):
+        floor_dd = float(dd_floors[min(cand_rank - 1, len(dd_floors) - 1)])
+        if not (floor_dd <= dd <= max_dd):
             if stderr_path:
-                append_log(stderr_path, f"DEBUG_VCP {symbol}: pullback dd={dd:.2%} out of range [{MIN_DRAWDOWN:.0%},{MAX_DRAWDOWN:.0%}] (high_idx={hi}, low_idx={li})")
+                append_log(stderr_path, f"DEBUG_VCP {symbol}: pullback dd={dd:.2%} out of range [{floor_dd:.0%},{max_dd:.0%}] (rank={cand_rank}, high_idx={hi}, low_idx={li})")
             continue
+        # ---- 規則 3：該段的 swing high 之前必須有合格的上漲腿，否則這段的收縮不成立 ----
+        upleg = None
+        if rules.get('upleg'):
+            upleg = _find_upleg(df, recent_offset + hi, h_price, upleg_low_positions, upleg_atr, rules)
+            if upleg is None:
+                if stderr_path:
+                    append_log(stderr_path, f"DEBUG_VCP {symbol}: pullback no_upleg (high_idx={hi}, high_price={h_price:.2f}, min_gain_pct={float(rules.get('upleg_min_gain_pct', UPLEG_MIN_GAIN_PCT)):.1f}, min_atr_mult={float(rules.get('upleg_min_atr_multiple', UPLEG_MIN_ATR_MULTIPLE)):.2f})")
+                continue
         span = recent.iloc[hi:li + 1]
         pullbacks.append({
             'high_idx': hi,
@@ -537,6 +1065,8 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
             'low_price': l_price,
             'drawdown': dd,
             'date': recent.iloc[li]['Date'],
+            # port 新增（規則 3）：該段之前的上漲腿；None = 該規則關掉、未計算
+            'upleg': upleg,
             # port 新增：該段區間內實際的高低極值（僅供画框/核對，深度仍用 swing high→low）
             'seg_high': float(span['High'].astype(float).max()),
             'seg_low': float(span['Low'].astype(float).min()),
@@ -557,6 +1087,52 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
         if stderr_path:
             append_log(stderr_path, f"DEBUG_VCP {symbol}: no valid contraction sequence found")
         return None
+
+    # ---- 規則 4（require_strict_decreasing）：段數選好之後，整條序列的深度必須
+    #      d1 > d2 > d3 > d4（1 位小數顯示口徑也遞減）。不遞減 → 整筆不進榜，
+    #      不會回頭把不符合的段修剪掉。----
+    if rules.get('strict_decreasing'):
+        ok_seq, why_seq = True, ''
+        for i in range(1, len(best)):
+            ok_seq, why_seq = _contraction_depth_pair_ok(best[i - 1], best[i], rules, symbol, stderr_path)
+            if not ok_seq:
+                break
+        if not ok_seq:
+            seq_pcts = [round(x['drawdown'] * 100.0, 1) for x in best]
+            if stderr_path:
+                append_log(stderr_path, f"DEBUG_VCP {symbol}: sequence not strictly decreasing -> drop whole hit (reason={why_seq}, depths={seq_pcts})")
+            return None
+
+    # ---- 第三輪①（require_pattern_age）：形態存在 25–75 根（5–15 週，【課】03-patterns.md:43）。
+    #      形態起點 = 第一段收縮之前那條上腿的低點（規則 3 已算好，用的是全 frame 位置）；
+    #      規則 3 關掉時退回第一段收縮的 swing high。終點 = 最後一根 K。----
+    first_upleg = best[0].get('upleg')
+    pat_anchor = str(rules.get('pattern_start_anchor', PATTERN_START_ANCHOR))
+    if first_upleg and pat_anchor != 'first_high':
+        pattern_start_pos = int(first_upleg['low_pos'])          # 預設：上腿低點（使用者口徑）
+    else:
+        pattern_start_pos = recent_offset + int(best[0]['high_idx'])   # 放寬：第一段收縮的 swing high
+    pattern_bars = int(len(df) - pattern_start_pos)
+    pattern_start_date = _date_at(df, pattern_start_pos)
+    if rules.get('pattern_age'):
+        pmin = int(rules.get('pattern_min_bars', PATTERN_MIN_BARS))
+        pmax = int(rules.get('pattern_max_bars', PATTERN_MAX_BARS))
+        if pattern_bars < pmin or pattern_bars > pmax:
+            if stderr_path:
+                append_log(stderr_path, f"DEBUG_VCP {symbol}: pattern age {pattern_bars} bars out of [{pmin},{pmax}] (start={pattern_start_date}, anchor={pat_anchor})")
+            return None
+
+    # ---- 第三輪②（require_prior_advance）：形態之前必須先有一段 ≥20% 的上漲
+    #      （【課】03-patterns.md:30/:44/:260：VCP 步驟 1＝先有 20–25% 的上漲）。----
+    prior_advance = None
+    if rules.get('prior_advance'):
+        anchor = str(rules.get('prior_advance_anchor', PRIOR_ADVANCE_ANCHOR))
+        end_pos = pattern_start_pos if anchor != 'first_high' else (recent_offset + int(best[0]['high_idx']))
+        prior_advance = _find_prior_advance(df, end_pos, rules)
+        if prior_advance is None:
+            if stderr_path:
+                append_log(stderr_path, f"DEBUG_VCP {symbol}: no prior advance >= {float(rules.get('prior_advance_min_pct', PRIOR_ADVANCE_MIN_PCT)):.1f}% within {int(rules.get('prior_advance_lookback', PRIOR_ADVANCE_LOOKBACK))} bars before {anchor} (end_pos={end_pos})")
+            return None
 
     # 高点收敛检查 - 改為加分項
     high_prices = [float(recent.iloc[p['high_idx']]['High']) for p in best]
@@ -580,9 +1156,10 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
 
     latest_seg = df.tail(LAST_TIGHT_WINDOW)
     tight_range_pct = (float(latest_seg['High'].max()) - float(latest_seg['Low'].min())) / latest_close * 100.0
-    if tight_range_pct > TIGHT_RANGE_MAX_PCT:
+    tight_max_pct = _rgate(rules, 'tight_range_max_pct', TIGHT_RANGE_MAX_PCT)
+    if tight_range_pct > tight_max_pct:
         if stderr_path:
-            append_log(stderr_path, f"DEBUG_VCP {symbol}: tight_range_pct={tight_range_pct:.2f}% > max={TIGHT_RANGE_MAX_PCT}%")
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: tight_range_pct={tight_range_pct:.2f}% > max={tight_max_pct}%")
         return None
 
     pivot_seg = df.iloc[-(PIVOT_WINDOW + 1):-1].copy()
@@ -596,18 +1173,22 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
             append_log(stderr_path, f"DEBUG_VCP {symbol}: pivot <= 0")
         return None
     distance_to_pivot_pct = pct(latest_close, pivot)
-    if distance_to_pivot_pct < NEAR_PIVOT_MIN_PCT or distance_to_pivot_pct > NEAR_PIVOT_MAX_PCT:
+    np_min = _rgate(rules, 'near_pivot_min_pct', NEAR_PIVOT_MIN_PCT)
+    np_max = _rgate(rules, 'near_pivot_max_pct', NEAR_PIVOT_MAX_PCT)
+    if distance_to_pivot_pct < np_min or distance_to_pivot_pct > np_max:
         if stderr_path:
-            append_log(stderr_path, f"DEBUG_VCP {symbol}: distance_to_pivot={distance_to_pivot_pct:.2f}% out of range [{NEAR_PIVOT_MIN_PCT},{NEAR_PIVOT_MAX_PCT}] (pivot={pivot:.2f})")
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: distance_to_pivot={distance_to_pivot_pct:.2f}% out of range [{np_min},{np_max}] (pivot={pivot:.2f})")
         return None
 
     avg_vol_10 = float(vol.tail(10).mean())
     avg_vol_20 = float(vol.tail(20).mean())
     avg_vol_50 = float(vol.tail(50).mean())
-    volume_dry = avg_vol_10 < avg_vol_50 * VOLUME_DRY_THRESHOLD
+    dry_thr = _rgate(rules, 'volume_dry_threshold', VOLUME_DRY_THRESHOLD)
+    brk_thr = _rgate(rules, 'breakout_vol_multiplier', BREAKOUT_VOL_MULTIPLIER)
+    volume_dry = avg_vol_10 < avg_vol_50 * dry_thr
     breakout_today = latest_close > pivot
-    breakout_vol = float(vol.iloc[-1]) > avg_vol_20 * BREAKOUT_VOL_MULTIPLIER if avg_vol_20 > 0 else False
-    near_pivot = NEAR_PIVOT_MIN_PCT <= distance_to_pivot_pct <= NEAR_PIVOT_MAX_PCT
+    breakout_vol = float(vol.iloc[-1]) > avg_vol_20 * brk_thr if avg_vol_20 > 0 else False
+    near_pivot = np_min <= distance_to_pivot_pct <= np_max
 
     # 量價位置組合：改為加分項，不再硬性要求
     volume_position_ok = breakout_today or volume_dry or near_pivot
@@ -620,10 +1201,12 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
         # 不再因 vol_ratio < 1.5 而拒絕
 
     breakout_date = None
+    breakout_pos = -1
     if breakout_today:
         breakout_idx = len(df) - 1
         while breakout_idx > 0 and float(df.iloc[breakout_idx - 1]['Close']) > pivot:
             breakout_idx -= 1
+        breakout_pos = int(breakout_idx)
         breakout_date = pd.Timestamp(df.iloc[breakout_idx]['Date'])
 
     contraction_pcts = [round(x['drawdown'] * 100.0, 1) for x in best]
@@ -638,6 +1221,16 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
         if stderr_path:
             append_log(stderr_path, f"DEBUG_VCP {symbol}: last_low_global < 20 ({last_low_global})")
         return None
+
+    # ---- 規則 5（require_final_base）：最後一段收縮低點之後必須出現窄幅盤整區
+    #      （收縮 → 盤整 → 突破的順序）。找不到 → 整筆不進榜；找到則畫 rect(role="base")。----
+    final_base = _find_final_base(df, last_low_global, rules)
+    if rules.get('final_base') and final_base is None:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: no final base after last contraction (after_pos={last_low_global}, max_pct={float(rules.get('final_base_max_pct', FINAL_BASE_MAX_PCT)):.1f}, min_bars={int(rules.get('final_base_min_bars', FINAL_BASE_MIN_BARS))}, max_bars={int(rules.get('final_base_max_bars', FINAL_BASE_MAX_BARS))})")
+        return None
+    if stderr_path and final_base is not None:
+        append_log(stderr_path, f"DEBUG_VCP {symbol}: final_base {final_base['start_date']}→{final_base['end_date']} bars={final_base['bars']} height={final_base['height_pct']}%")
     last_low_avg_dv = trailing_avg_dollar_volume(df, last_low_global, days=20)
     # 最後低點流動性：改為可配置閾值，預設降為 1000 萬
     last_low_min_dv = LAST_LOW_MIN_DOLLAR_VOLUME
@@ -654,6 +1247,33 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
             if stderr_path:
                 append_log(stderr_path, f"DEBUG_VCP {symbol}: days_since_breakout={days_since_breakout} > 5")
             return None
+
+    # ---- 第三輪⑤（require_breakout_volume_on_breakout）：只有 stage=剛突破 的候選才要求
+    #      突破日放量 >= breakout_vol_multiplier(=1.3) × 突破日前 20 根均量；
+    #      仍在整理中的候選不適用（會誤殺）。【課】03-patterns.md:46-52/:71-82。----
+    breakout_vol_ratio = None
+    if breakout_pos >= 0:
+        b_left = max(0, breakout_pos - 20)
+        b_avg = float(vol.iloc[b_left:breakout_pos].mean()) if breakout_pos > b_left else 0.0
+        if b_avg > 0:
+            breakout_vol_ratio = round(float(vol.iloc[breakout_pos]) / b_avg, 3)
+    if (stage == '剛突破' and rules.get('require_breakout_volume_on_breakout')
+            and breakout_vol_ratio is not None
+            and breakout_vol_ratio < _rgate(rules, 'breakout_vol_multiplier', BREAKOUT_VOL_MULTIPLIER)):
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: breakout vol ratio {breakout_vol_ratio} < "
+                                    f"{_rgate(rules, 'breakout_vol_multiplier', BREAKOUT_VOL_MULTIPLIER)} -> drop")
+        return None
+
+    # ---- 第三輪③（contraction_depth_pct_bands）：d1 10–25 / d2 5–12 / d3 3–8 深度帶，
+    #      軟性：超出只扣分（depth_band_penalty/段）並記錄，不剔除。----
+    depth_band_ok, depth_band_detail, depth_band_miss = _depth_band_check(contraction_pcts, rules)
+    if stderr_path and depth_band_miss:
+        append_log(stderr_path, f"DEBUG_VCP {symbol}: depth band misses={depth_band_detail} -6/段")
+
+    # ---- 第三輪④（pocket_pivot）：口袋樞紐點＝加分＋標籤，不做硬門檻。----
+    pp = _pocket_pivot_check(df, pivot, rules) if rules.get('pocket_pivot') else None
+    pocket_pivot = bool(pp['pocket_pivot']) if pp else False
 
     score = VCP_BASE_SCORE
     score += VCP_PER_CONTRACTION * len(best)
@@ -678,6 +1298,21 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
         score += VCP_BREAKOUT_TODAY_BONUS
     if contraction_pcts[-1] <= contraction_pcts[0] * 0.60:
         score += VCP_STRONG_CONTRACTION_BONUS
+    if pocket_pivot:
+        score += float(rules.get('pp_bonus', PP_BONUS))          # 口袋樞紐點加分
+    if depth_band_miss:
+        score += float(rules.get('depth_band_penalty', DEPTH_BAND_PENALTY)) * depth_band_miss
+
+    # pivot 距離三档標記（【課】trading_checklist.md:30-32：<2%/<3%/<5%）
+    tiers = [float(t) for t in (rules.get('pivot_tiers_pct') or PIVOT_TIERS_PCT)]
+    pivot_tier = ''
+    for i, t in enumerate(sorted(tiers)):
+        if distance_to_pivot_pct <= t:
+            pivot_tier = f"<= {t:g}%"
+            break
+    else:
+        pivot_tier = f"> {max(tiers):g}%" if tiers else ''
+    stage_label = f"{stage}＋口袋樞紐" if pocket_pivot else stage
 
     if stderr_path:
         append_log(stderr_path, f"DEBUG_VCP {symbol}: PASS stage={stage} score={score:.1f} contractions={len(best)} pivot={pivot:.2f} dist={distance_to_pivot_pct:.2f}% tight={tight_range_pct:.2f}% vol_dry={volume_dry}")
@@ -690,10 +1325,14 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
         'high_price': round(float(p['high_price']), 4),
         'low_price': round(float(p['low_price']), 4),
         'depth_pct': round(float(p['drawdown']) * 100.0, 2),
+        # 第四輪：該段在序列中的序號套用的回撤下限（%）；= _min_dd_floors(rules)[i]
+        'min_dd_floor_pct': round(float(dd_floors[min(i, len(dd_floors) - 1)]) * 100.0, 2),
         'seg_high': round(float(p['seg_high']), 4),
         'seg_low': round(float(p['seg_low']), 4),
         'seg_bars': int(p['seg_bars']),
-    } for p in best]
+        # 規則 3：該段之前的上漲腿（swing low → 該段 swing high）；None = 規則關掉未計算
+        'upleg': (dict(p['upleg']) if p.get('upleg') else None),
+    } for i, p in enumerate(best)]
     pivot_pos = _argmax_pos(pivot_seg['High'])          # pivot_seg 保留 df 的位置索引
     pivot_date = _date_at(df, pivot_pos)
     tight_low = float(latest_seg['Low'].min())
@@ -704,8 +1343,10 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
     return {
         'symbol': symbol,
         'stage': stage,
+        'stage_label': stage_label,
         'pattern': 'VCP',
-        'feature_label': f"{len(contraction_pcts)}次收縮",
+        'feature_label': (f"{len(contraction_pcts)}次收縮"
+                          + ("＋口袋樞紐" if pocket_pivot else "")),
         'contractions': contraction_pcts,
         'contraction_count': len(contraction_pcts),
         'pivot': round(pivot, 2),
@@ -731,12 +1372,83 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
         'tight_range_high': round(tight_high, 4),
         'as_of_date': _date_at(df, len(df) - 1),
         'last_contraction_low': contractions_dated[-1]['low_price'] if contractions_dated else None,
+        # ---- 本 port 新增（規則 5）：收縮之後的盤整區（找不到時全部為 None）----
+        'final_base': final_base,
+        'final_base_start_date': final_base['start_date'] if final_base else None,
+        'final_base_end_date': final_base['end_date'] if final_base else None,
+        'final_base_bars': final_base['bars'] if final_base else None,
+        'final_base_low': final_base['low'] if final_base else None,
+        'final_base_high': final_base['high'] if final_base else None,
+        'final_base_height_pct': final_base['height_pct'] if final_base else None,
+        # ---- 第三輪①：形態年齡（起點＝第一段收縮的上腿低點；規則 3 關掉時退回該段 swing high）----
+        'pattern_start_date': pattern_start_date,
+        'pattern_start_pos': int(pattern_start_pos),
+        'pattern_bars': int(pattern_bars),
+        'pattern_weeks': round(pattern_bars / 5.0, 1),
+        # ---- 第三輪②：形態之前的上漲段（None = 規則關掉未計算）----
+        'prior_advance': prior_advance,
+        'prior_advance_pct': prior_advance['gain_pct'] if prior_advance else None,
+        'prior_advance_low_date': prior_advance['low_date'] if prior_advance else None,
+        'prior_advance_high_date': prior_advance['high_date'] if prior_advance else None,
+        # ---- 第三輪③：分段深度帶（軟性）----
+        'depth_band_ok': bool(depth_band_ok),
+        'depth_band_miss': int(depth_band_miss),
+        'depth_band_detail': depth_band_detail,
+        # ---- 第三輪④：口袋樞紐點（加分＋標籤，不是硬門檻）----
+        'pocket_pivot': pocket_pivot,
+        'pocket_pivot_detail': pp,
+        # ---- 第三輪⑤＋P3：剛突破的量比、距 pivot 的三档標記 ----
+        'breakout_vol_ratio': breakout_vol_ratio,
+        'pivot_tier': pivot_tier,
         # ---- 本 port 新增：這筆命中套用的收縮段結構規則（核對/除錯用）----
         'structure_rules': {
             'require_disjoint_contractions': bool(rules.get('disjoint')),
             'require_decreasing_contractions': bool(rules.get('decreasing_margin')),
             'contraction_decrease_factor': float(rules.get('decrease_factor', 1.0)),
             'contraction_min_decrease_pp': float(rules.get('min_decrease_pp', 0.0)),
+            'require_upleg_before_contraction': bool(rules.get('upleg')),
+            'upleg_min_gain_pct': float(rules.get('upleg_min_gain_pct', UPLEG_MIN_GAIN_PCT)),
+            'upleg_min_atr_multiple': float(rules.get('upleg_min_atr_multiple', UPLEG_MIN_ATR_MULTIPLE)),
+            'upleg_min_bars': int(rules.get('upleg_min_bars', UPLEG_MIN_BARS)),
+            'upleg_lookback': int(rules.get('upleg_lookback', UPLEG_LOOKBACK)),
+            'upleg_require_leg_peak': bool(rules.get('upleg_require_leg_peak', UPLEG_REQUIRE_LEG_PEAK)),
+            'upleg_peak_max_above_pct': float(rules.get('upleg_peak_max_above_pct', UPLEG_PEAK_MAX_ABOVE_PCT)),
+            'require_strict_decreasing': bool(rules.get('strict_decreasing')),
+            'require_final_base': bool(rules.get('final_base')),
+            'final_base_max_pct': float(rules.get('final_base_max_pct', FINAL_BASE_MAX_PCT)),
+            'final_base_min_bars': int(rules.get('final_base_min_bars', FINAL_BASE_MIN_BARS)),
+            'final_base_max_bars': int(rules.get('final_base_max_bars', FINAL_BASE_MAX_BARS)),
+            # ---- 第三輪（JLAW 03-patterns 數字落地）----
+            'require_pattern_age': bool(rules.get('pattern_age')),
+            'pattern_min_bars': int(rules.get('pattern_min_bars', PATTERN_MIN_BARS)),
+            'pattern_max_bars': int(rules.get('pattern_max_bars', PATTERN_MAX_BARS)),
+            'require_prior_advance': bool(rules.get('prior_advance')),
+            'prior_advance_min_pct': float(rules.get('prior_advance_min_pct', PRIOR_ADVANCE_MIN_PCT)),
+            'prior_advance_lookback': int(rules.get('prior_advance_lookback', PRIOR_ADVANCE_LOOKBACK)),
+            'prior_advance_anchor': str(rules.get('prior_advance_anchor', PRIOR_ADVANCE_ANCHOR)),
+            'contraction_depth_pct_bands': list(rules.get('depth_bands') or []),
+            'depth_band_penalty': float(rules.get('depth_band_penalty', DEPTH_BAND_PENALTY)),
+            'pocket_pivot': bool(rules.get('pocket_pivot')),
+            'pp_vol_window': int(rules.get('pp_vol_window', PP_VOL_WINDOW)),
+            'pp_min_pivot_age_bars': int(rules.get('pp_min_pivot_age_bars', PP_MIN_PIVOT_AGE_BARS)),
+            'pp_max_above_pivot_pct': float(rules.get('pp_max_above_pivot_pct', PP_MAX_ABOVE_PIVOT_PCT)),
+            'pp_bonus': float(rules.get('pp_bonus', PP_BONUS)),
+            'min_drawdown': _rgate(rules, 'min_drawdown', MIN_DRAWDOWN),
+            # ---- 第四輪：回撤下限依段序分級（原始設定＋解析後實際套用的下限）----
+            'min_drawdown_by_index': [None if v is None else float(v)
+                                      for v in (rules.get('min_drawdown_by_index')
+                                               if rules.get('min_drawdown_by_index') is not None
+                                               else MIN_DRAWDOWN_BY_INDEX)],
+            'min_drawdown_floors': [round(f, 6) for f in dd_floors],
+            'max_drawdown': _rgate(rules, 'max_drawdown', MAX_DRAWDOWN),
+            'low_price_tolerance': _rgate(rules, 'low_price_tolerance', LOW_PRICE_TOLERANCE),
+            'tight_range_max_pct': _rgate(rules, 'tight_range_max_pct', TIGHT_RANGE_MAX_PCT),
+            'near_pivot_min_pct': _rgate(rules, 'near_pivot_min_pct', NEAR_PIVOT_MIN_PCT),
+            'near_pivot_max_pct': _rgate(rules, 'near_pivot_max_pct', NEAR_PIVOT_MAX_PCT),
+            'min_price_to_year_high_pct': _rgate(rules, 'min_price_to_year_high_pct', MIN_PRICE_TO_YEAR_HIGH_PCT),
+            'volume_dry_threshold': _rgate(rules, 'volume_dry_threshold', VOLUME_DRY_THRESHOLD),
+            'breakout_vol_multiplier': _rgate(rules, 'breakout_vol_multiplier', BREAKOUT_VOL_MULTIPLIER),
+            'require_breakout_volume_on_breakout': bool(rules.get('require_breakout_volume_on_breakout')),
         },
     }
 
@@ -1095,7 +1807,8 @@ def _build_marks(row: dict) -> list[dict]:
             if c.get('seg_bars'):
                 span += f"（{c['seg_bars']}日）"
             marks.append({
-                "type": "rect", "d1": c['start_date'], "d2": c['end_date'],
+                "type": "rect", "role": "contraction",
+                "d1": c['start_date'], "d2": c['end_date'],
                 "p1": lo_p, "p2": hi_p,
                 "label": (f"{i + 1}次收縮 {depth:.1f}%｜{span}｜"
                           f"高 {hi_p:.2f} 低 {lo_p:.2f}"),
@@ -1107,10 +1820,42 @@ def _build_marks(row: dict) -> list[dict]:
         if row.get('pivot_date'):
             marks.append({"type": "vline", "d": row['pivot_date'], "label": "樞紐日", "color": "note"})
         if row.get('tight_range_start_date') and row.get('tight_range_end_date'):
-            marks.append({"type": "rect", "d1": row['tight_range_start_date'], "d2": row['tight_range_end_date'],
+            marks.append({"type": "rect", "role": "tight_range",
+                          "d1": row['tight_range_start_date'], "d2": row['tight_range_end_date'],
                           "p1": row.get('tight_range_low'), "p2": row.get('tight_range_high'),
                           "label": f"近{LAST_TIGHT_WINDOW}日振幅 {row.get('tight_range_pct_10d')}%",
                           "color": "structure"})
+        # ---- 規則 5：最後一段收縮之後的盤整區（role="base"，前端按 role 分圖層）----
+        if row.get('final_base_start_date') and row.get('final_base_end_date'):
+            fb_h = row.get('final_base_high')
+            fb_l = row.get('final_base_low')
+            marks.append({
+                "type": "rect", "role": "base",
+                "d1": row['final_base_start_date'], "d2": row['final_base_end_date'],
+                "p1": fb_l, "p2": fb_h,
+                "label": (f"盤整區 base｜{row['final_base_start_date']}→{row['final_base_end_date']}"
+                          f"（{row.get('final_base_bars')}根）｜高度 {row.get('final_base_height_pct')}%"
+                          f"｜高 {fb_h:.2f} 低 {fb_l:.2f}"),
+                "color": "structure",
+            })
+        # ---- 形態之前的上漲段（第三輪②）與口袋樞紐點（第三輪④）----
+        pa = row.get('prior_advance')
+        if pa and pa.get('low_date') and pa.get('high_date'):
+            marks.append({
+                "type": "path", "role": "prior_advance",
+                "pts": [[pa['low_date'], pa['low_price']], [pa['high_date'], pa['high_price']]],
+                "label": (f"前期上漲 {pa['gain_pct']}%｜{pa['low_date']}→{pa['high_date']}"
+                          f"（{pa['bars']}根）"),
+                "color": "structure",
+            })
+        if row.get('pocket_pivot'):
+            ppd = row.get('pocket_pivot_detail') or {}
+            marks.append({
+                "type": "point", "role": "pocket_pivot", "d": row.get('as_of_date'),
+                "p": row.get('price'), "shape": "dot",
+                "label": (f"口袋樞紐點｜量比 {ppd.get('vol_ratio')}｜樞紐已 {ppd.get('pivot_age_bars')} 根"),
+                "color": "trigger",
+            })
 
     if pattern in ('杯柄', 'BOTH') or row.get('left_rim_date'):
         pts = []
@@ -1186,6 +1931,8 @@ def _to_hit(symbol: str, row: dict) -> Hit:
         "band": hc.liquidity_band(adv) if adv is not None else None,
         "avg_20d_dollar_volume": adv,
         "stage": row.get('stage'),          # VCP 專用分榜欄位（top10_* 依 stage 切）
+        "stage_label": row.get('stage_label') or row.get('stage'),   # 含「＋口袋樞紐」標籤
+        "pocket_pivot": bool(row.get('pocket_pivot')),
         "detail": detail,
     }
 

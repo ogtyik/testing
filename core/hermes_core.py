@@ -138,16 +138,21 @@ def download_daily(symbols, period="2y", batch=120, timeout=45, retries=3,
                             frames[sym] = f
         missing = [s for s in chunk if s not in frames]
         for sym in missing:  # 單只補抓
-            try:
-                one = yf.download(sym, period=period, interval="1d",
-                                  auto_adjust=False, group_by="ticker",
-                                  progress=False, threads=False,
-                                  prepost=False, timeout=timeout)
-                f = _normalize_frame(one)
-                if f is not None:
-                    frames[sym] = f
-            except Exception:
-                pass
+            cands = [sym]
+            if "." in sym:  # Yahoo 用連字號：BRK.A → BRK-A（BF.A、HEI.A、LEN.B、NWS.A 同理）
+                cands.append(sym.replace(".", "-"))
+            for cand in cands:
+                try:
+                    one = yf.download(cand, period=period, interval="1d",
+                                      auto_adjust=False, group_by="ticker",
+                                      progress=False, threads=False,
+                                      prepost=False, timeout=timeout)
+                    f = _normalize_frame(one)
+                    if f is not None:
+                        frames[sym] = f   # 仍用原代號當 key，榜單與 K 線檔名一致
+                        break
+                except Exception:
+                    pass
         if bi + 1 < len(list(chunked(symbols, batch))):
             time.sleep(sum(stagger) * 0.5 + random.uniform(*stagger))
     return frames

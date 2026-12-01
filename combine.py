@@ -154,6 +154,14 @@ def build_standalone(web_dir: str, out_dir: str, results: dict, klines: dict) ->
     return os.path.getsize(out)
 
 
+def _flag(v: str) -> str:
+    """把 off/on、false/true、0/1、no/yes 一律正規化成 'off'/'on'（GitHub inputs 可能傳 'false'）。"""
+    s = str(v or "").strip().lower()
+    if s in {"on", "true", "1", "yes", "y", "enable", "enabled"}:
+        return "on"
+    return "off"
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--shards-dir", required=True)
@@ -161,8 +169,8 @@ def main():
     ap.add_argument("--web-dir", default="web")
     ap.add_argument("--stamp", default=None)
     ap.add_argument("--standalone", default=os.environ.get("HERMES_BUILD_STANDALONE", "off"),
-                    choices=["off", "on"],
-                    help="是否額外產單檔版 board-standalone.html（7-8 MB，預設 off；需要時再開）")
+                    help="是否額外產單檔版 board-standalone.html（7-8 MB，預設 off；"
+                         "off/on/false/true/0/1 都接受）")
     args = ap.parse_args()
 
     files = sorted(glob.glob(os.path.join(args.shards_dir, "worker_*.json")))
@@ -285,11 +293,12 @@ def main():
                 shutil.copy2(src, dst)
 
     write_board_launcher(args.out_dir)
+    standalone = _flag(args.standalone)
     sa_bytes = 0
-    if args.standalone == "on" and args.web_dir and os.path.isdir(args.web_dir):
+    if standalone == "on" and args.web_dir and os.path.isdir(args.web_dir):
         sa_bytes = build_standalone(args.web_dir, args.out_dir, results, klines)
     print(json.dumps({"as_of": asof, "hits": len(hits_out), "kline_files": len(klines),
-                      "standalone": args.standalone, "standalone_bytes": sa_bytes,
+                      "standalone": standalone, "standalone_bytes": sa_bytes,
                       "by_scanner": {k: v["ranked_hits"] for k, v in summary.items()}}, ensure_ascii=False))
 
 

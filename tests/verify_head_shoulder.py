@@ -60,6 +60,148 @@ ORIG_FILE = (EXTRACTED / "head-shoulder-main" / "head-shoulder-main" / "us_patte
 
 TOL = 1e-9
 
+# 2026-12-01：port 分兩條路——
+#   · legacy（cfg={'legacy': True} / hs.RULES_LEGACY）＝原倉判定 + 舊 marks 幾何（只多 role），
+#     本檔 A–C 的逐欄比對全部走這條，必須 100% 一致；
+#   · production（預設）＝加規則 2（兩腳配對容差，與原倉 20–80 根/≤2% 取交集）與
+#     規則 3（雙頂/雙底頸線在形態事件日之前已被有效突破 → 形態作廢），
+#     marks 加 左頂/右頂（左腳/右腳）point + 連接兩頂/兩腳的 tops_line/feet_line
+#     → 由 check_production_hit() 斷言結構不變量。
+CFG_PROD = {}
+FEET_MAX_DIFF_PCT = 3.0
+FEET_MAX_ATR_MULT = 0.5
+ATR_PERIOD = 14
+FEET_MIN_BARS = 15
+FEET_MAX_BARS = 80
+BREAK_INVALID_PCT = 2.0
+BREAK_INVALID_STREAK = 2
+BREAK_INVALID_LOOKBACK = 0     # config: break_invalid_lookback_bars（對照欄，預設 0）
+ROLES_ALLOWED = {'box', 'base', 'tight_range', 'contraction', 'feet_line', 'tops_line',
+                 'foot_point', 'top_point', 'shoulder', 'neckline', 'fib', 'support',
+                 'resist', 'stop', 'target', 'trigger', 'note'}
+
+
+# -------------------------------------------------- production 路徑的結構不變量
+
+def check_production_hit(hit, df, problems, ctx):
+    """df = 帶 Date 欄的 stage2 幀（head_shoulder 內部就是用它）。"""
+    marks = hit.get("marks") or []
+    det = hit.get("detail") or {}
+    pos = {str(pd.Timestamp(x).date()): i for i, x in enumerate(df["Date"])}
+    for m in marks:
+        if m.get("role") not in ROLES_ALLOWED:
+            problems.append(f"{ctx} mark 缺/非法 role: {m.get('role')!r} type={m.get('type')}")
+        lb = str(m.get("label") or "")
+        if "前箱" in lb or "後箱" in lb:
+            problems.append(f"{ctx} production 仍出现前箱/後箱画法: {lb[:40]}")
+    pts = [m for m in marks if m.get("role") in ("foot_point", "top_point")]
+    legs = [m for m in marks if m.get("role") in ("feet_line", "tops_line")]
+    necks = [m for m in marks if m.get("role") == "neckline" and m.get("type") == "path"]
+    if len(pts) != 2:
+        problems.append(f"{ctx} production 兩腳 point 數 {len(pts)} != 2")
+    if len(legs) != 1:
+        problems.append(f"{ctx} production 兩腳連線數 {len(legs)} != 1")
+    if len(necks) != 1:
+        problems.append(f"{ctx} 頸線 path（role=neckline）數 {len(necks)} != 1")
+    if len(pts) != 2 or len(legs) != 1:
+        return
+    pts.sort(key=lambda m: pos.get(str(m["d"]), 10 ** 9))
+    i1, i2 = pos.get(str(pts[0]["d"])), pos.get(str(pts[1]["d"]))
+    if i1 is None or i2 is None:
+        problems.append(f"{ctx} 兩腳日期不在 frame")
+        return
+    p1, p2 = float(pts[0]["p"]), float(pts[1]["p"])
+    gap = abs(i2 - i1)
+    if not (FEET_MIN_BARS <= gap <= FEET_MAX_BARS):
+        problems.append(f"{ctx} 兩腳間隔 {gap} 根不在 {FEET_MIN_BARS}-{FEET_MAX_BARS}")
+    diff = abs(p1 - p2) / ((abs(p1) + abs(p2)) / 2.0)
+    if diff * 100.0 > FEET_MAX_DIFF_PCT + 1e-9:
+        problems.append(f"{ctx} 兩腳價差 {diff * 100:.2f}% > {FEET_MAX_DIFF_PCT}%")
+    leg = legs[0]
+    want = [[str(pts[0]["d"]), round(p1, 2)], [str(pts[1]["d"]), round(p2, 2)]]
+    got = [[str(leg["pts"][0][0]), round(float(leg["pts"][0][1]), 2)],
+           [str(leg["pts"][1][0]), round(float(leg["pts"][1][1]), 2)]]
+    if want != got:
+        problems.append(f"{ctx} 連線端點 {got} != 兩腳 point {want}")
+    # 頸線 path 的兩端也必須是同一對腳（中間點 = 谷底/峰頂）
+    np_ = necks[0]["pts"] if necks else None
+    if np_ and (str(np_[0][0]) != str(pts[0]["d"]) or str(np_[-1][0]) != str(pts[1]["d"])):
+        problems.append(f"{ctx} 頸線 path 端點不是兩腳: {np_[0]} / {np_[-1]}")
+    bottom = hit.get("direction") == "做空"      # 做空 = 雙底；做多 = 雙頂
+    a, b = min(i1, i2), max(i1, i2)
+    hi = pd.to_numeric(df["High"], errors="coerce").to_numpy()
+    lo = pd.to_numeric(df["Low"], errors="coerce").to_numpy()
+    cl = pd.to_numeric(df["Close"], errors="coerce").to_numpy()
+    neck_abs = float(np.nanmin(lo[a + 1:b])) if not bottom else float(np.nanmax(hi[a + 1:b]))
+    mid_pts = [m for m in marks if m.get("role") == "neckline" and m.get("type") == "point"]
+    # head_shoulder 的頸線 = 兩腳之間的**擺動**低點/高點（pivot 口徑，valley_idx/peak_idx），
+    # 不一定是那段絕對極值 → 允許與絕對極值差 2% 以內，並用畫出來的這條線做失效判據。
+    neck = float(mid_pts[0]["p"]) if mid_pts else neck_abs
+    if mid_pts and abs(neck - neck_abs) / max(abs(neck_abs), 1e-9) > 0.02:
+        problems.append(f"{ctx} 頸線點 {neck} 偏離兩腳間{'低點' if not bottom else '高點'}"
+                        f"絕對極值 {neck_abs:.2f} 超過 2%")
+    if det.get("double_top_mid") is not None or det.get("double_bottom_mid") is not None:
+        lv = (hit.get("levels") or {}).get("neckline")
+        if lv is None or abs(float(lv) - neck) > 0.011:
+            problems.append(f"{ctx} levels.neckline {lv} 不等於頸線點 {neck:.2f}")
+    anchor_date = det.get("breakdown_date") or det.get("breakout_date") or str(pts[1]["d"])
+    anchor = pos.get(str(anchor_date))
+    if anchor is None:
+        problems.append(f"{ctx} 形態事件日 {anchor_date} 不在 frame")
+        return
+    mag = BREAK_INVALID_PCT / 100.0 * abs(neck)
+    # ATR14（錨在右腳/右頂）：ATR 正規化容差與頸線收回容差
+    _tr = pd.concat([pd.to_numeric(df["High"], errors="coerce") - pd.to_numeric(df["Low"], errors="coerce"),
+                     (pd.to_numeric(df["High"], errors="coerce") - pd.to_numeric(df["Close"], errors="coerce").shift(1)).abs(),
+                     (pd.to_numeric(df["Low"], errors="coerce") - pd.to_numeric(df["Close"], errors="coerce").shift(1)).abs()],
+                    axis=1).max(axis=1)
+    a14 = float(_tr.rolling(ATR_PERIOD).mean().iloc[b]) if b >= ATR_PERIOD - 1 else 0.0
+    if not np.isfinite(a14) or a14 <= 0:
+        a14 = 0.0
+    if a14 and abs(p1 - p2) > FEET_MAX_ATR_MULT * a14 + 1e-9:
+        problems.append(f"{ctx} 兩腳價差 {abs(p1 - p2):.2f} > {FEET_MAX_ATR_MULT}×ATR14({a14:.2f})")
+    # 規則 8 位置判據（驗收加項）：回調買點必須 ≥ 該雙頂頸線；回調賣點必須 ≤ 該雙底頸線
+    tol_neck = (FEET_MAX_ATR_MULT * a14) if a14 else mag
+    for tp in [m for m in marks if m.get("role") == "trigger" and m.get("type") == "point"]:
+        px = float(tp["p"])
+        if not bottom and px < neck - tol_neck:
+            problems.append(f"{ctx} 回調買點 {px:.2f} 落在雙頂頸線 {neck:.2f} 之下（形態已走完）")
+        if bottom and px > neck + tol_neck:
+            problems.append(f"{ctx} 回調賣點 {px:.2f} 衝到雙底頸線 {neck:.2f} 之上（形態已走完）")
+    run = 0
+    first_break = None
+    # 嚴格口徑【課】：窗口起點＝形態自身起點（左頂/左腳＝a），終點＝信號根（回調日）；
+    # 曾被完成突破一律失效，沒有收回例外。break_invalid_lookback_bars 只是往前多看的對照欄。
+    _st_hs = max(0, a - BREAK_INVALID_LOOKBACK)
+    _end_hs = int(pos.get(str(det.get("pullback_date") or det.get("trigger_date"))) or anchor)
+    for i in range(_st_hs, min(_end_hs, len(cl))):
+        c = float(cl[i])
+        if not np.isfinite(c):
+            run = 0
+            continue
+        if bottom:                                  # 雙底：頸線在上，向上突破＝形態完成
+            if c > neck + mag:
+                first_break = i
+                break
+            run = run + 1 if c > neck else 0
+        else:                                       # 雙頂：頸線在下，向下跌破＝形態完成
+            if c < neck - mag:
+                first_break = i
+                break
+            run = run + 1 if c < neck else 0
+        if run >= BREAK_INVALID_STREAK:
+            first_break = i
+            break
+    if first_break is not None:
+        # 規則 3 嚴格（keep_reclaimed_neck=false，預設）：形態窗口內頸線被完成突破 → 这条命中不该存在
+        problems.append(f"{ctx} 頸線在形態窗口內（{df['Date'].iloc[first_break]}）已被完成突破，"
+                        f"嚴格口徑下不該上榜")
+    if hit.get("neck_reclaimed") or det.get("neck_reclaimed") or (hit.get("levels") or {}).get("neck_reclaimed"):
+        problems.append(f"{ctx} production 出現 neck_reclaimed=true（嚴格預設已取消收回例外）")
+    for _m in (hit.get("marks") or []):
+        if "曾被突破" in str(_m.get("label") or ""):
+            problems.append(f"{ctx} mark label 含「曾被突破」標記（嚴格預設下不應存在）: {str(_m.get('label'))[:60]}")
+
 
 # ------------------------------------------------------------------ pkl 載入
 # pkl 由 pandas 3.x 寫出（DatetimeArray 用 datetime64[s]、NDArrayBacked state 格式不同），
@@ -391,6 +533,8 @@ def check_marks(hit, df, problems, ctx):
     eps = max(0.01, abs(hi) * 1e-6)
     valid_dates = {d.strftime("%Y-%m-%d") for d in df.index}
     for m in marks:
+        if m.get("role") not in ROLES_ALLOWED:
+            problems.append(f"{ctx} mark 缺/非法 role: {m.get('role')!r} type={m.get('type')}")
         if m["color"] not in ("support", "resist", "fib", "stop", "target",
                               "structure", "trigger", "note"):
             problems.append(f"{ctx} mark color 非法: {m['color']}")
@@ -402,8 +546,11 @@ def check_marks(hit, df, problems, ctx):
             if m["d"] not in valid_dates:
                 problems.append(f"{ctx} point 日 {m['d']} 不在 frame")
         elif m["type"] == "path":
-            if len(m["pts"]) != 3:
-                problems.append(f"{ctx} path 應有三點（兩腳+中間谷/峰），实到 {len(m['pts'])}")
+            # 頸線 path（role=neckline）= 兩腳 + 中間谷/峰 三點；
+            # 連接兩腳/兩頂的線（role=feet_line / tops_line）= 兩點。
+            want = 3 if m.get("role") == "neckline" else 2
+            if len(m["pts"]) != want:
+                problems.append(f"{ctx} path(role={m.get('role')}) 應有 {want} 點，实到 {len(m['pts'])}")
             for d, p in m["pts"]:
                 if d not in valid_dates or not (lo - eps <= p <= hi + eps):
                     problems.append(f"{ctx} path 座標 ({d},{p}) 超出 frame")
@@ -463,19 +610,22 @@ def run_original(orig, stage2, mapped, stderr_path, min_bars=90):
     return out, crashed, under_120
 
 
-def run_port_raw(hs, stage2, mapped, fix=False):
+def run_port_raw(hs, stage2, mapped, fix=False, rules=None):
     """port 的 scan_long/scan_short 原始記錄（帶 '_hs_idx' 内部 ctx），
-    用未捨入的 stop_price/target_1/target_2 做精确核對。"""
+    用未捨入的 stop_price/target_1/target_2 做精确核對。
+    2026-12-01：預設走 **legacy 規則**（hs.RULES_LEGACY）＝原倉判定不變，
+    production 規則（兩腳配對容差 + 頸線已被突破作廢）不參與這條比對。"""
     out = {}
     raises = []
+    rules = hs.RULES_LEGACY if rules is None else rules
     for ys, df in stage2.items():
         sym = mapped[ys]
         try:
             d = df.dropna(subset=["Open", "High", "Low", "Close", "Volume"]).reset_index(drop=True)
             if len(d) < hs.MIN_BARS:
                 continue
-            lr = hs.scan_long(sym, d, fix)
-            sr = hs.scan_short(sym, d, fix)
+            lr = hs.scan_long(sym, d, fix, rules)
+            sr = hs.scan_short(sym, d, fix, rules)
         except NameError as exc:
             raises.append((sym, "NameError", str(exc)))
             continue
@@ -511,6 +661,7 @@ def main():
     symbols = set()
     orig_hits = {}
     port_hits = {}
+    prod_total = 0
     crashed = []
     captured = []
     bars_min = None
@@ -556,7 +707,7 @@ def main():
         port_frame = port_frame.drop(columns=["AdjClose"], errors="ignore")
         port_frame["AdjClose"] = port_frame["Close"]      # 偵測器不得使用，測它會不會被誤用
         try:
-            hits = hs.scan_symbol(sym, port_frame, {})
+            hits = hs.scan_symbol(sym, port_frame, {"legacy": True})   # 原倉比對 → legacy 路徑
         except NameError as exc:
             # 原檔 gap>=60 主路徑的缺失常數 NameError：port 必須在同一位置丢同名异常
             if sym in crashed_syms:
@@ -567,6 +718,14 @@ def main():
         except Exception as exc:
             problems.append(f"{sym} port 抛異常: {type(exc).__name__}: {exc}")
             continue
+        try:
+            for ph in hs.scan_symbol(sym, port_frame, CFG_PROD):       # 榜單實際規則
+                prod_total += 1
+                check_production_hit(ph, df, problems, f"{sym}/PROD/{ph['direction']}")
+        except NameError:
+            pass          # production 同样會在同一位置丢 NameError（照抄原缺陷），跳過該股統計
+        except Exception as exc:
+            problems.append(f"{sym} port(production) 抛異常: {type(exc).__name__}: {exc}")
         for h in hits:
             port_hits[(h["symbol"], h["direction"], h["pattern"], h["pullback_date"])] = h
         if len(hits) > 2:
@@ -633,7 +792,8 @@ def main():
     print(f"原 scan_stage2_dataset（含原 120 根門禁）: 命中 {len(ds_results)}（做多 {ds_long}／做空 {ds_short}）")
     print(f"原 scan_long/scan_short 逐股（MIN_BARS=90）: 命中 {len(orig_hits)}（做多 {n_long}／做空 {n_short}；"
           f"主路徑 {n_main}／fallback {n_fb}）")
-    print(f"port scan_symbol: 命中 {len(port_hits)}")
+    print(f"port scan_symbol（legacy 路徑，對照原倉）: 命中 {len(port_hits)}"
+          f"｜port scan_symbol（production 規則 2+3）: 命中 {prod_total}")
     print(f"因原檔缺失常數 LONG_SPAN_BONUS 而被丢棄的股票数（port 同樣丢同名 NameError）: {len(crashed_syms)}"
           + (f"｜例: {sorted(crashed_syms)[:5]}" if crashed_syms else ""))
     print(f"修掉該缺陷（fix_missing_long_span_bonus=True）後 port 額外命中: {fixed_extra}")
@@ -647,7 +807,8 @@ def main():
         for x in problems[:40]:
             print(" -", x)
         sys.exit(1)
-    print("ALL CHECKS PASSED ✔  原函數 vs port 命中集合與全部欄位 100% 一致（含 stop/target 補出）")
+    print("ALL CHECKS PASSED ✔  原函數 vs port(legacy) 命中集合與全部欄位 100% 一致"
+          f"（含 stop/target 補出）；production {prod_total} 條通過規則 2/3 + role 不變量")
 
 
 if __name__ == "__main__":

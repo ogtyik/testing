@@ -28,6 +28,12 @@ import numpy as np
 import pandas as pd
 
 from . import _pullback_lib as lib
+from .fake_breakout import (RULES_LEGACY, atr_series, feet_params, feet_pair_ok,
+                            neck_already_broken, neck_any_broken, neck_depth_ok,
+                            neckline_candidates, neck_prev_tol, neck_vs_prev_structure_ok,
+                            prev_structure_level,
+                            neckline_level, prior_level_touch_count,
+                            resolve_rules, signal_on_open_side)
 
 SCANNER = "pullback"
 DEFAULT_PERIOD = "24mo"
@@ -137,6 +143,13 @@ FLAT_MIN_BARS = 20           # 樣本不足 N 根就不判橫向區
 #      box_max_bars / box_min_width_pct 覆蓋）----
 BOX_MAX_BARS = 60            # 單個箱體日數上限；兩腳跨度超標 → 拆前箱/後箱各自計上限
 BOX_MIN_WIDTH_PCT = 0.005    # 包絡帶寬 <0.5% → 不画長方形，改画 hline 窄帶對
+# ↑ 2026-12-01：以兩腳跨度推導的箱體（雙底區/雙頂區 前箱+後箱）在 production 已停用，
+#   改成只標 左腳/右腳（或 左頂/右頂）兩個 point + 連接兩腳的 feet_line/tops_line；
+#   舊画法只在 cfg['legacy']=True 的原倉對照路徑保留（box_max_bars 僅該路徑使用）。
+# ---- 兩腳配對 / 形態失效參數（2026-12-01；與 fake_breakout / head_shoulder 共用語意，
+#      參數與判據實作在 scanners/fake_breakout.py）：
+#      feet_max_level_diff_pct（預設 3.0 = 3%）、feet_min_bars（15）、feet_max_bars（80）、
+#      break_invalid_pct（2.0 = 2%）、break_invalid_streak（2 根）----
 
 
 def get_list_filters():
@@ -226,10 +239,17 @@ def pivot_lows(d: pd.DataFrame, i: int, lookback: int = LOOKBACK):
     return [int(j) + lo_start for j in idxs]
 
 
-def find_base(d: pd.DataFrame, i: int, atr: float) -> list:
+def find_base(d: pd.DataFrame, i: int, atr: float, rules: dict | None = None,
+              cfg: dict | None = None) -> list:
     """最近那次底部結構：枚舉所有達標配對，按「跨度長 → 兩腳貼近 → 翻回/破底/右腳越新」排序。
     返回達標結構的 **list**（可能為空），每個元素是
-    {'feet','zone_low','zone_high','break_idx','reclaim_idx'}。"""
+    {'feet','zone_low','zone_high','break_idx','reclaim_idx'}。
+    rules['feet_pair']（production 預設開）：兩腳間隔須在 feet_min_bars–feet_max_bars 根、
+    兩腳價位差 ≤ feet_max_level_diff_pct%，否則**不宣稱雙底**（該配對直接不進候選）；
+    此時排序改為「價差最小優先 → 間隔靠中間值 → 翻回/破底/右腳越新」。
+    legacy 路徑（cfg['legacy']）排序與門檻全部保持原樣。"""
+    rules = rules or resolve_rules(cfg)
+    fp = feet_params(cfg)
     closes = d['Close'].astype(float).to_numpy()
     lows = d['Low'].astype(float).to_numpy()
     piv = [j for j in pivot_lows(d, i) if j <= i]
@@ -246,6 +266,7 @@ def find_base(d: pd.DataFrame, i: int, atr: float) -> list:
     if len(piv) < 2:
         return []          # 與「沒找到」同一口徑：空 list，不是 None
     found = []
+    atr14 = atr_series(d, fp['atr_period']) if rules['feet_pair'] else None
     for r in range(1, len(piv)):
         lj = piv[r]
         if i - lj > RECENT_BOTTOM_BARS:
@@ -263,6 +284,9 @@ def find_base(d: pd.DataFrame, i: int, atr: float) -> list:
                 continue
             if lj - li < 2:
                 continue
+            _a14 = float(atr14[lj]) if atr14 is not None and lj < len(atr14) and np.isfinite(atr14[lj]) else 0.0
+            if rules['feet_pair'] and not feet_pair_ok(lj - li, p1, pl, fp, min_gap=0, atr=_a14):
+                continue   # 規則 2：間隔不在 feet_min_bars–feet_max_bars／價差 >3%／>0.5×ATR14 → 不算雙底
             mid = lows[li + 1:lj]
             if len(mid) == 0 or float(np.nanmin(mid)) < min(p1, pl) - 0.8 * atr:
                 continue      # 中間有更低的價 = 不是雙底形狀（允許 0.8 ATR 的假摔）
@@ -281,20 +305,35 @@ def find_base(d: pd.DataFrame, i: int, atr: float) -> list:
             if bidx is None:
                 continue
             cidx = None
-            for k in range(bidx + 1, i + 1):
-                if float(closes[k]) >= zh:
-                    cidx = k
-                    break
-            if cidx is None or cidx - bidx > RECLAIM_BARS:
+            sig_kind = 'reclaim'
+            if rules['split_2b'] and float(closes[bidx]) >= zh:
+                # 規則 7（2B 檔）：同一根就完成「插穿雙底水準 + 收盤返入區間上沿」→ 當根即翻回
+                cidx = bidx
+                sig_kind = '2B'
+            else:
+                for k in range(bidx + 1, i + 1):
+                    if float(closes[k]) >= zh:
+                        cidx = k
+                        break
+            # 規則 7（reclaim 窗口）：production 用 reclaim_max_bars（預設 12）收窄；
+            # 原倉 RECLAIM_BARS=60 只屬 legacy 分支（skill_rules §6.2 第 8 條：60 根不能用來證明 2B）。
+            _rbars = int(fp['reclaim_max_bars']) if rules['split_2b'] else int(RECLAIM_BARS)
+            if cidx is None or cidx - bidx > _rbars:
                 continue
             found.append({'feet': [(li, p1), (lj, pl)], 'zone_low': zl, 'zone_high': zh,
-                          'break_idx': bidx, 'reclaim_idx': cidx})
+                          'break_idx': bidx, 'reclaim_idx': cidx,
+                          'signal_kind': sig_kind, 'reclaim_bars': int(cidx - bidx)})
     if not found:
         return []
     def _key(x):
         a, b = x['feet'][0][0], x['feet'][1][0]
         pl_, pr_ = x['feet'][0][1], x['feet'][1][1]
         ratio = abs(pl_ - pr_) / max(pl_, pr_)
+        if rules['feet_pair']:
+            # 規則 2 的偏好：價差最小 → 間隔靠 feet_min/feet_max 中值 → 翻回/破底/右腳越新
+            mid_gap = (int(fp['min_bars']) + int(fp['max_bars'])) / 2.0
+            return (round(ratio, 8), abs((b - a) - mid_gap),
+                    -x['reclaim_idx'], -x['break_idx'], -b)
         return (-(b - a), ratio, -x['reclaim_idx'], -x['break_idx'], -b)
     found.sort(key=_key)
     uniq, seen = [], set()
@@ -550,7 +589,7 @@ MIRROR_PRICE_KEYS = ('price', 'zone_level', 'stage_top', 'fib618', 'trendline_no
                      'zone_low', 'zone_high', 'stop', 'target_618', 'target_full', 'target_zone',
                       'last_close',
                      'prior_high_level', 'chip_mid', 'chip_top', 'chip_lo', 'flat_lo', 'flat_hi',
-                     'vp_mid', 'zone_lo', 'zone_hi')
+                     'vp_mid', 'zone_lo', 'zone_hi', 'neckline')
 MIRROR_SWAP_KEYS = (('zone_low', 'zone_high'), ('chip_top', 'chip_lo'), ('flat_lo', 'flat_hi'),
                     ('zone_hi', 'zone_lo'))
 MIRROR_LEVEL_NAME = {'prior_high': 'prior_low', 'chip_top': 'chip_bottom', 'flat_top': 'flat_bottom',
@@ -595,10 +634,12 @@ def _unmirror_row(row: dict) -> dict:
     return r
 
 
-def _scan_on_clean(symbol: str, d: pd.DataFrame, flip: bool = False, liq_df=None) -> dict | None:
+def _scan_on_clean(symbol: str, d: pd.DataFrame, flip: bool = False, liq_df=None,
+                   rules: dict | None = None, cfg: dict | None = None) -> dict | None:
     """d 已 dropna/reset_index，且帶 'Date' 欄。flip=True 表示 d 是鏡像幀。"""
     d = d.copy()
     n = len(d); i = n - 1
+    rules = rules or resolve_rules(cfg)
     atr = lib.atr_of(d, 20)
     if not atr or atr <= 0:
         return None
@@ -610,30 +651,80 @@ def _scan_on_clean(symbol: str, d: pd.DataFrame, flip: bool = False, liq_df=None
         zp = lib.volume_profile_zone(d, i, flip=flip)
     except Exception:
         zp = None
-    for bs in find_base(d, i, atr)[:MAX_BASE_CANDIDATES]:
-        r = _eval_base(symbol, d, i, atr, ch, asc, zp, bs, flip=flip, liq_df=liq_df)
+    for bs in find_base(d, i, atr, rules, cfg)[:MAX_BASE_CANDIDATES]:
+        r = _eval_base(symbol, d, i, atr, ch, asc, zp, bs, flip=flip, liq_df=liq_df,
+                       rules=rules, cfg=cfg)
         if r:
             return r
     return None
 
 
-def scan_retest_long(symbol: str, df: pd.DataFrame) -> dict | None:
+def scan_retest_long(symbol: str, df: pd.DataFrame, rules: dict | None = None,
+                     cfg: dict | None = None) -> dict | None:
     d = df.dropna(subset=['Open', 'High', 'Low', 'Close']).reset_index(drop=True)
     if len(d) < 120:
         return None
-    return _scan_on_clean(symbol, d)
+    return _scan_on_clean(symbol, d, rules=rules, cfg=cfg)
 
 
-def scan_retest_short(symbol: str, df: pd.DataFrame) -> dict | None:
-    """做空鏡像：同一套判定在上下翻轉的 K 線上跑，結果取負還原。閾值與權重不改。"""
+def scan_retest_short(symbol: str, df: pd.DataFrame, rules: dict | None = None,
+                      cfg: dict | None = None) -> dict | None:
+    """做空鏡像：同一套判定在上下翻轉的 K 線上跑，結果取負還原。閾值與權重不改。
+    規則 2/3 也在鏡像幀上對稱套用（雙頂在翻轉幀上就是「雙底」，頸線 = 兩頂之間
+    的最低 Low 取負；「向上突破頸線」在鏡像幀 = 真實幀的「向下跌破頸線」）。"""
     d = df.dropna(subset=['Open', 'High', 'Low', 'Close']).reset_index(drop=True)
     if len(d) < 120:
         return None
-    return _scan_on_clean(symbol, mirror_bars(d), flip=True, liq_df=d)
+    return _scan_on_clean(symbol, mirror_bars(d), flip=True, liq_df=d, rules=rules, cfg=cfg)
 
 
-def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_df=None):
+def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_df=None,
+               rules: dict | None = None, cfg: dict | None = None):
     '''在「給定這一对腳」的前提下走完整判定；不成立返回 None。'''
+    rules = rules or resolve_rules(cfg)
+    _fp = feet_params(cfg)
+    _li, _lj = int(bs['feet'][0][0]), int(bs['feet'][1][0])
+    _neck, _neck_idx = neckline_level(d, _li, _lj, 'bottom')
+    _atr14 = (atr_series(d, _fp['atr_period'])
+              if (rules['prior_level'] or rules['pattern_completed']) else None)
+
+    def _a14_at(ix):
+        if _atr14 is None or ix is None or ix >= len(_atr14) or not np.isfinite(_atr14[ix]):
+            return float(atr)          # 算不出 ATR14 時退回傳入的 ATR（不放松條件）
+        return float(_atr14[ix])
+
+    neck_reclaimed = False
+    # 防線二【課】：頸線（兩腳之間最高點）比兩腳均價深超過 neck_max_depth_* → 跨結構配對，不作數
+    if rules.get('neck_depth') and not neck_depth_ok(
+            _neck, float(d['Low'].iloc[_li]), float(d['Low'].iloc[_lj]), _a14_at(_lj),
+            _fp['neck_max_depth_pct'], _fp['neck_max_depth_atr']):
+        return None
+    if rules['neck_invalidate']:
+        # 規則 3（已被突破過的雙底一律失效）：在形態自身的破底日（不含）之前，
+        # 收盤已越過「兩腳之間的中間高點＝頸線」break_invalid_pct%（用 |頸線| 算容差，
+        # 因此在做空鏡像幀上也等價真實幀的「收盤跌破頸線 N%」），
+        # 或連續 break_invalid_streak 根收盤在頸線另一側 → 該雙底作廢（不進榜、不画線）。
+        # 規則 8（pattern_completed_invalidates）：突破之後又收回到未完成側 → 形態沒走完，保留，
+        # 記 detail.neck_reclaimed=true（label 也會標出）。
+        # 加嚴版（neck_all_candidates，預設開）：兩腳之間每一條候選頸線都要過規則 3，
+        # 不只看「兩腳之間最高點」那一條 → 跨過已破頸線的配對一律不作數。
+        _necks = (neckline_candidates(d, _li, _lj, 'bottom', mode=_fp['neck_candidate_mode'])
+                  if rules.get('neck_all_candidates') else [_neck])
+        # 防線三【課】：兩腳之間的反彈高點若比左腳之前的擺動高點還高 → 該 W 的頸線早被穿越，
+        # 兩個腳是跨結構配對（做空側在鏡像幀上對稱等價）。
+        if rules.get('neck_prev_structure'):
+            _pv = prev_structure_level(d, _li, 'bottom')
+            if _pv is not None and not neck_vs_prev_structure_ok(
+                    _neck, _pv[1], 'bottom', neck_prev_tol(_pv[1], _fp['invalid_pct'])):
+                return None
+        _bad, _why, _bad_neck, _rec = neck_any_broken(
+            d, _necks, int(i), 'bottom',          # 終點＝回踩/回抽信號根
+            _fp['invalid_pct'], _fp['invalid_streak'], _fp['invalid_lookback'],
+            allow_reclaim=bool(rules['pattern_completed'] and rules.get('keep_reclaimed', False)),
+            atr=_a14_at(_lj), start_idx=_li)     # 起點＝左腳（形態自身起點，非整個 24mo 切片）
+        if _bad is not None and not _rec:
+            return None
+        neck_reclaimed = bool(_rec)
     pb = prior_break_exists(d, bs, ch, i, flip=flip)
     if pb is None:
         return None
@@ -704,6 +795,33 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
             break
     if not hit:
         return None
+    prior_touches = prior_touches_before_break = 0
+    if rules['prior_level']:
+        # 規則 6（F7：實測唯一有區分力的單一條件，+42.6pp）：
+        # 回踩（做空＝回抽）的那條水準必須是**先決**支撐／阻力 ——
+        #   ① 觸發根之前至少 prior_level_touches 次「觸及且守住」（容差 prior_level_tol_atr×ATR14，
+        #      相鄰兩次至少相隔 prior_level_touch_gap 根）；
+        #   ② 其中至少一次发生在**破底日之前**（水平不是這段回踩自己造出來的）。
+        # 做空在鏡像幀上跑，'support' 在鏡像空間 = 真實的壓力位，語意自動對稱。
+        _lvl = float(hit['zone'])
+        _a14h = _a14_at(int(hit['k']))
+        prior_touches = prior_level_touch_count(d, _lvl, int(hit['k']), 'support', _a14h,
+                                                _fp['prior_tol_atr'], _fp['prior_touch_gap'])
+        prior_touches_before_break = prior_level_touch_count(
+            d, _lvl, int(bs['break_idx']), 'support', _a14h,
+            _fp['prior_tol_atr'], _fp['prior_touch_gap'])
+        if prior_touches < _fp['prior_touches'] or prior_touches_before_break < 1:
+            return None
+    if rules['pattern_completed'] and _neck is not None:
+        # 規則 8 位置判據：回踩（回抽）那根**與觸發根（今天）**的收盤都必須仍在形態未完成那一側。
+        # 做多 = 雙底 → 收盤須 ≤ 頸線 + 0.5×ATR14；ATR14 錨在**右腳**（與規則 2/3 同一把尺，
+        # 不用觸發根的 ATR，否則突破當日的寬 ATR 會把已走完的形態放進來）。
+        # 做空在鏡像幀上跑，同一句式自動等於真實幀的「收盤須 ≥ 頸線 − 0.5×ATR14」。
+        _tol8 = 0.5 * _a14_at(_lj)
+        for _ix in (int(hit['k']), int(i)):
+            _px = float(d['Close'].iloc[_ix])
+            if not signal_on_open_side(_px, _neck, 'bottom', _tol8):
+                return None
     deep = too_deep(d, i, hit['k'], top, bs['break_idx'], leg_high, leg_low, atr, flip=flip)
     if deep:
         return None
@@ -916,6 +1034,16 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
             'rr_ext100': hunt_rr(px_i, stop, px_i + rng),
             'rr_money_zone': hunt_rr(px_i, stop, _tz),
             'last_close': round(float(d['Close'].iloc[i]), 4), 'score': round(score, 1)}
+    if rules['split_2b']:
+        # production 才寫（legacy 的 88 欄欄位集必須與原倉一致）
+        row['signal_kind'] = bs.get('signal_kind')
+        row['reclaim_bars'] = int(bs.get('reclaim_bars') or 0)
+    if rules['prior_level']:
+        row['prior_level_touches'] = int(prior_touches)
+        row['prior_level_touches_before_break'] = int(prior_touches_before_break)
+    if rules['pattern_completed']:
+        row['neck_reclaimed'] = bool(neck_reclaimed)
+        row['neckline'] = None if _neck is None else round(float(_neck), 4)
     if flip:
         # 判定與打分都在鏡像幀上算完後，把輸出還原成真實價格口徑（見 _unmirror_row）。
         return _unmirror_row(row)
@@ -1311,24 +1439,26 @@ def _band_or_box(d: pd.DataFrame, a: int, b: int, lo: float, hi: float, lbl: str
     d2 = str(pd.Timestamp(d['Date'].iloc[b]).date())
     if w < float(min_width_pct):
         return [{'type': 'hline', 'p': round(lo, 4), 'd1': d1, 'd2': d2,
-                 'label': f'窄帶|{lbl} {stats}', 'color': 'structure'},
+                 'label': f'窄帶|{lbl} {stats}', 'color': 'structure', 'role': 'box'},
                 {'type': 'hline', 'p': round(hi, 4), 'd1': d1, 'd2': d2,
-                 'label': f'窄帶|{lbl} {stats}', 'color': 'structure'}]
+                 'label': f'窄帶|{lbl} {stats}', 'color': 'structure', 'role': 'box'}]
     return [{'type': 'rect', 'd1': d1, 'd2': d2, 'p1': round(lo, 4), 'p2': round(hi, 4),
-             'label': f'{lbl} {stats}', 'color': 'structure'}]
+             'label': f'{lbl} {stats}', 'color': 'structure', 'role': 'box'}]
 
 
 def _feet_boxes(d: pd.DataFrame, pos_of: dict, dt_left, dt_right, base_lbl: str,
                 box_max_bars: int = BOX_MAX_BARS,
                 box_min_width_pct: float = BOX_MIN_WIDTH_PCT) -> list:
-    """兩腳結構的箱體（舊畫法 = 兩腳價 min/max 的水平帶 × 兩腳全跨度，
+    """【legacy 對照路徑專用】兩腳結構的箱體（舊畫法 = 兩腳價 min/max 的水平帶 × 兩腳全跨度，
     兩腳相距 100+ 根時變成壓在整段走勢上的細長條）。
       * 跨度 ≤ box_max_bars → 一個箱：日期 = 兩腳，價格帶 = 該段 actual High/Low 包絡；
       * 跨度 > box_max_bars → 拆成前箱/後箱兩個各自合理的箱體：
           前箱 = [左腳, 兩腳中點]（超 box_max_bars 時保留靠左腳一段），
           後箱 = [兩腳中點, 右腳]（超 box_max_bars 時保留靠右腳一段），
           各自用自己的 actual High/Low 包絡與日期；
-      * 任一箱包絡寬 < box_min_width_pct → 該箱改画 hline 窄帶對。"""
+      * 任一箱包絡寬 < box_min_width_pct → 該箱改画 hline 窄帶對。
+    2026-12-01：production **不呼叫本函數**（不画雙底區／雙頂區的前箱、後箱），
+    只保留給 cfg['legacy']=True 的原倉對照路徑。"""
     li = pos_of.get(str(dt_left))
     lj = pos_of.get(str(dt_right))
     if li is None or lj is None or lj <= li:
@@ -1351,13 +1481,62 @@ def _feet_boxes(d: pd.DataFrame, pos_of: dict, dt_left, dt_right, base_lbl: str,
     return out
 
 
+def _feet_line_marks(d: pd.DataFrame, pos_of: dict, dt_left, dt_right, short: bool,
+                     reclaimed: bool = False) -> list:
+    """production 的兩腳画法（取代「雙底區／雙頂區 前箱+後箱」）：
+      * 兩個 point：左腳/右腳（做多＝雙底）或 左頂/右頂（做空＝雙頂），label 帶價位與日期，
+        role = foot_point / top_point；價位取 frame 實際價（做多 Low、做空鏡像 High）；
+      * 一條連接兩腳的線：type=path，端點 = 兩腳的 (日期, 價位)，
+        role = feet_line（雙底）／tops_line（雙頂）；規則 2 已保證價差 ≤ 3% → 接近水平；
+      * 頸線 hline：兩腳之間的中間極值（雙底 = 中間最高 High；雙頂 = 中間最低 Low），
+        role = neckline —— 與規則 3 檢驗的是同一條線（能上榜代表它沒被提前突破）。"""
+    li = pos_of.get(str(dt_left))
+    lj = pos_of.get(str(dt_right))
+    if li is None or lj is None or lj <= li:
+        return []
+    col = 'High' if short else 'Low'
+    pl = round(float(d[col].iloc[li]), 4)
+    pr = round(float(d[col].iloc[lj]), 4)
+    dl = str(pd.Timestamp(d['Date'].iloc[li]).date())
+    dr = str(pd.Timestamp(d['Date'].iloc[lj]).date())
+    lbl1, lbl2 = ('左顶', '右顶') if short else ('左脚', '右脚')
+    role_pt = 'top_point' if short else 'foot_point'
+    role_leg = 'tops_line' if short else 'feet_line'
+    leg_lbl = '雙頂兩頂連線' if short else '雙底兩腳連線'
+    out = [
+        {"type": "point", "d": dl, "p": pl, "label": f'{lbl1} {pl:.2f} {dl}',
+         "color": "structure", "shape": "dot", "role": role_pt},
+        {"type": "point", "d": dr, "p": pr, "label": f'{lbl2} {pr:.2f} {dr}',
+         "color": "structure", "shape": "dot", "role": role_pt},
+        {"type": "path", "pts": [[dl, pl], [dr, pr]],
+         "label": f'{leg_lbl} {pl:.2f}-{pr:.2f} 價差{lib.pct_diff(pl, pr) * 100.0:.2f}%',
+         "color": "structure", "role": role_leg},
+    ]
+    neck, neck_idx = neckline_level(d, li, lj, 'top' if short else 'bottom')
+    if neck is not None and neck_idx is not None:
+        nd = str(pd.Timestamp(d['Date'].iloc[neck_idx]).date())
+        out.append({"type": "hline", "p": round(float(neck), 4), "d1": nd, "d2": None,
+                    "label": f"頸線 {float(neck):.2f} {nd}"
+                             f"（{'兩頂間低點' if short else '兩腳間高點'}）"
+                             + ('（曾被突破後已收回）' if reclaimed else ''),
+                    "color": "structure", "role": "neckline"})
+    return out
+
+
 def _build_marks(row: dict, d: pd.DataFrame, pos_of: dict,
                  box_max_bars: int = BOX_MAX_BARS,
-                 box_min_width_pct: float = BOX_MIN_WIDTH_PCT) -> list:
+                 box_min_width_pct: float = BOX_MIN_WIDTH_PCT,
+                 rules: dict | None = None) -> list:
     """图上標記（CONTRACT §4 pullback 行）。原 row 只有日期的點，價格從 frame 取：
     做多取 Low（兩腳/觸發），做空鏡像取 High（那兩腳在真實口徑裡是頂）。
-    「双底区/双顶区」舊 rect 已拆成突破前整理箱／前箱+後箱（見 _feet_boxes），
-    zone_low/zone_high 兩條 hline 保留原「區間上下沿」語義。"""
+      * production（預設，rules['marks_new']=True）：兩腳／兩頂兩個 point
+        + 連接兩腳的 feet_line/tops_line + 頸線 hline；**不画雙底區／雙頂區箱體**。
+      * legacy（cfg['legacy']=True）：沿用舊画法（雙底区/双顶区箱體，跨度超標拆前箱/後箱），
+        只附加 role 欄位，幾何不變。
+    其餘標記（4 條 vline、zone/fib/stop/target/chip hline、flat 箱体 rect、
+    阶段顶/回踩 point）兩條路相同，一律帶 role。"""
+    rules = rules or resolve_rules(None)
+    new_marks = bool(rules['marks_new'])
     short = row.get('direction') == '做空'
     foot_col = 'High' if short else 'Low'
     marks: list = []
@@ -1366,42 +1545,63 @@ def _build_marks(row: dict, d: pd.DataFrame, pos_of: dict,
         marks.append(mk)
 
     bl, br = row.get('bottom_left'), row.get('bottom_right')
-    for dt, lbl in ((bl, '左顶' if short else '左脚'), (br, '右顶' if short else '右脚')):
-        p = _price_at(d, pos_of, dt, foot_col)
-        if p is not None:
-            add({"type": "point", "d": str(dt), "p": p, "label": lbl,
-                 "color": "structure", "shape": "dot"})
-    if bl and br:
-        for mk in _feet_boxes(d, pos_of, bl, br, '双顶区' if short else '双底区',
-                              box_max_bars, box_min_width_pct):
+    role_pt = 'top_point' if short else 'foot_point'
+    role_leg = 'tops_line' if short else 'feet_line'
+    if new_marks:
+        for mk in _feet_line_marks(d, pos_of, bl, br, short,
+                                   bool(row.get('neck_reclaimed'))):
             add(mk)
+    else:
+        for dt, lbl in ((bl, '左顶' if short else '左脚'), (br, '右顶' if short else '右脚')):
+            p = _price_at(d, pos_of, dt, foot_col)
+            if p is not None:
+                add({"type": "point", "d": str(dt), "p": p, "label": lbl,
+                     "color": "structure", "shape": "dot", "role": role_pt})
+        if bl and br:
+            _pl = _price_at(d, pos_of, bl, foot_col)
+            _pr = _price_at(d, pos_of, br, foot_col)
+            if _pl is not None and _pr is not None:
+                add({"type": "path", "pts": [[str(bl), _pl], [str(br), _pr]],
+                     "label": '雙頂兩頂連線' if short else '雙底兩腳連線',
+                     "color": "structure", "role": role_leg})
+            for mk in _feet_boxes(d, pos_of, bl, br, '双顶区' if short else '双底区',
+                                  box_max_bars, box_min_width_pct):
+                add(mk)
 
-    for dt, lbl in ((row.get('break_date'), '破顶日' if short else '破底日'),
-                    (row.get('reclaim_date'), '翻回日'),
-                    (row.get('prior_break_date'), '破线日'),
-                    (row.get('trigger_date'), '触发日')):
+    _kind = row.get('signal_kind')
+    _rb = int(row.get('reclaim_bars') or 0)
+    for dt, lbl, role in ((row.get('break_date'), '破顶日' if short else '破底日', 'note'),
+                          (row.get('reclaim_date'),
+                           ('翻回日（2B：同一根插穿後收盤返入面）' if _kind == '2B'
+                            else f'翻回日（{_rb} 根內收盤返入面）' if _kind == 'reclaim' else '翻回日'),
+                           'note'),
+                          (row.get('prior_break_date'), '破线日', 'note'),
+                          (row.get('trigger_date'), '触发日', 'trigger')):
         if dt:
-            add({"type": "vline", "d": str(dt), "label": lbl, "color": "note"})
+            add({"type": "vline", "d": str(dt), "label": lbl, "color": "note", "role": role})
 
     d_hline = str(bl or row.get('break_date') or row.get('trigger_date') or '')
-    for key, lbl, color in (('zone_low', '顶区下沿' if short else '底区下沿', 'support'),
-                            ('zone_high', '顶区上沿' if short else '底区上沿', 'resist'),
-                            ('fib618', '0.618', 'fib'),
-                            ('stop', '止损', 'stop'),
-                            ('target_618', '目标0.618R', 'target'),
-                            ('target_full', '目标1R', 'target'),
-                            ('target_zone', '打钱位', 'target')):
+    role_zone = 'tops_line' if short else 'feet_line'
+    for key, lbl, color, role in (('zone_low', '顶区下沿' if short else '底区下沿', 'support', role_zone),
+                                  ('zone_high', '顶区上沿' if short else '底区上沿', 'resist', role_zone),
+                                  ('fib618', '0.618', 'fib', 'fib'),
+                                  ('stop', '止损', 'stop', 'stop'),
+                                  ('target_618', '目标0.618R', 'target', 'target'),
+                                  ('target_full', '目标1R', 'target', 'target'),
+                                  ('target_zone', '打钱位', 'target', 'target')):
         v = row.get(key)
         if v is None:
             continue
+        if new_marks and key in ('zone_low', 'zone_high'):
+            continue      # production：底区/顶区上下沿就是兩腳價位本身，已由 feet_line 表達
         add({"type": "hline", "p": float(v), "d1": d_hline or None, "d2": None,
-             "label": lbl, "color": color})
+             "label": lbl, "color": color, "role": role})
     for key in ('chip_mid', 'chip_top', 'chip_lo'):
         v = row.get(key)
         if v is None:
             continue
         add({"type": "hline", "p": float(v), "d1": d_hline or None, "d2": None,
-             "label": key, "color": "support"})
+             "label": key, "color": "support", "role": "box"})
 
     # flat 箱體 rect：起訖用 frame 上 break_date 往前 FLAT_LOOKBACK 根（與 flat_region_before 同幾何）
     if row.get('flat_lo') is not None and row.get('flat_hi') is not None:
@@ -1421,22 +1621,24 @@ def _build_marks(row: dict, d: pd.DataFrame, pos_of: dict,
                  "label": (f"箱体（破底前{FLAT_LOOKBACK}根横盘区） "
                            f"區間高{_hi:.2f}/低{_lo:.2f}·跨{FLAT_LOOKBACK}根"
                            f"·寬{(_hi - _lo) / _mid * 100:.2f}%" if _mid else "箱体"),
-                 "color": "structure"})
+                 "color": "structure", "role": "box"})
 
     stp, stp_dt = row.get('stage_top'), row.get('stage_top_date')
     if stp is not None and stp_dt:
         add({"type": "point", "d": str(stp_dt), "p": float(stp),
-             "label": "阶段底" if short else "阶段顶", "color": "structure", "shape": "dot"})
+             "label": "阶段底" if short else "阶段顶", "color": "structure",
+             "shape": "dot", "role": "note"})
 
     td = row.get('trigger_date')
     tp = _price_at(d, pos_of, td, foot_col)
     if td and tp is not None:
         add({"type": "point", "d": str(td), "p": tp, "label": "回踩" if not short else "回抽",
-             "color": "trigger", "shape": "sell" if short else "buy"})
+             "color": "trigger", "shape": "sell" if short else "buy", "role": "trigger"})
     return marks
 
 
-def _to_hit(row: dict, d: pd.DataFrame, pos_of: dict, box_cfg=None) -> dict:
+def _to_hit(row: dict, d: pd.DataFrame, pos_of: dict, box_cfg=None,
+            rules: dict | None = None) -> dict:
     """原 row（88 欄全集）→ 統一 Hit：detail 原樣保留 + levels + marks。"""
     detail = _json_safe(dict(row))
     box_max_bars, box_min_width_pct = box_cfg or (BOX_MAX_BARS, BOX_MIN_WIDTH_PCT)
@@ -1454,6 +1656,17 @@ def _to_hit(row: dict, d: pd.DataFrame, pos_of: dict, box_cfg=None) -> dict:
                     (('target_618', '目标0.618R'), ('target_full', '目标1R'),
                      ('target_zone', '打钱位')) if row.get(k) is not None],
     }
+    # 頸線（兩腳之間的中間極值）：production 規則 3/8 檢驗的就是這一條
+    _li = pos_of.get(str(row.get('bottom_left')))
+    _lj = pos_of.get(str(row.get('bottom_right')))
+    if row.get('neckline') is not None:
+        levels['neckline'] = float(row['neckline'])
+        levels['neck_reclaimed'] = bool(row.get('neck_reclaimed'))
+    elif _li is not None and _lj is not None and _lj > _li:
+        _neck, _ = neckline_level(d, _li, _lj,
+                                  'top' if row.get('direction') == '做空' else 'bottom')
+        if _neck is not None:
+            levels['neckline'] = round(float(_neck), 4)
     band = avg = None
     for w in (row.get('recent_windows') or [])[::-1]:
         if w.get('liquidity_band'):
@@ -1471,13 +1684,21 @@ def _to_hit(row: dict, d: pd.DataFrame, pos_of: dict, box_cfg=None) -> dict:
         "pullback_date": row.get('pullback_date'),
         "price": row.get('price'),
         "levels": levels,
-        "marks": _build_marks(row, d, pos_of, box_max_bars, box_min_width_pct),
+        "marks": _build_marks(row, d, pos_of, box_max_bars, box_min_width_pct, rules),
         "detail": detail,
     }
     if band:                      # 缺 recent_windows 時不寫 band，讓 scanner_worker 的
         hit["band"] = band        # setdefault 用 core 算出的 20 日均額補上
     if avg is not None:
         hit["avg_20d_dollar_volume"] = avg
+    if row.get('signal_kind'):
+        # 榜單 extra 欄：reclaim＝破底後 N 根內收盤翻回；2B＝同一根插穿＋收盤返入面
+        hit["signal_kind"] = row.get('signal_kind')
+        hit["reclaim_bars"] = int(row.get('reclaim_bars') or 0)
+    if row.get('prior_level_touches') is not None:
+        hit["prior_level_touches"] = int(row.get('prior_level_touches'))
+    if row.get('neckline') is not None:
+        hit["neck_reclaimed"] = bool(row.get('neck_reclaimed'))
     return hit
 
 
@@ -1500,8 +1721,12 @@ def prepare_frame(df: pd.DataFrame) -> pd.DataFrame:
 
 def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict) -> list:
     """回傳該股全部命中（做多 + 做空鏡像，不去重互相吃掉）。
-    門禁：drop-zero-flat-bars + 有效根數 >= MIN_BARS（170），不夠回傳 []。"""
+    門禁：drop-zero-flat-bars + 有效根數 >= MIN_BARS（170），不夠回傳 []。
+    cfg['legacy']=True → 原倉逐欄一致路徑（不做規則 2/3、沿用雙底區前箱/後箱画法），
+    tests/verify_pullback.py 用它比對原 retest_scan 的 shard 輸出；
+    預設（production）套用兩腳配對容差（規則 2）與頸線已被突破作廢（規則 3）。"""
     cfg = cfg or {}
+    rules = resolve_rules(cfg)
     d = prepare_frame(df)
     if d is None or len(d) < MIN_BARS:
         return []
@@ -1513,14 +1738,14 @@ def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict) -> list:
                float(cfg.get('box_min_width_pct', BOX_MIN_WIDTH_PCT)))
 
     hits: list = []
-    r = scan_retest_long(symbol, d)
+    r = scan_retest_long(symbol, d, rules, cfg)
     if r:
         r['symbol'] = symbol
-        hits.append(_to_hit(r, d, pos_of, box_cfg))
+        hits.append(_to_hit(r, d, pos_of, box_cfg, rules))
     if cfg.get('short_mirror', SHORT_MIRROR):
         # 做空鏡像：同一隻標的在翻轉 K 線上再跑一遍（獨立 try，做多行已落地）。
-        r2 = scan_retest_short(symbol, d)
+        r2 = scan_retest_short(symbol, d, rules, cfg)
         if r2:
             r2['symbol'] = symbol
-            hits.append(_to_hit(r2, d, pos_of, box_cfg))
+            hits.append(_to_hit(r2, d, pos_of, box_cfg, rules))
     return hits

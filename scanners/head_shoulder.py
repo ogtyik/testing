@@ -35,6 +35,12 @@ import math
 import numpy as np
 import pandas as pd
 
+from .fake_breakout import (RULES_LEGACY, atr_at, feet_params, feet_pair_ok,
+                            neck_already_broken, neck_any_broken, neck_depth_ok,
+                            neckline_candidates, neck_prev_tol, neck_vs_prev_structure_ok,
+                            prev_structure_level,
+                            resolve_rules, signal_on_open_side)
+
 SCANNER = "head_shoulder"
 DEFAULT_PERIOD = "8mo"
 MIN_BARS = 90
@@ -85,6 +91,17 @@ PULLBACK_WINDOW_MIN = 5        # fallback 回調窗口 top2+5..top2+31
 PULLBACK_WINDOW_MAX = 31
 REBOUND_FOLLOW_BARS = 6        # 1-5 根内重新轉強/轉弱
 SUPPORT_COUNT_MIN = 1
+
+# ---- 兩腳配對 / 形態失效參數（2026-12-01；與 fake_breakout / pullback 共用語意，
+#      參數與判據實作在 scanners/fake_breakout.py，這裡只引用）----
+#      原倉口徑已是「兩頂/兩底相隔 20–80 根、價差 ≤2%（DOUBLE_GAP_MIN/MAX、DOUBLE_PCT_MAX）」，
+#      production 再與 cfg 的 feet_min_bars / feet_max_bars / feet_max_level_diff_pct **取交集**
+#      （較緊的一家生效，預設 effective = 間隔 20–80 根、價差 ≤2%），不放鬆原口徑；
+#      多組可配對的腳中偏好「價差最小」的一組。
+#      規則 3：雙頂的頸線 = 兩頂之間的谷低點（valley_low）；雙底的頸線 = 兩腳之間的峰高點
+#      （peak_high）。在形態自身的破底翻日／假突破日（含；fallback 無該事件 → 以右腳日為錨）
+#      之前，收盤已越過頸線 break_invalid_pct% 或連續 break_invalid_streak 根在頸線另一側
+#      → 該雙頂/雙底作廢（不進榜、不画線）。
 
 
 def get_list_filters() -> dict:
@@ -1015,9 +1032,12 @@ def _missing_long_span_bonus(fix: bool = False) -> float:
 
 # ---------------------------------------------------------------- 主路徑：雙頂→破底翻→回調買點
 
-def scan_long(symbol, df, fix_missing_long_span_bonus=False):
+def scan_long(symbol, df, fix_missing_long_span_bonus=False, rules: dict | None = None,
+              cfg: dict | None = None):
     if len(df) < 90:
         return None
+    rules = rules or resolve_rules(cfg)
+    fp = feet_params(cfg)
     df = df.copy().dropna(subset=['Open', 'High', 'Low', 'Close', 'Volume']).reset_index(drop=True)
     if len(df) < 90:
         return None
@@ -1043,15 +1063,29 @@ def scan_long(symbol, df, fix_missing_long_span_bonus=False):
         if top2_idx < 30 or top2_idx > len(df) - 10:
             continue
         top2_high = float(df.iloc[top2_idx]['High'])
+        # ATR14（錨在右頂）：兩腳價差的 ATR 正規化容差與頸線收回容差都用它
+        atr14 = atr_at(df, top2_idx, fp['atr_period'])
+        neck_reclaimed = False
 
         top1_candidates = [
             idx for idx in pivot_highs
             if top2_idx - DOUBLE_GAP_MAX <= idx <= top2_idx - DOUBLE_GAP_MIN
             and pct_diff(float(df.iloc[idx]['High']), top2_high) <= DOUBLE_PCT_MAX
         ]
+        if rules['feet_pair']:
+            # 規則 2（與原倉 20–80 根 / ≤2% 口徑取交集，不放鬆）：超出容差 → 不宣稱雙頂
+            top1_candidates = [x for x in top1_candidates
+                               if feet_pair_ok(top2_idx - x, float(df.iloc[x]['High']),
+                                               top2_high, fp, min_gap=DOUBLE_GAP_MIN,
+                                               atr=atr14)]
         if not top1_candidates:
             continue
-        top1_idx = min(top1_candidates, key=lambda idx: abs((top2_idx - idx) - 15))
+        if rules['feet_pair']:
+            # 多組可配對的頂 → 偏好「價差最小」，同差再偏好間隔靠 15 根（原倉排序）
+            top1_idx = min(top1_candidates, key=lambda idx: (
+                pct_diff(float(df.iloc[idx]['High']), top2_high), abs((top2_idx - idx) - 15)))
+        else:
+            top1_idx = min(top1_candidates, key=lambda idx: abs((top2_idx - idx) - 15))
         top1_high = float(df.iloc[top1_idx]['High'])
         if has_higher_high_between(df, top1_idx, top2_idx, max(top1_high, top2_high)):
             continue
@@ -1065,6 +1099,11 @@ def scan_long(symbol, df, fix_missing_long_span_bonus=False):
         valley_low = float(df.iloc[valley_idx]['Low'])
         valley_high = float(df.iloc[valley_idx]['High'])
         if breaks_below_level_after(df, top2_idx, valley_low):
+            continue
+        # 防線二【課】：兩頂之間的谷比兩頂均價深超過 neck_max_depth_* → 跨結構配對，不宣稱雙頂
+        if rules.get('neck_depth') and not neck_depth_ok(
+                valley_low, top1_high, top2_high, atr14,
+                fp['neck_max_depth_pct'], fp['neck_max_depth_atr']):
             continue
 
         breakdown_idx = None
@@ -1086,8 +1125,61 @@ def scan_long(symbol, df, fix_missing_long_span_bonus=False):
                     break
             if breakdown_idx is not None:
                 break
+        if rules['neck_invalidate']:
+            # 規則 3（已被突破過的雙頂一律失效）：錨點 = 形態自身的破底日
+            # （主路徑 breakdown_idx）；找不到破底翻（走 fallback）時以右頂 top2_idx 為錨。
+            # 規則 8（pattern_completed_invalidates）：跌破頸線後又收回到頸線之上（≥0.5×ATR14）
+            # → 形態沒走完，保留並記 neck_reclaimed。
+            # 形態層先做一遍（終點＝信號根 best_pullback_idx；此時未知 → 先用水位 top2_idx／破底翻日），
+            # 選出回調點後在下方再用「信號根」複核一次（neck_check_until）。
+            _anchor = breakdown_idx if breakdown_idx is not None else top2_idx
+            # 加嚴版（neck_all_candidates，預設開）：兩頂之間**每一條**擺動低點都當成頸線候選，
+            # 任一在信號日前被收盤跌破 → 雙頂作廢（ALSN 2026-11 那類跨結構配對就是這樣擋掉）。
+            _necks = (neckline_candidates(df, top1_idx, top2_idx, 'top', mode=fp['neck_candidate_mode'])
+                      if rules.get('neck_all_candidates') else [valley_low])
+            # 防線三【課】：左頂之前那段上升結構的頸線（前一擺動低點）若被收盤跌破，
+            # 代表兩個頂之間已經走完一段破底，屬於跨結構配對 → 雙頂不作數。
+            if rules.get('neck_prev_structure'):
+                _pv = prev_structure_level(df, top1_idx, 'top')
+                if _pv is not None and not neck_vs_prev_structure_ok(
+                        valley_low, _pv[1], 'top', neck_prev_tol(_pv[1], fp['invalid_pct'])):
+                    continue   # 防線三：谷底下破左頂之前的擺動低點 → 跨結構配對，不宣稱雙頂
+            _bad, _why, _bad_neck, _rec = neck_any_broken(df, _necks, _anchor, 'top',
+                                                   fp['invalid_pct'], fp['invalid_streak'],
+                                                   fp['invalid_lookback'],
+                                                   allow_reclaim=bool(rules['pattern_completed'] and rules.get('keep_reclaimed', False)),
+                                                   atr=atr14, start_idx=top1_idx)   # 起點＝左頂（形態自身起點）
+            if _bad is not None and not _rec:
+                continue          # 頸線（兩頂之間的低點）早已被收盤跌破且未收回 → 雙頂作廢
+            neck_reclaimed = bool(_rec)
         if breakdown_idx is None or reclaim_idx is None:
             fallback_candidate = build_long_pullback_after_double_top(symbol, df, top1_idx, top2_idx, valley_idx)
+            if fallback_candidate is not None and rules['pattern_completed']:
+                # 規則 8 位置判據（fallback：雙頂→右側回調買點）：買點須仍在頸線之上。
+                fctx = fallback_candidate.get('_hs_idx') or {}
+                _buy = fctx.get('entry_price')
+                if _buy is None and fctx.get('pullback_idx') is not None:
+                    _buy = float(df.iloc[int(fctx['pullback_idx'])]['Low'])
+                if _buy is not None and not signal_on_open_side(_buy, valley_low, 'top',
+                                                                0.5 * float(atr14 or 0.0)):
+                    fallback_candidate = None       # 買點掉到頸線之下＝雙頂已走完
+                elif rules['neck_invalidate'] and fctx.get('pullback_idx') is not None:
+                    # 規則 3 終點＝信號根（回調日）：雙頂的頸線在此之前曾被完成突破 → 一律失效
+                    _b3, _w3, _l3, _r3 = neck_any_broken(
+                        df, _necks, int(fctx['pullback_idx']), 'top',
+                        fp['invalid_pct'], fp['invalid_streak'], fp['invalid_lookback'],
+                        allow_reclaim=bool(rules['pattern_completed'] and rules.get('keep_reclaimed', False)),
+                        atr=atr14, start_idx=top1_idx)
+                    if _b3 is not None and not _r3:
+                        fallback_candidate = None
+                    else:
+                        fctx['neck_reclaimed'] = bool(neck_reclaimed or _r3)
+                        fctx['neck_level'] = round(float(valley_low), 4)
+                        fctx['signal_point_vs_neck'] = 'above'
+                else:
+                    fctx['neck_reclaimed'] = bool(neck_reclaimed)
+                    fctx['neck_level'] = round(float(valley_low), 4)
+                    fctx['signal_point_vs_neck'] = 'above'
             if fallback_candidate is not None:
                 candidates.append(fallback_candidate)
             continue
@@ -1362,6 +1454,31 @@ def scan_long(symbol, df, fix_missing_long_span_bonus=False):
             logic=logic,
             recent_windows=recent_windows,
         )
+        if rules['pattern_completed']:
+            # 規則 8 位置判據：回調買點必須仍在該雙頂的頸線之上（M 還沒走完）。
+            # 買點掉到頸線之下（容差 0.5×ATR14）＝雙頂已被完成突破 → 不作回調買點、不画線。
+            # 若頸線曾被跌破之後又有效收回（規則 8 的例外）→ 保留，ctx/detail 記 neck_reclaimed。
+            _buy = best_entry
+            if _buy is None and best_pullback_idx is not None:
+                _buy = float(df.iloc[best_pullback_idx]['Low'])
+            if _buy is not None and not signal_on_open_side(
+                    _buy, valley_low, 'top', 0.5 * float(atr14 or 0.0)):
+                continue
+            if best_ctx is not None:
+                best_ctx['neck_reclaimed'] = bool(neck_reclaimed)
+                best_ctx['neck_level'] = round(float(valley_low), 4)
+                best_ctx['signal_point_vs_neck'] = 'above'
+        if rules['neck_invalidate'] and best_pullback_idx is not None:
+            # 規則 3 終點＝信號根：從形態起點（左頂）到回調買點之前，任何一條頸線被「完成突破」→ 雙頂失效
+            _b2, _w2, _l2, _r2 = neck_any_broken(
+                df, _necks, int(best_pullback_idx), 'top',
+                fp['invalid_pct'], fp['invalid_streak'], fp['invalid_lookback'],
+                allow_reclaim=bool(rules['pattern_completed'] and rules.get('keep_reclaimed', False)),
+                atr=atr14, start_idx=top1_idx)
+            if _b2 is not None and not _r2:
+                continue
+            if _r2:
+                neck_reclaimed = True
         candidate.update({
             'entry_price': round(float(best_entry), 2) if best_entry is not None else None,
             'double_top_1_date': df.iloc[top1_idx]['Date'].strftime('%Y-%m-%d'),
@@ -1403,9 +1520,12 @@ def scan_long(symbol, df, fix_missing_long_span_bonus=False):
 
 # ---------------------------------------------------------------- 主路徑：雙底→假突破→回調賣點
 
-def scan_short(symbol, df, fix_missing_long_span_bonus=False):
+def scan_short(symbol, df, fix_missing_long_span_bonus=False, rules: dict | None = None,
+               cfg: dict | None = None):
     if len(df) < 90:
         return None
+    rules = rules or resolve_rules(cfg)
+    fp = feet_params(cfg)
     df = df.copy().dropna(subset=['Open', 'High', 'Low', 'Close', 'Volume']).reset_index(drop=True)
     if len(df) < 90:
         return None
@@ -1431,15 +1551,29 @@ def scan_short(symbol, df, fix_missing_long_span_bonus=False):
         if low2_idx < 30 or low2_idx > len(df) - 10:
             continue
         low2_price = float(df.iloc[low2_idx]['Low'])
+        # ATR14（錨在右腳）：兩腳價差的 ATR 正規化容差與頸線收回容差都用它
+        atr14 = atr_at(df, low2_idx, fp['atr_period'])
+        neck_reclaimed = False
 
         low1_candidates = [
             idx for idx in pivot_lows
             if low2_idx - DOUBLE_GAP_MAX <= idx <= low2_idx - DOUBLE_GAP_MIN
             and pct_diff(float(df.iloc[idx]['Low']), low2_price) <= DOUBLE_PCT_MAX
         ]
+        if rules['feet_pair']:
+            # 規則 2（與原倉 20–80 根 / ≤2% 口徑取交集，不放鬆）：超出容差 → 不宣稱雙底
+            low1_candidates = [x for x in low1_candidates
+                               if feet_pair_ok(low2_idx - x, float(df.iloc[x]['Low']),
+                                               low2_price, fp, min_gap=DOUBLE_GAP_MIN,
+                                               atr=atr14)]
         if not low1_candidates:
             continue
-        low1_idx = min(low1_candidates, key=lambda idx: abs((low2_idx - idx) - 15))
+        if rules['feet_pair']:
+            # 多組可配對的底 → 偏好「價差最小」，同差再偏好間隔靠 15 根（原倉排序）
+            low1_idx = min(low1_candidates, key=lambda idx: (
+                pct_diff(float(df.iloc[idx]['Low']), low2_price), abs((low2_idx - idx) - 15)))
+        else:
+            low1_idx = min(low1_candidates, key=lambda idx: abs((low2_idx - idx) - 15))
         low1_price = float(df.iloc[low1_idx]['Low'])
         if has_lower_low_between(df, low1_idx, low2_idx, min(low1_price, low2_price)):
             continue
@@ -1453,6 +1587,11 @@ def scan_short(symbol, df, fix_missing_long_span_bonus=False):
         peak_high = float(df.iloc[peak_idx]['High'])
         peak_low = float(df.iloc[peak_idx]['Low'])
         if breaks_above_level_after(df, low2_idx, peak_high):
+            continue
+        # 防線二【課】：兩腳之間的峰比兩腳均價高超過 neck_max_depth_* → 跨結構配對，不宣稱雙底
+        if rules.get('neck_depth') and not neck_depth_ok(
+                peak_high, low1_price, low2_price, atr14,
+                fp['neck_max_depth_pct'], fp['neck_max_depth_atr']):
             continue
 
         breakout_idx = None
@@ -1474,8 +1613,56 @@ def scan_short(symbol, df, fix_missing_long_span_bonus=False):
                     break
             if breakout_idx is not None:
                 break
+        if rules['neck_invalidate']:
+            # 規則 3（已被突破過的雙底一律失效）：錨點 = 形態自身的假突破日
+            # （主路徑 breakout_idx）；找不到假突破（走 fallback）時以右腳 low2_idx 為錨。
+            # 規則 8：突破頸線後又收回到頸線之下 → 形態沒走完，保留並記 neck_reclaimed。
+            _anchor = breakout_idx if breakout_idx is not None else low2_idx
+            # 加嚴版（neck_all_candidates，預設開）：兩腳之間**每一條**擺動高點都當成頸線候選。
+            _necks = (neckline_candidates(df, low1_idx, low2_idx, 'bottom', mode=fp['neck_candidate_mode'])
+                      if rules.get('neck_all_candidates') else [peak_high])
+            # 防線三【課】：左腳之前那段下降結構的頸線（前一擺動高點）若被收盤突破 → 雙底不作數。
+            if rules.get('neck_prev_structure'):
+                _pv = prev_structure_level(df, low1_idx, 'bottom')
+                if _pv is not None and not neck_vs_prev_structure_ok(
+                        peak_high, _pv[1], 'bottom', neck_prev_tol(_pv[1], fp['invalid_pct'])):
+                    continue   # 防線三：反彈高點上破左腳之前的擺動高點 → 跨結構配對，不宣稱雙底
+            _bad, _why, _bad_neck, _rec = neck_any_broken(df, _necks, _anchor, 'bottom',
+                                                   fp['invalid_pct'], fp['invalid_streak'],
+                                                   fp['invalid_lookback'],
+                                                   allow_reclaim=bool(rules['pattern_completed'] and rules.get('keep_reclaimed', False)),
+                                                   atr=atr14, start_idx=low1_idx)   # 起點＝左腳（形態自身起點）
+            if _bad is not None and not _rec:
+                continue          # 頸線（兩腳之間的峰高點）早已被收盤突破且未收回 → 雙底作廢
+            neck_reclaimed = bool(_rec)
         if breakout_idx is None or reclaim_idx is None:
             fallback_candidate = build_short_right_shoulder_after_double_bottom(symbol, df, low1_idx, low2_idx, peak_idx)
+            if fallback_candidate is not None and rules['pattern_completed']:
+                # 規則 8 位置判據（fallback：雙底→右肩回調賣點）：賣點須仍在頸線之下。
+                fctx = fallback_candidate.get('_hs_idx') or {}
+                _sell = fctx.get('entry_price')
+                if _sell is None and fctx.get('pullback_idx') is not None:
+                    _sell = float(df.iloc[int(fctx['pullback_idx'])]['High'])
+                if _sell is not None and not signal_on_open_side(_sell, peak_high, 'bottom',
+                                                                 0.5 * float(atr14 or 0.0)):
+                    fallback_candidate = None       # 賣點衝到頸線之上＝雙底已走完
+                elif rules['neck_invalidate'] and fctx.get('pullback_idx') is not None:
+                    # 規則 3 終點＝信號根（回調日）：雙底的頸線在此之前曾被完成突破 → 一律失效
+                    _b3, _w3, _l3, _r3 = neck_any_broken(
+                        df, _necks, int(fctx['pullback_idx']), 'bottom',
+                        fp['invalid_pct'], fp['invalid_streak'], fp['invalid_lookback'],
+                        allow_reclaim=bool(rules['pattern_completed'] and rules.get('keep_reclaimed', False)),
+                        atr=atr14, start_idx=low1_idx)
+                    if _b3 is not None and not _r3:
+                        fallback_candidate = None
+                    else:
+                        fctx['neck_reclaimed'] = bool(neck_reclaimed or _r3)
+                        fctx['neck_level'] = round(float(peak_high), 4)
+                        fctx['signal_point_vs_neck'] = 'below'
+                else:
+                    fctx['neck_reclaimed'] = bool(neck_reclaimed)
+                    fctx['neck_level'] = round(float(peak_high), 4)
+                    fctx['signal_point_vs_neck'] = 'below'
             if fallback_candidate is not None:
                 candidates.append(fallback_candidate)
             continue
@@ -1749,6 +1936,30 @@ def scan_short(symbol, df, fix_missing_long_span_bonus=False):
             logic=logic,
             recent_windows=recent_windows,
         )
+        if rules['pattern_completed']:
+            # 規則 8 位置判據（做空對稱）：回調賣點必須仍在該雙底的頸線之下（W 還沒走完）；
+            # 賣點衝到頸線之上（容差 0.5×ATR14）＝雙底已被完成突破 → 不作回調賣點。
+            _sell = best_entry
+            if _sell is None and best_pullback_idx is not None:
+                _sell = float(df.iloc[best_pullback_idx]['High'])
+            if _sell is not None and not signal_on_open_side(
+                    _sell, peak_high, 'bottom', 0.5 * float(atr14 or 0.0)):
+                continue
+            if best_ctx is not None:
+                best_ctx['neck_reclaimed'] = bool(neck_reclaimed)
+                best_ctx['neck_level'] = round(float(peak_high), 4)
+                best_ctx['signal_point_vs_neck'] = 'below'
+        if rules['neck_invalidate'] and best_pullback_idx is not None:
+            # 規則 3 終點＝信號根：從形態起點（左腳）到回調賣點之前，任何一條頸線被「完成突破」→ 雙底失效
+            _b2, _w2, _l2, _r2 = neck_any_broken(
+                df, _necks, int(best_pullback_idx), 'bottom',
+                fp['invalid_pct'], fp['invalid_streak'], fp['invalid_lookback'],
+                allow_reclaim=bool(rules['pattern_completed'] and rules.get('keep_reclaimed', False)),
+                atr=atr14, start_idx=low1_idx)
+            if _b2 is not None and not _r2:
+                continue
+            if _r2:
+                neck_reclaimed = True
         candidate.update({
             'entry_price': round(float(best_entry), 2) if best_entry is not None else None,
             'double_bottom_1_date': df.iloc[low1_idx]['Date'].strftime('%Y-%m-%d'),
@@ -1799,8 +2010,8 @@ def scan_stage2_dataset(stage2, mapped, fix_missing_long_span_bonus=False):
             df = df.dropna(subset=['Open', 'High', 'Low', 'Close', 'Volume']).reset_index(drop=True)
             if len(df) < 120:
                 continue
-            long_r = scan_long(mapped[ys], df, fix_missing_long_span_bonus)
-            short_r = scan_short(mapped[ys], df, fix_missing_long_span_bonus)
+            long_r = scan_long(mapped[ys], df, fix_missing_long_span_bonus, RULES_LEGACY)
+            short_r = scan_short(mapped[ys], df, fix_missing_long_span_bonus, RULES_LEGACY)
             if long_r:
                 results.append(long_r)
                 long_count += 1
@@ -1822,23 +2033,45 @@ def _r2(x):
     return None if x is None else round(float(x), 2)
 
 
-def _build_marks(df, ctx, r, chip_box_bars=CHIP_BOX_BARS):
-    """CONTRACT §4 head_shoulder：兩頂/兩底 + 中間谷(峰) 三點 path（頸線）+ 三點 point、
-    破底翻日/回調日/趨勢線突破日 vline、fib50/fib618 hline、chip 區 rect、
-    stop_price/target_1/target_2 hline、entry point（buy/sell 按 direction）。
+def _build_marks(df, ctx, r, chip_box_bars=CHIP_BOX_BARS, rules: dict | None = None):
+    """CONTRACT §4 head_shoulder：
+      * 三點 path（頂‑谷‑頂 / 底‑峰‑底）= 頸線 → role 'neckline'（中點的 point 也歸 neckline）；
+      * 兩腳/兩頂：**production（預設）** label 寫 左頂/右頂（雙頂）或 左腳/右腳（雙底）
+        + 價位 + 日期，role 'top_point'/'foot_point'；**legacy** 保留原「頂1/頂2」「底1/底2」。
+      * 多畫一條**連接兩頂（或兩腳）的線**：type=path，端點 = 兩頂/兩腳的 (日期, 價位)，
+        role 'tops_line'（雙頂）／'feet_line'（雙底）；規則 2 保證價差 ≤2% → 接近水平。
+      * 其後：破底翻日/回調日/趨勢線突破日 vline、fib50/fib618 hline、chip 區 rect、
+        stop_price/target_1/target_2 hline、entry point（buy/sell 按 direction）。
     chip rect 的日期窗 = 推導該帶的窗口（錨定 confirm_idx／急跌(漲)日往前
     chip_box_bars 根），不再是 pullback 往前 80 根的錯掛窗。"""
+    rules = rules or resolve_rules(None)
+    new_marks = bool(rules['marks_new'])
     long = r['direction'] == '做多'
     marks = []
     d1, dm, d2 = _d(df, ctx['foot1_idx']), _d(df, ctx['mid_idx']), _d(df, ctx['foot2_idx'])
     p1, pm, p2 = _r2(ctx['foot1_price']), _r2(ctx['mid_price']), _r2(ctx['foot2_price'])
-    f_lbl = ('頂1', '頂2') if ctx['path'] == 'double_top' else ('底1', '底2')
+    if ctx['path'] == 'double_top':
+        f_lbl = ('頂1', '頂2') if not new_marks else ('左頂', '右頂')
+        role_pt, role_leg, leg_lbl = 'top_point', 'tops_line', '雙頂兩頂連線'
+    else:
+        f_lbl = ('底1', '底2') if not new_marks else ('左腳', '右腳')
+        role_pt, role_leg, leg_lbl = 'foot_point', 'feet_line', '雙底兩腳連線'
     # 三點頸線 path + 三個 point
+    _neck_tag = '（曾被突破後已收回）' if ctx.get('neck_reclaimed') else ''
     marks.append({'type': 'path',
                   'pts': [[d1, p1], [dm, pm], [d2, p2]],
-                  'label': '頸線', 'color': 'structure'})
-    for d, p, lb in ((d1, p1, f_lbl[0]), (dm, pm, ctx['mid_label']), (d2, p2, f_lbl[1])):
-        marks.append({'type': 'point', 'd': d, 'p': p, 'label': lb, 'color': 'structure', 'shape': 'dot'})
+                  'label': ('雙頂頸線（兩頂之間的谷低點）' if ctx['path'] == 'double_top'
+                            else '雙底頸線（兩腳之間的峰高點）') + _neck_tag,
+                  'color': 'structure', 'role': 'neckline'})
+    for d, p, lb, role in ((d1, p1, f_lbl[0], role_pt), (dm, pm, ctx['mid_label'], 'neckline'),
+                           (d2, p2, f_lbl[1], role_pt)):
+        lbl = f'{lb} {p:.2f} {d}' if (new_marks and role == role_pt) else lb
+        marks.append({'type': 'point', 'd': d, 'p': p, 'label': lbl,
+                      'color': 'structure', 'shape': 'dot', 'role': role})
+    # 連接兩腳（兩頂）的線：兩端 y 值 = 兩腳（兩頂）價位，與上面兩個 point 一致
+    marks.append({'type': 'path', 'pts': [[d1, p1], [d2, p2]],
+                  'label': f'{leg_lbl} {p1:.2f}-{p2:.2f} 價差{pct_diff(p1, p2) * 100:.2f}%',
+                  'color': 'structure', 'role': role_leg})
 
     d_pb = r['pullback_date']
     d_ev = r['event_date']
@@ -1846,25 +2079,25 @@ def _build_marks(df, ctx, r, chip_box_bars=CHIP_BOX_BARS):
 
     if ctx.get('main_path'):
         if long:
-            marks.append({'type': 'vline', 'd': _d(df, ctx['breakdown_idx']), 'label': '破底翻日', 'color': 'trigger'})
-            marks.append({'type': 'vline', 'd': _d(df, ctx['reclaim_idx']), 'label': '破底翻收回日', 'color': 'note'})
+            marks.append({'type': 'vline', 'd': _d(df, ctx['breakdown_idx']), 'label': '破底翻日', 'color': 'trigger', 'role': 'trigger'})
+            marks.append({'type': 'vline', 'd': _d(df, ctx['reclaim_idx']), 'label': '破底翻收回日', 'color': 'note', 'role': 'note'})
         else:
-            marks.append({'type': 'vline', 'd': _d(df, ctx['breakdown_idx']), 'label': '假突破日', 'color': 'trigger'})
-            marks.append({'type': 'vline', 'd': _d(df, ctx['reclaim_idx']), 'label': '假突破跌回日', 'color': 'note'})
-        marks.append({'type': 'vline', 'd': _d(df, ctx['confirm_idx']), 'label': '趨勢線突破日', 'color': 'note'})
+            marks.append({'type': 'vline', 'd': _d(df, ctx['breakdown_idx']), 'label': '假突破日', 'color': 'trigger', 'role': 'trigger'})
+            marks.append({'type': 'vline', 'd': _d(df, ctx['reclaim_idx']), 'label': '假突破跌回日', 'color': 'note', 'role': 'note'})
+        marks.append({'type': 'vline', 'd': _d(df, ctx['confirm_idx']), 'label': '趨勢線突破日', 'color': 'note', 'role': 'note'})
     else:
         drop_lbl = '急跌低點日' if long else '急漲高點日'
-        marks.append({'type': 'vline', 'd': _d(df, ctx['drop_idx']), 'label': drop_lbl, 'color': 'note'})
-    marks.append({'type': 'vline', 'd': d_pb, 'label': '回調日' if long else '回抽日', 'color': 'note'})
+        marks.append({'type': 'vline', 'd': _d(df, ctx['drop_idx']), 'label': drop_lbl, 'color': 'note', 'role': 'note'})
+    marks.append({'type': 'vline', 'd': d_pb, 'label': '回調日' if long else '回抽日', 'color': 'note', 'role': 'note'})
     main_confirm = _d(df, ctx['confirm_idx']) if ctx.get('main_path') else None
     if d_tb and d_tb != main_confirm:
-        marks.append({'type': 'vline', 'd': d_tb, 'label': '日線轉強確認日' if long else '日線轉弱確認日', 'color': 'note'})
+        marks.append({'type': 'vline', 'd': d_tb, 'label': '日線轉強確認日' if long else '日線轉弱確認日', 'color': 'note', 'role': 'note'})
 
     fib618, fib50 = _r2(ctx['fib618']), _r2(ctx['fib50'])
     band_d1 = d_ev if ctx.get('main_path') else _d(df, ctx['foot2_idx'])
-    marks.append({'type': 'hline', 'p': fib618, 'd1': band_d1, 'd2': None, 'label': '回調 0.618', 'color': 'fib'})
+    marks.append({'type': 'hline', 'p': fib618, 'd1': band_d1, 'd2': None, 'label': '回調 0.618', 'color': 'fib', 'role': 'fib'})
     if fib50 is not None:
-        marks.append({'type': 'hline', 'p': fib50, 'd1': band_d1, 'd2': None, 'label': '回調 0.5', 'color': 'fib'})
+        marks.append({'type': 'hline', 'p': fib50, 'd1': band_d1, 'd2': None, 'label': '回調 0.5', 'color': 'fib', 'role': 'fib'})
 
     if ctx.get('chip_low') is not None and ctx.get('chip_high') is not None:
         # 錨定日 = 推導 chip 帶的 find_chip_dense_zone around_idx：
@@ -1885,25 +2118,26 @@ def _build_marks(df, ctx, r, chip_box_bars=CHIP_BOX_BARS):
                       'p2': hi,
                       'label': (f'籌碼密集區（{anchor_lbl}前{n}根） '
                                 f'區間高{hi:.2f}/低{lo:.2f}·跨{n}根·寬{w:.2f}%'),
-                      'color': 'support'})
+                      'color': 'support', 'role': 'box'})
 
     if ctx.get('stop_price') is not None:
         marks.append({'type': 'hline', 'p': _r2(ctx['stop_price']), 'd1': d_pb, 'd2': None,
-                      'label': '止損', 'color': 'stop', 'dash': True})
+                      'label': '止損', 'color': 'stop', 'dash': True, 'role': 'stop'})
     if ctx.get('target_1') is not None:
         marks.append({'type': 'hline', 'p': _r2(ctx['target_1']), 'd1': d_pb, 'd2': None,
-                      'label': '目標1', 'color': 'target'})
+                      'label': '目標1', 'color': 'target', 'role': 'target'})
     if ctx.get('target_2') is not None:
         marks.append({'type': 'hline', 'p': _r2(ctx['target_2']), 'd1': d_pb, 'd2': None,
-                      'label': '目標2', 'color': 'target'})
+                      'label': '目標2', 'color': 'target', 'role': 'target'})
 
     if ctx.get('mid_level') is not None:
         marks.append({'type': 'hline', 'p': _r2(ctx['mid_level']), 'd1': d_pb, 'd2': None,
                       'label': ctx['mid_level_label'],
-                      'color': 'resist' if long else 'support'})
+                      'color': 'resist' if long else 'support', 'role': 'target'})
 
     marks.append({'type': 'point', 'd': r['confirm_date'], 'p': _r2(ctx['entry_price']),
-                  'label': '進場', 'color': 'trigger', 'shape': 'buy' if long else 'sell'})
+                  'label': '進場', 'color': 'trigger', 'shape': 'buy' if long else 'sell',
+                  'role': 'trigger'})
     return marks
 
 
@@ -1938,10 +2172,12 @@ def _build_levels(ctx, r, marks_ready):
         resist.append({'price': _r2(ctx['mid_price']), 'label': '峰頂'})
     levels['support'] = [x for x in support if x['price'] is not None]
     levels['resistance'] = [x for x in resist if x['price'] is not None]
+    # 頸線（雙頂 = 兩頂之間的谷低點；雙底 = 兩腳之間的峰高點）：規則 3 檢驗的同一個水準
+    levels['neckline'] = _r2(ctx.get('mid_price'))
     return levels
 
 
-def _to_hit(symbol, r, df, chip_box_bars=CHIP_BOX_BARS):
+def _to_hit(symbol, r, df, chip_box_bars=CHIP_BOX_BARS, rules: dict | None = None):
     """把原 make_result 記錄包裝成 CONTRACT §3 Hit；原欄位全進 detail，
     另補 stop_price/target_1/target_2/risk_reward_2/fib50（原碼已算但未輸出）。"""
     ctx = r.pop('_hs_idx', None) or {}
@@ -1987,11 +2223,18 @@ def _to_hit(symbol, r, df, chip_box_bars=CHIP_BOX_BARS):
         'price': r['price'],
         'levels': _build_levels(ctx, r, True) if ctx else {
             'fib618': float(r['fib618']), 'targets': [], 'support': [], 'resistance': []},
-        'marks': _build_marks(df, ctx, r, chip_box_bars) if ctx else [],
+        'marks': _build_marks(df, ctx, r, chip_box_bars, rules) if ctx else [],
         'band': band,
         'avg_20d_dollar_volume': adv,
         'detail': detail,
     }
+    if ctx:
+        if 'neck_reclaimed' in ctx:
+            # 規則 8：頸線曾被完成突破但之後又有效收回 → 形態保留（前端可核對）
+            hit['neck_reclaimed'] = bool(ctx.get('neck_reclaimed'))
+            hit['signal_point_vs_neck'] = ctx.get('signal_point_vs_neck')
+        hit['signal_kind'] = ('double_top_pullback' if ctx.get('path') == 'double_top'
+                              else 'double_bottom_pullback')
     return hit
 
 
@@ -2003,6 +2246,7 @@ def scan_symbol(symbol, df, cfg):
     注意：原檔 gap>=60 主路徑會丢 NameError（見 _missing_long_span_bonus），
     预設照抄，該异常原封不動往上丢給 worker 的 per-symbol try/except。"""
     cfg = cfg or {}
+    rules = resolve_rules(cfg)
     fix_missing = bool(cfg.get('fix_missing_long_span_bonus', False))
     chip_box = int(cfg.get('chip_box_bars', CHIP_BOX_BARS))
 
@@ -2016,12 +2260,12 @@ def scan_symbol(symbol, df, cfg):
         return []
 
     hits = []
-    long_r = scan_long(symbol, work, fix_missing)
+    long_r = scan_long(symbol, work, fix_missing, rules, cfg)
     if long_r:
-        hits.append(_to_hit(symbol, long_r, work, chip_box))
-    short_r = scan_short(symbol, work, fix_missing)
+        hits.append(_to_hit(symbol, long_r, work, chip_box, rules))
+    short_r = scan_short(symbol, work, fix_missing, rules, cfg)
     if short_r:
-        hits.append(_to_hit(symbol, short_r, work, chip_box))
+        hits.append(_to_hit(symbol, short_r, work, chip_box, rules))
 
     # 只擋完全重複的同一事件（去重鍵含 direction+pattern，不用 symbol 單鍵）
     seen, out = set(), []
