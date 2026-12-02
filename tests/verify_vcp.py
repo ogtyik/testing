@@ -544,6 +544,27 @@ def check_structure(hit: dict, frame: pd.DataFrame, problems: list, sym: str, st
             if hr is None or hr <= 0:
                 problems.append(f"{sym}: 收縮{i + 1} high_rise_pct={hr} 未記為正值")
 
+    # 1e) 第七輪（2026-12-02 使用者對 PPLI／CASY 的定義）：回調段不得跌破它所屬上漲腿的低點、
+    #     形態不得跌破前期上漲段的低點（腿取最近那條已由 1d 覆蓋）。
+    if ru.get('require_contraction_holds_upleg_low'):
+        for c in cds:
+            up = c.get('upleg') or {}
+            if up and c['low_price'] + 1e-9 < up['low_price']:
+                problems.append(f"{sym}: 收縮 {c['start_date']}->{c['end_date']} 低點 {c['low_price']} "
+                                f"跌破該段上漲腿低點 {up['low_price']}（{up['low_date']}）＝原結構已破壞")
+    if ru.get('require_pattern_above_prior_advance') and det.get('prior_advance'):
+        pa = det['prior_advance']
+        tol = float(ru.get('pattern_prior_advance_tol_pct', 0.0) or 0.0) / 100.0
+        floor_pa = float(pa['low_price']) * (1.0 - tol)
+        # 只用 detail 取形態裡的最低點（各段收縮低點＋各段上漲腿低點），不靠 frame 的日期對齊
+        lows_seen = [float(c['low_price']) for c in cds]
+        lows_seen += [float(u['low_price']) for u in (det.get('uplegs') or []) if u and u.get('low_price')]
+        lows_seen += [float((c.get('upleg') or {}).get('low_price')) for c in cds if (c.get('upleg') or {}).get('low_price')]
+        pat_low = min(lows_seen) if lows_seen else None
+        if pat_low is not None and pat_low + 1e-9 < floor_pa:
+            problems.append(f"{sym}: 形態最低 {pat_low:.2f} 跌破前期上漲段低點 {pa['low_price']}"
+                            f"（{pa['low_date']}）＝收縮跑到上漲段下面，不算回調")
+
     # 2) 深度必須嚴格遞減：d1 > d2 > d3 > d4（遞減到位 + 1 位小數顯示口徑也遞減）
     factor = ru.get('contraction_decrease_factor', V.CONTRACTION_DECREASE_FACTOR)
     min_pp = ru.get('contraction_min_decrease_pp', V.CONTRACTION_MIN_DECREASE_PP)
@@ -1188,7 +1209,8 @@ def check_round5_rules(problems: list, stats: dict):
         if not ok_off:
             problems.append(f"VCP6H: 關掉 rising_highs 後這一对仍被擋（{cur_high}）")
     # 預設 config 必須把四條都打开；legacy 必須都關（不然逐欄 fidelity 會變）
-    for k in ('rising_lows', 'fib618_held', 'rising_highs', 'upleg_from_prev'):
+    for k in ('rising_lows', 'fib618_held', 'rising_highs', 'upleg_from_prev',
+              'holds_upleg_low', 'upleg_nearest', 'pattern_above_prior_advance', 'prior_advance_nearest'):
         if not V.CONTRACTION_RULES.get(k):
             problems.append(f"VCP5: config 預設 {k} 未打開")
         if V.RULES_LEGACY.get(k):

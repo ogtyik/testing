@@ -237,6 +237,22 @@ PRIOR_ADVANCE_MIN_PCT = get_env_float("HERMES_VCP_PRIOR_ADVANCE_MIN_PCT", _vcp.g
 PRIOR_ADVANCE_LOOKBACK = get_env_int("HERMES_VCP_PRIOR_ADVANCE_LOOKBACK", _vcp.get("prior_advance_lookback", 120))
 PRIOR_ADVANCE_ANCHOR = str(_vcp.get("prior_advance_anchor", "pattern_start"))
 REQUIRE_PRIOR_ADVANCE = str(_vcp.get("require_prior_advance", True)).lower() not in ("false", "0", "no")
+# 規則 3c：收縮（回調段）不得跌破其所屬上漲腿的低點——跌破就破壞了原結構，不算是回調
+REQUIRE_CONTRACTION_HOLDS_UPLEG_LOW = str(_vcp.get("require_contraction_holds_upleg_low", True)).lower() not in ("false", "0", "no")
+# 規則 3d：上漲腿取「離該段收縮最近的合格腿」（而不是漲幅最大那條），避免把跨過前一段收縮的陳年長腿當成本段的上漲腿
+UPLEG_PREFER_NEAREST = str(_vcp.get("upleg_prefer_nearest", True)).lower() not in ("false", "0", "no")
+# prior_advance 也要「新鮮且接在形態之前」：高點距形態起點不超過 prior_advance_fresh_bars 根，
+#   且高點不得比形態的 swing high 高出 prior_advance_max_above_pct%（高於太多的話那是另一段已破壞的結構）
+PRIOR_ADVANCE_FRESH_BARS = get_env_int("HERMES_VCP_PRIOR_ADVANCE_FRESH_BARS", _vcp.get("prior_advance_fresh_bars", 60))
+PRIOR_ADVANCE_MAX_ABOVE_PCT = get_env_float("HERMES_VCP_PRIOR_ADVANCE_MAX_ABOVE_PCT", _vcp.get("prior_advance_max_above_pct", 10.0))
+PRIOR_ADVANCE_NEAREST = str(_vcp.get("prior_advance_nearest", True)).lower() not in ("false", "0", "no")
+# 規則 3e：整個形態（含第一段收縮）不得跌破「前期上漲段」的低點——跌破了就不是那段上漲的回調，
+#   原結構已破壞（PPLI 的前期上漲段低點 39.42，形態裡出現 34.79／38.07 都在它下面 → 擋）。
+REQUIRE_PATTERN_ABOVE_PRIOR_ADVANCE = str(_vcp.get("require_pattern_above_prior_advance", True)).lower() not in ("false", "0", "no")
+PATTERN_PRIOR_ADVANCE_TOL_PCT = get_env_float("HERMES_VCP_PATTERN_PRIOR_ADVANCE_TOL_PCT",
+                                              _vcp.get("pattern_prior_advance_tol_pct", 0.0))
+
+
 # ③分段深度帶（軟性）：【課】03-patterns.md:31-33（10–25 / 5–12 / 3–8）
 CONTRACTION_DEPTH_BANDS = _vcp.get("contraction_depth_pct_bands", [[10, 25], [5, 12], [3, 8], [3, 8]]) or []
 DEPTH_BAND_PENALTY = get_env_float("HERMES_VCP_DEPTH_BAND_PENALTY", _vcp.get("depth_band_penalty", -6.0))
@@ -308,6 +324,13 @@ CONTRACTION_RULES = {
     "prior_advance_min_pct": PRIOR_ADVANCE_MIN_PCT,
     "prior_advance_lookback": PRIOR_ADVANCE_LOOKBACK,
     "prior_advance_anchor": PRIOR_ADVANCE_ANCHOR,
+    "holds_upleg_low": REQUIRE_CONTRACTION_HOLDS_UPLEG_LOW,
+    "upleg_nearest": UPLEG_PREFER_NEAREST,
+    "prior_advance_fresh_bars": PRIOR_ADVANCE_FRESH_BARS,
+    "prior_advance_max_above_pct": PRIOR_ADVANCE_MAX_ABOVE_PCT,
+    "prior_advance_nearest": PRIOR_ADVANCE_NEAREST,
+    "pattern_above_prior_advance": REQUIRE_PATTERN_ABOVE_PRIOR_ADVANCE,
+    "pattern_prior_advance_tol_pct": PATTERN_PRIOR_ADVANCE_TOL_PCT,
     "depth_bands": CONTRACTION_DEPTH_BANDS, "depth_band_penalty": DEPTH_BAND_PENALTY,
     "pocket_pivot": POCKET_PIVOT_ENABLED,
     "pp_vol_window": PP_VOL_WINDOW, "pp_min_pivot_age_bars": PP_MIN_PIVOT_AGE_BARS,
@@ -334,6 +357,10 @@ RULES_LEGACY = {
     "final_base_max_bars": FINAL_BASE_MAX_BARS,
     "rising_lows": False, "fib618_held": False,
     "upleg_from_prev": False, "rising_highs": False,
+    "holds_upleg_low": False, "upleg_nearest": False,
+    "prior_advance_fresh_bars": 0, "prior_advance_max_above_pct": 999.0,
+    "prior_advance_nearest": False,
+    "pattern_above_prior_advance": False, "pattern_prior_advance_tol_pct": 0.0,
     "fib618_level": UPLEG_FIB618_LEVEL,
     "fib618_max_days_below": UPLEG_FIB618_MAX_DAYS_BELOW,
     "fib618_below_mode": UPLEG_FIB618_BELOW_MODE,
@@ -725,7 +752,16 @@ def _find_upleg(df: pd.DataFrame, g_hi: int, h_price: float, low_positions: list
             'gain_atr': round(gain_abs / atr_at_hi, 2) if atr_at_hi else None,
             'via': 'pct' if ok_pct else 'atr',
         }
-        if best is None or cand['gain_pct'] > best['gain_pct']:
+        if best is None:
+            best = cand
+        elif rules.get('upleg_nearest'):
+            # ---- 規則 3d（upleg_prefer_nearest）：取「離該段收縮最近」的合格腿（腿低那根最晚），
+            #      同一起點才比漲幅。舊口徑取漲幅最大的腿，會把跨過前一段收縮的陳年長腿當成本段上腿
+            #      （CASY 的 C2 之前用 9-23→11-16，其實該段的腿是 11-02→11-16）。----
+            if (cand['low_pos'] > best['low_pos']
+                    or (cand['low_pos'] == best['low_pos'] and cand['gain_pct'] > best['gain_pct'])):
+                best = cand
+        elif cand['gain_pct'] > best['gain_pct']:
             best = cand
     return best
 
@@ -805,13 +841,18 @@ def _upleg_fib618_check(recent: pd.DataFrame, hi: int, li: int, upleg: dict | No
             'held': bool(days <= max_days)}
 
 
-def _find_prior_advance(df: pd.DataFrame, end_pos: int, rules: dict) -> dict | None:
+def _find_prior_advance(df: pd.DataFrame, end_pos: int, rules: dict, ref_high: float | None = None) -> dict | None:
     """第三輪②：形態之前必須先有一段 ≥prior_advance_min_pct 的上漲（【課】03-patterns.md:30/:44）。
 
-    在 [end_pos - prior_advance_lookback, end_pos] 這段窗口內，找「最低 Low → 其後最高 High」
-    的最大單段漲幅；不到門檻回 None。end_pos 由 prior_advance_anchor 決定：
+    在 [end_pos - prior_advance_lookback, end_pos] 這段窗口內找「最低 Low → 其後最高 High」的單段漲幅；
+    不到門檻回 None。end_pos 由 prior_advance_anchor 決定：
       pattern_start（預設）= 形態起點（第一段收縮的上腿低點）之前，
       first_high            = 第一段收縮的 swing high 之前（把上腿本身也算進去，較寬）。
+
+    第七輪（2026-12-02）加兩道「這段上漲必須就是本形態的上漲段」的濾網，并在候選裡優先取最近的那段：
+      prior_advance_fresh_bars：上漲段的高點距 end_pos 不得超過這多根（0=不限制）。
+      prior_advance_max_above_pct：上漲段高點不得比形態的 swing high（ref_high）高出這多%（999=不限制）。
+      prior_advance_nearest：合格候選裡取「高點最晚」的那段（舊口徑取漲幅最大那段）。
     """
     look = int(rules.get('prior_advance_lookback', PRIOR_ADVANCE_LOOKBACK))
     min_pct = float(rules.get('prior_advance_min_pct', PRIOR_ADVANCE_MIN_PCT))
@@ -822,7 +863,7 @@ def _find_prior_advance(df: pd.DataFrame, end_pos: int, rules: dict) -> dict | N
         return None
     lows = df['Low'].astype(float).to_numpy()
     highs = df['High'].astype(float).to_numpy()
-    best = None
+    cands = []
     run_min = float(lows[start])
     run_min_pos = start
     for i in range(start, end_pos + 1):
@@ -832,14 +873,26 @@ def _find_prior_advance(df: pd.DataFrame, end_pos: int, rules: dict) -> dict | N
         if run_min <= 0:
             continue
         gain = (float(highs[i]) - run_min) / run_min * 100.0
-        if best is None or gain > best['gain_pct']:
-            best = {'low_pos': int(run_min_pos), 'low_date': _date_at(df, run_min_pos),
-                    'low_price': round(run_min, 4), 'high_pos': int(i),
-                    'high_date': _date_at(df, i), 'high_price': round(float(highs[i]), 4),
-                    'bars': int(i - run_min_pos), 'gain_pct': round(gain, 2)}
-    if not best or best['gain_pct'] < min_pct - 1e-9:
+        if gain >= min_pct - 1e-9:
+            cands.append({'low_pos': int(run_min_pos), 'low_date': _date_at(df, run_min_pos),
+                          'low_price': round(run_min, 4), 'high_pos': int(i),
+                          'high_date': _date_at(df, i), 'high_price': round(float(highs[i]), 4),
+                          'bars': int(i - run_min_pos), 'gain_pct': round(gain, 2)})
+    if not cands:
         return None
-    return best
+    fresh = int(rules.get('prior_advance_fresh_bars', PRIOR_ADVANCE_FRESH_BARS) or 0)
+    if fresh > 0:
+        cands = [d for d in cands if (end_pos - d['high_pos']) <= fresh]
+    max_above = float(rules.get('prior_advance_max_above_pct', PRIOR_ADVANCE_MAX_ABOVE_PCT))
+    if ref_high and max_above < 900.0:
+        cands = [d for d in cands if d['high_price'] <= float(ref_high) * (1.0 + max_above / 100.0) + 1e-9]
+    if not cands:
+        return None
+    if rules.get('prior_advance_nearest'):
+        cands.sort(key=lambda d: (d['high_pos'], d['gain_pct']), reverse=True)
+    else:
+        cands.sort(key=lambda d: (d['gain_pct'], d['high_pos']), reverse=True)
+    return cands[0]
 
 
 def _depth_band_check(depth_pcts: list, rules: dict) -> tuple:
@@ -1172,6 +1225,13 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
                 if stderr_path:
                     append_log(stderr_path, f"DEBUG_VCP {symbol}: pullback no_upleg (high_idx={hi}, high_price={h_price:.2f}, min_gain_pct={float(rules.get('upleg_min_gain_pct', UPLEG_MIN_GAIN_PCT)):.1f}, min_atr_mult={float(rules.get('upleg_min_atr_multiple', UPLEG_MIN_ATR_MULTIPLE)):.2f})")
                 continue
+            # ---- 規則 3c（holds_upleg_low）：回調段不得跌破它所屬上漲腿的低點 ----
+            #      回調是从上漲段的局部高點往下算的一段，若連這條腿的起點都跌破了，
+            #      原結構已被破壞，那不是回調而是新一輪下跌（使用者 2026-12-02 的定義）。
+            if rules.get('holds_upleg_low') and l_price < float(upleg['low_price']) - 1e-9:
+                if stderr_path:
+                    append_log(stderr_path, f"DEBUG_VCP {symbol}: pullback below_upleg_low (收縮低 {l_price:.2f} < 上腿低 {upleg['low_price']:.2f} @ {upleg['low_date']}, high_idx={hi}, low_idx={li})")
+                continue
         # ---- 規則 7（fib618_held）：該段收縮不能把上升腿 0.618 跌破超過 N 根 ----
         fib_chk = None
         if rules.get('fib618_held'):
@@ -1253,7 +1313,17 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
     if rules.get('prior_advance'):
         anchor = str(rules.get('prior_advance_anchor', PRIOR_ADVANCE_ANCHOR))
         end_pos = pattern_start_pos if anchor != 'first_high' else (recent_offset + int(best[0]['high_idx']))
-        prior_advance = _find_prior_advance(df, end_pos, rules)
+        prior_advance = _find_prior_advance(df, end_pos, rules,
+                                            ref_high=max(float(x['high_price']) for x in best))
+        # ---- 規則 3e（pattern_above_prior_advance）：形態裡的最低 Low 不得跌破前期上漲段的低點 ----
+        if prior_advance is not None and rules.get('pattern_above_prior_advance'):
+            _tol = float(rules.get('pattern_prior_advance_tol_pct', PATTERN_PRIOR_ADVANCE_TOL_PCT)) / 100.0
+            _floor = float(prior_advance['low_price']) * (1.0 - _tol)
+            _pat_low = float(df['Low'].astype(float).iloc[pattern_start_pos:].min())
+            if _pat_low < _floor - 1e-9:
+                if stderr_path:
+                    append_log(stderr_path, f"DEBUG_VCP {symbol}: pattern below prior advance low (形態最低 {_pat_low:.2f} < 前期上漲段低 {_floor:.2f} @ {prior_advance['low_date']}，容差 {_tol * 100:.1f}%)")
+                return None
         if prior_advance is None:
             if stderr_path:
                 append_log(stderr_path, f"DEBUG_VCP {symbol}: no prior advance >= {float(rules.get('prior_advance_min_pct', PRIOR_ADVANCE_MIN_PCT)):.1f}% within {int(rules.get('prior_advance_lookback', PRIOR_ADVANCE_LOOKBACK))} bars before {anchor} (end_pos={end_pos})")
@@ -1563,6 +1633,13 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
             'pattern_min_bars': int(rules.get('pattern_min_bars', PATTERN_MIN_BARS)),
             'pattern_max_bars': int(rules.get('pattern_max_bars', PATTERN_MAX_BARS)),
             'require_prior_advance': bool(rules.get('prior_advance')),
+            'require_contraction_holds_upleg_low': bool(rules.get('holds_upleg_low')),
+            'upleg_prefer_nearest': bool(rules.get('upleg_nearest')),
+            'prior_advance_fresh_bars': int(rules.get('prior_advance_fresh_bars', PRIOR_ADVANCE_FRESH_BARS)),
+            'prior_advance_max_above_pct': float(rules.get('prior_advance_max_above_pct', PRIOR_ADVANCE_MAX_ABOVE_PCT)),
+            'prior_advance_nearest': bool(rules.get('prior_advance_nearest')),
+            'require_pattern_above_prior_advance': bool(rules.get('pattern_above_prior_advance')),
+            'pattern_prior_advance_tol_pct': float(rules.get('pattern_prior_advance_tol_pct', PATTERN_PRIOR_ADVANCE_TOL_PCT)),
             'prior_advance_min_pct': float(rules.get('prior_advance_min_pct', PRIOR_ADVANCE_MIN_PCT)),
             'prior_advance_lookback': int(rules.get('prior_advance_lookback', PRIOR_ADVANCE_LOOKBACK)),
             'prior_advance_anchor': str(rules.get('prior_advance_anchor', PRIOR_ADVANCE_ANCHOR)),

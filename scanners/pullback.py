@@ -1739,14 +1739,36 @@ def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict) -> list:
     box_cfg = (int(cfg.get('box_max_bars', BOX_MAX_BARS)),
                float(cfg.get('box_min_width_pct', BOX_MIN_WIDTH_PCT)))
 
+    # ---- 第八輪步驟 1（wave_limit）：超過第二個上漲波段不做 ----
+    #      使用者口徑：「找回調，超過第二個波段的不要做」。波段用 ATR14 折線數（core.momentum_lib），
+    #      從窗戶内最低那個 pivot 往後數低→高腿；第 3 腿起就不出買點。
+    #      legacy 路徑（tests/verify_pullback.py 逐欄對照）不開這條。
+    _wg = {}
+    if rules.get('wave_limit'):
+        from core import momentum_lib as _ml
+        # 方向要分開數：做多數上漲波段、做空數下跌波段（同一檔在下跌趨勢裡
+        # 可能有 5 個上漲波段、但那只是第 1 個下跌波段，空頭信號不該被誤擋）
+        _wg = {'long': _ml.wave_gate(symbol, d, cfg, direction='long'),
+               'short': _ml.wave_gate(symbol, d, cfg, direction='short')}
+
     hits: list = []
     r = scan_retest_long(symbol, d, rules, cfg)
+    if r and _wg:
+        _g = _wg['long']
+        r['wave_gate'] = _g
+        if not _g['ok']:
+            r = None
     if r:
         r['symbol'] = symbol
         hits.append(_to_hit(r, d, pos_of, box_cfg, rules))
     if cfg.get('short_mirror', SHORT_MIRROR):
         # 做空鏡像：同一隻標的在翻轉 K 線上再跑一遍（獨立 try，做多行已落地）。
         r2 = scan_retest_short(symbol, d, rules, cfg)
+        if r2 and _wg:
+            _g2 = _wg['short']
+            r2['wave_gate'] = _g2
+            if not _g2['ok']:
+                r2 = None
         if r2:
             r2['symbol'] = symbol
             hits.append(_to_hit(r2, d, pos_of, box_cfg, rules))

@@ -12,7 +12,7 @@ UNIVERSE_SHARDS=${HERMES_SCAN_UNIVERSE_SHARDS:-18}
 CONC=${HERMES_SCAN_WORKER_CONCURRENCY:-6}
 STAGGER=${HERMES_SCAN_WORKER_STAGGER:-0.5}
 MAX_SYMBOLS=${HERMES_SCAN_MAX_SYMBOLS:-0}
-SCANNERS=${HERMES_SCAN_LIST:-fake_breakout,pullback,vcp,head_shoulder}
+SCANNERS=${HERMES_SCAN_LIST:-fake_breakout,pullback,vcp,head_shoulder,momentum}
 PERIOD=${HERMES_SCAN_STAGE2_PERIOD:-2y}
 
 python scripts/make_shards.py --out-dir "$SH" --shards "$UNIVERSE_SHARDS"

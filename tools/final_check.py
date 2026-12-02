@@ -20,7 +20,8 @@ import shutil
 import subprocess
 
 VERIFIES = ["tests/verify_fake_breakout.py", "tests/verify_pullback.py",
-            "tests/verify_head_shoulder.py", "tests/verify_vcp.py"]
+            "tests/verify_head_shoulder.py", "tests/verify_vcp.py",
+             "tests/verify_momentum.py"]
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 

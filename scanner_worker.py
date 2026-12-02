@@ -34,6 +34,7 @@ SCANNER_MODULES = {
     "pullback": "scanners.pullback",
     "vcp": "scanners.vcp",
     "head_shoulder": "scanners.head_shoulder",
+    "momentum": "scanners.momentum",
 }
 
 POOL_DIRS = {"universe_a": "data/universe_a", "universe_b": "data/universe_b"}
@@ -119,6 +120,19 @@ def main():
             pool_sets[name] = set(shard_symbols)  # 退化：shard 全跑
 
     names = sorted(set(shard_symbols))
+    # ---- 動量基準（SPY）：只有開了 momentum 或 benchmark.enabled 才抓 ----
+    bench = None
+    bm_cfg = cfg.get("benchmark") or {}
+    if "momentum" in enabled or bool(bm_cfg.get("enabled", False)):
+        try:
+            from core import momentum_lib as _ml
+            bench = _ml.fetch_benchmark(str(bm_cfg.get("symbol", "SPY")),
+                                        period=str(bm_cfg.get("period", "2y")),
+                                        cache_dir=str(bm_cfg.get("cache_dir", "data/cache/benchmark")))
+        except Exception as exc:  # 基準抓不到：動量引擎照跑（REL 欄為 None），不拖垮整輪
+            print(f"[benchmark] 基準抓取失敗：{exc!r}", flush=True)
+            bench = None
+
     if args.offline_pkl:
         frames = load_offline_frames(args.offline_pkl)
         frames = {s: frames[s] for s in names if s in frames}
@@ -157,7 +171,10 @@ def main():
                 st["gated"].append({"symbol": sym, "valid_bars": len(df)})
                 continue
             try:
-                got = mod.scan_symbol(sym, df, sc) or []
+                if name == "momentum":
+                    got = mod.scan_symbol(sym, df, sc, bench=bench) or []
+                else:
+                    got = mod.scan_symbol(sym, df, sc) or []
             except Exception as exc:  # 單股失敗不拖垮 worker
                 st.setdefault("errors", []).append({"symbol": sym, "error": repr(exc)[:200]})
                 continue
@@ -183,8 +200,23 @@ def main():
             with open(os.path.join(args.kline_out_dir, f"{sym}.json"), "w", encoding="utf-8") as fh:
                 json.dump({"symbol": sym, **klines[sym]}, fh, ensure_ascii=False, separators=(",", ":"))
 
+    # ---- 全池動量原始值（百分位要在 combine 算，因為那是橫截面排名）----
+    mom_pool = {}
+    if bench is not None or "momentum" in enabled:
+        from core import momentum_lib as _ml
+        for sym in downloaded:
+            try:
+                base = hc.select_base(frames[sym], "adjusted")
+                mom_pool[sym] = _ml.pool_stats(base, bench)
+            except Exception:
+                continue
+
     out = {
         "generated_at_utc": hc.now_utc(),
+        "benchmark": (None if bench is None else
+                      {"symbol": str(cfg.get("benchmark", {}).get("symbol", "SPY")),
+                       "bars": int(len(bench)), "last_date": str(bench.index[-1])[:10]}),
+        "mom_pool": mom_pool,
         "period": period,
         "scanners": enabled,
         "shard_symbols": len(shard_symbols),

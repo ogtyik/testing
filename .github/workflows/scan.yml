@@ -83,7 +83,7 @@ jobs:
           if [ -d .tmp/universe_b/data/universe ]; then cp -f .tmp/universe_b/data/universe/* data/universe_b/ || true; fi
           ls -la data/universe_a data/universe_b
 
-      - name: Run scan (4 scanners × shards)
+      - name: Run scan (5 scanners × shards)
         env:
           HERMES_SCAN_UNIVERSE_SHARDS: ${{ inputs.universe_shards || 18 }}
           HERMES_SCAN_WORKER_CONCURRENCY: ${{ inputs.worker_concurrency || 6 }}

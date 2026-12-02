@@ -34,12 +34,14 @@ SCANNER_MODULES = {
     "pullback": "scanners.pullback",
     "vcp": "scanners.vcp",
     "head_shoulder": "scanners.head_shoulder",
+    "momentum": "scanners.momentum",
 }
 SCANNER_LABELS = {
     "fake_breakout": "假突破／破底翻",
     "pullback": "破底翻回踩（回調買點）",
     "vcp": "VCP／杯柄",
     "head_shoulder": "雙頂雙底回調",
+    "momentum": "動量回調買點",
 }
 
 
@@ -179,6 +181,8 @@ def main():
         sys.exit(2)
 
     hits_by_scanner: dict[str, list] = {}
+    mom_pool: dict[str, dict] = {}
+    bench_meta = None
     klines: dict[str, dict] = {}
     stats: dict[str, dict] = {}
     meta_sc = {}
@@ -200,6 +204,10 @@ def main():
             for k in list(st):
                 st[k] += ws.get(k, 0)
         klines.update(w.get("klines") or {})
+        for sym, rel in (w.get("mom_pool") or {}).items():
+            mom_pool.setdefault(sym, rel)
+        if w.get("benchmark"):
+            bench_meta = w["benchmark"]
         meta_sc = {"period": w.get("period")}
 
     asof = ""
@@ -208,6 +216,43 @@ def main():
             asof = max(asof, kl["dates"][-1])
     if not asof:
         asof = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    # ---- 第八輪步驟 2：全池百分位（20R/60R/120R/Rank）----
+    #      排名必須在 combine 算：worker 是一檔一档跑的，只看得到自己 shard 內的樣本。
+    from core import momentum_lib as _ml
+    ranks: dict[str, dict] = {}
+    if mom_pool:
+        pr = {n: _ml.percentile_ranks({s2: (v or {}).get(f"rel{n}") for s2, v in mom_pool.items()})
+              for n in _ml.REL_WINDOWS}
+        for sym in mom_pool:
+            r20, r60, r120 = (pr[20].get(sym), pr[60].get(sym), pr[120].get(sym))
+            ranks[sym] = {"rel20": (mom_pool[sym] or {}).get("rel20"),
+                          "rel60": (mom_pool[sym] or {}).get("rel60"),
+                          "rel120": (mom_pool[sym] or {}).get("rel120"),
+                          "r20": r20, "r60": r60, "r120": r120,
+                          "rank_pct": _ml.composite_rank(r20, r60, r120),
+                          "momentum_category": _ml.momentum_category(
+                              r20, r60, r120,
+                              dist_sma200=(mom_pool[sym] or {}).get("dist_sma200_pct"),
+                              sma200_slope=(mom_pool[sym] or {}).get("sma200_slope")),
+                          # 【課】原掃描器 cat4 是「cat1∪cat2∪cat3 裡股價在 SMA200 上、斜率>0」的那批
+                          #       （momentum_rank_scanner.py:573-579），跟主類別可重疊，所以另記旗標
+                          "cat4_near_sma200": bool(
+                              (mom_pool[sym] or {}).get("dist_sma200_pct") is not None
+                              and (mom_pool[sym] or {}).get("dist_sma200_pct") > 0
+                              and ((mom_pool[sym] or {}).get("sma200_slope") is None
+                                   or (mom_pool[sym] or {}).get("sma200_slope") > 0)
+                              and _ml.momentum_category(r20, r60, r120) is not None)}
+    #      momentum 榜單的 rank 過濾（【課】原掃描器 cat3 用 Rank≥90 這類口徑；這裡預設 0＝不过濾）
+    mom_cfg = (hc.load_config(os.environ.get("HERMES_SCAN_CONFIG", "config/scan_config.yaml"))
+               .get("scanners", {}).get("momentum", {})) if os.path.exists(
+        os.environ.get("HERMES_SCAN_CONFIG", "config/scan_config.yaml")) else {}
+    rank_min = float(mom_cfg.get("rank_min", 0) or 0)
+    if rank_min > 0 and "momentum" in hits_by_scanner:
+        hits_by_scanner["momentum"] = [
+            h for h in hits_by_scanner["momentum"]
+            if (ranks.get(h.get("symbol")) or {}).get("rank_pct") is None
+            or float((ranks[h["symbol"]]["rank_pct"])) >= rank_min]
 
     hits_out = []
     summary = {}
@@ -228,6 +273,10 @@ def main():
                 h["days_since"] = (datetime.strptime(asof, "%Y-%m-%d") - datetime.strptime(sd[:10], "%Y-%m-%d")).days
             except Exception:
                 h["days_since"] = None
+            mk = ranks.get(h.get("symbol"))
+            if mk:
+                h["momentum"] = mk
+                (h.setdefault("detail", {}))["momentum"] = mk
             hits_out.append(h)
         patterns = {}
         for h in ranked:
@@ -277,6 +326,11 @@ def main():
                 fh.write(f"| {h['rank']} | {h['symbol']} | {h.get('pattern')} | {h.get('direction')} |"
                          f" {signal_date(h)[:10]} | {h.get('score')} |\n")
 
+    if ranks:
+        with open(os.path.join(data_dir, "ranks.json"), "w", encoding="utf-8") as fh:
+            json.dump({"meta": {"generated_at_utc": hc.now_utc(), "benchmark": bench_meta,
+                                "pool_size": len(ranks)}, "ranks": ranks},
+                      fh, ensure_ascii=False, separators=(",", ":"))
     with open(os.path.join(data_dir, "summary.json"), "w", encoding="utf-8") as fh:
         json.dump({"meta": results["meta"], "summary": summary}, fh, ensure_ascii=False, indent=1)
 

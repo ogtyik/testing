@@ -36,6 +36,7 @@ SCANNER_MODULES = {
     "pullback": "scanners.pullback",
     "vcp": "scanners.vcp",
     "head_shoulder": "scanners.head_shoulder",
+    "momentum": "scanners.momentum",
 }
 
 
@@ -72,11 +73,32 @@ def main():
     kls = load_site_klines(a.site)
     print(f"載入快取 K 線 {len(kls)} 檔")
 
+    # 動量基準：SPY（抓得到就一併算 REL20/60/120，抓不到就留 None，結構照樣重放）
+    bench = None
+    if "momentum" in enabled or (cfg.get("benchmark") or {}).get("enabled"):
+        try:
+            from core import momentum_lib as _ml
+            bench = _ml.fetch_benchmark(str((cfg.get("benchmark") or {}).get("symbol", "SPY")),
+                                        period=str((cfg.get("benchmark") or {}).get("period", "2y")),
+                                        cache_dir=str((cfg.get("benchmark") or {}).get("cache_dir",
+                                                                                      "data/cache/benchmark")))
+        except Exception as exc:  # noqa: BLE001
+            print(f"  [benchmark] 基準抓不到，REL 欄留空：{exc!r}")
+            bench = None
+
     syms = sorted(kls)
     per = max(1, a.shards)
     chunks = [syms[i::per] for i in range(per)]
     sh_dir = os.path.join(a.out, "shards")
     os.makedirs(sh_dir, exist_ok=True)
+
+    mom_pool = {}
+    from core import momentum_lib as _ml
+    for sym in syms:
+        try:
+            mom_pool[sym] = _ml.pool_stats(kls[sym]["df"], bench)
+        except Exception:  # noqa: BLE001
+            continue
 
     for ci, chunk in enumerate(chunks, 1):
         hits = {n: [] for n in enabled}
@@ -99,7 +121,10 @@ def main():
                     st["gated"].append({"symbol": sym, "valid_bars": len(dfp)})
                     continue
                 try:
-                    got = mod.scan_symbol(sym, dfp, sc) or []
+                    if name == "momentum":
+                        got = mod.scan_symbol(sym, dfp, sc, bench=bench) or []
+                    else:
+                        got = mod.scan_symbol(sym, dfp, sc) or []
                 except Exception as exc:  # noqa: BLE001
                     st.setdefault("errors", []).append({"symbol": sym, "error": repr(exc)[:200]})
                     continue
@@ -119,6 +144,10 @@ def main():
             "generated_at_utc": hc.now_utc(), "period": "cache", "scanners": enabled,
             "shard_symbols": len(chunk), "downloaded_symbols": len(chunk), "miss_symbols": [],
             "pool_errors": {}, "stats": stats, "hits": hits, "klines": out_k,
+            "benchmark": (None if bench is None else
+                          {"symbol": str((cfg.get("benchmark") or {}).get("symbol", "SPY")),
+                           "bars": int(len(bench)), "last_date": str(bench.index[-1])[:10]}),
+            "mom_pool": {s: mom_pool[s] for s in chunk if s in mom_pool},
             "replay_note": "tools/replay_from_site.py：K 線取自 site/data/klines，命中數僅供 marks 預覽比對",
         }
         with open(os.path.join(sh_dir, f"worker_{ci:02d}.json"), "w", encoding="utf-8") as fh:

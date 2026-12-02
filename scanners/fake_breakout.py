@@ -116,6 +116,7 @@ RULES_DEFAULT = {'feet_pair': True,        # 規則 2：兩腳配對容差（% +
                                           #   已量測：深度口徑無法分辨 ALSN 型配對（ALSN 19–20% 落在 p50 16% 附近）
                   'fib_direct_signal': True,  # 規則 9（2026-12-02）：回調達 0.618 附近＋籌碼/支撐即出信號
                   'rename_terms': True,
+                  'wave_limit': True,   # 第八輪步驟1（2026-12-02）：超過第二個上漲波段不做（回調買點只用第 1、2 段）
                   'neck_prev_structure': False}  # 規則 3 對照開關（預設關）：形態起點之前的頸線也不能被穿越
                                           #   已量測：開啟後 kill 61.2%（fb 75%／pullback 47%／hs 88%），僅供對照 規則 3 加嚴：兩腳之間每一條候選頸線都被檢查過，任一在信號日前被完成突破 → 形態作廢
 RULES_LEGACY = {'feet_pair': False, 'neck_invalidate': False, 'marks_new': False,
@@ -124,6 +125,7 @@ RULES_LEGACY = {'feet_pair': False, 'neck_invalidate': False, 'marks_new': False
                 'neck_all_candidates': False, 'neck_depth': False,
                 'neck_prev_structure': False,
                 'rename_terms': False,
+                'wave_limit': False,
                 'fib_direct_signal': False}
 
 

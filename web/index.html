@@ -127,6 +127,11 @@
       <option value="0">不限</option><option value="2">≥2 次</option>
       <option value="3">≥3 次</option><option value="4">≥4 次</option>
     </select>
+    <h3>動量排名（全池百分位）</h3>
+    <select id="minRank">
+      <option value="0">不限</option><option value="60">≥60</option>
+      <option value="75">≥75</option><option value="90">≥90</option>
+    </select>
     <h3>回調買／賣點 最少共振次數</h3>
     <select id="minConf">
       <option value="0">不限</option><option value="2">≥2 種</option>
@@ -142,7 +147,7 @@
         <th data-k="rank">#</th><th data-k="symbol">代碼</th><th data-k="pattern">形態</th>
         <th data-k="direction">方向</th><th data-k="band">帶</th><th data-k="score">分數</th>
         <th data-k="sigdate">信號日</th><th data-k="days">距今</th>
-        <th data-k="adv">日均額M</th><th data-k="extra">關鍵位</th>
+        <th data-k="adv">日均額M</th><th data-k="mom">動量</th><th data-k="extra">關鍵位</th>
       </tr></thead>
       <tbody id="tbody"></tbody>
     </table>
@@ -187,7 +192,7 @@
 
 <script>
 "use strict";
-const SC_LABEL = {fake_breakout:"假突破/破底翻", pullback:"回調買賣點", vcp:"VCP/杯柄", head_shoulder:"雙頂雙底回調"};
+const SC_LABEL = {fake_breakout:"假突破/破底翻", pullback:"回調買賣點", vcp:"VCP/杯柄", head_shoulder:"雙頂雙底回調", momentum:"動量回調買點"};
 const SC_ORDER = ["fake_breakout","pullback","vcp","head_shoulder"];
 const COLORS = {support:"#2e9e6b",resist:"#e05252",fib:"#e8a33d",stop:"#9aa0a6",
                 target:"#8e7cc3",structure:"#4aa3df",trigger:"#f2c14e",note:"#7f8c8d"};
@@ -271,12 +276,13 @@ function buildFilters(){
   $("#recencySel").addEventListener("change",applyFilter);
   $("#minScore").addEventListener("input",()=>{$("#minScoreLbl").textContent=$("#minScore").value;applyFilter();});
   $("#minContr").addEventListener("change",applyFilter);
+  $("#minRank").addEventListener("change",applyFilter);
   $("#minConf").addEventListener("change",applyFilter);
   $("#searchBox").addEventListener("input",applyFilter);
   $("#resetBtn").addEventListener("click",()=>{
     document.querySelectorAll("#filters input[type=checkbox]").forEach(c=>c.checked=true);
     $("#recencySel").value="0";$("#minScore").value=0;$("#minScoreLbl").textContent=0;$("#searchBox").value="";
-    $("#minContr").value="0";$("#minConf").value="0";
+    $("#minContr").value="0";$("#minConf").value="0";$("#minRank").value="0";
     applyFilter();
   });
 }
@@ -293,7 +299,7 @@ function currentFilters(){
   document.querySelectorAll("[data-dir]:checked").forEach(c=>dirs.add(c.dataset.dir));
   document.querySelectorAll("[data-band]:checked").forEach(c=>bands.add(c.dataset.band));
   return {scs,dirs,bands,recency:+$("#recencySel").value,minScore:+$("#minScore").value,
-          minContr:+$("#minContr").value,minConf:+$("#minConf").value,
+          minContr:+$("#minContr").value,minConf:+$("#minConf").value,minRank:+$("#minRank").value,
           q:$("#searchBox").value.trim().toUpperCase()};
 }
 function applyFilter(){render();}
@@ -317,12 +323,22 @@ function sortVal(h,k){
     case "sigdate":return sigDate(h)||"";
     case "days":return h.days_since==null?9999:h.days_since;
     case "adv":return (h.avg_20d_dollar_volume||0)/1e6;
+    case "mom":return (h.momentum&&h.momentum.rank_pct!=null)?h.momentum.rank_pct:-1;
   }
   return 0;
 }
 function keyLevel(h){
   const l=h.levels||{};
   if(h.scanner==="vcp")return l.pivot!=null?`pivot ${l.pivot}${h.detail&&h.detail.distance_to_pivot_pct!=null?` (${h.detail.distance_to_pivot_pct>0?"+":""}${h.detail.distance_to_pivot_pct}%)`:""}`:(h.feature_label||h.detail&&h.detail.feature_label||"");
+  if(h.scanner==="momentum"){
+    const b=[];
+    if(l.trigger!=null)b.push("觸發 "+l.trigger);
+    if(l.stop!=null)b.push("損 "+l.stop);
+    if(l.target!=null)b.push("目標 "+l.target);
+    const det=h.detail||{};
+    if(det.wave_no!=null)b.push(`第${det.wave_no}波段`);
+    return b.join(" ");
+  }
   const bits=[];
   if(l.fib618!=null)bits.push("618 "+l.fib618);
   if(l.stop!=null)bits.push("損 "+l.stop);
@@ -349,12 +365,17 @@ function render(){
       if(n==null){if(h.scanner==="pullback"||h.scanner==="head_shoulder")return false;}
       else if(n<f.minConf)return false;
     }
+    if(f.minRank){
+      const r=h.momentum&&h.momentum.rank_pct;
+      if(r==null||r<f.minRank)return false;   // 沒抓基準（SPY）時排名是 null，一併排除
+    }
     if(f.q&&!h.symbol.includes(f.q))return false;
     return true;
   });
   const hint=[];
   if(f.minContr)hint.push(`VCP 收縮≥${f.minContr} 次`);
   if(f.minConf)hint.push(`共振≥${f.minConf} 種`);
+  if(f.minRank)hint.push(`動量排名≥${f.minRank}`);
   $("#numHint").textContent=hint.length?"已套用："+hint.join("，")+"（剩 "+filtered.length+" 筆）":"";
   filtered.sort((a,b)=>{
     const va=sortVal(a,sortK),vb=sortVal(b,sortK);
@@ -370,6 +391,7 @@ function render(){
     <td class="score">${h.score??""}</td>
     <td>${(sigDate(h)||"").slice(0,10)}</td><td>${h.days_since??"–"}</td>
     <td>${h.avg_20d_dollar_volume?(h.avg_20d_dollar_volume/1e6).toFixed(0):""}</td>
+    <td>${h.momentum&&h.momentum.rank_pct!=null?`<span title="20R ${h.momentum.r20}／60R ${h.momentum.r60}／120R ${h.momentum.r120}">${h.momentum.rank_pct}${h.momentum.momentum_category?`·${h.momentum.momentum_category}`:""}</span>`:"–"}</td>
     <td style="color:var(--muted)">${esc(keyLevel(h))}</td></tr>`).join("");
   $("#empty").hidden=filtered.length>0;
   tb.querySelectorAll("tr").forEach(tr=>tr.addEventListener("click",()=>selectHit(tr.dataset.id)));
@@ -390,6 +412,7 @@ function bindTools(){
 }
 // 標記分層：優先看 role（掃描器給的角色欄位），沒有 role 的舊產物退回 color 推斷
 const ROLE_LAYER={contraction:"box",box:"box",base:"box",tight_range:"box",
+                  pullback:"box",wave_leg:"struct",pullback_low:"struct",
                   feet_line:"struct",tops_line:"struct",neckline:"struct",
                   foot_point:"struct",top_point:"struct",shoulder:"struct",
                   fib:"fib",support:"sr",resist:"sr",stop:"stop",target:"stop",trigger:"trigger"};
@@ -697,6 +720,15 @@ function renderDetail(h,volStats){
   if(det.handle_depth_pct!=null)kv.push(["柄深",det.handle_depth_pct+"%"]);
   if(det.intraday_30m_status)kv.push(["30m確認",det.intraday_30m_status+(det.intraday_30m_signal_time?" @ "+det.intraday_30m_signal_time:"")]);
   if(det.risk_flags)kv.push(["風險旗標",det.risk_flags]);
+  if(h.momentum){
+    const m=h.momentum;
+    kv.push(["動量排名",`${m.rank_pct??""}${m.momentum_category?"（"+m.momentum_category+"）":""}`]);
+    if(m.r20!=null)kv.push(["20R/60R/120R",`${m.r20} / ${m.r60} / ${m.r120}`]);
+    if(m.rel120!=null)kv.push(["對 SPY 120 日超額",m.rel120+"%"]);
+  }
+  if(det.wave_no!=null)kv.push(["波段序（上限 "+(det.wave_max??"")+"）",`${det.wave_no}｜波段高 ${(det.wave_high??"")} @ ${det.wave_high_date??""}`]);
+  if(det.retrace_ratio!=null)kv.push(["回調回撤比",`${det.retrace_ratio}（帶 ${(det.fib_band||[]).join("-")}）｜深度 ${det.pullback_depth_pct??""}%｜縮量 ${det.vol_ratio??""}×`]);
+  if(l.trigger!=null&&h.scanner==="momentum")kv.push(["觸發/止損/目標",`${l.trigger} / ${l.stop} / ${l.target}（風報 ${det.risk_reward??""}）`]);
   const vcpLabel = det.feature_label;
   const vs=(volStats||[]);
   const volTbl=vs.length?`<div class="sub2"><b>箱體／整理段量能</b>

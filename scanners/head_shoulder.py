@@ -2406,11 +2406,29 @@ def scan_symbol(symbol, df, cfg):
     if len(work) < MIN_BARS:
         return []
 
+    # ---- 第八輪步驟 1（wave_limit）：超過第二個上漲波段不做（雙頂/雙底的回調買點同一條）----
+    _wg = {}
+    if rules.get('wave_limit'):
+        from core import momentum_lib as _ml
+        # 做多數上漲波段、做空數下跌波段（方向要分開，否則下跌趨勢裡的空頭信號會被上漲波段數誤擋）
+        _wg = {'long': _ml.wave_gate(symbol, work, cfg, direction='long'),
+               'short': _ml.wave_gate(symbol, work, cfg, direction='short')}
+
     hits = []
     long_r = scan_long(symbol, work, fix_missing, rules, cfg)
+    if long_r and _wg:
+        _g = _wg['long']
+        long_r['wave_gate'] = _g
+        if not _g['ok']:
+            long_r = None
     if long_r:
         hits.append(_to_hit(symbol, long_r, work, chip_box, rules))
     short_r = scan_short(symbol, work, fix_missing, rules, cfg)
+    if short_r and _wg:
+        _g2 = _wg['short']
+        short_r['wave_gate'] = _g2
+        if not _g2['ok']:
+            short_r = None
     if short_r:
         hits.append(_to_hit(symbol, short_r, work, chip_box, rules))
 

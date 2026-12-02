@@ -26,7 +26,7 @@ const BASE = process.argv[2] || "http://127.0.0.1:8765/index.html";
   const out = []; const check = (n, c) => out.push([n, !!c]);
 
   check(`表格渲染全數 ${nHits} 筆`, rows().length === nHits);
-  check("四大引擎過濾組存在", doc.querySelectorAll("#filterGroups input[data-sc]:not([data-pat])").length === 4);
+  check("各引擎過濾組存在（五個也要全有）", doc.querySelectorAll("#filterGroups input[data-sc]:not([data-pat])").length === 4);
 
   // 圖層預設值檢查（使用者指定：預設只有 形態框 / 雙頂雙底線 / 買賣點 開）
   const lay = {};
@@ -72,6 +72,42 @@ const BASE = process.argv[2] || "http://127.0.0.1:8765/index.html";
     await new Promise(r => setTimeout(r, 400));
     check("收縮次數篩選生效", n3 <= nHits && rows().length === nHits);
   }
+  // ---- 第八輪（2026-12-02）：動量層（排名欄＋篩選）與第 5 引擎 ----
+  check("有動量排名篩選", !!doc.getElementById("minRank"));
+  check("表格有動量欄", /動量/.test(doc.querySelector("thead").textContent));
+  const withMom = res.hits.filter(h => h.momentum && h.momentum.rank_pct != null);
+  const badRank = res.hits.filter(h => h.momentum && h.momentum.rank_pct != null &&
+      !(Number(h.momentum.rank_pct) >= 0 && Number(h.momentum.rank_pct) <= 100)).length;
+  check(`動量排名值域正確（帶排名 ${withMom.length} 筆、越界 ${badRank} 筆）`, badRank === 0);
+  const mr = doc.getElementById("minRank");
+  if (mr) {
+    mr.value = "60"; mr.dispatchEvent(new w.Event("change", { bubbles: true }));
+    await new Promise(r => setTimeout(r, 400));
+    const nRank = rows().length;
+    const want = res.hits.filter(h => h.momentum && h.momentum.rank_pct != null &&
+        Number(h.momentum.rank_pct) >= 60).length;
+    check(`動量排名≥60 過濾生效（榜上 ${nHits} 筆、应有 ${want} 筆、實際 ${nRank} 列）`,
+          nRank === want);
+    mr.value = "0"; mr.dispatchEvent(new w.Event("change", { bubbles: true }));
+    await new Promise(r => setTimeout(r, 400));
+    check("動量篩選還原後列數恢復", rows().length === nHits);
+  }
+  const momHits = res.hits.filter(h => h.scanner === "momentum");
+  const badMom = momHits.filter(h => {
+    const d = h.detail || {};
+    return !(Number(d.wave_no) >= 1 && Number(d.wave_no) <= Number(d.wave_max)) ||
+           !(Number(d.stop) < Number(d.trigger) && Number(d.trigger) < Number(d.target)) ||
+           !Array.isArray(h.marks) || !h.marks.some(m => m.type === "rect" && m.role === "pullback") ||
+           !h.marks.some(m => m.type === "path" && m.role === "wave_leg");
+  }).length;
+  check(`動量引擎上榜筆數合規（${momHits.length} 筆，違規 ${badMom}）`, badMom === 0);
+  // 波段閘門（第八輪步驟 1）：回調買賣點类引擎的每筆都要帶 wave_gate 且沒有超過上限
+  const gated = res.hits.filter(h => (h.scanner === "pullback" || h.scanner === "head_shoulder") &&
+      (h.detail || {}).wave_gate);
+  const badGate = gated.filter(h => Number(h.detail.wave_gate.wave_no) > Number(h.detail.wave_gate.max)).length;
+  check(`波段閘門上榜即合規（帶 wave_gate ${gated.length} 筆、超段 ${badGate} 筆）`,
+        gated.length > 0 && badGate === 0);
+
   const cf = doc.getElementById("minConf");
   if (cf) {
     check("共振次數的單位是「種」不是「線」",

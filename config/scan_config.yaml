@@ -84,6 +84,13 @@ scanners:
     # legacy: true                # 原倉逐欄一致路徑（tests/verify_fake_breakout.py 用）
   pullback:
     enabled: true
+    # ---- 第八輪步驟 1（2026-12-02 使用者）：超過第二個波段不做 ----
+    #   做多只准在第 1、2 個「上漲波段」裡找回調；做空只准在第 1、2 個「下跌波段」裡找回抽。
+    #   波段用 ATR14 折線數（core.momentum_lib.wave_position）：翻轉幅度 ≥ wave_atr_mult×ATR14 才算一段，
+    #   再從信號端往前回溯「同向極值一路創新高＋反向極值一路抬高」的鏈，鏈長＝第幾個波段。
+    max_advance_waves: 2
+    wave_atr_mult: 1.5
+    wave_lookback_bars: 120
     pool: universe_b        # data-share(cybergpxsee) 池
     period: 24mo
     adjust: null
@@ -132,6 +139,13 @@ scanners:
     #   對原倉逐欄比對的 legacy 路徑由 RULES_LEGACY 釘回 0.03 ＋ 分級表設空，不受本輪影響。
   head_shoulder:
     enabled: true
+    # ---- 第八輪步驟 1（2026-12-02 使用者）：超過第二個波段不做 ----
+    #   做多只准在第 1、2 個「上漲波段」裡找回調；做空只准在第 1、2 個「下跌波段」裡找回抽。
+    #   波段用 ATR14 折線數（core.momentum_lib.wave_position）：翻轉幅度 ≥ wave_atr_mult×ATR14 才算一段，
+    #   再從信號端往前回溯「同向極值一路創新高＋反向極值一路抬高」的鏈，鏈長＝第幾個波段。
+    max_advance_waves: 2
+    wave_atr_mult: 1.5
+    wave_lookback_bars: 120
     pool: universe_b
     period: 8mo
     adjust: null
@@ -174,3 +188,43 @@ scanners:
     fib_direct_early_slack: 20.0        # 信號日偏好：第一次到達位置就要出信號；更晚的那根要分數高出這個值才准搶走
 
     # legacy: true                # tests/verify_head_shoulder.py 用
+
+  # ================= 第 5 引擎：動量回調買點（步驟 3）=================
+  #   口徑來自 momentum-scanner-main/scripts/momentum_rank_scanner.py（REL20/60/120、SMA200 斜率、
+  #   High120/VWAP120、cat1-cat4）＋使用者兩條硬規則（買點要是回調、超過第二個波段不做）。
+  #   20R/60R/120R/Rank 的百分位在 combine 算（橫截面排名要全池）；這裡的 rank_min 只對榜單再過濾。
+  momentum:
+    enabled: true
+    pool: universe_b
+    period: 2y
+    adjust: null
+    trend_sma: 200                # 【課】收盤要在 SMA200 之上
+    slope_bars: 20                # 【課】SMA200 斜率＝最近 20 根 SMA200 的線性回歸
+    slope_min: 0.0                # 【課】斜率要朝上
+    wave_lookback: 120            # 【課】對齊原掃描器的 High120/VWAP120 窗口
+    wave_atr_mult: 1.5            # 【未】折線翻轉門檻（太小會把雜訊算成一段）
+    max_advance_waves: 2          # 【課】使用者：超過第二個波段不做
+    near_high_max_pct: 20.0       # 【未】收盤距 120 日高點 ≤20%（實測 12% 太緊：415 檔×18 個 as-of 0 筆）
+    pullback_depth_min: 3.0       # 【未】淺過 3% 不算回調
+    pullback_depth_max: 25.0      # 【未】深過 25% 已是反轉
+    pullback_min_bars: 3          # 【未】回調至少 3 根
+    pullback_max_bars: 40         # 【未】回調最多 40 根
+    fib_lo: 0.382
+    fib_hi: 0.618                 # 【課】回調帶 0.382-0.618
+    fib_tol_pct: 2.0              # 【未】帶的上下容忍
+    hold_wave_low: true           # 【課】跌破波段起點＝結構破壞，不算回調
+    vol_shrink_max: 0.95          # 【未】回調期均額 ≤ 上漲期均額 ×0.95（縮量回調；0.85 會再殺掉一半）
+    stop_atr_mult: 0.5            # 【未】止損＝回調低 -0.5×ATR14
+    target_fib_ext: 0.618         # 【課】目標＝波段高 +0.618×波段高
+    rr_min: 1.0                   # 【未】風報低於 1.0 不做。敏感度（415 檔樣本 × 18 個 as-of）：
+                                  #   1.5 → 0 筆｜1.2 → 14 筆｜1.0 → 見 combine 重放實際產出
+    rank_min: 0                   # 【課】0＝榜單不靠排名過濾（排名給看板/篩選用）
+
+# ---------------- 動量基準（步驟 2）----------------
+#   REL20/60/120 要跟基準比；原掃描器用 SPY。抓數順序：當日快取 → yfinance → Nasdaq 公開 JSON（免 key）。
+#   抓不到時動量引擎照跑（REL 欄為 None），不會拖垮整輪掃描。
+benchmark:
+  enabled: true
+  symbol: SPY
+  period: 2y
+  cache_dir: data/cache/benchmark
