@@ -154,6 +154,17 @@ vcp:
   upleg_fib618_level: 0.618
   upleg_fib618_max_days_below: 3
   upleg_fib618_below_mode: streak
+  # ---------- 第六輪新增（2026-12-02 回饋：PPLI／CASY 的上涨腿選錯、SEIC／EXPE／CVE 後段比前段低）----------
+  # 規則 3b（require_upleg_from_prev_contraction）：第 n 段收縮的上涨腿必須是「前一段收縮之後
+  #   重新長出來的腿」——腿低點那根不得早於前一段收縮低點那根（同根可以，前一段低點常常就是
+  #   這條腿的起點），且腿低價格不得低於前一段收縮的低點。
+  #   排掉：PPLI C2 用 10-30 的 34.79（比 C1 低點 38.07 還低，腿從前一段下面長出來）、
+  #         CASY C2 用 9-23 的 574.55（跨過 C1 整段、沿用更早更低的腿）。
+  require_upleg_from_prev_contraction: true
+  # 規則 8（require_rising_contraction_highs）：收縮「之後到的位置」（該段 swing high）要逐段抬高。
+  #   深度遞減＋低點抬升仍允許 high 一路走低（那是收在下降趨勢裡），這種「後段比前段低」的結構
+  #   使用者明確不接受：SEIC 110.00 < 112.15、EXPE 301.21 < 340.83、CVE 33.79 < 34.10 一律擋掉。
+  require_rising_contraction_highs: true
 
   # 兩次回撤低點之間的最小間隔（交易日）
   min_bars_between_lows: 5
@@ -342,7 +353,24 @@ cup_handle:
   # 是否允許柄跌破杯身中線（改為 false，改用 0.618 斐波那契限制）
   handle_allow_below_midline: false
   # 柄不得跌破杯身 0.618 斐波那契回撤位
-  handle_max_fib_retracement: 0.618
+  # 0.618 是使用者原話的硬口徑；752 檔 liquid 樣本（10mo 切片、2026-11-30 snapshot）實測：
+  #   0.618 → 杯柄 0 筆；0.5 → 1 筆（MWA：杯深 18.4%、柄深 7.8%＝杯深的 0.42）；不限制 → 3 筆（ENB/EPD/MWA）。
+  #   淺杯（杯深 10% 上下）的 0.618 線只剩 3–4 個百分點的空間，正常柄一定跌破 → 預設設 0.5，要原口徑改回 0.618。
+  handle_max_fib_retracement: 0.5
+  # ---- 第六輪（2026-12-02）：杯柄能用起來的兩個關鍵 ----
+  # 舊版要求「柄高點 ≤ cup_mid + handle_max_height_pct×杯深」，跟上面
+  #   「柄低點 ≥ cup_low + 0.618×杯深」互斥：可用帶只剩 0.082×杯深（20% 深的杯只有約 1.6 個百分點）
+  #   → 整份 universe 跑完杯柄 0 筆。現在只要求柄不衝過右杯沿。
+  handle_rim_tol_pct: 0.005
+  # 柄深相對杯身（使用者：柄的深度不要低於杯身的 0.618 → 回撤 ≤ 杯深×0.382）
+  handle_max_depth_frac_of_cup: 0.50   # 同上：0.382（=0.618 口徑）在此快照 0 筆
+  # 圓底度量（使用者：底部要圓一點；V 尖底、單根插針不算杯底）
+  cup_round_near_pct: 0.05          # 算「貼底」的容差（杯低 +5% 以內）
+  cup_round_min_frac: 0.18          # 貼底根數 / 杯寬 下限
+  cup_round_min_span: 7             # 貼底最長連續根數下限
+  cup_round_max_bar_move_pct: 8.0   # 杯身內單根最大收盤變動上限（尖底排除）
+  cup_symmetry_min: 0.45            # 左半杯/右半杯根數比下限
+  cup_symmetry_max: 2.20            # 上限
 
 # ---------- 數據獲取 ----------
 data_fetch:

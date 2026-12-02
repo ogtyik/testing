@@ -101,6 +101,11 @@ SUPPORT_COUNT_MIN = 1
 #     fib_direct_touch_pct / fib_direct_chip_below_max_pct
 FIB_DIRECT_TOUCH_PCT = 2.0
 FIB_DIRECT_CHIP_BELOW_MAX_PCT = 8.0
+# 「到達 0.618」在回調方向上允許多深：0.786 = 從 0.618 一路到 0.786 回撤位都算回到位
+#   （CRUS 2026-11-20 低點比 0.618 再深 2.3%，用 ±2% 的對稱帶會漏掉，信號拖到 11-25）
+FIB_DIRECT_DEEP_RATIO = 0.786
+# 信號日偏好：回調第一次到達位置就出信號；後到的那一根要「明顯更好」（超過這個分差）才准搶走
+FIB_DIRECT_EARLY_SLACK = 20.0
 
 # ---- 兩腳配對 / 形態失效參數（2026-12-01；與 fake_breakout / pullback 共用語意，
 #      參數與判據實作在 scanners/fake_breakout.py，這裡只引用）----
@@ -366,6 +371,14 @@ def _recent_asc_break_from_anchors(df, confirm_idx, anchors, min_gap=3, overshoo
 
 def _fd_touch_pct(cfg) -> float:
     return float((cfg or {}).get('fib_direct_touch_pct', FIB_DIRECT_TOUCH_PCT))
+
+
+def _fd_deep_ratio(cfg) -> float:
+    return float((cfg or {}).get('fib_direct_deep_ratio', FIB_DIRECT_DEEP_RATIO))
+
+
+def _fd_early_slack(cfg) -> float:
+    return float((cfg or {}).get('fib_direct_early_slack', FIB_DIRECT_EARLY_SLACK))
 
 
 def _fd_chip_pct(cfg) -> float:
@@ -649,7 +662,9 @@ def build_long_pullback_after_double_top(symbol, df, top1_idx, top2_idx, valley_
         direct_signal = False
         if (rules if rules is not None else resolve_rules(cfg)).get('fib_direct_signal'):
             _tol = _fd_touch_pct(cfg) / 100.0
-            _near = fib618 * (1.0 - _tol) <= low <= fib618 * (1.0 + _tol)
+            # 回調方向＝往下：允许比 0.618 更深，最深到 fib_direct_deep_ratio 回撤位
+            _deep = fib618 - (_fd_deep_ratio(cfg) - 0.618) * abs(fib50 - fib618) / 0.118
+            _near = _deep <= low <= fib618 * (1.0 + _tol)
             direct_signal = bool(_near and (touch_chip or chip_below_left))
         if not (in_fib_zone or direct_signal):
             continue
@@ -812,7 +827,13 @@ def build_long_pullback_after_double_top(symbol, df, top1_idx, top2_idx, valley_
             'fallback_mode': 'double_top_right_side_pullback',
         }
         pullback_candidates.append({'idx': k, 'price_level': low})
-        if best is None or candidate['score'] > best['score'] or (math.isclose(candidate['score'], best['score']) and candidate['_sort_pullback'] > best['_sort_pullback']):
+        _early = (rules if rules is not None else resolve_rules(cfg)).get('fib_direct_signal')
+        if (best is None
+                or candidate['score'] > best['score'] + (_fd_early_slack(cfg) if _early else 0.0)
+                or (_early and candidate['score'] >= best['score'] - FIB_DIRECT_EARLY_SLACK
+                    and candidate['_sort_pullback'] < best['_sort_pullback'])
+                or (math.isclose(candidate['score'], best['score'])
+                    and candidate['_sort_pullback'] > best['_sort_pullback'])):
             best = candidate
             best['_hs_idx'] = ctx
 
@@ -890,7 +911,9 @@ def build_short_right_shoulder_after_double_bottom(symbol, df, low1_idx, low2_id
         direct_signal = False
         if (rules if rules is not None else resolve_rules(cfg)).get('fib_direct_signal'):
             _tol = _fd_touch_pct(cfg) / 100.0
-            _near = fib618 * (1.0 - _tol) <= high <= fib618 * (1.0 + _tol)
+            # 回抽方向＝往上：允许比 0.618 更高，最高到 fib_direct_deep_ratio 回撤位
+            _deep = fib618 + (_fd_deep_ratio(cfg) - 0.618) * abs(fib50 - fib618) / 0.118
+            _near = fib618 * (1.0 - _tol) <= high <= _deep
             direct_signal = bool(_near and (touch_chip or chip_above_right))
         if not (in_fib_zone or direct_signal):
             continue
@@ -1057,7 +1080,13 @@ def build_short_right_shoulder_after_double_bottom(symbol, df, low1_idx, low2_id
             'fallback_mode': 'double_bottom_right_shoulder',
         }
         pullback_candidates.append({'idx': k, 'price_level': high})
-        if best is None or candidate['score'] > best['score'] or (math.isclose(candidate['score'], best['score']) and candidate['_sort_pullback'] > best['_sort_pullback']):
+        _early = (rules if rules is not None else resolve_rules(cfg)).get('fib_direct_signal')
+        if (best is None
+                or candidate['score'] > best['score'] + (_fd_early_slack(cfg) if _early else 0.0)
+                or (_early and candidate['score'] >= best['score'] - FIB_DIRECT_EARLY_SLACK
+                    and candidate['_sort_pullback'] < best['_sort_pullback'])
+                or (math.isclose(candidate['score'], best['score'])
+                    and candidate['_sort_pullback'] > best['_sort_pullback'])):
             best = candidate
             best['_hs_idx'] = ctx
 
@@ -1302,6 +1331,7 @@ def scan_long(symbol, df, fix_missing_long_span_bonus=False, rules: dict | None 
         fd_touch_pct = float((cfg or {}).get('fib_direct_touch_pct', FIB_DIRECT_TOUCH_PCT))
         fd_chip_below_pct = float((cfg or {}).get('fib_direct_chip_below_max_pct',
                                                   FIB_DIRECT_CHIP_BELOW_MAX_PCT))
+        fd_deep_ratio = float((cfg or {}).get('fib_direct_deep_ratio', FIB_DIRECT_DEEP_RATIO))
 
         post_confirm_high = breakout_leg_high
         for k in range(confirm_idx + 2, len(df) - 1):
@@ -1339,7 +1369,8 @@ def scan_long(symbol, df, fix_missing_long_span_bonus=False, rules: dict | None 
             #      沒有這些支撐的，仍走原本「0.5–0.618 帶＋收回」的舊門檻。----
             direct_signal = False
             if rules.get('fib_direct_signal'):
-                _near = fib618 * (1.0 - fd_touch_pct / 100.0) <= low <= fib618 * (1.0 + fd_touch_pct / 100.0)
+                _deep = fib618 - (fd_deep_ratio - 0.618) * abs(fib50 - fib618) / 0.118
+                _near = _deep <= low <= fib618 * (1.0 + fd_touch_pct / 100.0)
                 direct_signal = bool(_near and (touch_chip or chip_below_left or touch_support_line))
             if not direct_signal:
                 if not in_fib_zone and not fib_reclaimed:
@@ -1432,7 +1463,11 @@ def scan_long(symbol, df, fix_missing_long_span_bonus=False, rules: dict | None 
             pullback_candidates.append({'idx': k, 'price_level': low})
             qualifying_pullbacks_all.append({'idx': k, 'price_level': low})
 
-            if bonus > best_score or (math.isclose(bonus, best_score) and (best_pullback_idx is None or k > best_pullback_idx)):
+            if (bonus > best_score + (float((cfg or {}).get('fib_direct_early_slack', FIB_DIRECT_EARLY_SLACK)) if rules.get('fib_direct_signal') else 0.0)
+                    or best_pullback_idx is None
+                    or (rules.get('fib_direct_signal') and bonus >= best_score - FIB_DIRECT_EARLY_SLACK
+                        and k < best_pullback_idx)
+                    or (math.isclose(bonus, best_score) and k > best_pullback_idx)):
                 best_score = bonus
                 best_pullback_idx = k
                 best_entry = entry_price
@@ -1501,7 +1536,8 @@ def scan_long(symbol, df, fix_missing_long_span_bonus=False, rules: dict | None 
 
         recent_windows = build_recent_windows(df, pullback_candidates, bullish=True, max_windows=3, max_gap_days=3)
         recent_windows = filter_recent_windows_by_direction(df, recent_windows, bullish=True, days=20, min_pct=1.0)
-        if recent_windows:
+        # 規則 9 開著時不要把信號日改指向「最近那一段」——使用者要的是第一次到達位置的那根
+        if recent_windows and not rules.get('fib_direct_signal'):
             filtered_pullback = date_to_index(df, recent_windows[-1]['representative_date'])
             if filtered_pullback is not None:
                 best_pullback_idx = filtered_pullback
@@ -1809,6 +1845,7 @@ def scan_short(symbol, df, fix_missing_long_span_bonus=False, rules: dict | None
         fd_touch_pct = float((cfg or {}).get('fib_direct_touch_pct', FIB_DIRECT_TOUCH_PCT))
         fd_chip_below_pct = float((cfg or {}).get('fib_direct_chip_below_max_pct',
                                                   FIB_DIRECT_CHIP_BELOW_MAX_PCT))
+        fd_deep_ratio = float((cfg or {}).get('fib_direct_deep_ratio', FIB_DIRECT_DEEP_RATIO))
 
         post_confirm_low = breakout_leg_low
         for k in range(confirm_idx + 2, len(df) - 1):
@@ -1845,7 +1882,8 @@ def scan_short(symbol, df, fix_missing_long_span_bonus=False, rules: dict | None
             #      （右邊或右上方）或到達阻力線 → 直接出信號，不要求 1–5 日內重新轉弱。----
             direct_signal = False
             if rules.get('fib_direct_signal'):
-                _near = fib618 * (1.0 - fd_touch_pct / 100.0) <= high <= fib618 * (1.0 + fd_touch_pct / 100.0)
+                _deep = fib618 + (fd_deep_ratio - 0.618) * abs(fib50 - fib618) / 0.118
+                _near = fib618 * (1.0 - fd_touch_pct / 100.0) <= high <= _deep
                 direct_signal = bool(_near and (touch_chip or chip_above_right or touch_resistance_line))
             if not direct_signal:
                 if not in_fib_zone and not fib_reclaimed:
@@ -1938,7 +1976,11 @@ def scan_short(symbol, df, fix_missing_long_span_bonus=False, rules: dict | None
             pullback_candidates.append({'idx': k, 'price_level': high})
             qualifying_pullbacks_all.append({'idx': k, 'price_level': high})
 
-            if bonus > best_score or (math.isclose(bonus, best_score) and (best_pullback_idx is None or k > best_pullback_idx)):
+            if (bonus > best_score + (float((cfg or {}).get('fib_direct_early_slack', FIB_DIRECT_EARLY_SLACK)) if rules.get('fib_direct_signal') else 0.0)
+                    or best_pullback_idx is None
+                    or (rules.get('fib_direct_signal') and bonus >= best_score - FIB_DIRECT_EARLY_SLACK
+                        and k < best_pullback_idx)
+                    or (math.isclose(bonus, best_score) and k > best_pullback_idx)):
                 best_score = bonus
                 best_pullback_idx = k
                 best_entry = entry_price
@@ -2007,7 +2049,7 @@ def scan_short(symbol, df, fix_missing_long_span_bonus=False, rules: dict | None
 
         recent_windows = build_recent_windows(df, pullback_candidates, bullish=False, max_windows=3, max_gap_days=3)
         recent_windows = filter_recent_windows_by_direction(df, recent_windows, bullish=False, days=20, min_pct=1.0)
-        if recent_windows:
+        if recent_windows and not rules.get('fib_direct_signal'):
             filtered_pullback = date_to_index(df, recent_windows[-1]['representative_date'])
             if filtered_pullback is not None:
                 best_pullback_idx = filtered_pullback

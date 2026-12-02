@@ -168,4 +168,9 @@ scanners:
     fib_direct_signal: true
     fib_direct_touch_pct: 2.0
     fib_direct_chip_below_max_pct: 8.0
+    fib_direct_deep_ratio: 0.786      # 「回調到 0.618 附近」在回調方向上允許多深：0.618→0.786 都算到位
+                                        #   （CRUS 2026-11-20 比 0.618 再深 2.3%，±2% 對稱帶會漏掉，
+                                        #     信號拖到 11-25、進場拖到 11-27）
+    fib_direct_early_slack: 20.0        # 信號日偏好：第一次到達位置就要出信號；更晚的那根要分數高出這個值才准搶走
+
     # legacy: true                # tests/verify_head_shoulder.py 用

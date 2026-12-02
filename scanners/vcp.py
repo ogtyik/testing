@@ -216,6 +216,12 @@ REQUIRE_UPLEG_FIB618_HELD = str(_vcp.get("require_upleg_fib618_held", True)).low
 UPLEG_FIB618_LEVEL = get_env_float("HERMES_VCP_UPLEG_FIB618_LEVEL", _vcp.get("upleg_fib618_level", 0.618))
 UPLEG_FIB618_MAX_DAYS_BELOW = get_env_int("HERMES_VCP_UPLEG_FIB618_MAX_DAYS_BELOW", _vcp.get("upleg_fib618_max_days_below", 3))
 UPLEG_FIB618_BELOW_MODE = str(_vcp.get("upleg_fib618_below_mode", "streak")).strip().lower()
+# 規則 3 加嚴＋規則 8（使用者 2026-12-02 回饋：PPLI／CASY 的上漲腿選錯、SEIC／EXPE／CVE 後段比前段低）
+# 規則 3b：第 n 段的上漲腿起點不得早於第 n-1 段收縮低點那根，且腿低不得低於該低點
+#   （腿必須是「前一段收縮之後重新長出來的腿」，不能沿用更早、位置更低的腿）
+REQUIRE_UPLEG_FROM_PREV_CONTRACTION = str(_vcp.get("require_upleg_from_prev_contraction", True)).lower() not in ("false", "0", "no")
+# 規則 8：收縮「之後到的位置」（該段 swing high）要逐段抬高，不接受 high 一路走低的下跌／震盪結構
+REQUIRE_RISING_CONTRACTION_HIGHS = str(_vcp.get("require_rising_contraction_highs", True)).lower() not in ("false", "0", "no")
 
 # ---- 第三輪（JLAW 03-patterns 明文數字落地）----
 # ①形態年齡：【課】03-patterns.md:43（5–15 週）→ pattern_min_bars/pattern_max_bars
@@ -283,6 +289,9 @@ CONTRACTION_RULES = {
     "fib618_level": UPLEG_FIB618_LEVEL,
     "fib618_max_days_below": UPLEG_FIB618_MAX_DAYS_BELOW,
     "fib618_below_mode": UPLEG_FIB618_BELOW_MODE,
+    # ---- 第六輪（2026-12-02 回饋）：上升腿必須接在前一段收縮之後；收縮後的位置逐段抬高 ----
+    "upleg_from_prev": REQUIRE_UPLEG_FROM_PREV_CONTRACTION,
+    "rising_highs": REQUIRE_RISING_CONTRACTION_HIGHS,
     # ---- 第三輪：把原先寫死在模組常數裡的放寬值也放進 rules，方便逐條開關做敏感度 ----
     "min_drawdown": MIN_DRAWDOWN, "max_drawdown": MAX_DRAWDOWN,
     # 第四輪：回撤下限依段序分級（空列表 = 不分級，全部段用 min_drawdown）
@@ -324,6 +333,7 @@ RULES_LEGACY = {
     "final_base_min_bars": FINAL_BASE_MIN_BARS,
     "final_base_max_bars": FINAL_BASE_MAX_BARS,
     "rising_lows": False, "fib618_held": False,
+    "upleg_from_prev": False, "rising_highs": False,
     "fib618_level": UPLEG_FIB618_LEVEL,
     "fib618_max_days_below": UPLEG_FIB618_MAX_DAYS_BELOW,
     "fib618_below_mode": UPLEG_FIB618_BELOW_MODE,
@@ -457,6 +467,22 @@ HANDLE_DEPTH_MAX = get_env_float("HERMES_VCP_HANDLE_DEPTH_MAX", _cup.get("handle
 HANDLE_MAX_HEIGHT_PCT = get_env_float("HERMES_VCP_HANDLE_MAX_HEIGHT_PCT", _cup.get("handle_max_height_pct", 0.10))
 HANDLE_ALLOW_BELOW_MIDLINE = get_env_float("HERMES_VCP_HANDLE_ALLOW_BELOW_MIDLINE", _cup.get("handle_allow_below_midline", False))
 HANDLE_MAX_FIB_RETRACEMENT = get_env_float("HERMES_VCP_HANDLE_MAX_FIB_RETRACEMENT", _cup.get("handle_max_fib_retracement", 0.618))
+# ---- 杯柄第六輪（2026-12-02 使用者要求：柄不得低於杯身 0.618、杯底要圓）----
+HANDLE_RIM_TOL_PCT = get_env_float("HERMES_VCP_HANDLE_RIM_TOL_PCT", _cup.get("handle_rim_tol_pct", 0.005))
+HANDLE_MAX_DEPTH_FRAC_OF_CUP = get_env_float("HERMES_VCP_HANDLE_MAX_DEPTH_FRAC_OF_CUP",
+                                             _cup.get("handle_max_depth_frac_of_cup", 0.382))
+CUP_ROUND_NEAR_PCT = get_env_float("HERMES_VCP_CUP_ROUND_NEAR_PCT", _cup.get("cup_round_near_pct", 0.05))
+CUP_ROUND_MIN_FRAC = get_env_float("HERMES_VCP_CUP_ROUND_MIN_FRAC", _cup.get("cup_round_min_frac", 0.22))
+CUP_ROUND_MIN_SPAN = get_env_int("HERMES_VCP_CUP_ROUND_MIN_SPAN", _cup.get("cup_round_min_span", 8))
+CUP_ROUND_MAX_BAR_MOVE_PCT = get_env_float("HERMES_VCP_CUP_ROUND_MAX_BAR_MOVE_PCT",
+                                           _cup.get("cup_round_max_bar_move_pct", 7.0))
+CUP_SYMMETRY_MIN = get_env_float("HERMES_VCP_CUP_SYMMETRY_MIN", _cup.get("cup_symmetry_min", 0.55))
+CUP_SYMMETRY_MAX = get_env_float("HERMES_VCP_CUP_SYMMETRY_MAX", _cup.get("cup_symmetry_max", 1.80))
+# 杯寬上限與「右杯沿必須夠新」的窗口
+CUP_MAX_BARS = get_env_int("HERMES_VCP_CUP_MAX_BARS", _cup.get("cup_max_bars", 150))
+CUP_RIM_RECENT_BARS = get_env_int("HERMES_VCP_CUP_RIM_RECENT_BARS", _cup.get("cup_rim_recent_bars", 45))
+
+
 
 STAGE1_PERIOD = os.environ.get('HERMES_VCP_STAGE1_PERIOD', _data_fetch.get("stage1_period", "20d"))
 STAGE2_PERIOD = os.environ.get('HERMES_VCP_STAGE2_PERIOD', _data_fetch.get("stage2_period", "10mo"))
@@ -628,7 +654,8 @@ def _group_pullbacks_by_swing_high(cands: list) -> list:
 
 
 def _find_upleg(df: pd.DataFrame, g_hi: int, h_price: float, low_positions: list,
-                atr_series, rules: dict) -> dict | None:
+                atr_series, rules: dict, prev_low_pos: int | None = None,
+                prev_low_price: float | None = None) -> dict | None:
     """規則 3：找該段收縮「之前的上漲段」（swing low → 該段的 swing high）。
 
     候選上腿低點 = 全 frame 的局部低點（local_extrema，window=SWING_WINDOW）。
@@ -661,6 +688,15 @@ def _find_upleg(df: pd.DataFrame, g_hi: int, h_price: float, low_positions: list
             continue
         if j > g_hi - min_bars:
             break
+        # ---- 規則 3b（upleg_from_prev）：腿必須是「前一段收縮之後」重新長出來的腿 ----
+        #      起點不得早於前一段收縮低點那根（同根可以：前一段低點就是這條腿的起點），
+        #      且腿低不得低於前一段收縮低點 → 排除 PPLI 那种腿低 34.79 < 前段低點 38.07、
+        #      CASY 那种跨過前一段整段、沿用更早更低腿的配對。
+        if rules.get('upleg_from_prev') and prev_low_pos is not None:
+            if j < int(prev_low_pos):
+                continue
+            if prev_low_price is not None and float(lows[j]) < float(prev_low_price) - 1e-9:
+                continue
         l_price = float(lows[j])
         if l_price <= 0 or l_price >= h_price:
             continue
@@ -922,6 +958,12 @@ def _contraction_pair_ok(prev: dict, cur: dict, rules: dict, symbol: str = '', s
         if not ok:
             return False, reason
 
+    # ---- 規則 8（rising_highs）：收縮「之後到的位置」（該段 swing high）也要逐段抬高 ----
+    if rules.get('rising_highs') and cur['high_price'] <= prev['high_price'] + 1e-9:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: contraction fail high_not_rising (prev_high={prev['high_price']:.2f}, cur_high={cur['high_price']:.2f})")
+        return False, 'high_not_rising'
+
     # ---- 規則 6（rising_lows）：收縮後的位置要一層比一層高（嚴格高於前段低點）----
     if rules.get('rising_lows') and cur['low_price'] <= prev['low_price'] + 1e-9:
         if stderr_path:
@@ -1122,7 +1164,10 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
         # ---- 規則 3：該段的 swing high 之前必須有合格的上漲腿，否則這段的收縮不成立 ----
         upleg = None
         if rules.get('upleg'):
-            upleg = _find_upleg(df, recent_offset + hi, h_price, upleg_low_positions, upleg_atr, rules)
+            _pc = pullbacks[-1] if pullbacks else None      # 時間上紧邻的前一段收縮（候補層口徑）
+            upleg = _find_upleg(df, recent_offset + hi, h_price, upleg_low_positions, upleg_atr, rules,
+                                prev_low_pos=(recent_offset + int(_pc['low_idx']) if _pc else None),
+                                prev_low_price=(float(_pc['low_price']) if _pc else None))
             if upleg is None:
                 if stderr_path:
                     append_log(stderr_path, f"DEBUG_VCP {symbol}: pullback no_upleg (high_idx={hi}, high_price={h_price:.2f}, min_gain_pct={float(rules.get('upleg_min_gain_pct', UPLEG_MIN_GAIN_PCT)):.1f}, min_atr_mult={float(rules.get('upleg_min_atr_multiple', UPLEG_MIN_ATR_MULTIPLE)):.2f})")
@@ -1416,6 +1461,8 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
         'fib618': (dict(p['fib618_check']) if p.get('fib618_check') else None),
         # 規則 6：該段低點相對前段低點的抬升 %（第一段為 None）
         'low_rise_pct': (None if i == 0 else round((float(p['low_price']) / float(best[i - 1]['low_price']) - 1.0) * 100.0, 2)),
+        # 規則 8：該段 swing high 相對前段 swing high 的抬升%
+        'high_rise_pct': (None if i == 0 else round((float(p['high_price']) / float(best[i - 1]['high_price']) - 1.0) * 100.0, 2)),
     } for i, p in enumerate(best)]
     pivot_pos = _argmax_pos(pivot_seg['High'])          # pivot_seg 保留 df 的位置索引
     pivot_date = _date_at(df, pivot_pos)
@@ -1503,6 +1550,9 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
             'upleg_fib618_level': float(rules.get('fib618_level', UPLEG_FIB618_LEVEL)),
             'upleg_fib618_max_days_below': int(rules.get('fib618_max_days_below', UPLEG_FIB618_MAX_DAYS_BELOW)),
             'upleg_fib618_below_mode': str(rules.get('fib618_below_mode', UPLEG_FIB618_BELOW_MODE)),
+            # ---- 第六輪（2026-12-02 回饋）----
+            'require_upleg_from_prev_contraction': bool(rules.get('upleg_from_prev')),
+            'require_rising_contraction_highs': bool(rules.get('rising_highs')),
             'require_strict_decreasing': bool(rules.get('strict_decreasing')),
             'require_final_base': bool(rules.get('final_base')),
             'final_base_max_pct': float(rules.get('final_base_max_pct', FINAL_BASE_MAX_PCT)),
@@ -1609,29 +1659,60 @@ def detect_cup_handle(symbol: str, df: pd.DataFrame, stderr_path: str = None, ru
             append_log(stderr_path, f"DEBUG_CUP {symbol}: recent too short ({len(recent)} < {CUP_MIN_BARS + HANDLE_MIN_BARS + 20})")
         return None
 
-    right_search_end = len(recent) - HANDLE_MIN_BARS
-    if right_search_end <= 60:
+    # ---- 第六輪（2026-12-02）：杯沿改用「局部極值成對搜尋」----
+    #   舊版把左杯沿取成「窗口前半段的絕對最高點」、右杯沿取成「後半段的絕對最高點」，
+    #   於是一檔只要正在形成柄、或已經突破創高，兩端就对不上 → 全 universe 杯柄 0 筆。
+    #   現在改成：兩端都必須是局部高點（swing high），價差在 rim_alignment 之內、相距
+    #   cup_min_bars..cup_max_bars 根，且右杯沿必須夠「新」（它後面有 3–25 根的柄、
+    #   離最後一根 K 不超過 cup_rim_recent_bars 根）。多組候選裡挑「右沿最新、兩沿最等高、杯最寬」的那組。
+    _, rim_pos = local_extrema(recent, 'high', lookback=len(recent), window=SWING_WINDOW, max_results=None)
+    if len(rim_pos) < 2:
         if stderr_path:
-            append_log(stderr_path, f"DEBUG_CUP {symbol}: right_search_end <= 60 ({right_search_end})")
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: no_rim_extrema (局部高點只有 {len(rim_pos)} 個)")
         return None
-    left_peak_idx = int(recent.iloc[: right_search_end - 20]['High'].astype(float).idxmax())
-    left_peak = float(recent.iloc[left_peak_idx]['High'])
-    right_search_start = max(left_peak_idx + 25, len(recent) // 2)
-    if right_search_start >= right_search_end:
+    hi_arr = recent['High'].astype(float)
+    n_recent = len(recent)
+    best_rim = None
+    for _a in range(len(rim_pos) - 1):
+        i = int(rim_pos[_a]); lv = float(hi_arr.iloc[i])
+        if lv <= 0:
+            continue
+        for _b in range(_a + 1, len(rim_pos)):
+            j = int(rim_pos[_b]); rv = float(hi_arr.iloc[j])
+            gap = j - i
+            if gap > CUP_MAX_BARS:
+                break
+            if gap < CUP_MIN_BARS:
+                continue
+            if not (RIM_ALIGNMENT_MIN <= rv / lv <= RIM_ALIGNMENT_MAX):
+                continue
+            if j > n_recent - HANDLE_MIN_BARS or (n_recent - 1 - j) > CUP_RIM_RECENT_BARS:
+                continue                     # 右杯沿不夠新＝柄不在近端
+            _hdl = recent.iloc[j + 1:j + 1 + HANDLE_MAX_BARS]
+            if len(_hdl) < HANDLE_MIN_BARS:
+                continue
+            _hdl_low = float(_hdl['Low'].astype(float).min())
+            _seg_low_pos = int(recent.iloc[i:j + 1]['Low'].astype(float).idxmin())
+            if _seg_low_pos - i < 12 or j - _seg_low_pos < 12:
+                continue                     # 杯底離杯沿太近＝不是杯（把這個檢查搬到配對階段，
+                                             #   否則偏好會挑到「右沿離杯底只有幾根」的假配對）
+            _peak0 = max(lv, rv)
+            _low0 = min(float(recent.iloc[i:j + 1]['Low'].astype(float).min()), _hdl_low)
+            if _peak0 - _low0 <= 0:
+                continue
+            if (rv - _hdl_low) > (_peak0 - _low0) * HANDLE_MAX_DEPTH_FRAC_OF_CUP + 1e-9:
+                continue                     # 柄跌破杯身 0.618（使用者硬規則）
+            # 偏好：右杯沿要先是「真正的高點」（rv 最大），再看新不新、兩沿多等高
+            pref = (round(rv, 6), j, -abs(rv / lv - 1.0), gap)
+            if best_rim is None or pref > best_rim[0]:
+                best_rim = (pref, i, j)
+    if best_rim is None:
         if stderr_path:
-            append_log(stderr_path, f"DEBUG_CUP {symbol}: right_search_start >= right_search_end ({right_search_start} >= {right_search_end})")
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: no_valid_rim_pair (局部高點 {len(rim_pos)} 個；杯寬 {CUP_MIN_BARS}-{CUP_MAX_BARS}、rim {RIM_ALIGNMENT_MIN}-{RIM_ALIGNMENT_MAX}、右沿須在近 {CUP_RIM_RECENT_BARS} 根內、柄不得跌破杯身 0.618)")
         return None
-    right_peak_idx = int(recent.iloc[right_search_start:right_search_end]['High'].astype(float).idxmax())
-    right_peak = float(recent.iloc[right_peak_idx]['High'])
-
-    if right_peak < left_peak * RIM_ALIGNMENT_MIN or right_peak > left_peak * RIM_ALIGNMENT_MAX:
-        if stderr_path:
-            append_log(stderr_path, f"DEBUG_CUP {symbol}: rim alignment fail (left_peak={left_peak:.2f}, right_peak={right_peak:.2f}, min={RIM_ALIGNMENT_MIN}, max={RIM_ALIGNMENT_MAX})")
-        return None
-    if right_peak_idx - left_peak_idx < CUP_MIN_BARS:
-        if stderr_path:
-            append_log(stderr_path, f"DEBUG_CUP {symbol}: cup_min_bars fail (right_peak_idx={right_peak_idx}, left_peak_idx={left_peak_idx}, min={CUP_MIN_BARS})")
-        return None
+    _, left_peak_idx, right_peak_idx = best_rim
+    left_peak = float(hi_arr.iloc[left_peak_idx])
+    right_peak = float(hi_arr.iloc[right_peak_idx])
 
     cup_low_idx = int(recent.iloc[left_peak_idx:right_peak_idx + 1]['Low'].astype(float).idxmin())
     cup_low = float(recent.iloc[cup_low_idx]['Low'])
@@ -1658,11 +1739,43 @@ def detect_cup_handle(symbol: str, df: pd.DataFrame, stderr_path: str = None, ru
             append_log(stderr_path, f"DEBUG_CUP {symbol}: bottom zone fail (len={len(bottom_zone)}, touches={(bottom_zone['Low'].astype(float) <= cup_low * 1.05).sum()})")
         return None
 
+    # ---- 圓底（使用者：底部要圓一點；V 尖底、單根插針都不算杯）----
+    cup_w = int(right_peak_idx - left_peak_idx)
+    _low_arr = recent['Low'].astype(float).to_numpy()[left_peak_idx:right_peak_idx + 1]
+    _cls_arr = recent['Close'].astype(float).to_numpy()[left_peak_idx:right_peak_idx + 1]
+    near = _low_arr <= cup_low * (1.0 + CUP_ROUND_NEAR_PCT)
+    round_frac = float(near.sum()) / max(cup_w, 1)
+    run = best_run = 0
+    for _b in near:
+        run = run + 1 if _b else 0
+        best_run = max(best_run, run)
+    _mv = np.abs(np.diff(_cls_arr)) / np.maximum(np.abs(_cls_arr[:-1]), 1e-9) * 100.0
+    worst_move = float(_mv.max()) if len(_mv) else 0.0
+    cup_sym = float(cup_low_idx - left_peak_idx) / max(1, right_peak_idx - cup_low_idx)
+    if round_frac < CUP_ROUND_MIN_FRAC or best_run < CUP_ROUND_MIN_SPAN:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: round_bottom fail (貼底 {int(near.sum())}/{cup_w}={round_frac:.2f} < {CUP_ROUND_MIN_FRAC}、最長連續 {best_run} < {CUP_ROUND_MIN_SPAN})")
+        return None
+    if worst_move > CUP_ROUND_MAX_BAR_MOVE_PCT:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: V_shaped_bottom (杯身內單根最大變動 {worst_move:.1f}% > {CUP_ROUND_MAX_BAR_MOVE_PCT}%)")
+        return None
+    if not (CUP_SYMMETRY_MIN <= cup_sym <= CUP_SYMMETRY_MAX):
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: cup_asymmetry (左半/右半 = {cup_sym:.2f} 不在 [{CUP_SYMMETRY_MIN},{CUP_SYMMETRY_MAX}])")
+        return None
+
     handle = recent.iloc[right_peak_idx + 1:right_peak_idx + 1 + HANDLE_MAX_BARS].copy()
     if len(handle) < HANDLE_MIN_BARS:
         if stderr_path:
             append_log(stderr_path, f"DEBUG_CUP {symbol}: handle too short ({len(handle)} < {HANDLE_MIN_BARS})")
         return None
+    # 柄裡若出現「收盤/最高已经超过右杯沿」的 K，那是突破不是柄 → 把柄窗口縮到突破之前，
+    #   縮完還夠 HANDLE_MIN_BARS 就照樣算柄（stage 會落到剛突破）；不夠才拒。
+    _brk = [i for i in range(len(handle))
+            if float(handle['High'].astype(float).iloc[i]) > right_peak * (1.0 + HANDLE_RIM_TOL_PCT)]
+    if _brk and _brk[0] >= HANDLE_MIN_BARS:
+        handle = handle.iloc[:_brk[0]]
     handle_low_idx = int(handle['Low'].astype(float).idxmin())
     handle_low = float(handle.loc[handle_low_idx, 'Low'])
     handle_depth = (right_peak - handle_low) / right_peak if right_peak > 0 else 0.0
@@ -1675,7 +1788,20 @@ def detect_cup_handle(symbol: str, df: pd.DataFrame, stderr_path: str = None, ru
 
     cup_mid = cup_low + 0.5 * (cup_peak - cup_low)
     handle_high = float(handle['High'].astype(float).max())
-    if handle_high > cup_mid + (cup_peak - cup_low) * HANDLE_MAX_HEIGHT_PCT:
+    cup_height = cup_peak - cup_low
+    # 柄只能在右杯沿之下盤整（衝過杯沿＝突破，不是柄）。舊版另外要求「柄高點 ≤ cup_mid+20%×杯深」，
+    #   與下面「柄低點 ≥ cup_low+0.618×杯深」互斥 → 可用帶只剩 0.08×杯深（約 1.6 個百分點），
+    #   整份 universe 跑完杯柄 0 筆，这就是「榜上只有 VCP 沒有杯柄」的主因。
+    if handle_high > cup_peak * (1.0 + HANDLE_RIM_TOL_PCT):
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: handle_above_rim (柄高 {handle_high:.2f} > 右杯沿 {cup_peak:.2f}×{1.0 + HANDLE_RIM_TOL_PCT:.3f})")
+        return None
+    # 使用者口徑：柄的深度不得低於杯身的 0.618 → 柄回撤 ≤ 杯深 × 0.382
+    if (right_peak - handle_low) > cup_height * HANDLE_MAX_DEPTH_FRAC_OF_CUP + 1e-9:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_CUP {symbol}: handle_too_deep_vs_cup (柄回撤 {right_peak - handle_low:.2f} > 杯深 {cup_height:.2f}×{HANDLE_MAX_DEPTH_FRAC_OF_CUP})")
+        return None
+    if False:
         if stderr_path:
             append_log(stderr_path, f"DEBUG_CUP {symbol}: handle_height fail (handle_high={handle_high:.2f}, cup_mid={cup_mid:.2f}, max_pct={HANDLE_MAX_HEIGHT_PCT})")
         return None
