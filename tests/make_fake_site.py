@@ -35,8 +35,8 @@ def hit(sym, sc, pat, marks, lv, det, score, sig, days):
             "band": "50m_plus", "avg_20d_dollar_volume": 80_000_000, "detail": det,
             "id": f"{sc}-001-{sym}", "rank": 1, "days_since": days}
 
-k1 = bars("FAKE"); k2 = bars("TEST"); k3 = bars("DEMO", seed=3)
-for k in (k1, k2, k3):
+k1 = bars("FAKE"); k2 = bars("TEST"); k3 = bars("DEMO", seed=3); k4 = bars("MOMX", seed=7)
+for k in (k1, k2, k3, k4):
     with open(os.path.join(DD, "klines", k["symbol"] + ".json"), "w", encoding="utf-8") as f:
         json.dump(k, f, ensure_ascii=False, separators=(",", ":"))
 dts = k1["dates"]
@@ -65,12 +65,34 @@ hits = [
         {"type": "vline", "d": dts[-2], "label": "突破", "color": "trigger"},
     ], {"pivot": 112.0}, {"contractions": [12.7, 9.5, 3.5], "contraction_count": 3, "stage": "剛突破",
        "feature_label": "3次收縮", "distance_to_pivot_pct": 0.4, "pivot_date": dts[-6]}, 156.9, dts[-2], 2),
+    hit("MOMX", "momentum", "動量回調買點（第2波段）", [
+        {"type": "path", "role": "wave_leg", "pts": [[dts[-60], 96.0], [dts[-25], 121.0]],
+         "label": "第2波段 上漲 26.0%", "color": "structure"},
+        {"type": "rect", "role": "pullback", "d1": dts[-25], "d2": dts[-6], "p1": 107.0, "p2": 121.0,
+         "label": "回調 11.6%（回撤 0.500）", "color": "structure"},
+        {"type": "hline", "role": "fib", "p": 106.7, "d1": dts[-25], "label": "0.618 回撤 106.70", "color": "fib"},
+        {"type": "hline", "role": "trigger", "p": 120.5, "d1": dts[-10], "label": "觸發（回調高點）120.50", "color": "trigger"},
+        {"type": "hline", "role": "stop", "p": 105.0, "d1": dts[-6], "label": "止損 105.00", "color": "stop"},
+        {"type": "hline", "role": "target", "p": 136.3, "d1": dts[-25], "label": "目標 136.30", "color": "target"},
+        {"type": "point", "role": "pullback_low", "d": dts[-6], "p": 107.0, "label": "回調低 107.00",
+         "color": "structure", "shape": "dot"},
+        {"type": "vline", "role": "note", "d": dts[-3],
+         "label": "第2個上漲波段｜縮量 0.72×｜風報 1.42", "color": "note"},
+    ], {"stop": 105.0, "trigger": 120.5, "target": 136.3, "fib618": 106.7,
+        "wave_low": 96.0, "wave_high": 121.0, "sma200": 103.0},
+     {"logic": "動量回調買點自測：第2波段、回撤 0.500 落在帶內、縮量 0.72×",
+      "zone": "回調 11.6% 落在 0.382-0.618 帶", "wave_no": 2, "risk_reward": 1.42,
+      "momentum": {"rank_pct": 91.4, "r20": 95, "r60": 92, "r120": 88, "momentum_category": "cat3"}},
+     118.0, dts[-3], 3),
 ]
 results = {"meta": {"generated_at_utc": "2026-11-29T00:00:00Z", "as_of_trade_date": dts[-1],
-                    "run_stamp": "FAKE", "kline_symbols": 3},
+                    "run_stamp": "FAKE", "kline_symbols": 4},
            "summary": {"fake_breakout": {"label": "假突破／破底翻", "ranked_hits": 1},
                        "pullback": {"label": "破底翻回踩", "ranked_hits": 1},
-                       "vcp": {"label": "VCP／杯柄", "ranked_hits": 1}},
+                       "vcp": {"label": "VCP／杯柄", "ranked_hits": 1},
+                       "momentum": {"label": "動量回調買點", "ranked_hits": 1},
+                       # 空榜引擎也要在看板出現（否則看起來只有四個掃描器）
+                       "head_shoulder": {"label": "雙頂雙底回調", "ranked_hits": 0}},
            "hits": hits}
 with open(os.path.join(DD, "results.json"), "w", encoding="utf-8") as f:
     json.dump(results, f, ensure_ascii=False, separators=(",", ":"))

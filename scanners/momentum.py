@@ -212,7 +212,7 @@ def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict | None = None,
     ]
 
     detail = {
-        "symbol": symbol, "pattern": f"動量回調買點（第{nwav}波段）", "direction": "long",
+        "symbol": symbol, "pattern": f"動量回調買點（第{nwav}波段）", "direction": "做多",
         "date": signal_date, "stage": stage, "score": score,
         "wave_no": nwav, "wave_max": mx,
         "wave_chain": wp["chain"],
@@ -238,7 +238,10 @@ def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict | None = None,
                   f"回調期均額 {vol_ratio:.2f}×上漲期"),
     }
     hit = {"symbol": symbol, "scanner": "momentum",
-           "pattern": detail["pattern"], "direction": "long", "date": signal_date,
+           "pattern": detail["pattern"],
+           # 方向欄一律用「做多／做空」：看板的方向勾選框是 做多/做空，寫成 "long" 會被
+           # render() 的 `!f.dirs.has(h.direction)` 直接濾掉（動量列會整列消失）。
+           "direction": "做多", "date": signal_date,
            "price": round(price, 4), "score": score, "stage": stage,
            "detail": detail, "marks": marks,
            "levels": {"stop": stop, "trigger": trigger, "target": target, "fib618": fib618,

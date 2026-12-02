@@ -1,7 +1,7 @@
-# us-all-scanner — 美股形態掃描四合一 + Pages 看板
+# us-all-scanner — 美股形態掃描五合一 + Pages 看板
 
-把原本四個獨立倉的掃描器合併成一個倉庫、一次抓數、四個形態引擎，結果統一輸出到
-GitHub Pages 的互動看板（勾選形態、排行榜、日線 K 線帶形態標記）。
+把原本四個獨立倉的掃描器合併成一個倉庫、一次抓數、四個形態引擎，加上一個日線級的動量回調買點引擎（第 5 個），
+結果統一輸出到 GitHub Pages 的互動看板（勾選形態、排行榜、日線 K 線帶形態標記）。
 
 | 引擎 | 原倉 | 形態 |
 |---|---|---|
@@ -9,6 +9,7 @@ GitHub Pages 的互動看板（勾選形態、排行榜、日線 K 線帶形態�
 | `scanners/pullback.py` | US-pullback-scanner (retest_scan) | 破底翻回踩提醒（做多）／破頂翻回抽（做空鏡像） |
 | `scanners/vcp.py` | VCP-Scanner | VCP 波動收縮／杯柄（含收縮次數與每次深度） |
 | `scanners/head_shoulder.py` | head-shoulder | 雙頂→破底翻→回調買點（+fallback）／雙底→假突破→回調賣點（+fallback） |
+| `scanners/momentum.py` | momentum-scanner（Rank 掃描器，2026-12-02 新併入） | 動量回調買點（SMA200 上、≤第2波段、回調 0.382–0.618、縮量） |
 
 ## 一次部署
 
@@ -176,6 +177,19 @@ marks 用現成圖層：`wave_leg`（path，第 N 波段）、`pullback`（rect�
 
 CI：`scripts/run_all.sh` 的 `SCANNERS` 預設已含 `momentum`（可用 `HERMES_SCAN_LIST` 覆蓋）；`tools/final_check.py` 已把 `verify_momentum.py` 列進自測。注意在 2026-11-30 這個 as-of、420 檔樣本上今日是 0 筆——那份樣本是「上一輪已上榜的股」，多數在 SMA200 之下或正在創新高；全池掃描才會出現動量單，且排名欄要靠 SPY 抓成功。
 
+### 2026-12-02 深夜修正：看板上看不到第五個掃描器
+
+现象：Pages 看板只有四個形態勾選組、頂部 badge 只有四個，`combined_top.md` 也只有四段——動量引擎看起來「不存在」。
+
+- **真因（前端）**：`web/index.html` 的 `SC_ORDER` 少列 `momentum`。它同時餵三處：badge（`#mBadges`）、左側形態勾選組（`buildFilters`）、以及 `render()` 的 `f.scs[h.scanner]` 過濾——**只要某引擎不在 `SC_ORDER`，它的列一律被 `if(!g||!g.on)return false` 挡掉**。所以動量就算有命中也不會上榜（過去幾次 run 恰好都是 0 筆，`smoke2.js` 的「表格渲染全數 N 筆」因此沒有擋住這個 bug）。已改成五個，`smoke.js`/`smoke2.js` 各加了回歸斷言（五個勾選組、badge 含動量、假資料的動量列要在榜上且能單獨關掉）。
+- **榜單附件（`combine.py`）**：空榜的引擎以前整段跳過，現在會寫 `## 動量回調買點 / 本次 0 筆（引擎已跑：流動性池 N 檔、根數不足 M 檔）`，一眼能分「引擎沒跑」跟「今天真的沒有」。
+- **真因二（引擎欄位口徑）**：`scanners/momentum.py` 的 hit 原本寫 `"direction": "long"`，而**其他四個引擎一律寫「做多／做空」**；看板 `render()` 的方向過濾是 `if(h.direction && !f.dirs.has(h.direction))return false`，勾選框只有 做多/做空 → **動量列就算在榜上也會被整列濾掉**。已改成「做多」，並在 `combine.py` 加 `normalize_direction()`（`long/short/buy/sell/1/-1` → 做多／做空）兜住舊產物與舊 worker JSON。實測對照（同一份 results.json、只換 index.html）：舊板 508 列／動量 0 列，新板 509 列／動量 1 列。
+- **回歸斷言**：`smoke.js` 用假資料釘住「五個勾選組、badge 含動量、MOMX 列在榜、可單獨關掉動量」；`smoke2.js`（真資料）釘住「五個過濾組、badge 五個都在、`direction` 只能是 做多/做空、動量資料 N 筆 → 榜上 N 列」。改動前 `smoke2.js` 的「表格渲染全數 N 筆」在動量 0 筆時是**假綠**，所以這個 bug 潛伏了一整輪。
+- **空榜也要出現在篩選面板**：`buildFilters` 改用 `SC_ORDER ∩ DATA.summary`，0 筆的引擎仍顯示 checkbox 與「本次 0 筆（引擎已跑）」。
+- **0 筆是不是壞掉**：2026-12-02 那次全量 run（`us-all-scanner-46906725332`）`summary.momentum.raw_hits=0`，但 `pool_in_shard 794 / liquid 775` 都有跑，SPY 基準也抓到（`ranks.json` 基準 SPY 549 根、`pool_size 949`）。用該 run 的 380 檔快取 K 線復算漏斗：140 檔收盤<SMA200、52 檔斜率≤0、86 檔「波段高點離最後一根 0–2 根＝正在創高沒回調」、其于卡在回撤帶（0.15–1.18 不離 0.382–0.618）、縮量、風報。同一批樣本把 as-of 往回 10 根就有 6 筆（ABNB、DAL、DOC、FLS、PAYX、RHI）→ 引擎是活的，只是当天的窗口没配上。
+- **池的細節**：`config/scan_config.yaml` 的 `scanners.momentum.pool: universe_b`（794 檔），也就是**信号只掃 universe_b**；而 `ranks.json` 的百分位是全池 949。想讓動量信号覆盖 universe_a 的話要改這個 `pool`（兩池並集還沒做）。
+- 另：動量列的關鍵位（觸發/止損/目標/0.618）在圖上是 `fib`/`stop`/`target`/`trigger` 圖層，預設**關**；wave_leg 與回調框屬 struct/box 預設開。要看動量交易計劃得在「圖層」裡勾開那四條。
+
 ## 2026-12-02 傍晚這一版（第七輪：上腿取「最近那條」、回調不得跌破上腿低點、形態不得跌破前期上漲段底部）
 
 你點名的 PPLI／CASY 是同一類錯誤：**上漲段標錯＋回調算錯起點**。四條新規則（全部只套 production，legacy 逐欄對照路徑不動）：
@@ -270,10 +284,10 @@ python tests/verify_head_shoulder.py    # 154 檔 / 32 命中
 ```bash
 python tests/make_fake_site.py                      # 產假數據到 site/
 python -m http.server 8765 --directory site         # 另開一個視窗
-cd tests/harness && node smoke.js                   # 假數據 13 項
+cd tests/harness && node smoke.js                   # 假數據 21 項（含第五引擎渲染）
 
 python -m http.server 8765 --directory site         # 真數據跑完掃描後
-cd tests/harness && node smoke2.js                  # 真數據 13 項
+cd tests/harness && node smoke2.js                  # 真數據（含「五個過濾組／方向欄只能是 做多·做空／動量資料 N 筆→榜上 N 列」）
 ```
 
 `smoke.js` 只對 `make_fake_site.py` 的假數據有效（會覆蓋 `site/data`，跑完請重新 `combine.py`）；`smoke2.js` 對真實掃描產物有效。

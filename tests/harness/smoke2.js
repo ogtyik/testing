@@ -26,7 +26,12 @@ const BASE = process.argv[2] || "http://127.0.0.1:8765/index.html";
   const out = []; const check = (n, c) => out.push([n, !!c]);
 
   check(`表格渲染全數 ${nHits} 筆`, rows().length === nHits);
-  check("各引擎過濾組存在（五個也要全有）", doc.querySelectorAll("#filterGroups input[data-sc]:not([data-pat])").length === 4);
+  const grp = [...doc.querySelectorAll("#filterGroups input[data-sc]:not([data-pat])")];
+  check("五個引擎過濾組存在（含動量、空榜也要列）", grp.length === 5);
+  check("過濾組含 momentum", grp.some(c => c.dataset.sc === "momentum"));
+  check("頂部 badge 含第五引擎", /動量回調買點/.test(doc.getElementById("mBadges").textContent));
+  check("badge 五個引擎都在", ["假突破/破底翻","回調買賣點","VCP/杯柄","雙頂雙底回調","動量回調買點"]
+          .every(t => doc.getElementById("mBadges").textContent.includes(t)));
 
   // 圖層預設值檢查（使用者指定：預設只有 形態框 / 雙頂雙底線 / 買賣點 開）
   const lay = {};
@@ -101,6 +106,14 @@ const BASE = process.argv[2] || "http://127.0.0.1:8765/index.html";
            !h.marks.some(m => m.type === "path" && m.role === "wave_leg");
   }).length;
   check(`動量引擎上榜筆數合規（${momHits.length} 筆，違規 ${badMom}）`, badMom === 0);
+  // Regression（2026-12-02）：方向欄寫成 "long" 會被看板的方向勾選框整批濾掉，
+  // 結果第五個引擎有命中也看不見——所以既查資料也查實際渲染。
+  const badDir = res.hits.filter(h => !["做多", "做空"].includes(h.direction)).length;
+  check(`方向欄只有 做多/做空（異常 ${badDir} 筆）`, badDir === 0);
+  if (momHits.length) {
+    const momRows = rows().filter(tr => /動量回調買點/.test(tr.textContent)).length;
+    check(`動量列真的渲染上榜（資料 ${momHits.length} 筆 → 榜上 ${momRows} 列）`, momRows === momHits.length);
+  }
   // 波段閘門（第八輪步驟 1）：回調買賣點类引擎的每筆都要帶 wave_gate 且沒有超過上限
   const gated = res.hits.filter(h => (h.scanner === "pullback" || h.scanner === "head_shoulder") &&
       (h.detail || {}).wave_gate);

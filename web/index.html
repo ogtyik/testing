@@ -193,7 +193,7 @@
 <script>
 "use strict";
 const SC_LABEL = {fake_breakout:"假突破/破底翻", pullback:"回調買賣點", vcp:"VCP/杯柄", head_shoulder:"雙頂雙底回調", momentum:"動量回調買點"};
-const SC_ORDER = ["fake_breakout","pullback","vcp","head_shoulder"];
+const SC_ORDER = ["fake_breakout","pullback","vcp","head_shoulder","momentum"];
 const COLORS = {support:"#2e9e6b",resist:"#e05252",fib:"#e8a33d",stop:"#9aa0a6",
                 target:"#8e7cc3",structure:"#4aa3df",trigger:"#f2c14e",note:"#7f8c8d"};
 let DATA=null, klineCache={}, filtered=[], sortK="sigdate", sortDesc=true,
@@ -261,11 +261,15 @@ function buildFilters(){
   const bySC={};
   DATA.hits.forEach(h=>{(bySC[h.scanner]=bySC[h.scanner]||new Set()).add(h.pattern);});
   const box=$("#filterGroups");
-  SC_ORDER.filter(s=>bySC[s]).forEach(s=>{
+  // 五個引擎都要出現：某引擎 0 筆時（動量單本來稀有）仍要能看到它跑過、幾個命中，
+  // 否則看板上看起來像「只有四個掃描器」。
+  const shown=SC_ORDER.filter(s=>bySC[s]||(DATA.summary&&DATA.summary[s]));
+  shown.forEach(s=>{
     const total=DATA.hits.filter(h=>h.scanner===s).length;
+    const cnt=total||(DATA.summary&&DATA.summary[s]&&DATA.summary[s].ranked_hits)||0;
     const div=document.createElement("div");div.className="grp";
-    div.innerHTML=`<label><input type="checkbox" data-sc="${s}" checked> ${SC_LABEL[s]}<span class="cnt">${total}</span></label>
-      <div class="sub">${[...bySC[s]].map(p=>`<label><input type="checkbox" data-sc="${s}" data-pat="${esc(p)}" checked> ${esc(p)}<span class="cnt">${DATA.hits.filter(h=>h.scanner===s&&h.pattern===p).length}</span></label>`).join("")}</div>`;
+    div.innerHTML=`<label><input type="checkbox" data-sc="${s}" checked> ${SC_LABEL[s]}<span class="cnt">${cnt}</span></label>
+      <div class="sub">${[...(bySC[s]||[])].map(p=>`<label><input type="checkbox" data-sc="${s}" data-pat="${esc(p)}" checked> ${esc(p)}<span class="cnt">${DATA.hits.filter(h=>h.scanner===s&&h.pattern===p).length}</span></label>`).join("")}${total?"":`<span class="cnt" style="opacity:.6">本次 0 筆（引擎已跑）</span>`}</div>`;
     box.appendChild(div);
   });
   $("#dirChks").innerHTML=["做多","做空"].map(d=>`<label><input type="checkbox" data-dir="${d}" checked> ${d}</label>`).join("");

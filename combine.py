@@ -68,6 +68,24 @@ def apply_list_filters(scanner: str, hits: list[dict]) -> list[dict]:
     return out
 
 
+_DIR_MAP = {"long": "做多", "buy": "做多", "1": "做多",
+            "short": "做空", "sell": "做空", "-1": "做空"}
+
+
+def normalize_direction(h: dict) -> dict:
+    """方向欄統一成「做多／做空」。看板的勾選框是 做多/做空，`render()` 用
+    `!f.dirs.has(h.direction)` 過濾，所以任何引擎寫成 "long"/"short" 會讓那些列整批消失
+    （動量引擎 2026-12-02 就是這樣被隱形）。舊產物在重建成 site 時也靠這裡補齊。"""
+    d = str(h.get("direction") or "").strip()
+    nd = _DIR_MAP.get(d.lower())
+    if nd:
+        h["direction"] = nd
+        det = h.get("detail")
+        if isinstance(det, dict) and _DIR_MAP.get(str(det.get("direction") or "").lower()):
+            det["direction"] = nd
+    return h
+
+
 def signal_date(h: dict) -> str:
     for k in ("trigger_date", "pullback_date", "confirm_date", "event_date"):
         if h.get(k):
@@ -257,7 +275,7 @@ def main():
     hits_out = []
     summary = {}
     for sc, lst in hits_by_scanner.items():
-        ranked = apply_list_filters(sc, lst)
+        ranked = apply_list_filters(sc, [normalize_direction(h) for h in lst])
         # 去重：同 scanner/symbol/direction/pattern 保留分高者；同股不同事件（pullback_date 不同）都保留
         best = {}
         for h in ranked:
@@ -320,6 +338,10 @@ def main():
         for sc in SCANNER_MODULES:
             lst = [h for h in hits_out if h["scanner"] == sc][:15]
             if not lst:
+                # 空榜也要列出來：否則附件看起來只有四個掃描器（第五個引擎其實跑過了）
+                st = (summary.get(sc) or {}).get("stats") or {}
+                fh.write(f"\n## {SCANNER_LABELS.get(sc, sc)}\n\n本次 0 筆"
+                         f"（引擎已跑：流動性池 {st.get('liquid', 0)} 檔、根數不足 {st.get('too_few_bars', 0)} 檔）\n")
                 continue
             fh.write(f"\n## {SCANNER_LABELS.get(sc, sc)}\n\n| # | 代碼 | 形態 | 方向 | 信號日 | 分數 |\n|---|---|---|---|---|---|\n")
             for h in lst:
