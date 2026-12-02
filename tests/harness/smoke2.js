@@ -58,12 +58,40 @@ const BASE = process.argv[2] || "http://127.0.0.1:8765/index.html";
     // 收縮次數篩選只作用于 VCP 列：非 VCP 一律留，VCP 不足段數的才消失
     check(`VCP 三段收縮可篩出（cc≥3 ${cc3} 筆；應減少 ${vcpLess} 列，實際 ${nHits - n3} 列）`,
           nHits - n3 === vcpLess);
-    check("段序分級回撤生效：資料裡存在 cc≥3 的 VCP", cc3 >= 1);
+    // 第五輪（2026-12-02）兩條新規則的資料級斷言：低點必須逐段抬升、上升腿 0.618 失守 ≤ 上限
+    const badRise = res.hits.filter(h => h.scanner === "vcp" && (h.detail || {}).contractions_dated &&
+        (h.detail.contractions_dated.slice(1).some((c, i) =>
+          !(Number(c.low_price) > Number(h.detail.contractions_dated[i].low_price))))).length;
+    const badFib = res.hits.filter(h => h.scanner === "vcp" && (h.detail || {}).contractions_dated &&
+        h.detail.contractions_dated.some(c => !c.fib618 || c.fib618.held !== true ||
+          Number(c.fib618.days_below) > Number(c.fib618.max_days_below))).length;
+    check(`VCP 新規則全部合規（低點未遞升 ${badRise} 筆／0.618 失守 ${badFib} 筆）`,
+          badRise === 0 && badFib === 0);
+    if (cc3 === 0) console.log("  提示: 這批快取沒有 cc≥3 的 VCP（0.618 失守規則擋掉了原本的三段樣本）");
     mc.value = "0"; mc.dispatchEvent(new w.Event("change", { bubbles: true }));
     await new Promise(r => setTimeout(r, 400));
     check("收縮次數篩選生效", n3 <= nHits && rows().length === nHits);
   }
   const cf = doc.getElementById("minConf");
+  if (cf) {
+    check("共振次數的單位是「種」不是「線」",
+          Array.from(cf.options).every(o => !/線/.test(o.text)) &&
+          Array.from(cf.options).some(o => /種/.test(o.text)));
+  }
+  // 顯示字詞（2026-12-02 使用者指令）：破頂翻→假突破、打錢位→獵殺流動性、提示不出现來源字樣
+  {
+    const txt = res.hits.map(h => [h.pattern, (h.detail || {}).logic, (h.detail || {}).zone,
+                                   ...((h.marks || []).map(m => m.label || ""))].join("|")).join("#");
+    const bad = /破顶翻|破頂翻|打钱位|打錢位|獵人|猎人|JLAW|hunter/i.exec(txt);
+    check(`榜單/看板文字已改名（殘留：${bad ? bad[0] : "無"}）`, !bad);
+    const pbShort = res.hits.filter(h => h.scanner === "pullback" && h.direction === "做空");
+    check(`破頂翻叫法已改成假突破（做空回抽 ${pbShort.filter(h => /假突破回抽/.test(h.pattern)).length}/${pbShort.length}）`,
+          pbShort.length > 0 && pbShort.every(h => /假突破回抽/.test(h.pattern)));
+    const labs = res.hits.flatMap(h => (h.marks || []).map(m => m.label || ""))
+      .concat(res.hits.flatMap(h => (((h.levels || {}).targets) || []).map(t => t.label || "")));
+    check(`打錢位標籤已改成獵殺流動性（${labs.filter(x => /獵殺流動性/.test(x)).length} 處）`,
+          labs.some(x => /獵殺流動性/.test(x)) && !labs.some(x => /打钱位|打錢位/.test(x)));
+  }
   if (cf) {
     cf.value = "3"; cf.dispatchEvent(new w.Event("change", { bubbles: true }));
     await new Promise(r => setTimeout(r, 400));

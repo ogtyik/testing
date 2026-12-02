@@ -409,7 +409,8 @@ def check_structure(hit: dict, frame: pd.DataFrame, problems: list, sym: str, st
     ru = det.get('structure_rules') or {}
     # config 預設必須把每一條開關都打开（rules 傳進來關掉的，走下面「條件式」斷言）
     for k in ('disjoint', 'decreasing_margin', 'upleg', 'strict_decreasing', 'final_base',
-              'pattern_age', 'prior_advance', 'pocket_pivot', 'require_breakout_volume_on_breakout'):
+              'pattern_age', 'prior_advance', 'pocket_pivot', 'require_breakout_volume_on_breakout',
+              'rising_lows', 'fib618_held'):
         if not V.CONTRACTION_RULES.get(k):
             problems.append(f"{sym}: config 預設開關 {k} 被關掉（應為 true）")
             break
@@ -495,6 +496,32 @@ def check_structure(hit: dict, frame: pd.DataFrame, problems: list, sym: str, st
         if cds[i]['start_date'] <= cds[i - 1]['end_date']:
             problems.append(f"{sym}: 收縮{i + 1} 起點 {cds[i]['start_date']} 未晚於收縮{i} 終點 "
                             f"{cds[i - 1]['end_date']}（時間重疊）")
+
+    # 1b) 第五輪（2026-12-02 使用者指令）：收縮「收在哪裡」要一層比一層高。
+    #     深度遞減只保證回撤變淺，不保證重心往上移；一段比一段低的淺回撤是上下震盪，
+    #     不是上升趨勢裡的健康收縮 → 第 n 段低點必須嚴格高於第 n-1 段低點。
+    if ru.get('require_rising_contraction_lows'):
+        for i in range(1, len(cds)):
+            if cds[i]['low_price'] <= cds[i - 1]['low_price'] + 1e-9:
+                problems.append(f"{sym}: 收縮{i + 1} 低點 {cds[i]['low_price']} 沒有嚴格高於收縮{i} "
+                                f"低點 {cds[i - 1]['low_price']}（require_rising_contraction_lows 未生效）")
+            rp = cds[i].get('low_rise_pct')
+            if rp is None:
+                problems.append(f"{sym}: 收縮{i + 1} 缺 low_rise_pct（抬升幅度未記錄）")
+            elif rp <= 0:
+                problems.append(f"{sym}: 收縮{i + 1} low_rise_pct={rp} ≤ 0")
+    # 1c) 第五輪：每段收縮的上漲腿，其 0.618 回撤位被收盤跌破的根數不得超過上限（預設 3）。
+    if ru.get('require_upleg_fib618_held'):
+        for i, c in enumerate(cds):
+            f6 = c.get('fib618')
+            if not f6:
+                problems.append(f"{sym}: 收縮{i + 1} 缺 fib618 檢查記錄（require_upleg_fib618_held）")
+                continue
+            if not f6.get('held'):
+                problems.append(f"{sym}: 收縮{i + 1} fib618.held=False 卻仍上榜 {f6}")
+            elif int(f6.get('days_below', 0)) > int(f6.get('max_days_below', 0)):
+                problems.append(f"{sym}: 收縮{i + 1} 收盤跌破上升腿 0.618（{f6.get('level')}）達 "
+                                f"{f6.get('days_below')} 根 > 上限 {f6.get('max_days_below')} 根")
 
     # 2) 深度必須嚴格遞減：d1 > d2 > d3 > d4（遞減到位 + 1 位小數顯示口徑也遞減）
     factor = ru.get('contraction_decrease_factor', V.CONTRACTION_DECREASE_FACTOR)
@@ -974,10 +1001,12 @@ def check_min_dd_by_index_units(problems: list, stats: dict):
         problems.append(f"J4: legacy 路徑（統一 0.03 下限）行为异常 {stats['j4_legacy']}")
 
 
-def synthetic_vcp_frame_3c() -> pd.DataFrame:
-    """人造 VCP（三段收縮）：前期上漲 +38% → C1 11.3% → C2 8.9% → C3 4.5% → 13 根盤整 → 近突破。
-    C3 的 4.5% 落在 JLAW 03-patterns.md:31-33 的第 3 次回調帶（3–8%）內，但低於統一下限 0.05，
-    所以「分級下限生效」與「分級關掉」在此幀上必須給出不同結果（3 段 vs 2 段）。"""
+def synthetic_vcp_frame_3c(c2_low: float = 92.0) -> pd.DataFrame:
+    """人造 VCP（三段收縮）：前期上漲 +38% → C1 11.3% → C2 6.1%（98→c2_low）→ C3 3.6% → 盤整 → 近突破。
+    C3 的深度落在來源明文第 3 次回調帶（3–8%）內，但低於統一下限 0.05，
+    所以「分級下限生效」與「分級關掉」在此幀上必須給出不同結果（3 段 vs 2 段）。
+    c2_low 可調：92.0（預設，符合第五輪：不跌破該段上升腿 0.618、且低點逐段抬升）；
+    90.0 會跌破 0.618 達 4 根；89.2 會跌破前一段低點 → 兩個反例都給 check_round5_rules 用。"""
     n = 210
     close = np.zeros(n)
     for i in range(0, 50):                       # 横盤 70
@@ -992,10 +1021,10 @@ def synthetic_vcp_frame_3c() -> pd.DataFrame:
         close[i] = 100.0 - (100.0 - 89.5) * (i - 156) / 7
     for i in range(164, 171):                    # 反彈 89.5 → 98（idx170＝第 2 段 swing high）
         close[i] = 89.5 + (98.0 - 89.5) * (i - 164) / 6
-    for i in range(171, 183):                    # C2 回檔 98 → 90（低點 idx182）
-        close[i] = 98.0 - (98.0 - 90.0) * (i - 171) / 11
-    for i in range(183, 190):                    # 反彈 90 → 96（idx189＝第 3 段 swing high）
-        close[i] = 90.0 + (96.0 - 90.0) * (i - 183) / 6
+    for i in range(171, 183):                    # C2 回檔 98 → c2_low（低點 idx182）
+        close[i] = 98.0 - (98.0 - c2_low) * (i - 171) / 11
+    for i in range(183, 190):                    # 反彈 c2_low → 96（idx189＝第 3 段 swing high）
+        close[i] = c2_low + (96.0 - c2_low) * (i - 183) / 6
     for i in range(190, 197):                    # C3 回檔 96 → 92.5（低點 idx196，深度 4.46%）
         close[i] = 96.0 - (96.0 - 92.5) * (i - 190) / 6
     for i in range(197, 210):                    # 盤整 92.5 → 94（最後一根收 93.9 < pivot）
@@ -1038,7 +1067,7 @@ def check_vcp_selftest_3c(problems: list, mark_counts: dict, stats: dict):
         if cds[2].get('min_dd_floor_pct') != 3.0:
             problems.append(f"VCP3C: 第 3 段下限未放寬到 3% {stats['vcp3c_floors']}")
     if det.get('depth_band_ok') is not True:
-        problems.append(f"VCP3C: 三段都在 JLAW 帶內（11.3/8.9/4.5）卻被標深度帶不合 {det.get('depth_band_detail')}")
+        problems.append(f"VCP3C: 三段都應在來源帶內（11.3/6.1/3.6）卻被標深度帶不合 {det.get('depth_band_detail')}")
     # 分級關掉 → 同一段 4.5% 的收縮被統一下限 0.05 殺掉，只剩兩段（證明改動有效）
     off = V.scan_symbol('VCP3C', frame, None, {**V.CONTRACTION_RULES, 'min_drawdown_by_index': []})
     stats['vcp3c_off_cons'] = (off[0]['detail'].get('contractions') if off else None)
@@ -1055,6 +1084,66 @@ def check_vcp_selftest_3c(problems: list, mark_counts: dict, stats: dict):
     check_dates(det, frame, problems, 'VCP3C')
     check_marks(hits[0], frame, problems, 'VCP3C', mark_counts)
     check_structure(hits[0], frame, problems, 'VCP3C', stats)
+
+
+def check_round5_rules(problems: list, stats: dict):
+    """第五輪（2026-12-02 使用者指令）兩條規則的「會咬人」證據，跑在人造三段 VCP 上。
+
+    (a) 上升腿 0.618 失守：C2 若把腿 0.618 水位跌破 4 根 → 預設（max_days_below=3）該段不成立，
+        段數從 3 掉到 2；把上限放到 5 根或關掉規則 → 仍是 3 段。
+    (b) 低點遞升：C2 低點壓到比 C1 低點還低（但仍在舊容忍 0.995 之內）→ 預設段數掉到 2；
+        關掉 rising_lows → 回到 3 段。
+    """
+    # (a) 把 C2 的回檔做深：98 → 90（腿 89.5→98 的 0.618 水位 = 92.74，收盤在其下 4 根）
+    deep = synthetic_vcp_frame_3c(c2_low=90.0)
+    on = V.scan_symbol('VCP5A', deep, None)
+    off = V.scan_symbol('VCP5A', deep, None, {**V.CONTRACTION_RULES, 'fib618_held': False})
+    looser = V.scan_symbol('VCP5A', deep, None, {**V.CONTRACTION_RULES, 'fib618_max_days_below': 5})
+    n_on = on[0]['detail'].get('contraction_count') if on else 0
+    n_off = off[0]['detail'].get('contraction_count') if off else 0
+    n_loose = looser[0]['detail'].get('contraction_count') if looser else 0
+    stats['r5a'] = (n_on, n_off, n_loose)
+    if not (n_on < n_off and n_loose == n_off):
+        problems.append(f"VCP5A: 0.618 失守規則沒有效果（預設 {n_on} 段／關掉 {n_off} 段／上限放 5 根 {n_loose} 段）")
+    if on:
+        for i, c in enumerate(on[0]['detail'].get('contractions_dated') or []):
+            f6 = c.get('fib618')
+            if not f6 or not f6.get('held') or int(f6.get('days_below', 0)) > int(f6.get('max_days_below', 0)):
+                problems.append(f"VCP5A: 預設命中的第{i + 1}段 0.618 檢查不合規 {f6}")
+
+    # (b) 低點遞升：直接打「相鄰兩段」那條判準。前一版只要求 cur_low >= prev_low*0.995，
+    #     所以 89.2（比 C1 的 89.5 低 0.34%）與 89.5（完全等高）都會被放過；第五輪要求嚴格高於。
+    prev_seg = {'high_idx': 5, 'low_idx': 12, 'high_price': 100.0, 'low_price': 89.5, 'drawdown': 0.113}
+    for tag, cur_low in (('略低', 89.2), ('等高', 89.5)):
+        cur = {'high_idx': 20, 'low_idx': 30, 'high_price': 98.0, 'low_price': cur_low, 'drawdown': 0.0898}
+        ok_on, why_on = V._contraction_pair_ok(prev_seg, cur, {**V.CONTRACTION_RULES, 'rising_lows': True})
+        ok_off, _ = V._contraction_pair_ok(prev_seg, cur, {**V.CONTRACTION_RULES, 'rising_lows': False})
+        stats[f'r5b_{tag}'] = (ok_on, why_on, ok_off)
+        if ok_on or why_on != 'low_not_rising':
+            problems.append(f"VCP5B: 低點{tag}（{prev_seg['low_price']}→{cur_low}）应被 rising_lows 擋掉，"
+                            f"實得 ok={ok_on} reason={why_on!r}")
+        if not ok_off:
+            problems.append(f"VCP5B: 關掉 rising_lows 後這一对仍被擋（舊容忍 0.995 應放過 {cur_low}）")
+    # 抬升的一對必須放行，且 detail 要記 low_rise_pct
+    cur_up = {'high_idx': 20, 'low_idx': 30, 'high_price': 98.0, 'low_price': 92.0, 'drawdown': 0.0612}
+    ok_up, why_up = V._contraction_pair_ok(prev_seg, cur_up, {**V.CONTRACTION_RULES, 'rising_lows': True})
+    stats['r5b_抬升'] = (ok_up, why_up)
+    if not ok_up:
+        problems.append(f"VCP5B: 低點抬升（89.5→92.0）被誤擋 reason={why_up!r}")
+    on_hits = V.scan_symbol('VCP5C', synthetic_vcp_frame_3c(), None)
+    if on_hits:
+        cds = on_hits[0]['detail'].get('contractions_dated') or []
+        for i in range(1, len(cds)):
+            if not (cds[i]['low_price'] > cds[i - 1]['low_price'] + 1e-9):
+                problems.append(f"VCP5C: 預設命中卻有低點未抬升 {cds[i - 1]['low_price']} → {cds[i]['low_price']}")
+            if not (cds[i].get('low_rise_pct') or 0) > 0:
+                problems.append(f"VCP5C: 第{i + 1}段 low_rise_pct 未記為正值 {cds[i].get('low_rise_pct')}")
+    # 預設 config 必須把兩條都打開；legacy 必須都關（不然逐欄 fidelity 會變）
+    for k in ('rising_lows', 'fib618_held'):
+        if not V.CONTRACTION_RULES.get(k):
+            problems.append(f"VCP5: config 預設 {k} 未打開")
+        if V.RULES_LEGACY.get(k):
+            problems.append(f"VCP5: RULES_LEGACY 的 {k} 應為 False")
 
 
 def synthetic_vcp_frame() -> pd.DataFrame:
@@ -1076,11 +1165,11 @@ def synthetic_vcp_frame() -> pd.DataFrame:
         close[i] = 100.0 - (100.0 - 89.5) * (i - 156) / 7
     for i in range(164, 171):                    # 反彈 89.5 → 98
         close[i] = 89.5 + (98.0 - 89.5) * (i - 164) / 6
-    for i in range(171, 183):                    # C2 回檔 98 → 90（低點 idx182）
-        close[i] = 98.0 - (98.0 - 90.0) * (i - 171) / 11
-    for i in range(183, 210):                    # 盤整爬升 90 → 95（最後一根收 94.9 < pivot）
-        close[i] = 90.0 + (95.0 - 90.0) * (i - 183) / 26
-    close[-1] = 94.9
+    for i in range(171, 183):                    # C2 回檔 98 → 93（低點 idx182；不跌破該段 0.618=92.74）
+        close[i] = 98.0 - (98.0 - 93.0) * (i - 171) / 11
+    for i in range(183, 210):                    # 盤整爬升 93 → 95（最後一根收 95.15 < pivot）
+        close[i] = 93.0 + (95.0 - 93.0) * (i - 183) / 26
+    close[-1] = 95.15                            # 收高（> 前一根收盤）→ 口袋樞紐的 c_up_close 條件成立
     op = close - 0.1
     idx = pd.bdate_range('2025-06-02', periods=n)
     vol = np.full(n, 1_000_000.0)
@@ -1462,6 +1551,7 @@ def main():
     # 第四輪：人造「三段收縮（第 3 段 4.5%）」自測 —— 走 production 預設規則，
     #         必須收下第 3 段（cc>=3），且全部結構不變式（不重疊/嚴格遞減/上漲腿/盤整區/框數）依旧成立
     check_vcp_selftest_3c(problems, mark_counts, stats)
+    check_round5_rules(problems, stats)
     # BOTH 行 marks 合成（真實 VCP 行 + 人造杯柄行）
     check_both_marks_composition(stats.get('sample_vcp_row'), stats.get('cup_selftest'),
                                  problems, mark_counts, stats)
@@ -1586,6 +1676,7 @@ def main():
     print("[PASS] port(legacy 規則) 記錄與原 run 逐欄一致（tol 1e-9；legacy 路的數值門檻由 RULES_LEGACY "
           "釘回原倉放寬值（含回撤下限統一 0.03、無段序分級），不受第三/四輪 config 收緊影響）；"
           "production 路徑收縮段不重疊、深度嚴格遞減（含 1 位小數口徑）、每段前有上漲腿、"
+          "收縮低點依段序嚴格抬升（low_rise_pct>0）、每段上升腿 0.618 收盤失守 ≤3 根、"
           "收縮後有盤整區 rect(role=base)、收縮框帶 role=contraction、框數==contraction_count、"
           "形態 25–75 根、形態前有 ≥20% 上漲段、tight ≤10%、剛突破放量 ≥1.3×、"
           "口袋樞紐只做加分＋stage 標籤；回撤下限依段序分級（第 1、2 段 0.05、第 3、4 段 0.03）"

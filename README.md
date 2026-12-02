@@ -104,6 +104,24 @@ VCP（`config/vcp_params.yaml`）三條結構規則＋JLAW 明文數字：
 - 軟性（只加扣分與欄位，不剔）：分段深度帶 10–25／5–12／3–8%（`depth_band_ok`）、末 10 根縮量 `dry_threshold 0.85`、**口袋樞紐點**（量>前 50 根均量＋收高＋仍在 pivot 上方 2% 內＋樞紐運行 ≥3 根 → +8 分、`stage_label` 標「口袋樞紐」）。
 - **榜面大小主要由兩個開關決定**（663 檔樣本實測）：放寬版 222 → 結構規則 74 → 全部收緊 5；`pattern_start_anchor: first_high`（現預設）得 **13 檔**，`upleg_peak_max_above_pct` 設 1～2 得 15／21 檔。**不建議**把 `upleg_require_leg_peak` 關成 false：那會把「下跌中途反彈的較低高點」當收縮起點（ALL／RTX／FDS 就是這類）。
 
+## 2026-12-02 這一版（第五輪：VCP 收縮的重心與 0.618、回調直接出信號、顯示用語）
+
+- **VCP 收縮要一層比一層高**（`require_rising_contraction_lows: true`）：第 n 段收縮的低點必須**嚴格高於**第 n−1 段低點。深度遞減只保證「回撤變淺」，不保證「重心往上移」——一段比一段低的淺回撤仍是上下震盪，不是上升趨勢裡的健康回調。開著時 `low_price_tolerance: 0.995` 那 0.5% 的容忍不再生效（改採 `cur_low > prev_low`）。每段多記 `contractions_dated[i].low_rise_pct`（相對前段低點的抬升%）。
+- **每段收縮不得把該上升腿的 0.618 跌破三天以上**（`require_upleg_fib618_held: true`、`upleg_fib618_level: 0.618`、`upleg_fib618_max_days_below: 3`、`upleg_fib618_below_mode: streak|total`）：水位 = 腿高 − 0.618×(腿高 − 腿低)，腿就是規則 3 找出的那條上升段；數的是該段 swing high→swing low 之間**收盤**在水位之下的根數（收盤口徑，單日長下影不把形態判死）。每段記 `contractions_dated[i].fib618 = {level, streak_below, total_below, days_below, max_days_below, mode, held}`。
+  - 664 檔快取重放（只跑 VCP）：命中 **13 → 6**。被殺 8 檔（ABG、AHR、ALLY、AMH、DOC、NSC、SBRA、SMG）、另有 1 檔（CVE）因剔除不合格段反而湊出合法序列 → 淨 13→6；段數分布 **{2:12, 3:1} → {2:6}**。例子 AHR：第 2 段 54.77→49.38（深度 9.83%），該段上升腿 49.25→54.77 的 0.618 水位 = 51.34，收盤在其下連 4 根，而且 49.38 只比前一段低點 49.25 高 0.26%（等於把整條腿 retraced 回去）→ 兩條新規則的直覺都指向同一件事。**低點遞升**這條在此快取另外殺 0 檔（舊的 0.995 容忍已幾乎不允許跌破前低），所以用單元斷言證明它會咬人：`tests/verify_vcp.py::check_round5_rules` 把相鄰兩段設成 89.5→89.2（略低，舊容忍內）與 89.5→89.5（等高）→ `rising_lows` 開著必須回 `low_not_rising`、關掉必須放行；0.618 那條則用人造三段幀（C2 98→90 跌破 92.74 達 4 根）驗 **3 段→2 段**，把上限放到 5 根又回到 3 段。
+  - 兩條都在 `config/vcp_params.yaml`，環境覆蓋 `HERMES_VCP_UPLEG_FIB618_LEVEL` / `HERMES_VCP_UPLEG_FIB618_MAX_DAYS_BELOW`；`RULES_LEGACY` 一律 False，原倉逐欄對照路徑不受影響（fidelity 不變）。
+- **雙頂／雙底回調直接出信號**（head_shoulder `fib_direct_signal: true`）：回踩低點在 0.618 回撤位 ±`fib_direct_touch_pct: 2.0`% 之內，且「左邊有籌碼密集區」∨「左下方有籌碼密集區（密集帶整體在低點之下，差距 ≤`fib_direct_chip_below_max_pct: 8.0`%）」∨「到達上升趨勢線支撐」任一條成立 → **立刻算信號**，不要求 1–5 根內收復前一根高點，也不要求「跌穿 0.618 後 5 根內收回」。雙底回抽做鏡像（右邊／右上方密集區、下降趨勢線阻力）。觸發時 `detail.support_flags.fib_direct_signal=true`、`chip_below_left`/`chip_above_right`，zone 文字寫「回調達 0.618 附近＋籌碼/支撐即出信號（不要求 1–5 日轉強）」。
+  - **為什麼要補在 fallback**：主路徑（破底翻→收回→趨勢線突破→回升 ≥6%）在 664 檔快取裡走到 fib 門檻的次數是 **0**（包一層計數器實測），144 筆命中全來自 fallback 的「雙頂→右側回調買點／雙底→右肩回調賣點」→ 只改主路徑等於沒改。兩條路徑現在吃同一組參數。154 檔 artifact 樣本上 head_shoulder 的 production 命中 **29 → 34**（多出来的 5 條就是「回調到 0.618 附近＋籌碼/支撐」直接出的信號，不必等轉強）。
+- **顯示用語**（榜單／看板／Discord 附件；只套 production，`legacy` 逐欄對照原倉的路徑不改，所以 fidelity 不變）：
+  | 舊 | 新 |
+  |---|---|
+  | `破顶翻回抽提醒（做空镜像）` | **假突破回抽提醒（做空）**（破頂翻的叫法改成假突破） |
+  | `打钱位` | **獵殺流動性** |
+  | `獵人 2B 口徑` | `2B 口徑`（顯示文字不再出現課程／系統來源字樣） |
+  | 共振次數的單位「線」 | 「**種**」 |
+  `tests/harness/smoke2.js` 有回歸斷言：榜單與看板文字（pattern／logic／zone／marks label／levels.targets label）殘留 `破顶翻|破頂翻|打钱位|打錢位|獵人|猎人|JLAW|hunter` 必須為 0，做空回抽提醒全部是 `假突破回抽…`，且「獵殺流動性」標籤確實出現；`tools/check_neck_assert.py` 已認得改名後的形態名。
+
+
 ## 口徑（與原四倉的差異，重要）
 
 - **抓數只做一次**：每檔抓 2 年日線，各引擎按原深度切片（FB/HS 8mo、VCP 10mo、pullback 2y），不再 stage1/stage2 兩段抓。

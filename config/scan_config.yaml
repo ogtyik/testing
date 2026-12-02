@@ -158,4 +158,14 @@ scanners:
     break_check_prev_structure: false    # 規則 3(d)【未】對照開關，預設關：形態起點之前的頸線也不能被穿越
     neck_max_depth_pct: 0.0              # 規則 3(e)：頸線深度上限（%）；0＝不設限（見下方實測分布→預設關）
     neck_max_depth_atr_multiple: 0.0     # 規則 3(e)：同上，×ATR14 口徑；0＝不設限
+    # ---- 規則 9（2026-12-02 使用者指令）：回調直接出信號，不要求 1–5 日內轉強 ----
+    #   雙頂回調：回踩低點在 0.618 回撤位 ±fib_direct_touch_pct% 之內，且
+    #     「左邊有籌碼密集區」∨「左下方有籌碼密集區（密集帶整體在低點之下，
+    #       差距 ≤ fib_direct_chip_below_max_pct%）」∨「到達上升趨勢線支撐」任一條成立
+    #     → 立刻算信號；不必等 1–5 根內收復前一根高點，也不必「跌穿 0.618 後 5 根內收回」。
+    #   雙底回抽做鏡像（右邊／右上方密集區、下降趨勢線阻力）。
+    #   沒有這些支撐的回調仍走舊門檻（0.5–0.618 帶 ＋ 收回確認）。
+    fib_direct_signal: true
+    fib_direct_touch_pct: 2.0
+    fib_direct_chip_below_max_pct: 8.0
     # legacy: true                # tests/verify_head_shoulder.py 用

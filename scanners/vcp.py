@@ -201,6 +201,22 @@ FINAL_BASE_MAX_PCT = get_env_float("HERMES_VCP_FINAL_BASE_MAX_PCT", _vcp.get("fi
 FINAL_BASE_MIN_BARS = get_env_int("HERMES_VCP_FINAL_BASE_MIN_BARS", _vcp.get("final_base_min_bars", 5))
 FINAL_BASE_MAX_BARS = get_env_int("HERMES_VCP_FINAL_BASE_MAX_BARS", _vcp.get("final_base_max_bars", 60))
 
+# ---- 第五輪（使用者指令 2026-12-02）：收縮段「低點遞升」＋「上升腿 0.618 不失守」----
+# 規則 6（require_rising_contraction_lows）：第 n 段收縮**收在哪裡**（該段低點）必須嚴格高於
+#   第 n-1 段收縮的低點。深度遞減（規則 2/4）只保證「回撤變淺」，不保證「重心往上移」——
+#   一段比一段低的淺回撤仍然是下跌／震盪，不是上升趨勢裡的健康收縮。
+#   本條開著時 low_price_tolerance 的容忍（config 0.995，允許比前段低點低 0.5%）不再生效，
+#   改採嚴格口徑 cur_low > prev_low。
+# 規則 7（require_upleg_fib618_held）：每段收縮都是「一段上升腿之後的回調」（規則 3 已找出那條腿）。
+#   該腿 0.618 回撤位＝腿高 − 0.618×(腿高 − 腿低)。收縮期間收盤跌破這個水位的根數
+#   超過 upleg_fib618_max_days_below（預設 3）→ 該段收縮不成立（跌破 0.618 且待在上面不算回調）。
+#   upleg_fib618_below_mode：streak（預設）＝最長**連續**跌破天數；total＝段內累計跌破天數。
+REQUIRE_RISING_CONTRACTION_LOWS = str(_vcp.get("require_rising_contraction_lows", True)).lower() not in ("false", "0", "no")
+REQUIRE_UPLEG_FIB618_HELD = str(_vcp.get("require_upleg_fib618_held", True)).lower() not in ("false", "0", "no")
+UPLEG_FIB618_LEVEL = get_env_float("HERMES_VCP_UPLEG_FIB618_LEVEL", _vcp.get("upleg_fib618_level", 0.618))
+UPLEG_FIB618_MAX_DAYS_BELOW = get_env_int("HERMES_VCP_UPLEG_FIB618_MAX_DAYS_BELOW", _vcp.get("upleg_fib618_max_days_below", 3))
+UPLEG_FIB618_BELOW_MODE = str(_vcp.get("upleg_fib618_below_mode", "streak")).strip().lower()
+
 # ---- 第三輪（JLAW 03-patterns 明文數字落地）----
 # ①形態年齡：【課】03-patterns.md:43（5–15 週）→ pattern_min_bars/pattern_max_bars
 PATTERN_MIN_BARS = get_env_int("HERMES_VCP_PATTERN_MIN_BARS", _vcp.get("pattern_min_bars", 25))
@@ -261,6 +277,12 @@ CONTRACTION_RULES = {
     "final_base_max_pct": FINAL_BASE_MAX_PCT,
     "final_base_min_bars": FINAL_BASE_MIN_BARS,
     "final_base_max_bars": FINAL_BASE_MAX_BARS,
+    # ---- 第五輪（2026-12-02）：低點遞升＋上升腿 0.618 ----
+    "rising_lows": REQUIRE_RISING_CONTRACTION_LOWS,
+    "fib618_held": REQUIRE_UPLEG_FIB618_HELD,
+    "fib618_level": UPLEG_FIB618_LEVEL,
+    "fib618_max_days_below": UPLEG_FIB618_MAX_DAYS_BELOW,
+    "fib618_below_mode": UPLEG_FIB618_BELOW_MODE,
     # ---- 第三輪：把原先寫死在模組常數裡的放寬值也放進 rules，方便逐條開關做敏感度 ----
     "min_drawdown": MIN_DRAWDOWN, "max_drawdown": MAX_DRAWDOWN,
     # 第四輪：回撤下限依段序分級（空列表 = 不分級，全部段用 min_drawdown）
@@ -301,6 +323,10 @@ RULES_LEGACY = {
     "final_base_max_pct": FINAL_BASE_MAX_PCT,
     "final_base_min_bars": FINAL_BASE_MIN_BARS,
     "final_base_max_bars": FINAL_BASE_MAX_BARS,
+    "rising_lows": False, "fib618_held": False,
+    "fib618_level": UPLEG_FIB618_LEVEL,
+    "fib618_max_days_below": UPLEG_FIB618_MAX_DAYS_BELOW,
+    "fib618_below_mode": UPLEG_FIB618_BELOW_MODE,
     "min_drawdown": LEGACY_NUMS["min_drawdown"], "max_drawdown": LEGACY_NUMS["max_drawdown"],
     # 原倉的單一下限 0.03 對所有段一致：分級表設空 → _min_dd_floors 每段都回 0.03，
     # tests/verify_vcp.py 的逐欄 fidelity 比對因此不受本輪分級影響。
@@ -705,6 +731,44 @@ def _find_final_base(df: pd.DataFrame, after_pos: int, rules: dict) -> dict | No
     return None
 
 
+
+def _upleg_fib618_check(recent: pd.DataFrame, hi: int, li: int, upleg: dict | None,
+                        rules: dict) -> dict | None:
+    """規則 7：該段收縮的上升腿（規則 3 的 upleg）在收縮期間有沒有把 0.618 回撤位跌穿太久。
+
+    水位 = 腿高 − fib618_level ×(腿高 − 腿低)。數的是**收盤**在該水位之下的根數
+    （收盤口徑，避免單日長下影就把形態判死），窗口 = 該段 swing high → swing low。
+    streak（預設）看最長連續跌破；total 看段內累計。回傳 None＝規則關掉或該段沒有上腿。
+    """
+    if not upleg:
+        return None
+    ratio = float(rules.get('fib618_level', UPLEG_FIB618_LEVEL))
+    max_days = int(rules.get('fib618_max_days_below', UPLEG_FIB618_MAX_DAYS_BELOW))
+    mode = str(rules.get('fib618_below_mode', UPLEG_FIB618_BELOW_MODE) or 'streak').strip().lower()
+    leg_low = float(upleg['low_price'])
+    leg_high = float(upleg['high_price'])
+    if leg_high <= leg_low or ratio <= 0:
+        return None
+    level = leg_high - ratio * (leg_high - leg_low)
+    closes = recent['Close'].astype(float).to_numpy()[int(hi):int(li) + 1]
+    below = [bool(c < level - 1e-9) for c in closes]
+    streak = run = 0
+    for b in below:
+        if b:
+            run += 1
+            streak = max(streak, run)
+        else:
+            run = 0
+    total = int(sum(1 for b in below if b))
+    days = streak if mode != 'total' else total
+    return {'ratio': round(ratio, 4), 'level': round(level, 4),
+            'leg_low': round(leg_low, 4), 'leg_high': round(leg_high, 4),
+            'window_bars': int(len(below)), 'streak_below': int(streak),
+            'total_below': total, 'days_below': int(days),
+            'max_days_below': int(max_days), 'mode': ('total' if mode == 'total' else 'streak'),
+            'held': bool(days <= max_days)}
+
+
 def _find_prior_advance(df: pd.DataFrame, end_pos: int, rules: dict) -> dict | None:
     """第三輪②：形態之前必須先有一段 ≥prior_advance_min_pct 的上漲（【課】03-patterns.md:30/:44）。
 
@@ -857,6 +921,12 @@ def _contraction_pair_ok(prev: dict, cur: dict, rules: dict, symbol: str = '', s
         ok, reason = _contraction_depth_pair_ok(prev, cur, rules, symbol, stderr_path)
         if not ok:
             return False, reason
+
+    # ---- 規則 6（rising_lows）：收縮後的位置要一層比一層高（嚴格高於前段低點）----
+    if rules.get('rising_lows') and cur['low_price'] <= prev['low_price'] + 1e-9:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: contraction fail low_not_rising (prev_low={prev['low_price']:.2f}, cur_low={cur['low_price']:.2f})")
+        return False, 'low_not_rising'
 
     # 低點容忍：cur_low >= prev_low * low_price_tolerance（第三輪 1.0 → 0.995，見 config 註解；
     #           rules 沒帶時退回模組常數，RULES_LEGACY 釘回 1.0）
@@ -1057,6 +1127,14 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
                 if stderr_path:
                     append_log(stderr_path, f"DEBUG_VCP {symbol}: pullback no_upleg (high_idx={hi}, high_price={h_price:.2f}, min_gain_pct={float(rules.get('upleg_min_gain_pct', UPLEG_MIN_GAIN_PCT)):.1f}, min_atr_mult={float(rules.get('upleg_min_atr_multiple', UPLEG_MIN_ATR_MULTIPLE)):.2f})")
                 continue
+        # ---- 規則 7（fib618_held）：該段收縮不能把上升腿 0.618 跌破超過 N 根 ----
+        fib_chk = None
+        if rules.get('fib618_held'):
+            fib_chk = _upleg_fib618_check(recent, hi, li, upleg, rules)
+            if fib_chk is not None and not fib_chk['held']:
+                if stderr_path:
+                    append_log(stderr_path, f"DEBUG_VCP {symbol}: pullback fib618_broken (level={fib_chk['level']:.2f}, {fib_chk['mode']}_below={fib_chk['days_below']}>{fib_chk['max_days_below']}, streak={fib_chk['streak_below']}, total={fib_chk['total_below']}, high_idx={hi}, low_idx={li})")
+                continue
         span = recent.iloc[hi:li + 1]
         pullbacks.append({
             'high_idx': hi,
@@ -1071,6 +1149,8 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
             'seg_high': float(span['High'].astype(float).max()),
             'seg_low': float(span['Low'].astype(float).min()),
             'seg_bars': int(li - hi + 1),
+            # port 新增（規則 7）：該段 0.618 失守檢查；None = 規則關掉或無上腿
+            'fib618_check': fib_chk,
         })
 
     if rules.get('disjoint'):
@@ -1332,6 +1412,10 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
         'seg_bars': int(p['seg_bars']),
         # 規則 3：該段之前的上漲腿（swing low → 該段 swing high）；None = 規則關掉未計算
         'upleg': (dict(p['upleg']) if p.get('upleg') else None),
+        # 規則 7：該段的 0.618 失守檢查結果（None = 規則關掉未計算）
+        'fib618': (dict(p['fib618_check']) if p.get('fib618_check') else None),
+        # 規則 6：該段低點相對前段低點的抬升 %（第一段為 None）
+        'low_rise_pct': (None if i == 0 else round((float(p['low_price']) / float(best[i - 1]['low_price']) - 1.0) * 100.0, 2)),
     } for i, p in enumerate(best)]
     pivot_pos = _argmax_pos(pivot_seg['High'])          # pivot_seg 保留 df 的位置索引
     pivot_date = _date_at(df, pivot_pos)
@@ -1413,6 +1497,12 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
             'upleg_lookback': int(rules.get('upleg_lookback', UPLEG_LOOKBACK)),
             'upleg_require_leg_peak': bool(rules.get('upleg_require_leg_peak', UPLEG_REQUIRE_LEG_PEAK)),
             'upleg_peak_max_above_pct': float(rules.get('upleg_peak_max_above_pct', UPLEG_PEAK_MAX_ABOVE_PCT)),
+            # ---- 第五輪（2026-12-02）----
+            'require_rising_contraction_lows': bool(rules.get('rising_lows')),
+            'require_upleg_fib618_held': bool(rules.get('fib618_held')),
+            'upleg_fib618_level': float(rules.get('fib618_level', UPLEG_FIB618_LEVEL)),
+            'upleg_fib618_max_days_below': int(rules.get('fib618_max_days_below', UPLEG_FIB618_MAX_DAYS_BELOW)),
+            'upleg_fib618_below_mode': str(rules.get('fib618_below_mode', UPLEG_FIB618_BELOW_MODE)),
             'require_strict_decreasing': bool(rules.get('strict_decreasing')),
             'require_final_base': bool(rules.get('final_base')),
             'final_base_max_pct': float(rules.get('final_base_max_pct', FINAL_BASE_MAX_PCT)),

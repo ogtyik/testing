@@ -137,6 +137,24 @@ vcp:
   final_base_min_bars: 5
   final_base_max_bars: 60
 
+  # ---------- 第五輪新增（2026-12-02 使用者指令）：收縮要「一層比一層高」且不破 0.618 ----------
+  # 規則 6（require_rising_contraction_lows）：第 n 段收縮收盤所在的那個低點，必須**嚴格高於**
+  #   第 n-1 段收縮的低點。深度遞減（規則 2/4）只保證回撤變淺，不保證重心往上移；
+  #   一段比一段低的淺回撤仍是下跌／上下震盪，不是上升趨勢裡的健康收縮。
+  #   開著時 low_price_tolerance（上面 0.995，容許比前段低點低 0.5%）對該對段不再生效，
+  #   改採 cur_low > prev_low 的嚴格口徑。
+  require_rising_contraction_lows: true
+  # 規則 7（require_upleg_fib618_held）：每段收縮都掛在一條上升腿上（規則 3 找出的那條）。
+  #   水位 = 腿高 − upleg_fib618_level ×（腿高 − 腿低）；收縮期間（該段 swing high → swing low）
+  #   **收盤**在該水位之下的根數超過 upleg_fib618_max_days_below → 該段收縮不成立，
+  #   因而湊不出合法序列 → 整筆不進榜（用收盤口徑，單日長下影不會把形態判死）。
+  #   upleg_fib618_below_mode: streak（預設）= 最長連續跌破天數；total = 段內累計跌破天數。
+  #   環境變量: HERMES_VCP_UPLEG_FIB618_LEVEL / HERMES_VCP_UPLEG_FIB618_MAX_DAYS_BELOW
+  require_upleg_fib618_held: true
+  upleg_fib618_level: 0.618
+  upleg_fib618_max_days_below: 3
+  upleg_fib618_below_mode: streak
+
   # 兩次回撤低點之間的最小間隔（交易日）
   min_bars_between_lows: 5
 

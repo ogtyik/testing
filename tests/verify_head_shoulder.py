@@ -94,6 +94,21 @@ def check_production_hit(hit, df, problems, ctx):
         lb = str(m.get("label") or "")
         if "前箱" in lb or "後箱" in lb:
             problems.append(f"{ctx} production 仍出现前箱/後箱画法: {lb[:40]}")
+    # ---- 規則 9（2026-12-02）：fib_direct_signal=True 的命中必須真的帶籌碼/支撐條件，
+    #      並在 zone 文字裡寫清楚是「回調 0.618 附近即出信號」（不然就是門檻寫錯）----
+    sf9 = det.get("support_flags") or {}
+    if sf9.get("fib_direct_signal"):
+        if det.get("fib618") is None:
+            problems.append(f"{ctx} fib_direct_signal=True 但缺 fib618")
+        if not (sf9.get("touch_chip") or sf9.get("chip_below_left") or sf9.get("chip_above_right")
+                or sf9.get("touch_support_line") or sf9.get("touch_resistance_line")):
+            problems.append(f"{ctx} direct 信號但沒有任何籌碼/支撐條件: {sorted(sf9)}")
+        if "0.618 附近" not in str(det.get("zone") or ""):
+            problems.append(f"{ctx} direct 信號的 zone 未標出直接信號口徑: {str(det.get('zone'))[:80]}")
+    # 規則 9 關掉時不該出現這些欄位（legacy 逐欄對照原倉的欄位集不變）
+    if "fib_direct_signal" in sf9 and "chip_below_left" not in sf9 and "chip_above_right" not in sf9:
+        problems.append(f"{ctx} support_flags 欄位集異常：只有 fib_direct_signal 沒有對應的籌碼欄")
+
     pts = [m for m in marks if m.get("role") in ("foot_point", "top_point")]
     legs = [m for m in marks if m.get("role") in ("feet_line", "tops_line")]
     necks = [m for m in marks if m.get("role") == "neckline" and m.get("type") == "path"]

@@ -961,7 +961,9 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
     else:
         zone_text = '%.2f-%.2f' % (float(d['Low'].iloc[hit['k']]), float(d['High'].iloc[hit['k']]))
     row = {'symbol': symbol,
-            'pattern': '破底翻回踩提醒' if not flip else '破顶翻回抽提醒（做空镜像）',
+            'pattern': ('破底翻回踩提醒' if not flip else
+                        ('假突破回抽提醒（做空）' if rules.get('rename_terms', True)
+                         else '破顶翻回抽提醒（做空镜像）')),
             'direction': '做多' if not flip else '做空',
             'zone': zone_text,
             'event_date': event_dt.strftime('%Y-%m-%d'),
@@ -1588,7 +1590,7 @@ def _build_marks(row: dict, d: pd.DataFrame, pos_of: dict,
                                   ('stop', '止损', 'stop', 'stop'),
                                   ('target_618', '目标0.618R', 'target', 'target'),
                                   ('target_full', '目标1R', 'target', 'target'),
-                                  ('target_zone', '打钱位', 'target', 'target')):
+                                  ('target_zone', '獵殺流動性', 'target', 'target')):
         v = row.get(key)
         if v is None:
             continue
@@ -1654,7 +1656,7 @@ def _to_hit(row: dict, d: pd.DataFrame, pos_of: dict, box_cfg=None,
         "support": _support_from_hit_levels(row),
         "targets": [{"price": row[k], "label": lbl} for k, lbl in
                     (('target_618', '目标0.618R'), ('target_full', '目标1R'),
-                     ('target_zone', '打钱位')) if row.get(k) is not None],
+                     ('target_zone', '獵殺流動性')) if row.get(k) is not None],
     }
     # 頸線（兩腳之間的中間極值）：production 規則 3/8 檢驗的就是這一條
     _li = pos_of.get(str(row.get('bottom_left')))

@@ -114,13 +114,17 @@ RULES_DEFAULT = {'feet_pair': True,        # 規則 2：兩腳配對容差（% +
                                           #   已量測：開啟後 kill 75.1%（fb 78%／pullback 74%／hs 76%），僅供對照
                  'neck_depth': True,      # 規則 3 防線二：頸線深度上限（參數預設 0＝不設限）
                                           #   已量測：深度口徑無法分辨 ALSN 型配對（ALSN 19–20% 落在 p50 16% 附近）
-                 'neck_prev_structure': False}  # 規則 3 對照開關（預設關）：形態起點之前的頸線也不能被穿越
+                  'fib_direct_signal': True,  # 規則 9（2026-12-02）：回調達 0.618 附近＋籌碼/支撐即出信號
+                  'rename_terms': True,
+                  'neck_prev_structure': False}  # 規則 3 對照開關（預設關）：形態起點之前的頸線也不能被穿越
                                           #   已量測：開啟後 kill 61.2%（fb 75%／pullback 47%／hs 88%），僅供對照 規則 3 加嚴：兩腳之間每一條候選頸線都被檢查過，任一在信號日前被完成突破 → 形態作廢
 RULES_LEGACY = {'feet_pair': False, 'neck_invalidate': False, 'marks_new': False,
                 'box_atr': False, 'prior_level': False, 'split_2b': False,
                 'pattern_completed': False, 'keep_reclaimed': False,
                 'neck_all_candidates': False, 'neck_depth': False,
-                'neck_prev_structure': False}
+                'neck_prev_structure': False,
+                'rename_terms': False,
+                'fib_direct_signal': False}
 
 
 def resolve_rules(cfg) -> dict:
@@ -932,7 +936,7 @@ def scan_long(symbol, df, rules: dict | None = None, cfg: dict | None = None):
                 score += float(fp['reclaim_intraday_bonus'])
             if signal_kind == '2B':
                 zone_text = f"同一根陰陽燭區間 {reclaim_low:.2f}-{reclaim_high:.2f}（2B：插穿後收盤返入面）"
-                logic = ('2B 破底翻：同一根 K 線插穿雙底水準後收盤返入面（獵人 2B 口徑，'
+                logic = ('2B 破底翻：同一根 K 線插穿雙底水準後收盤返入面（2B 口徑，'
                          '不要求之後幾根才收回）；插穿位為先決支撐')
             elif signal_kind == 'reclaim':
                 zone_text = f"前一日陰陽燭區間 {reclaim_low:.2f}-{reclaim_high:.2f}"
@@ -1190,7 +1194,7 @@ def scan_short(symbol, df, rules: dict | None = None, cfg: dict | None = None):
                 score += float(fp['reclaim_intraday_bonus'])
             if signal_kind == '2B':
                 zone_text = f"原阻力區 {zone_low:.2f}-{zone_high:.2f}（2B：插穿後收盤返入面）"
-                logic = ('2B 假突破：同一根 K 線插穿雙頂水準後收盤返入面（獵人 2B 口徑，'
+                logic = ('2B 假突破：同一根 K 線插穿雙頂水準後收盤返入面（2B 口徑，'
                          '不要求之後幾根才跌回）；插穿位為先決壓力')
             elif signal_kind == 'reclaim':
                 zone_text = f"原阻力區 {zone_low:.2f}-{zone_high:.2f}"

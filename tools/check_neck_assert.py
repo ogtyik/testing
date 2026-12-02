@@ -40,7 +40,8 @@ def signal_price(h):
 
 def structure_of(h, det):
     pat = str(h.get("pattern") or "") + '|' + str(det.get("pattern") or "") + '|' + str(det.get("logic") or "")
-    top = ('雙頂' in pat) or ('破顶翻' in pat) or ('破頂翻' in pat)
+    top = ('雙頂' in pat) or ('破顶翻' in pat) or ('破頂翻' in pat) \
+          or ('假突破回抽' in pat)   # 2026-12-02 改名：破頂翻 → 假突破回抽提醒（做空）
     bottom = ('雙底' in pat) or ('破底翻' in pat)
     return top, bottom, pat
 

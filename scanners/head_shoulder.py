@@ -91,6 +91,16 @@ PULLBACK_WINDOW_MIN = 5        # fallback 回調窗口 top2+5..top2+31
 PULLBACK_WINDOW_MAX = 31
 REBOUND_FOLLOW_BARS = 6        # 1-5 根内重新轉強/轉弱
 SUPPORT_COUNT_MIN = 1
+# ---- 規則 9（2026-12-02 使用者指令）：回調達 0.618 附近＋籌碼/支撐 → 直接出信號 ----
+#   雙頂回調：回踩低點在 fib618 ±FIB_DIRECT_TOUCH_PCT% 之內，且「左邊有籌碼密集區 /
+#     左下方有籌碼密集區（密集帶整體在低點之下 ≤FIB_DIRECT_CHIP_BELOW_MAX_PCT%）/
+#     到達上升趨勢線支撐」任一條成立 → 不必等 1–5 日內重新轉強，也不必「跌穿 0.618 後 5 根內收回」。
+#   雙底回抽鏡像（密集帶在高點之上＝右上方籌碼墙、到達下降趨勢線阻力）。
+#   開關 = rules['fib_direct_signal']（production 預設開、legacy 關）；
+#   容忍帶可用 scan_config.yaml 的 scanners.head_shoulder 段覆蓋：
+#     fib_direct_touch_pct / fib_direct_chip_below_max_pct
+FIB_DIRECT_TOUCH_PCT = 2.0
+FIB_DIRECT_CHIP_BELOW_MAX_PCT = 8.0
 
 # ---- 兩腳配對 / 形態失效參數（2026-12-01；與 fake_breakout / pullback 共用語意，
 #      參數與判據實作在 scanners/fake_breakout.py，這裡只引用）----
@@ -354,6 +364,14 @@ def _recent_asc_break_from_anchors(df, confirm_idx, anchors, min_gap=3, overshoo
     return None
 
 
+def _fd_touch_pct(cfg) -> float:
+    return float((cfg or {}).get('fib_direct_touch_pct', FIB_DIRECT_TOUCH_PCT))
+
+
+def _fd_chip_pct(cfg) -> float:
+    return float((cfg or {}).get('fib_direct_chip_below_max_pct', FIB_DIRECT_CHIP_BELOW_MAX_PCT))
+
+
 def _fallback_desc_anchors(seg, start, max_points=12):
     highs = seg['High'].astype(float)
     ranked = sorted(range(len(seg) - 1), key=lambda i: (float(highs.iloc[i]), -i), reverse=True)
@@ -570,7 +588,8 @@ def build_recent_windows(df, points, bullish=True, max_windows=3, max_gap_days=3
 
 # ---------------------------------------------------------------- fallback：雙頂→右側回調買點
 
-def build_long_pullback_after_double_top(symbol, df, top1_idx, top2_idx, valley_idx):
+def build_long_pullback_after_double_top(symbol, df, top1_idx, top2_idx, valley_idx,
+                                         rules: dict | None = None, cfg: dict | None = None):
     top1_high = float(df.iloc[top1_idx]['High'])
     top2_high = float(df.iloc[top2_idx]['High'])
     valley_low = float(df.iloc[valley_idx]['Low'])
@@ -609,23 +628,33 @@ def build_long_pullback_after_double_top(symbol, df, top1_idx, top2_idx, valley_
         if not (low <= float(df.iloc[k - 1]['Low']) and low <= float(df.iloc[k + 1]['Low'])):
             continue
 
-        in_fib_zone = fib618 * 0.995 <= low <= fib50 * 1.005
-        if not in_fib_zone:
-            continue
-        if low <= valley_low * 1.002:
-            continue
-
+        # 支撐條件先算（規則 9 要在 fib 帶門檻之前拿到；只調順序，判定不變）
         touch_chip = False
         chip_low = chip_high = chip_mid = None
         if chip_zone:
             chip_low, chip_high, chip_mid = chip_zone
             touch_chip = (chip_low * 0.99 <= low <= chip_high * 1.01) or (chip_low * 0.99 <= close <= chip_high * 1.01)
+        chip_below_left = bool(chip_high is not None and chip_high < low
+                               and (low / chip_high - 1.0) * 100.0 <= _fd_chip_pct(cfg))
 
         touch_platform = False
         platform_low = platform_high = None
         if platform_zone:
             platform_low, platform_high = platform_zone
             touch_platform = (platform_low * 0.992 <= low <= platform_high * 1.008) or (platform_low * 0.992 <= close <= platform_high * 1.008)
+
+        in_fib_zone = fib618 * 0.995 <= low <= fib50 * 1.005
+        # ---- 規則 9（fib618_direct_signal）：回踩低點在 0.618 回撤位 ±tol% 之內，
+        #      且「左邊有籌碼密集區」∨「左下方有籌碼密集區」任一條 → 不必回檔進 0.5–0.618 帶就出信號。
+        direct_signal = False
+        if (rules if rules is not None else resolve_rules(cfg)).get('fib_direct_signal'):
+            _tol = _fd_touch_pct(cfg) / 100.0
+            _near = fib618 * (1.0 - _tol) <= low <= fib618 * (1.0 + _tol)
+            direct_signal = bool(_near and (touch_chip or chip_below_left))
+        if not (in_fib_zone or direct_signal):
+            continue
+        if low <= valley_low * 1.002:
+            continue
 
         touch_double_top_mid = abs(low / double_top_mid - 1.0) <= 0.03
         touch_recent_drop_low = abs(low / recent_valley_low - 1.0) <= 0.005
@@ -700,6 +729,11 @@ def build_long_pullback_after_double_top(symbol, df, top1_idx, top2_idx, valley_
             bonus -= 3
 
         zone_parts = [f"回踩 大升段0.5-0.618 ({fib50:.2f}/{fib618:.2f})"]
+        if (rules if rules is not None else resolve_rules(cfg)).get('fib_direct_signal'):
+            if chip_below_left and not touch_chip and chip_low is not None:
+                zone_parts.append(f"下方籌碼密集區 {chip_low:.2f}-{chip_high:.2f}")
+            if direct_signal:
+                zone_parts.append("回調達 0.618 附近＋籌碼即出信號（不要求 1–5 日轉強）")
         if touch_chip and chip_mid is not None:
             zone_parts.append(f"籌碼密集區 {chip_low:.2f}-{chip_high:.2f} / 中軸 {chip_mid:.2f}")
         if touch_platform and platform_low is not None and platform_high is not None:
@@ -750,6 +784,9 @@ def build_long_pullback_after_double_top(symbol, df, top1_idx, top2_idx, valley_
                 'close_20d_ago': round(float(close_20d_ago), 2) if close_20d_ago is not None else None,
                 'support_count': support_count,
                 'fallback_mode': 'double_top_right_side_pullback',
+                **({} if not (rules if rules is not None else resolve_rules(cfg)).get('fib_direct_signal') else {
+                    'chip_below_left': chip_below_left,
+                    'fib_direct_signal': direct_signal}),
             },
             'risk_reward_1': round(float((target1 - entry_price) / risk), 2) if target1 > entry_price else None,
             'daily_rebound_confirmed': daily_rebound_confirmed,
@@ -792,7 +829,8 @@ def build_long_pullback_after_double_top(symbol, df, top1_idx, top2_idx, valley_
 
 # ---------------------------------------------------------------- fallback：雙底→右肩回調賣點
 
-def build_short_right_shoulder_after_double_bottom(symbol, df, low1_idx, low2_idx, peak_idx):
+def build_short_right_shoulder_after_double_bottom(symbol, df, low1_idx, low2_idx, peak_idx,
+                                                 rules: dict | None = None, cfg: dict | None = None):
     low1_price = float(df.iloc[low1_idx]['Low'])
     low2_price = float(df.iloc[low2_idx]['Low'])
     peak_high = float(df.iloc[peak_idx]['High'])
@@ -831,23 +869,33 @@ def build_short_right_shoulder_after_double_bottom(symbol, df, low1_idx, low2_id
         if not (high >= float(df.iloc[k - 1]['High']) and high >= float(df.iloc[k + 1]['High'])):
             continue
 
-        in_fib_zone = fib50 * 0.995 <= high <= fib618 * 1.005
-        if not in_fib_zone:
-            continue
-        if high >= peak_high * 0.998:
-            continue
-
+        # 阻力條件先算（規則 9 要在 fib 帶門檻之前拿到；只調順序，判定不變）
         touch_chip = False
         chip_low = chip_high = chip_mid = None
         if chip_zone:
             chip_low, chip_high, chip_mid = chip_zone
             touch_chip = (chip_low * 0.99 <= high <= chip_high * 1.01) or (chip_low * 0.99 <= close <= chip_high * 1.01)
+        chip_above_right = bool(chip_low is not None and chip_low > high
+                                and (chip_low / high - 1.0) * 100.0 <= _fd_chip_pct(cfg))
 
         touch_platform = False
         platform_low = platform_high = None
         if platform_zone:
             platform_low, platform_high = platform_zone
             touch_platform = (platform_low * 0.992 <= high <= platform_high * 1.008) or (platform_low * 0.992 <= close <= platform_high * 1.008)
+
+        in_fib_zone = fib50 * 0.995 <= high <= fib618 * 1.005
+        # ---- 規則 9（做空鏡像）：回抽高點在 0.618 回撤位 ±tol% 之內，且右邊／右上方有籌碼密集區
+        #      → 不必回抽進 0.5–0.618 帶就出信號。----
+        direct_signal = False
+        if (rules if rules is not None else resolve_rules(cfg)).get('fib_direct_signal'):
+            _tol = _fd_touch_pct(cfg) / 100.0
+            _near = fib618 * (1.0 - _tol) <= high <= fib618 * (1.0 + _tol)
+            direct_signal = bool(_near and (touch_chip or chip_above_right))
+        if not (in_fib_zone or direct_signal):
+            continue
+        if high >= peak_high * 0.998:
+            continue
 
         touch_double_bottom_mid = abs(high / double_bottom_mid - 1.0) <= 0.03
         touch_recent_rally_high = abs(high / recent_peak_high - 1.0) <= 0.005
@@ -924,6 +972,11 @@ def build_short_right_shoulder_after_double_bottom(symbol, df, low1_idx, low2_id
             bonus -= 3
 
         zone_parts = [f"回抽 大跌段0.5-0.618 ({fib50:.2f}/{fib618:.2f})"]
+        if (rules if rules is not None else resolve_rules(cfg)).get('fib_direct_signal'):
+            if chip_above_right and not touch_chip and chip_high is not None:
+                zone_parts.append(f"上方籌碼密集區 {chip_low:.2f}-{chip_high:.2f}")
+            if direct_signal:
+                zone_parts.append("回抽達 0.618 附近＋籌碼即出信號（不要求 1–5 日轉弱）")
         if touch_chip and chip_mid is not None:
             zone_parts.append(f"籌碼密集區 {chip_low:.2f}-{chip_high:.2f} / 中軸 {chip_mid:.2f}")
         if touch_platform and platform_low is not None and platform_high is not None:
@@ -976,6 +1029,9 @@ def build_short_right_shoulder_after_double_bottom(symbol, df, low1_idx, low2_id
                 'close_20d_ago': round(float(close_20d_ago), 2) if close_20d_ago is not None else None,
                 'support_count': support_count,
                 'fallback_mode': 'double_bottom_right_shoulder',
+                **({} if not (rules if rules is not None else resolve_rules(cfg)).get('fib_direct_signal') else {
+                    'chip_above_right': chip_above_right,
+                    'fib_direct_signal': direct_signal}),
             },
             'risk_reward_1': round(float((entry_price - target1) / risk), 2) if target1 < entry_price else None,
             'daily_breakdown_confirmed': daily_breakdown_confirmed,
@@ -1153,7 +1209,8 @@ def scan_long(symbol, df, fix_missing_long_span_bonus=False, rules: dict | None 
                 continue          # 頸線（兩頂之間的低點）早已被收盤跌破且未收回 → 雙頂作廢
             neck_reclaimed = bool(_rec)
         if breakdown_idx is None or reclaim_idx is None:
-            fallback_candidate = build_long_pullback_after_double_top(symbol, df, top1_idx, top2_idx, valley_idx)
+            fallback_candidate = build_long_pullback_after_double_top(symbol, df, top1_idx, top2_idx, valley_idx,
+                                                          rules=rules, cfg=cfg)
             if fallback_candidate is not None and rules['pattern_completed']:
                 # 規則 8 位置判據（fallback：雙頂→右側回調買點）：買點須仍在頸線之上。
                 fctx = fallback_candidate.get('_hs_idx') or {}
@@ -1241,6 +1298,11 @@ def scan_long(symbol, df, fix_missing_long_span_bonus=False, rules: dict | None 
         prior_high = float(df.iloc[prior_high_idx]['High']) if prior_high_idx is not None else None
         support_line = trendline_break['line_value'] if trendline_break is not None else None
 
+        # ---- 規則 9 參數（回調直接出信號的容忍帶；legacy 不套，见 rules['fib_direct_signal']）----
+        fd_touch_pct = float((cfg or {}).get('fib_direct_touch_pct', FIB_DIRECT_TOUCH_PCT))
+        fd_chip_below_pct = float((cfg or {}).get('fib_direct_chip_below_max_pct',
+                                                  FIB_DIRECT_CHIP_BELOW_MAX_PCT))
+
         post_confirm_high = breakout_leg_high
         for k in range(confirm_idx + 2, len(df) - 1):
             low = float(df.iloc[k]['Low'])
@@ -1248,15 +1310,7 @@ def scan_long(symbol, df, fix_missing_long_span_bonus=False, rules: dict | None 
             high = float(df.iloc[k]['High'])
             post_confirm_high = max(post_confirm_high, high)
 
-            in_fib_zone = fib618 * 0.995 <= low <= fib50 * 1.002
-            fib_ok, fib_reclaimed = qualifies_reclaim_after_fib_break_long(df, fib618, k, max_days=5)
-            if not in_fib_zone and not fib_reclaimed:
-                continue
-            if not fib_ok:
-                continue
-            if low <= breakout_leg_low * 1.002:
-                continue
-
+            # 支撐／共振條件先算（規則 9 要在 fib 門檻之前拿到；只有調順序，判定不變）
             touch_chip = False
             chip_mid = None
             chip_low = None
@@ -1264,6 +1318,9 @@ def scan_long(symbol, df, fix_missing_long_span_bonus=False, rules: dict | None 
             if chip_zone:
                 chip_low, chip_high, chip_mid = chip_zone
                 touch_chip = (chip_low * 0.99 <= low <= chip_high * 1.01) or (chip_low * 0.99 <= close <= chip_high * 1.01)
+            # 左下方籌碼密集區：整個密集帶在回踩低點之下、且不超過 fd_chip_below_pct% → 下方籌碼墙
+            chip_below_left = bool(chip_high is not None and chip_high < low
+                                   and (low / chip_high - 1.0) * 100.0 <= fd_chip_below_pct)
 
             touch_platform = False
             platform_low = None
@@ -1274,6 +1331,23 @@ def scan_long(symbol, df, fix_missing_long_span_bonus=False, rules: dict | None 
 
             touch_prior_high = bool(prior_high is not None and abs(low / prior_high - 1.0) <= 0.02)
             touch_support_line = bool(support_line and close >= support_line * 0.995)
+
+            in_fib_zone = fib618 * 0.995 <= low <= fib50 * 1.002
+            fib_ok, fib_reclaimed = qualifies_reclaim_after_fib_break_long(df, fib618, k, max_days=5)
+            # ---- 規則 9（fib618_direct_signal）：回調摸到 0.618 附近，且左邊／左下方有籌碼密集區
+            #      或到達支撐線 → 直接出信號，不要求 1–5 日內轉強、也不要求跌穿 0.618 後 5 根內收回。
+            #      沒有這些支撐的，仍走原本「0.5–0.618 帶＋收回」的舊門檻。----
+            direct_signal = False
+            if rules.get('fib_direct_signal'):
+                _near = fib618 * (1.0 - fd_touch_pct / 100.0) <= low <= fib618 * (1.0 + fd_touch_pct / 100.0)
+                direct_signal = bool(_near and (touch_chip or chip_below_left or touch_support_line))
+            if not direct_signal:
+                if not in_fib_zone and not fib_reclaimed:
+                    continue
+                if not fib_ok:
+                    continue
+            if low <= breakout_leg_low * 1.002:
+                continue
             above_20d_close = False
             close_20d_ago = None
             if k >= 20:
@@ -1379,6 +1453,10 @@ def scan_long(symbol, df, fix_missing_long_span_bonus=False, rules: dict | None 
                     zone_parts.append(f"前高支撐 {prior_high:.2f}")
                 if above_20d_close and close_20d_ago is not None:
                     zone_parts.append(f"回調價高於20日前收市 {close_20d_ago:.2f}")
+                if rules.get('fib_direct_signal') and chip_below_left and not touch_chip and chip_low is not None:
+                    zone_parts.append(f"下方籌碼密集區 {chip_low:.2f}-{chip_high:.2f}")
+                if direct_signal:
+                    zone_parts.append("回調達 0.618 附近＋籌碼/支撐即出信號（不要求 1–5 日轉強）")
                 best_zone_text = ' / '.join(zone_parts)
                 best_volume_feature = '確認放量+回調量縮' if breakout_volume_feature == '確認放量' and vol_shrink else (breakout_volume_feature if not vol_shrink else '回調量縮')
                 best_slowdown_feature = '回調減速' if slowdown >= 1 else '回調正常'
@@ -1391,6 +1469,9 @@ def scan_long(symbol, df, fix_missing_long_span_bonus=False, rules: dict | None 
                     'close_20d_ago': round(float(close_20d_ago), 2) if close_20d_ago is not None else None,
                     'support_count': support_count,
                     'fib_reclaimed': fib_reclaimed,
+                    **({} if not rules.get('fib_direct_signal') else {
+                        'chip_below_left': chip_below_left,
+                        'fib_direct_signal': direct_signal}),
                 }
                 # 新增（僅供 marks/levels，不改判定）：選中候補的內部 idx 與水準
                 best_ctx = {
@@ -1636,7 +1717,8 @@ def scan_short(symbol, df, fix_missing_long_span_bonus=False, rules: dict | None
                 continue          # 頸線（兩腳之間的峰高點）早已被收盤突破且未收回 → 雙底作廢
             neck_reclaimed = bool(_rec)
         if breakout_idx is None or reclaim_idx is None:
-            fallback_candidate = build_short_right_shoulder_after_double_bottom(symbol, df, low1_idx, low2_idx, peak_idx)
+            fallback_candidate = build_short_right_shoulder_after_double_bottom(symbol, df, low1_idx, low2_idx, peak_idx,
+                                                                 rules=rules, cfg=cfg)
             if fallback_candidate is not None and rules['pattern_completed']:
                 # 規則 8 位置判據（fallback：雙底→右肩回調賣點）：賣點須仍在頸線之下。
                 fctx = fallback_candidate.get('_hs_idx') or {}
@@ -1723,6 +1805,11 @@ def scan_short(symbol, df, fix_missing_long_span_bonus=False, rules: dict | None
         prior_low = float(df.iloc[prior_low_idx]['Low']) if prior_low_idx is not None else None
         resistance_line = trendline_break['line_value'] if trendline_break is not None else None
 
+        # ---- 規則 9 參數（回調直接出信號的容忍帶；legacy 不套，见 rules['fib_direct_signal']）----
+        fd_touch_pct = float((cfg or {}).get('fib_direct_touch_pct', FIB_DIRECT_TOUCH_PCT))
+        fd_chip_below_pct = float((cfg or {}).get('fib_direct_chip_below_max_pct',
+                                                  FIB_DIRECT_CHIP_BELOW_MAX_PCT))
+
         post_confirm_low = breakout_leg_low
         for k in range(confirm_idx + 2, len(df) - 1):
             low = float(df.iloc[k]['Low'])
@@ -1730,15 +1817,7 @@ def scan_short(symbol, df, fix_missing_long_span_bonus=False, rules: dict | None
             high = float(df.iloc[k]['High'])
             post_confirm_low = min(post_confirm_low, low)
 
-            in_fib_zone = fib50 * 0.99 <= high <= fib618 * 1.005
-            fib_ok, fib_reclaimed = qualifies_reclaim_after_fib_break_short(df, fib618, k, max_days=5)
-            if not in_fib_zone and not fib_reclaimed:
-                continue
-            if not fib_ok:
-                continue
-            if high >= breakout_leg_high * 0.998:
-                continue
-
+            # 阻力／共振條件先算（規則 9 要在 fib 門檻之前拿到；只有調順序，判定不變）
             touch_chip = False
             chip_mid = None
             chip_low = None
@@ -1746,6 +1825,9 @@ def scan_short(symbol, df, fix_missing_long_span_bonus=False, rules: dict | None
             if chip_zone:
                 chip_low, chip_high, chip_mid = chip_zone
                 touch_chip = (chip_low * 0.99 <= high <= chip_high * 1.01) or (chip_low * 0.99 <= close <= chip_high * 1.01)
+            # 右上方籌碼密集區：整個密集帶在回抽高點之上、且不超過 fd_chip_below_pct% → 上方籌碼墙
+            chip_above_right = bool(chip_low is not None and chip_low > high
+                                    and (chip_low / high - 1.0) * 100.0 <= fd_chip_below_pct)
 
             touch_platform = False
             platform_low = None
@@ -1756,6 +1838,22 @@ def scan_short(symbol, df, fix_missing_long_span_bonus=False, rules: dict | None
 
             touch_prior_low = bool(prior_low is not None and abs(high / prior_low - 1.0) <= 0.02)
             touch_resistance_line = bool(resistance_line and close <= resistance_line * 1.005)
+
+            in_fib_zone = fib50 * 0.99 <= high <= fib618 * 1.005
+            fib_ok, fib_reclaimed = qualifies_reclaim_after_fib_break_short(df, fib618, k, max_days=5)
+            # ---- 規則 9（fib618_direct_signal，做空鏡像）：回抽摸到 0.618 附近，且有籌碼密集區
+            #      （右邊或右上方）或到達阻力線 → 直接出信號，不要求 1–5 日內重新轉弱。----
+            direct_signal = False
+            if rules.get('fib_direct_signal'):
+                _near = fib618 * (1.0 - fd_touch_pct / 100.0) <= high <= fib618 * (1.0 + fd_touch_pct / 100.0)
+                direct_signal = bool(_near and (touch_chip or chip_above_right or touch_resistance_line))
+            if not direct_signal:
+                if not in_fib_zone and not fib_reclaimed:
+                    continue
+                if not fib_ok:
+                    continue
+            if high >= breakout_leg_high * 0.998:
+                continue
             below_20d_close = False
             close_20d_ago = None
             if k >= 20:
@@ -1861,6 +1959,10 @@ def scan_short(symbol, df, fix_missing_long_span_bonus=False, rules: dict | None
                     zone_parts.append(f"前低阻力 {prior_low:.2f}")
                 if below_20d_close and close_20d_ago is not None:
                     zone_parts.append(f"回抽價低於20日前收市 {close_20d_ago:.2f}")
+                if rules.get('fib_direct_signal') and chip_above_right and not touch_chip and chip_high is not None:
+                    zone_parts.append(f"上方籌碼密集區 {chip_low:.2f}-{chip_high:.2f}")
+                if direct_signal:
+                    zone_parts.append("回抽達 0.618 附近＋籌碼/阻力即出信號（不要求 1–5 日轉弱）")
                 best_zone_text = ' / '.join(zone_parts)
                 best_volume_feature = '確認放量+回抽量縮' if breakout_volume_feature == '確認放量' and vol_shrink else (breakout_volume_feature if not vol_shrink else '回抽量縮')
                 best_slowdown_feature = '回抽減速' if slowdown >= 1 else '回抽正常'
@@ -1873,6 +1975,9 @@ def scan_short(symbol, df, fix_missing_long_span_bonus=False, rules: dict | None
                     'close_20d_ago': round(float(close_20d_ago), 2) if close_20d_ago is not None else None,
                     'support_count': support_count,
                     'fib_reclaimed': fib_reclaimed,
+                    **({} if not rules.get('fib_direct_signal') else {
+                        'chip_above_right': chip_above_right,
+                        'fib_direct_signal': direct_signal}),
                 }
                 # 新增（僅供 marks/levels，不改判定）
                 best_ctx = {

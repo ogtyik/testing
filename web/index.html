@@ -129,8 +129,8 @@
     </select>
     <h3>回調買／賣點 最少共振次數</h3>
     <select id="minConf">
-      <option value="0">不限</option><option value="2">≥2 線</option>
-      <option value="3">≥3 線</option><option value="4">≥4 線</option><option value="5">≥5 線</option>
+      <option value="0">不限</option><option value="2">≥2 種</option>
+      <option value="3">≥3 種</option><option value="4">≥4 種</option><option value="5">≥5 種</option>
     </select>
     <div class="hint" id="numHint"></div>
     <button id="resetBtn">重置全部過濾</button>
@@ -354,7 +354,7 @@ function render(){
   });
   const hint=[];
   if(f.minContr)hint.push(`VCP 收縮≥${f.minContr} 次`);
-  if(f.minConf)hint.push(`共振≥${f.minConf} 線`);
+  if(f.minConf)hint.push(`共振≥${f.minConf} 種`);
   $("#numHint").textContent=hint.length?"已套用："+hint.join("，")+"（剩 "+filtered.length+" 筆）":"";
   filtered.sort((a,b)=>{
     const va=sortVal(a,sortK),vb=sortVal(b,sortK);
@@ -713,7 +713,7 @@ function renderDetail(h,volStats){
     <div class="kv">${kv.map(([k,v])=>`<span><b>${esc(k)}</b>${esc(v)}</span>`).join("")}</div>
     ${vcpLabel?`<div>${esc(vcpLabel)}</div>`:""}
     ${det.logic?`<div class="logic">${esc(det.logic)}</div>`:""}
-    ${det.hit_levels?`<div class="flags">支撐共振：${esc(det.hit_levels)}（${det.hit_confluence??""} 線）</div>`:""}
+    ${det.hit_levels?`<div class="flags">支撐共振：${esc(det.hit_levels)}（${det.hit_confluence??""} 種）</div>`:""}
     ${l.zone?`<div style="color:var(--muted)">${esc(l.zone)}</div>`:""}
     ${det.zone?`<div style="color:var(--muted)">${esc(det.zone)}</div>`:""}
     ${volTbl}${mkList}`;
