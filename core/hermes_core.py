@@ -155,8 +155,14 @@ def download_daily(symbols, period="2y", batch=120, timeout=45, retries=3,
                     if f is not None:
                         frames[sym] = f   # 仍用原代號當 key，榜單與 K 線檔名一致
                         break
-                except Exception:
-                    _kind = "error"
+                except Exception as exc:
+                    # YFPricesMissingError 之類「查無報價」例外屬退市特徵（empty），
+                    # 只有網路/逾時/HTTP 例外才算暫時性（error）。run 47277620785 實測：
+                    # UHAL.B 拋 YFPricesMissingError 曾被誤判 error 而不拉黑。
+                    if "Missing" in type(exc).__name__ or "possibly delisted" in str(exc):
+                        _kind = "empty"
+                    else:
+                        _kind = "error"
             if report is not None and sym not in frames:
                 report[sym] = _kind
         if bi + 1 < len(list(chunked(symbols, batch))):
