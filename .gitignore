@@ -1,0 +1,18 @@
+# 跑出來的東西一律不進版本庫／不進純淨包
+data/cache/
+output/
+site/
+_scratch/
+_smoke/
+reports/
+
+# 名冊的歷史快照（rebuild_universe 會自動留，不進包）
+data/universe/*_prev.*
+data/universe/hkex_ListOfSecurities_latest.xlsx
+# stage1 每次重算的產物（可重生）
+data/universe/liquid_symbols_stage1.json
+data/universe/monthly_excluded_symbols.json
+
+__pycache__/
+*.pyc
+.pytest_cache/

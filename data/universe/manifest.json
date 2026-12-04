@@ -1,0 +1,45 @@
+{
+ "updated_at_utc": "2026-12-04T13:33:57.504657+00:00",
+ "sources": {
+  "hkex_list_of_securities_xlsx": "https://www.hkex.com.hk/eng/services/trading/securities/securitieslists/ListOfSecurities.xlsx",
+  "yahoo_finance_daily_bars": "yfinance"
+ },
+ "rules": {
+  "keep_categories": [
+   "Equity",
+   "Exchange Traded Products",
+   "Real Estate Investment Trusts"
+  ],
+  "exclude_subcategories": [
+   "Depositary Receipts",
+   "Trading Only Securities"
+  ],
+  "keep_currency": "HKD",
+  "pre_scan_generated_exclusions": "30日平均成交額 < 1500萬港元，或 Yahoo 對不到 / 疑似已下市代號",
+  "short_sell_and_board_lot": "data/universe/short_eligible.json（HKEX「Shortsell Eligible」欄 + Board Lot）"
+ },
+ "counts": {
+  "symbols": 3067,
+  "short_eligible": 785,
+  "cn_names": 519
+ },
+ "files": {
+  "hkex_ListOfSecurities.xlsx": {
+   "sha256": "5ab63d9fefdbf3452dd64e0fa01599d343bc814a4c7504ed8fa851800a845316",
+   "bytes": 1343225
+  },
+  "hk_symbols.csv": {
+   "sha256": "3c75fb670f9e181305aedbed1c6ffd3e525d84751b48bdfca465baffd465691c",
+   "bytes": 210417
+  },
+  "short_eligible.json": {
+   "sha256": "e257b9dac0cc8c0414a4ed5b204e3a841d4bc2b4d134307df38b4a83af4099a7",
+   "bytes": 119005
+  },
+  "hk_names_cn.json": {
+   "sha256": "b82e25debb4e2cbd092292b093af3043b6b37ab494d292a141c3fdc650ae93b6",
+   "bytes": 13574
+  }
+ },
+ "hkex_updated_as_at": "2026-12-04"
+}

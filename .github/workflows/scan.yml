@@ -1,0 +1,242 @@
+# hk-all-scanner — 港股五合一形態掃描 + GitHub Pages 看板
+# 觸發：僅 workflow_dispatch（外部 cron 打 GitHub API 觸發即可）
+#
+# 需要的倉庫設定（名稱跟美股版一致，所以兩邊同一套 secrets）：
+#   vars.PAGES_REPO        例：ogtyik/hk-all-scanner-site   ← 注意是 scann**er**，別打錯
+#   secrets.PAGES_DEPLOY_PAT   fine-grained PAT，只給那個 Pages 倉、Contents: Read and write
+#   vars.PAGES_BRANCH      選填，預設 main
+#   secrets.DISCORD_WEBHOOK_URL 選填（post_discord=on 時用）
+#
+# 港版跟美股版的兩處不同：
+#   1) 不需要 data-share 共享名冊（港股池自帶在 data/universe/，含 HKEX 名單與可賣空旗標）
+#   2) 抓數走騰訊 ifzq.gtimg.cn（不是 Yahoo），所以 CI 能不能跑取決於 runner 到那台主機通不通
+#      → 第一次先用 run_mode=smoke_200 試，通了再跑 full
+name: hk-all-scanner
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_mode:
+        description: "full = 整個港股池（stage1 先過流動性）；smoke_200 = 只掃前 200 檔驗證管線"
+        type: choice
+        options: [full, smoke_200]
+        default: smoke_200
+      shards:
+        description: "分片數（每片一個 worker 行程）"
+        type: number
+        default: 10
+      workers:
+        description: "同時幾個 worker 行程"
+        type: number
+        default: 5
+      fetch_workers:
+        description: "每個 worker 內部抓數執行緒數（騰訊併發別超過 8）"
+        type: number
+        default: 4
+      refresh_universe:
+        description: "on = 先抓 HKEX《ListOfSecurities》重建股票池與可賣空名單（月更用）"
+        type: choice
+        options: [off, on]
+        default: off
+      refresh_cache:
+        description: "on = 忽略 K 線快取一律重抓"
+        type: choice
+        options: [off, on]
+        default: off
+      build_standalone:
+        description: "on = 額外產單檔版 board-standalone.html（要當 Discord 附件時才需要）"
+        type: choice
+        options: [off, on]
+        default: "off"
+      post_discord:
+        description: "on = 完成後發 Discord（需要 secret DISCORD_WEBHOOK_URL）"
+        type: choice
+        options: [off, on]
+        default: "off"
+      publish_pages:
+        description: "off=不發布；repo=推到 PAGES_REPO 那個 public 倉（推薦，源碼留私倉）；self=本倉自己開 Pages"
+        type: choice
+        options: [off, repo, self]
+        default: repo
+      check_board:
+        description: "on = 推送前跑 node tools/check_board.js site（五引擎都在榜、欄位齊、JS 編譯過）"
+        type: choice
+        options: [on, off]
+        default: "on"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: hk-all-scanner
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install deps
+        run: pip install -r requirements.txt
+
+      # 港版的命門：CI（美國 runner）能不能抓到騰訊港股日線。先探一道，
+      # 抓不到就早點失敗給明確指示，不要等 stage1 跑完 3000 檔才發現全部超時。
+      - name: Preflight 騰訊 kline 可達性
+        run: |
+          python - <<'PY'
+          import json, sys
+          from core import hermes_core as hc
+          # 用掃描器同一組主機＋同一個 path 构造函数＋同一條 keep-alive 取數路徑，
+          # 這樣「預檢過了」才等於「掃描那段也會過」（proxy.finance.qq.com 的路徑跟另兩台不同）。
+          ok = {}
+          for h in hc.TC_HOSTS:
+              try:
+                  payload = json.loads(hc._http_get_keepalive(h, hc._tc_path(h, "00700", 30, "qfq")))
+                  bars = ((payload.get("data") or {}).get("hk00700") or {}).get("qfqday") or []
+                  ok[h] = len(bars)
+              except Exception as e:
+                  ok[h] = f"FAIL {type(e).__name__}: {str(e)[:90]}"
+          for h, v in ok.items():
+              print(f"  {h}: {v}")
+          good = [h for h, v in ok.items() if isinstance(v, int) and v > 0]
+          if not good:
+              print("::error::CI 抓不到騰訊港股 kline（三個主機全失敗）。")
+              print("  改用本機路線：run_local.py → powershell -File scripts\\deploy_pages.ps1；")
+              print("  或先確認這台 runner 的出口不被資料源擋。")
+              sys.exit(1)
+          print(f"[preflight] 可用主機：{', '.join(good)}｜可用 {len(good)}/{len(hc.TC_HOSTS)}")
+          PY
+
+      # K 線快取：全量首跑要抓 3000+ 檔，之後只抓當日增補，差很多
+      - name: Restore kline cache
+        uses: actions/cache@v4
+        with:
+          path: data/cache
+          key: hk-klines-${{ inputs.run_mode }}-${{ github.run_id }}
+          restore-keys: |
+            hk-klines-${{ inputs.run_mode }}-
+            hk-klines-
+
+      - name: Refresh HKEX universe（月更）
+        if: ${{ inputs.refresh_universe == 'on' }}
+        run: |
+          python - <<'PY'
+          import urllib.request
+          u = "https://www.hkex.com.hk/eng/services/trading/securities/securitieslists/ListOfSecurities.xlsx"
+          req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
+          open("data/universe/hkex_ListOfSecurities_latest.xlsx", "wb").write(urllib.request.urlopen(req, timeout=60).read())
+          PY
+          python scripts/rebuild_universe.py --xlsx data/universe/hkex_ListOfSecurities_latest.xlsx
+
+      - name: Run scan（5 引擎 × 分片 → site/）
+        env:
+          HERMES_BUILD_STANDALONE: ${{ inputs.build_standalone }}
+          REFRESH: ${{ inputs.refresh_cache }}
+          MODE: ${{ inputs.run_mode }}
+          SHARDS: ${{ inputs.shards }}
+          WORKERS: ${{ inputs.workers }}
+          FETCH: ${{ inputs.fetch_workers }}
+        run: |
+          ARGS="--shards $SHARDS --workers $WORKERS --fetch-workers $FETCH --standalone $HERMES_BUILD_STANDALONE"
+          if [ "$MODE" = "smoke_200" ]; then ARGS="$ARGS --limit 200"; fi
+          if [ "$REFRESH" = "on" ]; then ARGS="$ARGS --refresh-cache"; fi
+          echo "python run_local.py $ARGS"
+          python run_local.py $ARGS
+          python scripts/update_cn_names.py --only-liquid --resume
+          # 中文名補完之後重建一次看板，榜單與 site 的 name 欄才會用中文
+          STAMP=$(ls -1 output | tail -1)
+          python combine.py --shards-dir "output/$STAMP/shards" --out-dir site --web-dir web --stamp "$STAMP" --standalone "$HERMES_BUILD_STANDALONE"
+
+      - name: Integrity check（推送前擋一道）
+        if: ${{ inputs.check_board != 'off' }}
+        run: node tools/check_board.js site
+
+      - name: Upload raw scan artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: hk-all-scanner-${{ github.run_id }}
+          path: |
+            output/
+            site/
+            reports/
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Job summary
+        run: |
+          cat reports/combined_top.md >> "$GITHUB_STEP_SUMMARY" || true
+          if [ -f site/data/results.json ]; then
+            python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          m = json.load(open("site/data/results.json", encoding="utf-8"))["meta"]
+          ss = m.get("short_sell", {})
+          print(f"\n數據日期 {m.get('as_of_trade_date')}｜池 {m.get('downloaded_symbols')} 檔｜"
+                f"K 線 {m.get('kline_files')} 檔｜做空 {ss.get('short_hits')} 筆"
+                f"（不可賣空 {ss.get('short_not_eligible')}）｜名單 as-of {ss.get('flags_as_of')}")
+          PY
+          else
+            echo "site/data/results.json 不存在" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # 方式 A（推薦）：成品推到另一個 public 倉，那裡開免費 Pages；源碼留在這個倉
+      - name: Deploy site to public Pages repo
+        if: ${{ inputs.publish_pages == 'repo' }}
+        id: pages
+        env:
+          PAGES_REPO: ${{ vars.PAGES_REPO }}
+          DEPLOY_TOKEN: ${{ secrets.PAGES_DEPLOY_PAT }}
+          SITE_DIR: site
+          PAGES_BRANCH: ${{ vars.PAGES_BRANCH || 'main' }}
+        run: bash scripts/deploy_pages.sh
+
+      # 方式 B：本倉自己開 Pages（public 倉免費，private 倉要 Pro）
+      - name: Setup Pages
+        if: ${{ inputs.publish_pages == 'self' }}
+        uses: actions/configure-pages@v4
+
+      - name: Upload Pages artifact
+        if: ${{ inputs.publish_pages == 'self' }}
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/
+
+      - name: Deploy to GitHub Pages
+        if: ${{ inputs.publish_pages == 'self' }}
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      # 看板網址有就發連結；沒有就附單檔看板
+      - name: Post to Discord（選填）
+        if: ${{ inputs.post_discord != 'off' && secrets.DISCORD_WEBHOOK_URL != '' }}
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          BOARD_URL: ${{ steps.pages.outputs.url || steps.deployment.outputs.page_url }}
+        run: |
+          python - <<'PY'
+          import json, os, urllib.request
+          wh = os.environ["DISCORD_WEBHOOK_URL"]
+          md = open("reports/combined_top.md", encoding="utf-8").read(3800)
+          d = json.load(open("site/data/results.json", encoding="utf-8"))
+          m = d["meta"]
+          txt = (f"港股掃描 {m['as_of_trade_date']}｜命中 {len(d['hits'])} 條"
+                 f"｜池 {m['downloaded_symbols']} 檔")
+          url = os.environ.get("BOARD_URL") or ""
+          if url:
+              txt += f"\n看板：{url}"
+          payload = {"content": txt}
+          req = urllib.request.Request(wh, data=json.dumps(payload).encode(),
+                                       headers={"Content-Type": "application/json"})
+          print(urllib.request.urlopen(req, timeout=30).status)
+          PY

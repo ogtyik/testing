@@ -1,0 +1,299 @@
+# hk-all-scanner — 港股形態掃描五合一 + 互動 HTML 看板
+
+把原本分開跑的 **港股** 掃描器（`hk-fake-break-out-scanner`、`hk-pullback-buy`）
+整合成一支流水線，做成跟 **美股版 `us-all-scanner` 一樣的產品形態**：
+一次抓數 → 五個形態引擎 → 統一 JSON → 可在瀏覽器開啟的互動看板（含日線 K 線 + 形態標記）。
+
+美股版有的 **VCP／杯柄** 與 **動量回調買點** 兩個引擎，港版一併補上；
+美股版有的 **雙頂雙底回調**（head_shoulder）也一併納入。
+假突破與回調（pullback）則直接採用美股版到 2026-12-04 為止的 production 規則，
+也就是把美股版这几年調出來的「精華」吸收進港版，而不是照抄港股舊倉的寬口徑。
+
+| 引擎 | 來源 | 形態 | 港版狀態 |
+|---|---|---|---|
+| `scanners/fake_breakout.py` | 美股版（2026-12-04 production） | 假突破確認（做空）／破底翻確認（做多） | 取代港版舊倉 |
+| `scanners/pullback.py` | 美股版 | 破底翻回踩提醒（做多）／假突破回抽提醒（做空） | 取代港版舊倉 |
+| `scanners/vcp.py` | 美股版 | VCP 波動收縮／杯柄（含收縮次數、每段深度、盤整區、口袋樞紐） | **港版新增** |
+| `scanners/head_shoulder.py` | 美股版 | 雙頂→右側回調買點／雙底→右肩回調賣點（含 0.618 直出信號） | **港版新增** |
+| `scanners/momentum.py` | 美股版（2026-12-02 併入） | 動量回調買點（站上長天期線、≤第2波段、回撤 0.236–0.618、縮量） | **港版新增（改成 SMA250 + 盈富 2800 基準）** |
+
+---
+
+## 1. 港版跟美股版的五處結構性差異（不是翻譯，是口徑）
+
+### ① 計價單位＝港幣，而且用「真實成交額」
+- 流動性門檻：**20 個交易日平均成交額 ≥ 2000 萬港元**（沿用港版舊倉 Stage1 口徑）。
+- 分帶：`≥5000 萬港元` / `2000–5000 萬港元`（內部鍵名仍叫 `50m_plus`/`20m_to_50m`，
+  只是數值是港幣；看板顯示已是「萬／億港元」）。
+- 美股版用「收盤 × 成交量」估算成交額；**港版直接用來源回傳的當日港幣成交額 `Amount`**。
+  理由：股價是前復權價，匯豐（0005）这类高股息標的的除息會讓「復權價×量」偏離真實成交額數個百分點。
+  - **已知例外（老實列）**：`scanners/vcp.py` 內部那道「20 日均額 ≥ 2000 萬」與杯柄同款門檻，
+    仍是美股版原樣的 `收盤×量` 估算（vcp.py:1222／:1797），只有 stage1 與動量縮量改成 `Amount`。
+    實務上幾乎不 binding（stage1 已用真實 Amount 把過同一道 2000 萬），但除息剛好落在最後 20 根內的高息股
+    可能被這條二次過濾誤擋；要徹底對齊就把該行改成讀 `Amount`（其他引擎已有現成寫法）。
+- 動量引擎的「回調期縮量」也改用 `Amount`（`scanners/momentum.py::_amt_mean`）。
+
+### ② 長天期均線＝250 日線（不是 200）
+- `config/scan_config.yaml`：`ma_long: 250`、`scanners.momentum.trend_sma: 250`。
+- `config/vcp_params.yaml`：`trend_filter.report_ma_period: 250`（detail／圖上標記的距離基準）。
+- K 線輸出欄位是 **`ma250`**，看板圖層顯示 **MA250**（前端對舊欄位 `ma200` 仍保留容錯讀取）。
+- 相對應地把 `stage2_period` 從 2y 拉長到 **30mo**、動量 `MIN_BARS` 220→**280**，
+  否則 250 日線會因預熱根數不足而出現 NaN。
+
+### ③ 動量基準＝盈富基金 2800.HK（恆生指數 ETF），不是 SPY
+- `benchmark.symbol: 2800.HK`；REL20/60/120＝個股區間報酬 − **2800** 同期報酬。
+- 20R/60R/120R 與 Rank 的百分位是**在港版自己的流動性池內**排名（實測 520 檔），
+  不是恒指全部成份股，所以數字不會跟外面報的「恒指排名」一致。
+
+### ④ 資料源＝騰訊港股日線（不是 Yahoo）
+- 本機 yfinance 實測被 `YFRateLimitError` 擋；港股舊倉自己在 Yahoo 上也對不到 2326／3033 個代號。
+- 港版改走 `https://web.ifzq.gtimg.cn/appstock/app/hkfqkline/get?param=hk<5碼>,day,,,<根數>,qfq`
+  （免 key、qfq＝前復權，錨在序列最後一根，等同美股版 `auto_adjust=True` 口徑）。
+- 三台同源主機輪流（`web.ifzq`／`ifzq`／`proxy.finance.qq`），**每條執行緒重用同一條 TLS 連線**：
+  實測每次重新握手要 4.9–5.9 秒／檔，重用連線後 0.06–0.13 秒／檔。
+- 備援：東方財富 `push2his`（本機容易被遠端斷線，只做第二顺位）→ yfinance 直抓。
+- 股票池：HKEX《ListOfSecurities》解析後的 `data/universe/hk_symbols.csv`（本輪 **3067 檔**，名單 as-of 2026-12-04，只留 HKD 計價，
+  RMB 櫃枱 8xxxx 已被 `currency==HKD` 排除）。**池是可重跑的**：`python scripts/rebuild_universe.py --xlsx <ListOfSecurities.xlsx>`
+  （舊池停在 2026-07-09 時，池內有 41 檔已除牌/改類還在被掃描，這一步把它們踢掉、放進 75 檔新進牌）。
+  stage1 每月重算「30 日均成交額 < 1500 萬港元」的排除池，
+  本機實測：3067 檔裡約 3060 檔有資料、519–520 檔通過 20 日均額門檻（ Yahoo 時代是 707 檔名冊、522 檔入圍）。
+
+### ⑤ 做空要有 HKEX「可賣空名單」旗標，下單單位是「手」
+- 美股版預設什麼都能借券做空；**港股只有 HKEX 指定的「可賣空股票」（Shortsell Eligible）能賣空**，
+  名單外的標的形態再標準也下不出空單。港版從同一張 `hkex_ListOfSecurities.xlsx` 讀 `Shortsell Eligible`
+  與 `Board Lot`，寫成 `data/universe/short_eligible.json`（`python scripts/build_short_flags.py`，
+  rebuild_universe 也會順手產），combine 再掛到每一筆命中上：
+  `hit.short_eligible = true / false / null（名單查無：新股、ETP、已除牌）`，`hit.board_lot = 每手股數`。
+- 看板的「方向」欄會直接標 **可賣空／不可賣空／名單查無**，左側「做空僅限 HKEX 可賣空名單」可勾選過濾，
+  明細面板顯示每手股數。**三態要分開看**：`false` 是「明確不可做」，`null` 是「資料不足」，不能當成可以做。
+- 現行名單實測：旗標表 **3067 檔（跟池一致，含 ETP／REIT）裡 1064 檔可賣空**；
+  通過流動性門檻的 539 檔裡 **483 檔可賣空、56 檔不可（10.4%）**。
+  本輪做空命中 55 筆**全部在可賣空名單內**（流動性池以大市值為主），
+  但這條門不是裝飾：流動性門檻一降（例如 2000 萬→800 萬港元），榜上就會出現借不到券的空單。
+  每輪拆分由 `combine.py` 寫進 `results.json → meta.short_sell` 與榜單 MD 首段。
+
+---
+
+## 2. 跑法（Windows 本機）
+
+最省事：雙擊根目錄的 `run_all.bat`（跑全量 → 自動跑 `check_board.js`）。手動版本：
+
+```powershell
+cd "D:\AI working place\Strata working place\hk all scanner\hk-all-scanner"
+python -m pip install -r requirements.txt          # pandas / numpy / pyyaml / openpyxl（+ zhconv 可選，簡繁正規化）
+
+# （可選，月更）重建股票池 + 可賣空名單：先抓 HKEX 名單，再建池
+python -c "import urllib.request as u;u.urlretrieve('https://www.hkex.com.hk/eng/services/trading/securities/securitieslists/ListOfSecurities.xlsx','data/universe/hkex_ListOfSecurities_latest.xlsx')"
+python scripts/rebuild_universe.py --xlsx data/universe/hkex_ListOfSecurities_latest.xlsx
+
+# 全量：stage1 流動性預篩 → 5 個引擎 → site/（含單檔版看板）
+python run_local.py --shards 10 --workers 5 --fetch-workers 4 --standalone on
+
+# 換池後補中文名（只抓流動性池，走 kline 主機，穩定）
+python scripts/update_cn_names.py --only-liquid --resume
+# 只重建看板／榜單（用既有 worker 產出，不打網路）
+python combine.py --shards-dir output/<STAMP>/shards --out-dir site --web-dir web --stamp <STAMP> --standalone on
+
+# 只跑部分引擎／限定檔數（調參用；K 線有本地快取，重跑不再抓網路）
+python run_local.py --scanners vcp,momentum --limit 200
+python run_local.py --refresh-cache                # 忽略快取重抓
+```
+
+看版：
+- **雙擊 `site/board-standalone.html`** ← 單檔版，資料以 zlib+base64 內嵌，不需要伺服器。
+- 或雙擊 `site/start_board.bat`（起本地 http 伺服器再開 `site/index.html`，
+  因為分離版要用 `fetch()` 讀 `data/`，`file://` 會被瀏覽器擋）。
+- 完整性檢查：`node tools/check_board.js site`（檢查五個引擎都在榜、方向欄只能是 做多／做空、
+  每筆都有 5 位代碼與公司名稱、K 線帶 `ma250`、做空列都帶可賣空旗標、
+  內聯 JS 逐段編譯過、單檔版 pack 解得出來）。
+- 口徑紅線回歸：`python -m pytest tests -q`（8 項：代號正規化、250 日線／2800 基準／港幣門檻、
+  方向欄必須是 做多|做空、K 線欄位是 `ma250`（讀舊 `ma200` 要相容）、繁體化只改顯示不改鍵名、
+  進場＝信號日次日且裂口要標、可賣空旗標三態、看板不得殘留 MA200／SPY／美元）。
+
+校準工具（都讀本地快取，不打網路）：
+```powershell
+python tools/tune_vcp_hk.py          # VCP 逐條規則消融
+python tools/tune_fb_pullback_hk.py  # 假突破／回踩 逐條規則消融
+python tools/tune_hk.py              # 動量漏斗（第一道失敗規則統計）+ 動量變體
+```
+
+名冊／旗標工具（會打網路）：
+```powershell
+python scripts/rebuild_universe.py --xlsx <ListOfSecurities.xlsx>   # 重建池 + 可賣空旗標 + manifest
+python scripts/build_short_flags.py                                 # 只重算可賣空／每手股數
+python scripts/update_cn_names.py --only-liquid --resume            # 補中文簡稱（走 kline 主機）
+```
+
+---
+
+## 3. 港版參數：改了什麼、為什麼
+
+`config/scan_config.yaml` 裡標 `【港調】` 的就是相對美股版 production 改過數值的參數：
+
+| 參數 | 美股版 | 港版 | 理由 |
+|---|---|---|---|
+| `stage2_period` | 2y | **30mo** | SMA250 預熱 + 24mo 回調窗口 |
+| `ma_long` / `momentum.trend_sma` | 200 | **250** | 港股慣用 250 日線（使用者指定） |
+| `momentum.MIN_BARS` | 220 | **280** | 250 根均線 + 20 根斜率 |
+| `momentum.period` | 2y | **30mo** | 同上 |
+| `momentum.pullback_depth_max` | 25% | **28%** | 回撤容許度隨波動放寬 |
+| `pullback.feet_max_level_diff_pct` | 3.0 | **3.5** | 港股中細價股兩腳價差天生較大；仍受 `feet_max_atr_multiple 0.5` 控尺度 |
+| `pullback.box_max_height_pct / box_core_max_pct` | 10 / 4 | **12 / 5** | 箱體高度按港股日均波幅（ATR/價）同比例放寬；「是不是橫的」的斜率門檻不動 |
+| `head_shoulder.box_max_height_pct / box_core_max_pct` | 12 / 6 | **14 / 7** | 籌碼密集帶本来就比箱體寬，港股再寬一档 |
+| `gap_above.lookback_bars` | 250 | 250 | 口徑剛好＝港股一整年（250 根） |
+| `benchmark.symbol` | SPY | **2800.HK** | 恆生指數 ETF |
+| `liquidity.min_avg20d` | 20,000,000 USD | **20,000,000 HKD** | 港幣口徑（＝港版舊倉 Stage1 原值） |
+
+第二輪針對性消融（520 檔池，實測命中數）：
+
+| 试过的放寬 | fake_breakout | pullback |
+|---|---|---|
+| 現行 | 36 | 87（引擎層；榜單再過 score≥80／共振≥2／250 日線回抽≤2 三道門 → 47） |
+| `zone_hold_deep_pct` 3%→4% | 37 | 88 |
+| `zone_hold_deep_pct` 3%→5% | 38 | 88 |
+| `break_invalid_streak` 2→3 | 36 | 91 |
+| 兩者一起放寬 | 38 | 92 |
+| 再加上兩腳 ATR 上限 0.5→1.0 | 51 | 85 |
+| **整條 `zone_hold` 關掉**（第一輪） | **64** | **116** |
+
+→ 結論：**「單一根深擊穿」的門檻在港股完全不 Binding（放寬只多 1–2 筆）**，真正咬人的是
+「連續 2 根越過 2%」這一支；所以港版**不改 `zone_hold`**，保持美股版口徑。
+VCP 也做了 period 掃描（10mo／12mo／14mo 都是 2 筆），換窗口沒用，
+瓶頸是「每段收縮前必須先有一條合格上漲腿」這條結構規則本身（關掉變 9 筆）——
+那正是 VCP 的定義，不關。
+唯一依實據放寬的是動量的縮量門檻：`vol_shrink_max` 0.95→**1.00**（2 筆→4 筆）。
+理由：港股成交額是塊狀的（機構大單、單一買賣盤佔比高），「回調期要比上漲期再縮 5%」
+在 20 日尺度上隨機性偏高；港版改成「回調期不得放量」（均額不超過上漲期），
+而且港版用的是真實港幣成交額，不是被除息扭曲的復權價×量。
+
+**沒有改**的（刻意保持與美股版一致，因為這些是 ATR／倍數口徑，尺度自適應）：
+兩腳間隔 15–80 根、頸線曾被完成突破就失效（`keep_reclaimed_neck: false`）、
+水準帶被收盤擊穿作廢（`zone_hold`）、先決支撐 `prior_level_touches: 2`、
+超過第二個波段不做（`max_advance_waves: 2`，`wave_atr_mult: 1.5`）、
+VCP 的七條結構規則（深度嚴格遞減、低點/高點遞升、0.618 不得跌破 3 天、盤整區、形態年齡 25–75 根、
+前期上漲段 ≥20%、形態不得跌破前段低點）、動量回撤帶 0.236–0.618、`rr_min: 1.0`。
+
+---
+
+## 4. 與港版舊倉的對照（同一天附近跑的實測）
+
+舊倉產物：`hk-fake-breakout-full-market-47074334500`（2026-12-03）、`pullback-scan-hk-47074661494`（2026-12-03）
+新版：本目錄 `site/data/results.json`（2026-12-04，**539 檔入圍**，HKEX 名單 as-of 2026-12-04）
+
+| | 舊港版（2026-12-03） | 新版（2026-12-04） |
+|---|---|---|
+| 入圍 | 522 檔 | 539 檔 |
+| 假突破／破底翻 | 127 組（代碼,方向）：假突破確認 69、破底翻確認 58 | **36 筆**：假突破確認 24（做空）、破底翻確認 12（做多）；與舊版交集 30 組 |
+| 回踩／回抽（pullback） | 15 筆（破底翻回調 8、假突破回抽 7） | **47 筆**：破底翻回踩提醒 28、假突破回抽提醒（做空）19 |
+| VCP／杯柄 | 無 | 2 筆（01766 中國中車、01919 中遠海控，皆「近突破點」） |
+| 雙頂雙底回調 | 無 | 29 筆（雙頂→右側回調買點 17、雙底→右肩回調賣點 12） |
+| 動量回調買點 | 無 | **4 筆**（02588 中銀航空租賃、09688 再鼎醫藥、01579 頤海國際、00322 康師傅控股） |
+| 做空可執行性 | 無此概念 | 55 筆做空全部在 HKEX 可賣空名單內（池內另有 56 檔不可賣空） |
+
+> 上面 §3 的消融表（36／47／87／2 那些）是在**換池前**的 520 檔池跑的；換成 3067 檔新名單、539 檔入圍後，
+> 五個引擎的命中數不變（36／47／2／29／4），結論（哪幾條規則在港股 binding）也不變。
+> 要重算：`python tools/tune_vcp_hk.py`、`tools/tune_fb_pullback_hk.py`、`tools/tune_hk.py`（讀本地快取，不打網路）。
+
+怎麼讀這張表：
+- **假突破變少不是壞事**：舊倉只要「近似雙頂被上破後跌回」就上榜；新版多了
+  兩腳配對品質（價差 ≤3% **且** ≤0.5×ATR14、間隔 15–80 根）、
+  頸線曾被完成突破就整個形態作廢、水準帶被收盤擊穿作廢、
+  插穿位必須是先決支撐（之前至少 2 次觸及且守住）、
+  以及超過第二個波段不做。美股版那幾輪就是靠這几条把榜單從 827 壓到 702，
+  再把兩腳配對收緊後又殺掉一批；港股这边命中率下降幅度更大，是因為舊倉原本就沒有這些條件。
+  逐條淘汰量見 `tools/tune_fb_pullback_hk.py` 的輸出（`_scratch/tune_fbpb_*.md`）。
+- **回踩/回抽變多**也是同一個原因的反面：新版多了「回調達 0.618 附近＋籌碼密集區/趨勢線支撐就立即出信號」
+  （美股版規則 9，`fib_direct_signal`），不必等 1–5 日轉強；另外新版會同時產出做空鏡像。
+- **VCP／動量在港股本來就稀有**：美股版同一天（2026-12-01 那個 as-of）在 911 檔流動性池也只有
+  VCP 數筆、動量 7 筆。港版的漏斗實測（換池後 540 檔，tools/tune_hk.py，2026-12-04）：
+  **336 檔收盤在 SMA250 之下**、102 檔根數不足（新股）、22 檔已在第 3 個以上波段、
+  21 檔「正在創高、根本沒回調」、19 檔 SMA250 斜率 ≤0、14 檔距 120 日高點太遠、
+  13 檔回撤比不在 0.236–0.618 帶、3 檔沒縮量、4 檔深度不合格、2 檔風報不足 →
+  動量 4 筆是市場廣度問題，不是引擎壞掉。
+
+---
+
+## 5. 兩份交付包（同一份程式碼）
+
+| 包 | 內容 | 用途 |
+|---|---|---|
+| `hk-all-scanner-clean-20261204.zip`（1.6 MB） | 純淨檔：程式碼＋`config/`＋`web/`＋`tests/`＋股票池與可賣空名單（`data/universe/`，HKEX 名單 as-of 2026-12-04） | 要重新跑、要接進 CI／排程、要给别人自己跑。**不含**任何快取與掃描產物 |
+| `hk-all-scanner_20261204.zip`（4.5 MB） | 完整結果版：上面全部 ＋ `site/`（含 2.3 MB 單檔看板與 117 檔 K 線）＋ `reports/combined_top.md` | 只想打開今天這一份榜單看，不必重跑 |
+
+兩包都不含：`data/cache/`（62 MB K 線快取）、`output/`（worker 原始產出）、`_scratch/`、`__pycache__`。
+純淨包解壓後 `python -m pytest tests -q` → 8 項通過；`run_all.bat` 或 `python run_local.py ...` 會重建
+`data/cache/`、`site/`、`reports/`（已用 12 檔 smoke 跑過，`node tools/check_board.js site` 全綠）。
+`.gitignore` 已把生成物排掉，之後直接壓包也不會夾帶快取。
+
+## 6. 發佈到 GitHub Pages（`ogtyik/hk-all-scanner-site`）
+
+Pages 倉庫與源碼倉是分開的（跟美股版同一個做法）：源碼留在本機／私有倉，
+**Pages 倉只放成品**，用 `push -f` 的 orphan 提交換掉整份 `main`。
+
+```powershell
+cd "D:\AI working place\Strata working place\hk all scanner\hk-all-scanner"
+# 先試演（會连遠端 CNAME 會不會被保留都印出來，不推任何东西）
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy_pages.ps1 -DryRun
+# 真的推（會提示貼 token）
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy_pages.ps1
+```
+
+已實測的前提與注意点：
+1. Pages 已經開好：`hk-all-scanner-site` 有 `CNAME → hkscanner.geminix.ccwu.cc`，
+   `https://hkscanner.geminix.ccwu.cc/` 現在回的是 Jekyll 版的 README（代表 Pages 上線中、只是還沒內容）。
+2. **`CNAME` 一定要留住**：orphan 推送会把 `main` 整個換掉，若沒帶 `CNAME` 自訂網域就斷。
+   `deploy_pages.ps1` 會先 `git fetch` 遠端、把 `CNAME` 與 `README.md` 一起放進提交（已驗證會印 `[keep]`）。
+3. 帶了 **`.nojekyll`**：不關的話 GitHub 會用 Jekyll 重建，`data/klines/` 那 117 個 `.json` 會被它處理，
+   除了變慢还可能漏檔。
+4. 推送內容＝`site/` 全部（`index.html`＋`data/results|ranks|summary.json`＋`data/klines/*.json`＋`assets/echarts.min.js`
+   ＋單檔版 `board-standalone.html`），共 126 檔／7.24 MB；最大檔 2.19 MB（Pages 單檔上限約 10 MB，沒問題）。
+   不想傳單檔版加 `-NoStandalone`。`start_board.bat` 與 `_shot*.png` 會被腳本排掉。
+5. Token 用 **fine-grained PAT**：只給 `ogtyik/hk-all-scanner-site` 這一個倉、權限 `Contents: Read and write`，
+   其它 Not permitted。token 只出現在推送階段的 remote URL，stage 目錄隨後刪除，不落任何檔。
+6. 推完 1–2 分鐘進線；仍是舊榜就回 `Settings → Pages` 確認 Source = `main` /(root)。
+   看板是純靜態檔（`index.html` 用 `fetch('./data/...')`），Pages 同源可直接讀，不需要 `start_board.bat`。
+
+要自動化的話，看下面 §6.5 的 Actions 版本（`.github/workflows/scan.yml` ＋ `scripts/deploy_pages.sh` 已在倉內）。
+
+### 6.5 Actions 版（掃描也在 CI 跑，跑完自動發佈）
+
+```
+.github/workflows/scan.yml     # workflow_dispatch；輸入 run_mode / shards / publish_pages ...
+scripts/deploy_pages.sh        # bash 版推送，語意同 deploy_pages.ps1（保留 CNAME、放 .nojekyll）
+```
+需要的倉庫設定（名稱跟美股版同一套，所以兩邊 secrets 可共用）：
+- **Variables** → `PAGES_REPO = ogtyik/hk-all-scanner-site`（`PAGES_BRANCH` 選填，預設 main）
+- **Secrets** → `PAGES_DEPLOY_PAT`（fine-grained，只給那個 Pages 倉 Contents: Read and write）
+- 選填 `DISCORD_WEBHOOK_URL`（`post_discord=on` 時用）
+
+跟美股版 workflow 的三處不同（港版不需要那些依賴）：
+1. **不拉 `data-share` 共享名冊**：港股池自帶在 `data/universe/`（含 HKEX 名單、可賣空旗標），
+   所以不需要 `ogtyik/data-share`／`cybergpxsee/data-share` 那兩個倉。
+2. **不跑 `auto_blacklist.py`**（那是 Yahoo「有回應但無報價＝退市」的特徵，騰訊源不適用）；
+   港版改用 `scripts/rebuild_universe.py` 月更名冊，除牌的代號直接離池。
+3. 抓數是**騰訊 `ifzq.gtimg.cn`**，CI 能不能跑取決於 GitHub runner（美國）到那台主機通不通：
+   **第一次先選 `run_mode=smoke_200`**（只掃前 200 檔，兩分鐘內），通了再跑 `full`。
+   若 CI 抓不到騰訊，就退回 §6 的本機跑＋本機推（那條路已驗證可用）。
+
+離線驗過的部分（用一個本地暫存倉當遠端跑 `DRY_RUN=1`）：
+```
+[keep] 由遠端保留 CNAME
+[keep] 由遠端保留 README.md
+[stage] 126 檔 / 8 MB
+[msg ] site 2026-12-04｜命中 118｜55筆做空/不可賣空0/名單2026-12-04｜...
+```
+`fetch` 遠端失敗（拼錯倉名、網路斷）會**中止而不是照推**，因為 orphan `push -f` 會把 `CNAME` 抹掉、
+自訂網域跟著斷；真的要推一個全新空倉才加 `ALLOW_EMPTY_REMOTE=1`。
+
+## 7. 已知限制（老實寫）
+
+1. **做空信號不等於能做空**：港股賣空只能做 HKEX 指定證券（可賣空名單），且要有借貨安排。
+   港版已經把名單掛到每一筆命中上（`hit.short_eligible`，看板方向欄標 可賣空／不可賣空／名單查無，
+   左側可勾「做空僅限 HKEX 可賣空名單」過濾），但名單是 HKEX 那張 xlsx 的快照（as-of 見 `meta.short_sell.flags_as_of`），
+   **實際下單前仍要跟經紀商確認當時可用券源與借貸費**。另外港股以「手」下單（`hit.board_lot`），不能買零股。
+2. **K 線是前復權**：股息以價格扣減的方式反映（qfq），所以「現金股息收益」不在信號與報酬統計裡；
+   除權日當根的高低點是復權後的口徑。
+3. **股票池是當下快照回看 30 個月**，不是 point-in-time 池 → 用過去信號做勝率統計會有倖存者偏差。
+4. **新股**（上市不足 250 根）不會有 MA250，也就不會進動量/VCP 榜；看板上該檔的 MA 線是空的。
+5. GEM 板、ETP（含盈富本身）、REIT 都在池內但會在代碼旁標 `GEM`/`ETP`/`REIT`，自己決定要不要看。
+6. 沒有盤前盤後（港股沒有這個交易時段概念）、沒有期權/窩輪輪證信號；窩輪與認股證已被股票池排除。

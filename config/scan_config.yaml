@@ -1,0 +1,221 @@
+# hk-all-scanner 運行配置（港股版）
+# 口徑基準抄自 us-all-scanner 的 production 版（2026-12-04），以下三處是港版的結構性改動：
+#   1) 流動性與分帶一律用「港幣成交額」（來源的 Amount 欄），不是美元、也不是復權價×成交量。
+#   2) 長天期均線＝250 日線（港股慣用；美股版 200）→ ma_long / trend_sma / report_ma_period。
+#   3) 動量基準＝盈富基金 2800.HK（恆生指數 ETF），取代 SPY。
+# 標 【港調】 的是相對美股版改過數值的參數（理由寫在行內）；未標的與美股版 production 一致。
+
+adjust: adjusted          # 騰訊回傳即 qfq＝前復權；core 內復權倍率恒為 1
+stage2_period: 30mo       # 【港調】美股版 2y：港版要多出 SMA250 的預熱根數
+ma_long: 250              # 【港調】K 線輸出欄位 ma250、看板圖層 MA250
+
+liquidity:
+  min_avg20d_hkd: 20000000   # 20 日均成交額 ≥ 2000 萬港元（港版舊倉 Stage1 原口徑，單位港幣）
+  days: 20
+
+# ---------------- 進場参考（combine 層，沿用美股版 2026-12-03 口徑）----------------
+entry:
+  next_day: true
+  gap_down_pct: 1.0
+
+scanners:
+  fake_breakout:
+    enabled: true
+    pool: universe            # 港版只有一份股票池（data/universe＝HKEX ListOfSecurities）
+    period: 8mo
+    adjust: null
+    # ---- 兩腳配對／形態失效（fb、pullback、head_shoulder 三引擎共用語意）----
+    feet_max_level_diff_pct: 3.0
+    feet_max_atr_multiple: 0.5     # ATR 正規化：港版比純百分比更吃得住（港股波動跨度大）
+    feet_atr_period: 14
+    feet_min_bars: 15
+    feet_max_bars: 80
+    break_invalid_pct: 2.0
+    break_invalid_streak: 2
+    zone_hold: true
+    zone_hold_deep_pct: 3.0
+    break_invalid_lookback_bars: 0
+    pattern_completed_invalidates: true
+    keep_reclaimed_neck: false     # 使用者指令：頸線曾被完成突破就失效，不留「後來收回」例外
+    break_check_all_necklines: false
+    break_check_prev_structure: false
+    neck_max_depth_pct: 0.0
+    neck_max_depth_atr_multiple: 0.0
+    box_min_atr_multiple: 3.0
+    reclaim_max_bars: 12
+    reclaim_intraday_bonus: 6.0
+    prior_level_touches: 2
+    require_prior_level: true
+    prior_level_tol_atr: 0.5
+    prior_level_min_span: 10
+    prior_level_touch_gap: 5
+    gap_above:
+      enabled: true
+      min_gap_pct: 2.0
+      lookback_bars: 250          # 【港調】一整年＝250 根（美股版寫 250 是湊 52 週，港版口径剛好對齊）
+      fill_tolerance_pct: 0.3
+      max_report: 5
+      score_bonus: 3.0
+      score_bonus_cap: 4.0
+
+  pullback:
+    enabled: true
+    pool: universe
+    period: 24mo
+    adjust: null
+    max_advance_waves: 2          # 超過第二個波段不做（方向分開數）
+    wave_atr_mult: 1.5
+    wave_lookback_bars: 120
+    feet_max_level_diff_pct: 3.5  # 【港調】美股 3.0：港股中細價股兩腳價差天生較大，先放 0.5pp，
+                                  #         仍由 feet_max_atr_multiple 0.5 控住尺度
+    feet_max_atr_multiple: 0.5
+    feet_atr_period: 14
+    feet_min_bars: 15
+    feet_max_bars: 80
+    break_invalid_pct: 2.0
+    break_invalid_streak: 2
+    zone_hold: true
+    zone_hold_deep_pct: 3.0
+    break_invalid_lookback_bars: 0
+    pattern_completed_invalidates: true
+    keep_reclaimed_neck: false
+    break_check_all_necklines: false
+    break_check_prev_structure: false
+    neck_max_depth_pct: 0.0
+    neck_max_depth_atr_multiple: 0.0
+    reclaim_max_bars: 12
+    reclaim_intraday_bonus: 6.0
+    prior_level_touches: 2
+    prior_level_tol_atr: 0.5
+    prior_level_min_span: 10
+    prior_level_touch_gap: 5
+    # ---- 箱體畫框品質閘（只影響 marks，不改命中／分數）----
+    box_tighten: true
+    box_min_bars: 15
+    box_search_max_bars: 50
+    box_end_lookback: 40
+    box_max_height_pct: 12.0      # 【港調】美股 10：港股日均波幅（ATR/價）普遍較大，框高同比例放寬
+    box_core_max_pct: 5.0         # 【港調】美股 4：同上；「是不是橫的」的斜率門檻不動
+    box_contain_min_pct: 80.0
+    box_max_drift_ratio: 0.45
+    box_min_touches: 3
+    box_min_touches_each: 2
+    box_max_slope_ratio: 0.5
+    box_max_break_bars: 2
+    box_break_tol_pct: 2.0
+    box_count_in_rules: true
+    gap_above:
+      enabled: true
+      min_gap_pct: 2.0
+      lookback_bars: 250
+      fill_tolerance_pct: 0.3
+      max_report: 5
+      score_bonus: 3.0
+      score_bonus_cap: 4.0
+
+  vcp:
+    enabled: true
+    pool: universe
+    period: 10mo
+    adjust: null
+    # 形態判定與打分的參數一律讀 config/vcp_params.yaml（港版已在該檔調過：report_ma_period 250 等）
+
+  head_shoulder:
+    enabled: true
+    pool: universe
+    period: 8mo
+    adjust: null
+    max_advance_waves: 2
+    wave_atr_mult: 1.5
+    wave_lookback_bars: 120
+    fix_missing_long_span_bonus: true
+    feet_max_level_diff_pct: 3.0
+    feet_max_atr_multiple: 0.5
+    feet_atr_period: 14
+    feet_min_bars: 15
+    feet_max_bars: 80
+    break_invalid_pct: 2.0
+    break_invalid_streak: 2
+    zone_hold: true
+    zone_hold_deep_pct: 3.0
+    break_invalid_lookback_bars: 0
+    pattern_completed_invalidates: true
+    keep_reclaimed_neck: false
+    break_check_all_necklines: false
+    break_check_prev_structure: false
+    neck_max_depth_pct: 0.0
+    neck_max_depth_atr_multiple: 0.0
+    # ---- 規則 9：回調到 0.618 附近＋籌碼/支撐就直接出信號，不要求 1–5 日轉強 ----
+    fib_direct_signal: true
+    fib_direct_touch_pct: 2.0
+    fib_direct_chip_below_max_pct: 8.0
+    fib_direct_deep_ratio: 0.786
+    fib_direct_early_slack: 20.0
+    # ---- 籌碼密集帶畫框品質閘（只影響 marks）----
+    box_tighten: true
+    box_min_bars: 15
+    box_search_max_bars: 50
+    box_end_lookback: 40
+    box_max_height_pct: 14.0      # 【港調】美股 12：密集帶本来就比箱體寬，港股再寬一档
+    box_core_max_pct: 7.0         # 【港調】美股 6
+    box_contain_min_pct: 80.0
+    box_max_drift_ratio: 0.5
+    box_min_touches: 0
+    box_min_touches_each: 0
+    box_max_slope_ratio: 0.5
+    box_max_break_bars: 2
+    box_break_tol_pct: 2.0
+    gap_above:
+      enabled: true
+      min_gap_pct: 2.0
+      lookback_bars: 250
+      fill_tolerance_pct: 0.3
+      max_report: 5
+      score_bonus: 3.0
+      score_bonus_cap: 4.0
+
+  # ================= 第 5 引擎：動量回調買點（港版＝SMA250 + 盈富 2800 基準）=================
+  momentum:
+    enabled: true
+    pool: universe
+    period: 30mo                # 【港調】美股 2y：要湊齊 SMA250 + 120 根窗口
+    adjust: null
+    trend_sma: 250              # 【港調】美股 200：港股用 250 日線
+    slope_bars: 20
+    slope_min: 0.0
+    wave_lookback: 120
+    wave_atr_mult: 1.5
+    max_advance_waves: 2
+    near_high_max_pct: 20.0
+    pullback_depth_min: 3.0
+    pullback_depth_max: 28.0    # 【港調】美股 25：回撤容許度隨波動放寬（ATR 正規化後仍偏保守）
+    pullback_min_bars: 3
+    pullback_max_bars: 40
+    fib_lo: 0.236               # 美股版 2026-12-03 用 742 筆樣本覆核後採用的值
+    fib_hi: 0.618
+    fib_tol_pct: 2.0
+    hold_wave_low: true
+    vol_shrink_max: 1.00        # 【港調】美股版 0.95；第二輪消融：0.95→2 筆、1.00→4 筆（520 檔池）
+                                #   （520 檔池：0.95→2 筆、1.00→4 筆）。港股成交額是塊狀的（機構大單、
+                                #   單一買賣盤佔比高），「要縮 5%」在 20 日尺度上隨機性偏高，
+                                #   港版改成「回調期均額不得超過上漲期」＝不允許放量回調；仍用真實港幣成交額。
+    stop_atr_mult: 0.5
+    target_fib_ext: 0.618
+    rr_min: 1.0
+    rank_min: 0
+
+# ---------------- 動量基準（港版）----------------
+#   恆生指數相關 ETF＝盈富基金 2800.HK（取代美股版 SPY）。
+#   抓數順序：當日快取 → core 抓數（騰訊→東方財富）→ yfinance 直抓；抓不到不會拖垮掃描。
+benchmark:
+  enabled: true
+  symbol: 2800.HK
+  period: 30mo
+  cache_dir: data/cache/benchmark
+
+# ---------------- 股票池過濾（港版補充開關）----------------
+universe:
+  exclude_gem: false          # GEM：預設不排（流動性門檻自然過濾多數 GEM）；要排設 true
+  exclude_etp: false          # ETP（含 2800 盈富等）：納入掃描，看板標記 ETP
+  exclude_reit: false         # REIT：納入掃描，看板標記 REIT
+  monthly_exclude_min30d_hkd: 15000000   # 月更排除池：30 日均成交額 < 1500 萬港元（港版舊倉口徑）
