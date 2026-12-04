@@ -1,4 +1,0 @@
-# One symbol per line, e.g. AAPL or BRK.B
-
-# auto 2026-12-04：Yahoo 無報價（疑退市/除牌），CI run 47251056000 手動補錄
-URL8.B
