@@ -39,7 +39,7 @@ from .fake_breakout import (RULES_LEGACY, atr_at, feet_params, feet_pair_ok,
                             neck_already_broken, neck_any_broken, neck_depth_ok,
                             neckline_candidates, neck_prev_tol, neck_vs_prev_structure_ok,
                             prev_structure_level,
-                            resolve_rules, signal_on_open_side)
+                            resolve_rules, signal_on_open_side, zone_hold_ok)
 
 SCANNER = "head_shoulder"
 DEFAULT_PERIOD = "8mo"
@@ -1174,6 +1174,12 @@ def scan_long(symbol, df, fix_missing_long_span_bonus=False, rules: dict | None 
         top1_high = float(df.iloc[top1_idx]['High'])
         if has_higher_high_between(df, top1_idx, top2_idx, max(top1_high, top2_high)):
             continue
+        if rules.get('zone_hold') and not rules.get('legacy'):
+            # 規則 10（2026-12-04）：右頂之後雙頂上沿被收盤連續上破 ≥2% → M 已向上完成，雙頂作廢
+            if not zone_hold_ok(df, top2_idx, max(top1_high, top2_high),
+                                fp['invalid_pct'], fp['invalid_streak'], 'top',
+                                fp['zone_deep_pct']):
+                continue
         double_top_mid = (top1_high + top2_high) / 2.0
         double_top_gap = top2_idx - top1_idx
 
@@ -1694,6 +1700,12 @@ def scan_short(symbol, df, fix_missing_long_span_bonus=False, rules: dict | None
         low1_price = float(df.iloc[low1_idx]['Low'])
         if has_lower_low_between(df, low1_idx, low2_idx, min(low1_price, low2_price)):
             continue
+        if rules.get('zone_hold') and not rules.get('legacy'):
+            # 規則 10（2026-12-04）：右脚之後雙底下沿被收盤連續下破 ≥2% → W 已向下完成，雙底作廢
+            if not zone_hold_ok(df, low2_idx, min(low1_price, low2_price),
+                                fp['invalid_pct'], fp['invalid_streak'], 'bottom',
+                                fp['zone_deep_pct']):
+                continue
         double_bottom_mid = (low1_price + low2_price) / 2.0
         double_bottom_gap = low2_idx - low1_idx
 

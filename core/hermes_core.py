@@ -103,9 +103,12 @@ def load_manual_excludes(path) -> list[str]:
 # ---------------------------------------------------------------- 抓數
 
 def download_daily(symbols, period="2y", batch=120, timeout=45, retries=3,
-                   stagger=(0.35, 0.9), progress=False) -> dict:
+                   stagger=(0.35, 0.9), progress=False, report=None) -> dict:
     """回傳 {symbol: DataFrame(Open High Low Close AdjClose Volume)}，不復權。
-    失敗重試 retries 次；整批失敗時逐只補抓一次。無 SIGALRM。"""
+    失敗重試 retries 次；整批失敗時逐只補抓一次。無 SIGALRM。
+    report（可選 dict）：補抓後仍無資料的代號寫入 {sym: 'empty'|'error'}——
+      'empty'＝Yahoo 正常回應但無報價（退市候選，auto_blacklist.py 據此自動進黑名單）；
+      'error'＝網路/HTTP 例外（暫時性，不進黑名單）。"""
     import yfinance as yf
     frames: dict = {}
     symbols = [s for s in symbols if s]
@@ -141,6 +144,7 @@ def download_daily(symbols, period="2y", batch=120, timeout=45, retries=3,
             cands = [sym]
             if "." in sym:  # Yahoo 用連字號：BRK.A → BRK-A（BF.A、HEI.A、LEN.B、NWS.A 同理）
                 cands.append(sym.replace(".", "-"))
+            _kind = "empty"
             for cand in cands:
                 try:
                     one = yf.download(cand, period=period, interval="1d",
@@ -152,7 +156,9 @@ def download_daily(symbols, period="2y", batch=120, timeout=45, retries=3,
                         frames[sym] = f   # 仍用原代號當 key，榜單與 K 線檔名一致
                         break
                 except Exception:
-                    pass
+                    _kind = "error"
+            if report is not None and sym not in frames:
+                report[sym] = _kind
         if bi + 1 < len(list(chunked(symbols, batch))):
             time.sleep(sum(stagger) * 0.5 + random.uniform(*stagger))
     return frames

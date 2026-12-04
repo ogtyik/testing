@@ -117,6 +117,7 @@ RULES_DEFAULT = {'feet_pair': True,        # 規則 2：兩腳配對容差（% +
                   'fib_direct_signal': True,  # 規則 9（2026-12-02）：回調達 0.618 附近＋籌碼/支撐即出信號
                   'rename_terms': True,
                   'wave_limit': True,   # 第八輪步驟1（2026-12-02）：超過第二個上漲波段不做（回調買點只用第 1、2 段）
+                  'zone_hold': True,   # 規則 10（2026-12-04）：兩腳/兩頂水準帶形態完成後被收盤連續擊穿 → 配對作廢
                   'neck_prev_structure': False}  # 規則 3 對照開關（預設關）：形態起點之前的頸線也不能被穿越
                                           #   已量測：開啟後 kill 61.2%（fb 75%／pullback 47%／hs 88%），僅供對照 規則 3 加嚴：兩腳之間每一條候選頸線都被檢查過，任一在信號日前被完成突破 → 形態作廢
 RULES_LEGACY = {'feet_pair': False, 'neck_invalidate': False, 'marks_new': False,
@@ -126,6 +127,7 @@ RULES_LEGACY = {'feet_pair': False, 'neck_invalidate': False, 'marks_new': False
                 'neck_prev_structure': False,
                 'rename_terms': False,
                 'wave_limit': False,
+                'zone_hold': False,
                 'fib_direct_signal': False}
 
 
@@ -184,6 +186,44 @@ def get_list_filters() -> dict:
     return {}
 
 
+def zone_hold_ok(frame, start_idx: int, level: float, pct: float, streak: int,
+                 side: str, deep_pct: float = 0.0) -> bool:
+    """規則 10（2026-12-04 使用者口徑）：雙底/雙頂「水準帶自身」在形態完成後不得被
+    收盤連續擊穿——side='bottom'：start_idx 之後不得連續 streak 根收盤低於
+    level×(1−pct/100)（雙底下沿）；side='top'：不得連續 streak 根收盤高於
+    level×(1+pct/100)（雙頂上沿）。被击穿 → False（配對作廢）。
+    deep_pct>0 時複合生效：單一根收盘越過 level×(1∓deep_pct/100) 即作廢，不必湊連續。
+    只查收盤、只查形態完成之後的窗口（破底/假突破那根本身屬形態程序，不計）。
+    pullback 掃描器有鏡像版本（翻轉幀內聯判），本函數用於真實價格幀（fb/hs）。"""
+    try:
+        lvl = float(level)
+    except (TypeError, ValueError):
+        return True
+    if not np.isfinite(lvl) or lvl <= 0:
+        return True
+    closes = frame['Close'].astype(float).to_numpy()
+    p = float(pct) / 100.0
+    pd_ = float(deep_pct) / 100.0
+    run = 0
+    for k in range(int(start_idx) + 1, len(closes)):
+        c = float(closes[k])
+        if side == 'bottom':
+            bad = (lvl - c) / lvl > p
+            deep = pd_ > 0 and (lvl - c) / lvl > pd_
+        else:
+            bad = (c - lvl) / lvl > p
+            deep = pd_ > 0 and (c - lvl) / lvl > pd_
+        if deep:
+            return False
+        if bad:
+            run += 1
+            if run >= max(1, int(streak)):
+                return False
+        else:
+            run = 0
+    return True
+
+
 # ------------------------------------------------ 兩腳配對 / 頸線失效（三引擎同語意）
 
 def feet_params(cfg) -> dict:
@@ -208,6 +248,10 @@ def feet_params(cfg) -> dict:
         'neck_max_depth_atr': float(cfg.get('neck_max_depth_atr_multiple',
                                              NECK_MAX_DEPTH_ATR_MULTIPLE) or 0.0),
         'neck_candidate_mode': str(cfg.get('neck_candidate_mode', 'first')).strip().lower(),
+        # 規則 10（2026-12-04）：zone_hold 閘門的複合深擊穿口徑（單位 %；0＝關）。
+        # 连续 invalid_streak 根收盘越過水準帶 invalid_pct% **或** 單一根越過 zone_hold_deep_pct%
+        # → 配對作廢。ESLT/PTGX/TXN 那類 -5%~-10% 的深擊穿不依賴湊滿連續根數。
+        'zone_deep_pct': float(cfg.get('zone_hold_deep_pct', 3.0) or 0.0),
     }
 
 
@@ -864,6 +908,11 @@ def scan_long(symbol, df, rules: dict | None = None, cfg: dict | None = None):
                     continue
             if confirm_idx is None or breakdown_idx is None:
                 continue
+            if rules.get('zone_hold') and not rules.get('legacy'):
+                if not zone_hold_ok(sdf, confirm_idx, zone_low,
+                                    fp['invalid_pct'], fp['invalid_streak'], 'bottom',
+                                    fp['zone_deep_pct']):
+                    continue   # 規則 10：翻回之後雙底水準帶又被收盤連續擊穿 → 該配對作廢
             neck_price = None
             neck_idx = None
             neck_reclaimed = False
@@ -1114,6 +1163,12 @@ def scan_short(symbol, df, rules: dict | None = None, cfg: dict | None = None):
                         break
                 if breakout_idx is None:
                     continue
+            if rules.get('zone_hold') and not rules.get('legacy'):
+                _anchor10 = confirm_idx if confirm_idx is not None else breakout_idx
+                if not zone_hold_ok(sdf, _anchor10, zone_high,
+                                    fp['invalid_pct'], fp['invalid_streak'], 'top',
+                                    fp['zone_deep_pct']):
+                    continue   # 規則 10：形態完成後雙頂上沿被收盤連續上破（真突破已完成）→ 作廢
             neck_price = None
             neck_idx = None
             neck_reclaimed = False

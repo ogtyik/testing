@@ -39,7 +39,7 @@ on:
         default: repo
 
 permissions:
-  contents: read
+  contents: write   # auto_blacklist 步要往源仓提交 config/exclude_symbols.txt（退市自动拉黑）
   pages: write
   id-token: write
 
@@ -91,6 +91,22 @@ jobs:
           HERMES_SCAN_MAX_SYMBOLS: ${{ inputs.run_mode == 'smoke_200' && 200 || 0 }}
           HERMES_BUILD_STANDALONE: ${{ inputs.build_standalone }}
         run: bash scripts/run_all.sh
+
+      # 退市自动拉黑：worker JSON 的 unresolved（Yahoo 正常回应但无报价＝退市特征）
+      # 累积写进 config/exclude_symbols.txt，下次扫描不再重试、省掉 404 重试时间。
+      # 网络例外（error 类）不拉黑，只记在本次 artifact。
+      - name: Auto-blacklist delisted symbols
+        run: |
+          python scripts/auto_blacklist.py output config/exclude_symbols.txt || true
+          if ! git diff --quiet -- config/exclude_symbols.txt; then
+            git config user.name "us-all-scanner-bot"
+            git config user.email "scanner-bot@users.noreply.github.com"
+            git add config/exclude_symbols.txt
+            git commit -m "chore(blacklist): auto-add delisted/no-quote symbols"
+            git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" || echo "WARN: blacklist commit push failed"
+          else
+            echo "no new blacklist entries"
+          fi
 
       - name: Upload raw scan artifacts
         uses: actions/upload-artifact@v4

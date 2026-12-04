@@ -240,13 +240,17 @@ def pivot_lows(d: pd.DataFrame, i: int, lookback: int = LOOKBACK):
 
 
 def find_base(d: pd.DataFrame, i: int, atr: float, rules: dict | None = None,
-              cfg: dict | None = None) -> list:
+              cfg: dict | None = None, flip: bool = False) -> list:
     """最近那次底部結構：枚舉所有達標配對，按「跨度長 → 兩腳貼近 → 翻回/破底/右腳越新」排序。
     返回達標結構的 **list**（可能為空），每個元素是
     {'feet','zone_low','zone_high','break_idx','reclaim_idx'}。
     rules['feet_pair']（production 預設開）：兩腳間隔須在 feet_min_bars–feet_max_bars 根、
-    兩腳價位差 ≤ feet_max_level_diff_pct%，否則**不宣稱雙底**（該配對直接不進候選）；
-    此時排序改為「價差最小優先 → 間隔靠中間值 → 翻回/破底/右腳越新」。
+    兩腳價位差 ≤ feet_max_level_diff_pct%，否則**不宣稱雙底**（該配對直接不進候選）。
+    排序（2026-12-04 使用者口徑，取代「價差最小優先」）：
+      **更低面的配對優先 → 右腳更新優先 → 價差最小 → 間隔靠 feet_min/feet_max 中值**。
+      「更低面」＝雙底取兩腳下沿更低者；做空鏡像幀（flip=True）取真實價位更低的雙頂對。
+      動機：舊的高位雙底若仍留在候選裡，會以 0.1% 的價差壓過更新更低的真實支撐對
+      （ESLT 2026-11：691/700 舊對壓過 650/650.68 新對；TXN：5-7/7-17 舊對已被反復穿插）。
     legacy 路徑（cfg['legacy']）排序與門檻全部保持原樣。"""
     rules = rules or resolve_rules(cfg)
     fp = feet_params(cfg)
@@ -330,10 +334,10 @@ def find_base(d: pd.DataFrame, i: int, atr: float, rules: dict | None = None,
         pl_, pr_ = x['feet'][0][1], x['feet'][1][1]
         ratio = abs(pl_ - pr_) / max(pl_, pr_)
         if rules['feet_pair']:
-            # 規則 2 的偏好：價差最小 → 間隔靠 feet_min/feet_max 中值 → 翻回/破底/右腳越新
+            # 2026-12-04 使用者口徑：更低面優先（flip 幀上取真實更低雙頂）→ 右腳更新 → 價差最小 → 間隔靠中值
             mid_gap = (int(fp['min_bars']) + int(fp['max_bars'])) / 2.0
-            return (round(ratio, 8), abs((b - a) - mid_gap),
-                    -x['reclaim_idx'], -x['break_idx'], -b)
+            lvl_key = (-x['zone_high'] if flip else x['zone_low'])
+            return (round(lvl_key, 8), -b, round(ratio, 8), abs((b - a) - mid_gap))
         return (-(b - a), ratio, -x['reclaim_idx'], -x['break_idx'], -b)
     found.sort(key=_key)
     uniq, seen = [], set()
@@ -651,7 +655,7 @@ def _scan_on_clean(symbol: str, d: pd.DataFrame, flip: bool = False, liq_df=None
         zp = lib.volume_profile_zone(d, i, flip=flip)
     except Exception:
         zp = None
-    for bs in find_base(d, i, atr, rules, cfg)[:MAX_BASE_CANDIDATES]:
+    for bs in find_base(d, i, atr, rules, cfg, flip=flip)[:MAX_BASE_CANDIDATES]:
         r = _eval_base(symbol, d, i, atr, ch, asc, zp, bs, flip=flip, liq_df=liq_df,
                        rules=rules, cfg=cfg)
         if r:
@@ -725,6 +729,31 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
         if _bad is not None and not _rec:
             return None
         neck_reclaimed = bool(_rec)
+    # 規則 10（2026-12-04 使用者口徑）：兩腳價位帶本身在形態完成後不得被收盤擊穿——
+    # 翻回日（reclaim_idx，含 2B 同根）之後到信號根之間，若連續 invalid_streak 根
+    # 收盤低於 zone_low×(1−invalid_pct%)（鏡像幀上＝真實雙頂被收盤上破同幅），
+    # 雙底/雙頂已被打破 → 該配對作廢，改試更低/更新的配對。
+    # 動機：ESLT 2026-11（10-14/11-04 對被 11-24/11-25 收盤 660.8/662.0 擊穿 −4~5%）、
+    #       PTGX（135.62 下沿被 9 根收盤擊穿）、TXN（279 區間被 9–10 月反覆穿插）均屬此類。
+    # 規則 3 查的是「頸線」被穿越；此閘查的是「兩腳水準帶」自身，鏡像幀自動對稱。
+    if rules.get('zone_hold') and not rules.get('legacy'):
+        _zl = float(bs['zone_low'])
+        if _zl != 0:
+            _pct9 = float(_fp['invalid_pct']) / 100.0
+            _deep9 = float(_fp.get('zone_deep_pct', 3.0) or 0.0) / 100.0
+            _stk9 = max(1, int(_fp['invalid_streak']))
+            _closes9 = d['Close'].astype(float).to_numpy()
+            _run9 = 0
+            for k9 in range(int(bs['reclaim_idx']) + 1, int(i) + 1):
+                _mag9 = (_zl - float(_closes9[k9])) / abs(_zl)
+                if _deep9 > 0 and _mag9 > _deep9:
+                    return None   # 單根深擊穿（≥3%）即作廢
+                if _mag9 > _pct9:
+                    _run9 += 1
+                    if _run9 >= _stk9:
+                        return None
+                else:
+                    _run9 = 0
     pb = prior_break_exists(d, bs, ch, i, flip=flip)
     if pb is None:
         return None

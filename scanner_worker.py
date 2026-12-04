@@ -147,8 +147,10 @@ def main():
     if args.offline_pkl:
         frames = load_offline_frames(args.offline_pkl)
         frames = {s: frames[s] for s in names if s in frames}
+        unresolved = {}
     else:
-        frames = hc.download_daily(names, period=period)
+        unresolved = {}
+        frames = hc.download_daily(names, period=period, report=unresolved)
 
     liq_days = int(cfg.get("liquidity", {}).get("days", 20))
     liq_min = float(cfg.get("liquidity", {}).get("min_avg20d_usd", 20_000_000))
@@ -235,6 +237,7 @@ def main():
         "miss_symbols": [s for s in names if s not in frames],
         "pool_errors": pool_errors,
         "stats": stats,
+        "unresolved": unresolved,
         "hits": hits,
         "klines": klines,
     }
