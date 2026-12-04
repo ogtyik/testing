@@ -16,8 +16,13 @@ def main():
     for name, sc in cfg["scanners"].items():
         if not sc.get("enabled", True):
             continue
-        d = "data/" + sc.get("pool", "universe_a")
-        pools[name] = set(hc.load_pool(d, manual))
+        # pool 可寫 "universe_a" / "universe_b" 或 "universe_a+universe_b"（兩池聯集）
+        acc = []
+        for k in str(sc.get("pool", "universe_a")).split("+"):
+            k = k.strip()
+            if k:
+                acc += hc.load_pool("data/" + k, manual)
+        pools[name] = set(acc)
     union = sorted(set().union(*pools.values())) if pools else []
     os.makedirs(args.out_dir, exist_ok=True)
     shards = hc.split_into_shards(union, args.shards)

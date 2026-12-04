@@ -142,6 +142,19 @@ def resolve_rules(cfg) -> dict:
     allow_reclaim 一律 False，原倉行為完整保留）。"""
     cfg = cfg or {}
     r = dict(RULES_LEGACY) if cfg.get('legacy') else dict(RULES_DEFAULT)
+    # 把 legacy 標記帶進 rules：marks 層的新畫法（箱體緊緻化 2026-12-03）必須跳過，
+    # 否則「原倉逐欄一致」的比對基準會被 marks 衍生欄位污染。
+    r["legacy"] = bool(cfg.get('legacy'))
+    # box_* （箱體品質閘，2026-12-03）不在 RULES_DEFAULT 白名單內 → 從 cfg 透傳進 rules，
+    # 否則 config 寫的 box_tighten / box_count_in_rules 永遠讀不到（這個坑實測踩過：
+    # A/B 兩組跑出來一模一樣）。legacy 路徑一律關掉，保住逐欄比對基準。
+    if r["legacy"]:
+        r["box_tighten"] = False
+        r["box_count_in_rules"] = False
+    else:
+        for _k, _v in cfg.items():
+            if str(_k).startswith("box_"):
+                r[_k] = _v
     aliases = {'box_atr': ('box_atr', 'require_box_min_atr'),
                'prior_level': ('prior_level', 'require_prior_level'),
                'pattern_completed': ('pattern_completed', 'pattern_completed_invalidates'),
@@ -1527,4 +1540,7 @@ def scan_symbol(symbol, df, cfg):
     short_r = scan_short(symbol, df, rules, cfg)
     if short_r:
         hits.append(_to_hit(symbol, short_r, df, box_cfg, rules))
-    return hits
+    # 2026-12-03：上方未補的下跌裂口（core/gap_lib.py）→ detail／marks／levels＋可選加分。
+    # cfg['legacy']（tests/verify_fake_breakout.py 的逐欄比對路徑）→ 完全不掛新欄位。
+    from core import gap_lib as _gl
+    return _gl.attach_gaps(hits, df, cfg)

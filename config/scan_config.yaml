@@ -6,6 +6,14 @@ stage2_period: 2y          # 統一抓 2 年日線，各掃描器再按自己 pe
 liquidity:
   min_avg20d_usd: 20000000 # 20 日均成交額門檻（沿用四倉一致的原則）
   days: 20
+# ---------------- 進場参考（combine 層，2026-12-03）----------------
+#   使用者口徑：進場只是参考，統一設在「信號日的第二天」；做多只要第二天不是裂口下開就算可進。
+#   信號日 = trigger_date（回調/回踩觸發日，head_shoulder 與 pullback_date 同根），退回 confirm_date。
+#   這層不動引擎命中判定，只補 entry_date／entry_price_next_open／entry_status，
+#   並把 mark 裡沒有日期的「進場」point 對到 entry_date，避免「舊進場價＋新信號日」混用。
+entry:
+  next_day: true            # false = 不補進場日（回到只給引擎原 entry_price）
+  gap_down_pct: 1.0         # 做多：次日開盤 < 信號日收盤×(1-1%) → 標「裂口下開（未進場）」；做空鏡像
 scanners:
   fake_breakout:
     enabled: true
@@ -81,6 +89,20 @@ scanners:
     prior_level_tol_atr: 0.5       # 觸及判定容差（×ATR14）【未】
     prior_level_min_span: 10       # 計入的觸及須跨至少 N 根（一段橫盤只算一次）【未】
     prior_level_touch_gap: 5       # 相鄰兩次觸及至少相隔 N 根【未】
+    # ---- 2026-12-03：上方未補的下跌裂口（口徑見 core/gap_lib.py；四引擎同一份）----
+    #   向下跳空＝當日 High < 前一日 Low；其後任一日 High >= 上緣×(1−0.3%) 算已補；
+    #   只計「上緣在現價之上、且在 lookback_bars 之內」的裂口。
+    #   產出：detail.gap_above（清單＋最近上緣與剩餘空間%）、levels.gap_target、marks hline(role=gap_above)。
+    #   score_bonus=3.0（使用者 2026-12-03 同意進分；設 0 則只標記不進分）。
+    #   legacy 路徑（原倉逐欄比對）不掛這些欄位，fidelity 輸出不受影響。
+    gap_above:
+      enabled: true
+      min_gap_pct: 2.0
+      lookback_bars: 250
+      fill_tolerance_pct: 0.3
+      max_report: 5
+      score_bonus: 3.0
+      score_bonus_cap: 4.0
     # legacy: true                # 原倉逐欄一致路徑（tests/verify_fake_breakout.py 用）
   pullback:
     enabled: true
@@ -123,6 +145,33 @@ scanners:
     prior_level_tol_atr: 0.5
     prior_level_min_span: 10
     prior_level_touch_gap: 5
+    # ---- 箱體畫框品質閘（2026-12-03，只影響 marks，不改命中/分數）----
+    #   原本 rect 是「破底前 40 根的高低範圍」固定窗口 → 趨勢段上必然畫出 20–35% 落差的假箱體
+    #   （實測 FSS 21.5%、SLG 25.5%、TXN 22.0%、FIVE 36.0%，使用者：不如不畫）。
+    #   改法：在破底日之前 40 根内找「緊緻子窗」，全部過關才畫；找不到就不畫 box。
+    box_tighten: true             # false = 退回舊的固定 N 根畫法
+    box_min_bars: 15              # 子窗最短
+    box_search_max_bars: 50       # 子窗最長
+    box_end_lookback: 40          # 子窗結尾可以比錨點早這麼多根（支撐常在左邊）
+    box_max_height_pct: 10.0      # 高低落差 (max H - min L)/mid
+    box_core_max_pct: 4.0         # 核心帶 (P90-P10)/P10 —— 真正的「緊緻」
+    box_contain_min_pct: 80.0     # 收盤落在框内的比例
+    box_max_drift_ratio: 0.45     # |末收盤-首收盤|/(hi-lo)：太大就是趨勢段不是箱體
+    box_min_touches: 3            # 收盤觸及上/下沿（±0.75×ATR）的次數；箱體要被反覆觸及才算
+    box_min_touches_each: 2       # 上沿、下沿各自至少 2 次（下降通道只碰單側 → 擋掉）
+    box_max_slope_ratio: 0.5      # 窗口收盤回歸斜率×根數 ÷ 框高：>0.5 是趨勢段（下降浪）不是箱體
+    box_max_break_bars: 2         # 箱體之後連續收盤破掉且沒收回來 → 已失效，不畫
+    box_break_tol_pct: 2.0        # 破box 的容忍
+    box_count_in_rules: true      # 不合格箱體不當成支撐條件/共振來源（flat_top 不進 levels、不畫框）
+                                  #   ＝「箱體不算進去」：其他條件仍照常判定，符合照樣上榜
+    gap_above:                    # 2026-12-03：上方未補下跌裂口（core/gap_lib.py 同口徑）
+      enabled: true               #   做多＝裂口上緣是自然目標；做空＝上方還有未補裂口＝反彈有壓力
+      min_gap_pct: 2.0
+      lookback_bars: 250
+      fill_tolerance_pct: 0.3
+      max_report: 5
+      score_bonus: 3.0            # 使用者同意進分；0 = 只標記
+      score_bonus_cap: 4.0
     # legacy: true                # tests/verify_pullback.py 用（原 retest_scan 逐欄比對）
   vcp:
     enabled: true
@@ -187,6 +236,33 @@ scanners:
                                         #     信號拖到 11-25、進場拖到 11-27）
     fib_direct_early_slack: 20.0        # 信號日偏好：第一次到達位置就要出信號；更晚的那根要分數高出這個值才准搶走
 
+    # ---- 籌碼密集帶/箱體畫框品質閘（2026-12-03，只影響 marks）----
+    #   原本是「錨點前 30 根」固定窗口（實測 GPGI 41.6%、FDXF 26.8%、EVR 24.8% 落差，根本不是箱體）。
+    #   同樣找緊緻子窗，找不到就不畫框；chip 帶的數值仍留在 levels/support，只是不硬畫成矩形。
+    #   與 pullback 的差別：密集帶不要求「觸邊次數」（它是成交量聚集，不是價格上下沿），高度門檻稍寬。
+    box_tighten: true
+    box_min_bars: 15
+    box_search_max_bars: 50
+    box_end_lookback: 40
+    box_max_height_pct: 12.0
+    box_core_max_pct: 6.0
+    box_contain_min_pct: 80.0
+    box_max_drift_ratio: 0.5
+    box_min_touches: 0            # 籌碼密集帶是成交量聚集，不用觸邊卡（CRUS/EVR 那种收盤不觸沿但確有密集帶）
+    box_min_touches_each: 0       # 同上：box_min_touches=0 時這條自動豁免
+    box_max_slope_ratio: 0.5      # 仍要「是橫的」：斜率比 >0.5 一律不算箱體
+    box_max_break_bars: 2
+    box_break_tol_pct: 2.0
+
+    gap_above:                    # 2026-12-03：上方未補下跌裂口（core/gap_lib.py 同口徑）
+      enabled: true
+      min_gap_pct: 2.0
+      lookback_bars: 250
+      fill_tolerance_pct: 0.3
+      max_report: 5
+      score_bonus: 3.0            # 使用者同意進分；0 = 只標記
+      score_bonus_cap: 4.0
+
     # legacy: true                # tests/verify_head_shoulder.py 用
 
   # ================= 第 5 引擎：動量回調買點（步驟 3）=================
@@ -195,7 +271,10 @@ scanners:
   #   20R/60R/120R/Rank 的百分位在 combine 算（橫截面排名要全池）；這裡的 rank_min 只對榜單再過濾。
   momentum:
     enabled: true
-    pool: universe_b
+    pool: universe_a+universe_b   # 兩池聯集（2026-12-03 改）：原本只掃 universe_b(794)，漏掉只在 A 池的標的。
+                                  #   CI 池 A 894 ∪ B 794 = 950（多 156 檔 A-only，+19.6%）；shard 切分本來就是
+                                  #   各池聯集，所以這裡只是把動量自己的過濾放開。A-only 歷史偏弱（先到目標
+                                  #   41.0% vs 50.4%，z=1.50、p≈0.13 不顯著）→ 要的是覆蓋度對齊其他四引擎。
     period: 2y
     adjust: null
     trend_sma: 200                # 【課】收盤要在 SMA200 之上
@@ -209,8 +288,13 @@ scanners:
     pullback_depth_max: 25.0      # 【未】深過 25% 已是反轉
     pullback_min_bars: 3          # 【未】回調至少 3 根
     pullback_max_bars: 40         # 【未】回調最多 40 根
-    fib_lo: 0.382
-    fib_hi: 0.618                 # 【課】回調帶 0.382-0.618
+    fib_lo: 0.236                 # 2026-12-03 放寬（原本 0.382）。實測 a∪b 950 檔、2y、742 筆去重候選：
+                                  #   強勢股回調中位回撤 0.471，<0.382 佔 37.0% → 0.382 當下限會丟掉 1/3 的形態。
+                                  #   放寬帶(0.15–0.382) vs 現行帶(0.382–0.638)：先到目標率 49.4% vs 45.8%、
+                                  #   20日均 +1.99% vs -0.22%；只比兩池共有標的 z=-0.05、t=+0.29 → 品質等質、
+                                  #   筆數約 4 倍（567 vs 131）。且淺回撤的風報更好（RR均 1.5–2.0 vs 1.18）。
+    fib_hi: 0.618                 # 【課】回調帶上限；注意 rr_min=1.0 已把 0.50–0.618 帶擋掉約 79%
+                                  #   （該帶 RR均僅 1.15、實測表現最弱：先到目標 40%、20日均 -2.08%）
     fib_tol_pct: 2.0              # 【未】帶的上下容忍
     hold_wave_low: true           # 【課】跌破波段起點＝結構破壞，不算回調
     vol_shrink_max: 0.95          # 【未】回調期均額 ≤ 上漲期均額 ×0.95（縮量回調；0.85 會再殺掉一半）

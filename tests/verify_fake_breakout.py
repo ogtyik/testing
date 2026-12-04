@@ -80,7 +80,9 @@ RECLAIM_MAX_BARS = 12
 PRIOR_LEVEL_TOUCHES = 2
 ROLES_ALLOWED = {'box', 'base', 'tight_range', 'contraction', 'feet_line', 'tops_line',
                  'foot_point', 'top_point', 'shoulder', 'neckline', 'fib', 'support',
-                 'resist', 'stop', 'target', 'trigger', 'note'}
+                 'resist', 'stop', 'target', 'trigger', 'note',
+                 # 2026-12-03：core/gap_lib 掛上的兩類新標記
+                 'gap_above', 'trend_ma'}
 
 
 # ------------------------------------------------------------------ pkl 載入

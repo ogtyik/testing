@@ -107,17 +107,28 @@ def main():
         shard_symbols = shard_symbols[:args.max_symbols]
 
     # 每個掃描器自己的池（沿用兩份 data-share 股票池）
+    #   pool 可寫 "universe_a" / "universe_b"，或 "universe_a+universe_b" 取兩池聯集
+    #   （動量引擎原本只掃 universe_b，會漏掉只在 A 池的標的；聯集後才跟 shard 口徑一致）
     manual = hc.load_manual_excludes(os.path.join("config", "exclude_symbols.txt"))
     pool_sets = {}
     pool_errors = {}
     for name in enabled:
         pool_key = cfg["scanners"].get(name, {}).get("pool", "universe_a")
-        d = POOL_DIRS.get(pool_key, POOL_DIRS["universe_a"])
-        try:
-            pool_sets[name] = set(hc.load_pool(d, manual))
-        except FileNotFoundError as exc:
-            pool_errors[name] = str(exc)
+        dirs = [POOL_DIRS.get(k.strip(), POOL_DIRS["universe_a"])
+                for k in str(pool_key).split("+") if k.strip()] or [POOL_DIRS["universe_a"]]
+        merged, errs = [], []
+        for d in dirs:
+            try:
+                merged += hc.load_pool(d, manual)
+            except FileNotFoundError as exc:
+                errs.append(str(exc))
+        if not merged:
+            pool_errors[name] = "; ".join(errs)
             pool_sets[name] = set(shard_symbols)  # 退化：shard 全跑
+        else:
+            if errs:
+                pool_errors[name] = "; ".join(errs)   # 部分池缺檔：用抓到的那部分，並記进 meta
+            pool_sets[name] = set(merged)
 
     names = sorted(set(shard_symbols))
     # ---- 動量基準（SPY）：只有開了 momentum 或 benchmark.enabled 才抓 ----

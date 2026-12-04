@@ -86,6 +86,47 @@ def normalize_direction(h: dict) -> dict:
     return h
 
 
+def attach_entry(h: dict, klines: dict, cfg: dict | None = None) -> None:
+    """進場日＝信號日的**下一根**（使用者 2026-12-03：進場只是參考，統一設第二天）。
+
+    信號日取 `trigger_date`（回調/回踩觸發日；head_shoulder 的 pullback_date 與之同根），
+    沒有才退回 `confirm_date`。進場價參考值＝次日開盤；做多若次日開盤低於信號日收盤
+    (1-entry_gap_down_pct%) 就標「裂口下開（未進場）」，不假裝成交；做空鏡像。
+    注意：引擎原本的 `entry_price`（回踩價/買停損價）仍保留在 levels.entry，兩者並存、
+    看板可直接對照，避免過去那種「11-24 的進場價配 12-01 的信號日」混用。
+    """
+    cfg = cfg or {}
+    if not bool(cfg.get("next_day", cfg.get("entry_next_day", True))):
+        return
+    kl = klines.get(h.get("symbol")) or {}
+    dts = kl.get("dates") or []
+    sig = h.get("trigger_date") or h.get("pullback_date") or h.get("confirm_date")
+    if not dts or not sig or not kl.get("o") or not kl.get("c"):
+        return
+    sig = str(sig)[:10]
+    if sig not in dts:
+        return
+    i = dts.index(sig)
+    if i + 1 >= len(dts):
+        h["entry_status"] = "信號日為最後一根（次日尚未開盤）"
+        return
+    c_sig, o_next = float(kl["c"][i]), float(kl["o"][i + 1])
+    tol = float(cfg.get("gap_down_pct", cfg.get("entry_gap_down_pct", 1.0))) / 100.0
+    longish = str(h.get("direction")) != "做空"
+    gapped = (o_next < c_sig * (1.0 - tol)) if longish else (o_next > c_sig * (1.0 + tol))
+    h["signal_date_ref"] = sig
+    h["entry_date"] = dts[i + 1]
+    h["entry_price_next_open"] = round(o_next, 4)
+    h["entry_status"] = "裂口下開（未進場）" if gapped else ("次日開盤進場" if longish else "次日開盤進場（空）")
+    det = h.setdefault("detail", {})
+    det.update({"signal_date_ref": sig, "entry_date": h["entry_date"],
+                "entry_price_next_open": h["entry_price_next_open"], "entry_status": h["entry_status"]})
+    h.setdefault("levels", {})["entry_date"] = h["entry_date"]
+    for m in h.get("marks") or []:
+        if m.get("type") == "point" and m.get("role") == "trigger" and not m.get("d"):
+            m["d"] = h["entry_date"]
+
+
 def signal_date(h: dict) -> str:
     for k in ("trigger_date", "pullback_date", "confirm_date", "event_date"):
         if h.get(k):
@@ -262,9 +303,10 @@ def main():
                                    or (mom_pool[sym] or {}).get("sma200_slope") > 0)
                               and _ml.momentum_category(r20, r60, r120) is not None)}
     #      momentum 榜單的 rank 過濾（【課】原掃描器 cat3 用 Rank≥90 這類口徑；這裡預設 0＝不过濾）
-    mom_cfg = (hc.load_config(os.environ.get("HERMES_SCAN_CONFIG", "config/scan_config.yaml"))
-               .get("scanners", {}).get("momentum", {})) if os.path.exists(
-        os.environ.get("HERMES_SCAN_CONFIG", "config/scan_config.yaml")) else {}
+    _cfg_path = os.environ.get("HERMES_SCAN_CONFIG", "config/scan_config.yaml")
+    _cfg_all = hc.load_config(_cfg_path) if os.path.exists(_cfg_path) else {}
+    mom_cfg = (_cfg_all.get("scanners", {}) or {}).get("momentum", {}) or {}
+    entry_cfg = _cfg_all.get("entry", {}) or {}
     rank_min = float(mom_cfg.get("rank_min", 0) or 0)
     if rank_min > 0 and "momentum" in hits_by_scanner:
         hits_by_scanner["momentum"] = [
@@ -295,6 +337,7 @@ def main():
             if mk:
                 h["momentum"] = mk
                 (h.setdefault("detail", {}))["momentum"] = mk
+            attach_entry(h, klines, entry_cfg)
             hits_out.append(h)
         patterns = {}
         for h in ranked:

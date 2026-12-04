@@ -2258,14 +2258,42 @@ def _build_marks(df, ctx, r, chip_box_bars=CHIP_BOX_BARS, rules: dict | None = N
         _mid = (lo + hi) / 2.0
         w = (hi - lo) / _mid * 100.0 if _mid else 999.0
         anchor_lbl = '趨勢線突破日' if ctx.get('main_path') else ('急跌低點日' if long else '急漲高點日')
-        marks.append({'type': 'rect',
-                      'd1': _d(df, a),
-                      'd2': _d(df, b),
-                      'p1': lo,
-                      'p2': hi,
-                      'label': (f'籌碼密集區（{anchor_lbl}前{n}根） '
-                                f'區間高{hi:.2f}/低{lo:.2f}·跨{n}根·寬{w:.2f}%'),
-                      'color': 'support', 'role': 'box'})
+        # 箱體/密集帶品質閘（2026-12-03）：原本一律畫「錨點前 N 根」的固定窗口（GPGI 41.6%、
+        #   FDXF 26.8%、EVR 24.8% 這種根本不是箱體）。改成找緊緻子窗（高度/核心/drift/之後未被破），
+        #   找不到就不畫框；籌碼帶的數值本身仍留在 levels/support 裡，只是不硬畫成箱體。
+        _rules = rules or {}
+        draw_box = True
+        _legacy_rules = bool(_rules.get("legacy")) or _rules is RULES_LEGACY or dict(_rules) == dict(RULES_LEGACY)
+        if bool(_rules.get("box_tighten", True)) and not _legacy_rules:
+            from core import box_geom as _bg
+            _H = df["High"].astype(float).to_numpy() if "High" in df.columns else None
+            _L = df["Low"].astype(float).to_numpy() if "Low" in df.columns else None
+            _C = df["Close"].astype(float).to_numpy() if "Close" in df.columns else None
+            if _H is not None and _C is not None:
+                _got = _bg.tight_box(_H, _L, _C, anchor_idx, _rules,
+                                     dirn="support" if long else "resistance")
+                if _got is None:
+                    r["box_dropped"] = 1
+                    draw_box = False           # 找不到合格箱體 → 寧可不畫
+                else:
+                    a, b = int(_got["a"]), int(_got["b"])
+                    lo, hi = _r2(_got["lo"]), _r2(_got["hi"])
+                    n = _got["bars"]
+                    _mid = (lo + hi) / 2.0
+                    w = (hi - lo) / _mid * 100.0 if _mid else 999.0
+                    anchor_lbl = f'{anchor_lbl}·緊緻化'
+                    r["box_tight"] = {"d1": _d(df, a), "d2": _d(df, b), "bars": n,
+                                      "height_pct": _got["height_pct"],
+                                      "core_pct": _got["core_pct"]}
+        if draw_box:
+            marks.append({'type': 'rect',
+                          'd1': _d(df, a),
+                          'd2': _d(df, b),
+                          'p1': lo,
+                          'p2': hi,
+                          'label': (f'籌碼密集區（{anchor_lbl}前{n}根） '
+                                    f'區間高{hi:.2f}/低{lo:.2f}·跨{n}根·寬{w:.2f}%'),
+                          'color': 'support', 'role': 'box'})
 
     if ctx.get('stop_price') is not None:
         marks.append({'type': 'hline', 'p': _r2(ctx['stop_price']), 'd1': d_pb, 'd2': None,
@@ -2375,6 +2403,13 @@ def _to_hit(symbol, r, df, chip_box_bars=CHIP_BOX_BARS, rules: dict | None = Non
         'avg_20d_dollar_volume': adv,
         'detail': detail,
     }
+    # _build_marks 把箱體緊緻化的結果寫回 r（marks 先於 detail 求值，故在此補進 hit/detail）
+    if r.get('box_dropped'):
+        hit['box_dropped'] = 1
+        detail['box_dropped'] = 1
+    if r.get('box_tight'):
+        hit['box_tight'] = r['box_tight']
+        detail['box_tight'] = r['box_tight']
     if ctx:
         if 'neck_reclaimed' in ctx:
             # 規則 8：頸線曾被完成突破但之後又有效收回 → 形態保留（前端可核對）
@@ -2440,7 +2475,10 @@ def scan_symbol(symbol, df, cfg):
             continue
         seen.add(key)
         out.append(h)
-    return out
+    # 2026-12-03：上方未補的下跌裂口（口徑見 core/gap_lib.py）→ detail／marks／levels＋可選加分。
+    # cfg['legacy']（原倉逐欄比對路徑）時 attach_gaps 原樣回傳，不會動到 fidelity 輸出。
+    from core import gap_lib as _gl
+    return _gl.attach_gaps(out, work, cfg)
 
 
 # ---------------------------------------------------------------- 可選：30 分鐘確認（預設不在流程內）

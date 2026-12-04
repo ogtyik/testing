@@ -78,7 +78,9 @@ BREAK_INVALID_STREAK = 2
 BREAK_INVALID_LOOKBACK = 0     # config: break_invalid_lookback_bars（對照欄，預設 0）
 ROLES_ALLOWED = {'box', 'base', 'tight_range', 'contraction', 'feet_line', 'tops_line',
                  'foot_point', 'top_point', 'shoulder', 'neckline', 'fib', 'support',
-                 'resist', 'stop', 'target', 'trigger', 'note'}
+                 'resist', 'stop', 'target', 'trigger', 'note',
+                 # 2026-12-03：core/gap_lib 掛上的兩類新標記
+                 'gap_above', 'trend_ma'}
 
 
 # -------------------------------------------------- production 路徑的結構不變量
@@ -538,8 +540,8 @@ def check_marks(hit, df, problems, ctx):
     for m in marks:
         counts[m["type"]] = counts.get(m["type"], 0) + 1
     need = {"point": 4, "path": 1, "vline": 3, "hline": 6}
-    if hit.get("detail", {}).get("chip_zone_low") is not None:
-        need["rect"] = 1
+    if hit.get("detail", {}).get("chip_zone_low") is not None and not hit.get("box_dropped"):
+        need["rect"] = 1          # 2026-12-03：找不到合格箱體時會不畫 rect（box_dropped=1）
     for t, n in need.items():
         if counts.get(t, 0) < n:
             problems.append(f"{ctx} marks 缺 {t}（{counts.get(t, 0)}<{n}）")
@@ -574,6 +576,24 @@ def check_marks(hit, df, problems, ctx):
                 problems.append(f"{ctx} rect 日期不在 frame: {m['d1']},{m['d2']}")
             if not (lo - eps <= m["p1"] <= m["p2"] <= hi + eps):
                 problems.append(f"{ctx} rect 價區超出 frame: {m['p1']},{m['p2']}")
+            # 箱體品質閘（2026-12-03）：畫得出來的 box rect 必須真的像箱體（落差/核心帶在上限内）。
+            # 只套 production：legacy 逐欄對照路徑沿用舊畫法（resolve_rules 把 box_tighten 強制 False），
+            # 判別方式＝該命中帶 box_tight 或 box_dropped 其中之一。
+            if m.get("role") == "box" and (hit.get("box_tight") or hit.get("box_dropped")):
+                try:
+                    from core import box_geom as _bg
+                    _dts = [d.strftime("%Y-%m-%d") for d in df.index]
+                    _me = _bg.measure(df["High"].astype(float).to_numpy(),
+                                      df["Low"].astype(float).to_numpy(),
+                                      df["Close"].astype(float).to_numpy(),
+                                      _dts.index(m["d1"]), _dts.index(m["d2"]))
+                    _cap_h = float((CFG_PROD or {}).get("box_max_height_pct", _bg.DEFAULTS["box_max_height_pct"]))
+                    _cap_c = float((CFG_PROD or {}).get("box_core_max_pct", _bg.DEFAULTS["box_core_max_pct"]))
+                    if _me and (_me["height_pct"] > _cap_h or _me["core_pct"] > _cap_c):
+                        problems.append(f"{ctx} rect 不像箱體：落差{_me['height_pct']}%"
+                                        f"/核心{_me['core_pct']}%（上限 {_cap_h}/{_cap_c}）")
+                except (ValueError, KeyError):
+                    pass
         elif m["type"] == "vline":
             if m["d"] not in valid_dates:
                 problems.append(f"{ctx} vline 日 {m['d']} 不在 frame")

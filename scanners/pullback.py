@@ -741,6 +741,24 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
     pb_bars_ratio = round((i - top) / max(top - int(bs['break_idx']), 1), 2)
     # ---- 支撐水平 ----
     flat = flat_region_before(d, bs['break_idx'], flip=flip)
+    # 箱體品質閘（2026-12-03，使用者口徑）：明顯不是箱體的「破底前橫盤區」**不能當成條件**
+    # （FSS 21.5%、SLG 25.5%、TXN 19.8%、FIVE 36.0% 那種落差是趨勢段，不是箱體）。
+    # 過不了閘門 → flat 视为不存在：不進 levels（flat_top）、不進 zone 共振、不畫 rect；
+    # 其他條件（fib 0.618、前高前低、籌碼帶、縮量…）仍照常判定，符合照樣上榜。
+    # legacy 逐欄對照路徑不受影響；`box_count_in_rules: false` 可退回舊行為。
+    if flat is not None and not rules.get('legacy') and bool(rules.get('box_count_in_rules', True)):
+        from core import box_geom as _bg
+        try:
+            _Hb = d['High'].astype(float).to_numpy()
+            _Lb = d['Low'].astype(float).to_numpy()
+            _Cb = d['Close'].astype(float).to_numpy()
+            _end = max(0, int(bs['break_idx']) - 1)
+            _q = _bg.tight_box(_Hb, _Lb, _Cb, _end, rules,
+                               dirn="resistance" if flip else "support")
+        except Exception:
+            _q = None
+        if _q is None:
+            flat = None
     levels = {}
     if zp:
         levels['chip_mid'] = zp['mid']
@@ -1615,13 +1633,45 @@ def _build_marks(row: dict, d: pd.DataFrame, pos_of: dict,
             if start < end and end < len(d):
                 f1 = str(pd.Timestamp(d['Date'].iloc[start]).date())
                 f2 = str(pd.Timestamp(d['Date'].iloc[end]).date())
+        _lo, _hi = float(row['flat_lo']), float(row['flat_hi'])
+        _mid = (_lo + _hi) / 2.0
+        _bars = FLAT_LOOKBACK
+        # 箱體品質閘（2026-12-03）：固定 N 根窗口在趨勢段上必然畫出落差 20–35% 的「假箱體」
+        # （實測 FSS 21.5%、SLG 25.5%、TXN 22.0%、FIVE 36.0%，使用者判定＝不如不畫）。
+        # production 預設改成「找緊緻子窗」：高度/核心帶/drift/觸邊/箱體之後未被破都過關才畫，
+        # 找不到合格窗口就**不畫**（支撐、前高前低照樣給）。`box_tighten: false` 退回舊畫法。
+        _rules = rules or {}
+        # legacy 逐欄對照路徑不動（舊畫法是比對基準，不能被新閘門改寫）
+        _legacy_rules = bool(_rules.get("legacy")) or _rules is RULES_LEGACY or dict(_rules) == dict(RULES_LEGACY)
+        if bool(_rules.get("box_tighten", True)) and not _legacy_rules and bp is not None and f1 and f2:
+            from core import box_geom as _bg
+            try:
+                _H = d["High"].astype(float).to_numpy()
+                _L = d["Low"].astype(float).to_numpy()
+                _C = d["Close"].astype(float).to_numpy()
+            except Exception:
+                _H = _L = _C = None
+            if _H is not None:
+                _got = _bg.tight_box(_H, _L, _C, int(end), _rules,
+                                     dirn="resistance" if short else "support")
+                if _got is None:
+                    row["box_dropped"] = 1          # 只記標記，不改命中/分數
+                    f1 = f2 = None
+                else:
+                    f1 = str(pd.Timestamp(d['Date'].iloc[_got["a"]]).date())
+                    f2 = str(pd.Timestamp(d['Date'].iloc[_got["b"]]).date())
+                    _lo, _hi = float(_got["lo"]), float(_got["hi"])
+                    _mid = (_lo + _hi) / 2.0
+                    _bars = _got["bars"]
+                    row["box_tight"] = {"d1": f1, "d2": f2, "bars": _bars,
+                                        "height_pct": _got["height_pct"],
+                                        "core_pct": _got["core_pct"],
+                                        "touches": _got["touches"]}
         if f1 and f2:
-            _lo, _hi = float(row['flat_lo']), float(row['flat_hi'])
-            _mid = (_lo + _hi) / 2.0
             add({"type": "rect", "d1": f1, "d2": f2,
                  "p1": _lo, "p2": _hi,
-                 "label": (f"箱体（破底前{FLAT_LOOKBACK}根横盘区） "
-                           f"區間高{_hi:.2f}/低{_lo:.2f}·跨{FLAT_LOOKBACK}根"
+                 "label": (f"箱体（横盘区，緊緻化後） "
+                           f"區間高{_hi:.2f}/低{_lo:.2f}·跨{_bars}根"
                            f"·寬{(_hi - _lo) / _mid * 100:.2f}%" if _mid else "箱体"),
                  "color": "structure", "role": "box"})
 
@@ -1689,6 +1739,15 @@ def _to_hit(row: dict, d: pd.DataFrame, pos_of: dict, box_cfg=None,
         "marks": _build_marks(row, d, pos_of, box_max_bars, box_min_width_pct, rules),
         "detail": detail,
     }
+    # _build_marks 會把「箱體緊緻化」的結果寫回 row（marks 先於 detail 求值，故在這裡補進兩處）
+    if row.get('box_dropped'):
+        hit["box_dropped"] = 1
+        if isinstance(detail, dict):
+            detail["box_dropped"] = 1
+    if row.get('box_tight'):
+        hit["box_tight"] = row['box_tight']
+        if isinstance(detail, dict):
+            detail["box_tight"] = row['box_tight']
     if band:                      # 缺 recent_windows 時不寫 band，讓 scanner_worker 的
         hit["band"] = band        # setdefault 用 core 算出的 20 日均額補上
     if avg is not None:
@@ -1772,4 +1831,7 @@ def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict) -> list:
         if r2:
             r2['symbol'] = symbol
             hits.append(_to_hit(r2, d, pos_of, box_cfg, rules))
-    return hits
+    # 2026-12-03：上方未補的下跌裂口（core/gap_lib.py）→ detail／marks／levels＋可選加分。
+    # cfg['legacy']（tests/verify_pullback.py 的逐欄比對路徑）→ 完全不掛，原倉輸出不動。
+    from core import gap_lib as _gl
+    return _gl.attach_gaps(hits, d, cfg)

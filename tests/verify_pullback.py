@@ -81,7 +81,9 @@ KLINE_CACHES = [os.path.join(REPO, os.pardir, '_scratch', d, 'data', 'klines')
                 for d in ('site_final', 'site5', 'site4', 'site3', os.path.join('ci_latest', 'site'))]
 ROLES_ALLOWED = {'box', 'base', 'tight_range', 'contraction', 'feet_line', 'tops_line',
                  'foot_point', 'top_point', 'shoulder', 'neckline', 'fib', 'support',
-                 'resist', 'stop', 'target', 'trigger', 'note'}
+                 'resist', 'stop', 'target', 'trigger', 'note',
+                 # 2026-12-03：core/gap_lib 掛上的兩類新標記（未補裂口＝resist 虛線、長天期均線＝註記）
+                 'gap_above', 'trend_ma'}
 
 failures: list[str] = []
 notes: list[str] = []
@@ -242,6 +244,27 @@ def check_production_hit(hit, frame, problems, ctx):
         lb = str(m.get("label") or "")
         if m.get("type") in ("rect", "hline") and any(x in lb for x in ("双底区", "双顶区", "前箱", "後箱", "窄帶|双")):
             problems.append(f"{ctx} production 仍出现兩腳箱体画法: {lb[:44]}")
+    # 箱體畫框品質閘（2026-12-03，只對 production）：畫出來的 role=box rect 必須真的像箱體；
+    # 不合格時引擎會「不畫」並標 box_dropped → 此時不該再有 box rect。
+    from core import box_geom as _bg
+    _pcfg = globals().get("CFG_PROD") or {}
+    _cap_h = float(_pcfg.get("box_max_height_pct", _bg.DEFAULTS["box_max_height_pct"]))
+    _cap_c = float(_pcfg.get("box_core_max_pct", _bg.DEFAULTS["box_core_max_pct"]))
+    _boxrcs = [m for m in marks if m.get("type") == "rect" and m.get("role") == "box"]
+    if det.get("box_dropped") and _boxrcs:
+        problems.append(f"{ctx} box_dropped=1 卻仍畫了 box rect")
+    if "Date" in frame.columns and _boxrcs:
+        _dts = [str(pd.Timestamp(x).date()) for x in frame["Date"]]
+        _H = pd.to_numeric(frame["High"], errors="coerce").to_numpy(float)
+        _L = pd.to_numeric(frame["Low"], errors="coerce").to_numpy(float)
+        _C = pd.to_numeric(frame["Close"], errors="coerce").to_numpy(float)
+        for _m in _boxrcs:
+            if _m.get("d1") not in _dts or _m.get("d2") not in _dts:
+                continue
+            _me = _bg.measure(_H, _L, _C, _dts.index(_m["d1"]), _dts.index(_m["d2"]))
+            if _me and (_me["height_pct"] > _cap_h or _me["core_pct"] > _cap_c):
+                problems.append(f"{ctx} box 不像箱體：落差{_me['height_pct']}%/"
+                                f"核心{_me['core_pct']}%（上限 {_cap_h}/{_cap_c}）")
     if len(pts) != 2 or len(legs) != 1:
         return
     pts.sort(key=lambda m: pos.get(str(m["d"]), 10 ** 9))
@@ -544,15 +567,15 @@ def main():
                 marks_bad.append(f"{sym} {k[1]}: point 只有 {len(pts)} 個（應含兩腳+stage_top+trigger）")
             if len(vls) < 4:
                 marks_bad.append(f"{sym} {k[1]}: vline 只有 {len(vls)} 條（破底/翻回/破線/觸發）")
-            if len(rcs) < 1 and not narrow:
-                marks_bad.append(f"{sym} {k[1]}: 缺整理箱 rect（亦無窄帶 hline 對）")
+            if len(rcs) < 1 and not narrow and not det.get("box_dropped"):
+                marks_bad.append(f"{sym} {k[1]}: 缺整理箱 rect（亦無窄帶 hline 對，且未標 box_dropped）")
             if not any(m.get("color") == "trigger" for m in (h.get("marks") or [])):
                 marks_bad.append(f"{sym} {k[1]}: 缺 trigger 標記")
             for ck in ("chip_mid", "chip_top", "chip_lo"):
                 if det.get(ck) is not None and not any(
                         m.get("type") == "hline" and m.get("label") == ck for m in hls):
                     marks_bad.append(f"{sym} {k[1]}: 有 {ck} 但缺對應 hline")
-            if det.get("flat_lo") is not None and len(rcs) < 2 and not narrow:
+            if det.get("flat_lo") is not None and len(rcs) < 2 and not narrow and not det.get("box_dropped"):
                 marks_bad.append(f"{sym} {k[1]}: 有 flat 箱體但缺 rect")
 
         # F/G 門禁與 DatetimeIndex 路徑（只在第一隻上驗，省時間）

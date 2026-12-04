@@ -281,6 +281,37 @@ LEGACY_NUMS = {
     "breakout_vol_multiplier": 0.5,
 }
 
+# ---- 2026-12-03 使用者回饋（兩條，必須定義在規則表之前）------------------------------
+# ①「VCP 不要求一定要在 200 天線之上，之下也行」
+#    事實核對：本模組的趨勢結構從來不是硬性門檻（detect_vcp 內註解「不再硬性要求，改為加分項」），
+#    且它參照的是 **SMA150 ＋ 近 20 根斜率**，不是 SMA200（SMA200 只用在 momentum）。
+#    實際會把「線下股」擋掉的是 52 週高門檻（min_price_to_year_high_pct=0.75）與前期上漲門檻，
+#    所以這裡做三件事：把均線口徑顯式化、補一條長天期均線只當資訊／標記（不擋單）、
+#    並允許「收盤在均線下方」時改用較寬的 52 週高門檻。
+#      trend_ma_period  ：結構加分參照的均線週期（預設 150；設 200 需 MIN_BARS≥221，否則 SMA NaN 會被拒）
+#      trend_ma_hard    ：True 才把「收盤低於該均線」變成硬性拒絕（預設 False＝線下也收）
+#      report_ma_period ：detail／marks 裡報距離的長天期均線（預設 200，不參與判定）
+#      min_price_to_year_high_pct_below_ma：在均線下方時改用的 52 週高門檻（null＝沿用原值）
+# ②「上方如果還有一個大的下跌裂口沒補就更好」（例：PSN 2026-07-29 的 20% 向下跳空）
+#    口徑：向下跳空＝當日 High < 前一日 Low；缺口區間 [當日High, 前一日Low]；
+#    其後任一日 High >= 上緣×(1−tol) 視為已補；只計「上緣在現價之上、且在 lookback 根之內」。
+#    一律寫進 detail／marks／levels（裂口上緣＝自然壓力與目標）；
+#    **加分預設 0**：未過辨識力檢驗前只標記不進分（原則見 _scratch/cond_review_mom.md §4）。
+_trendfilter = CONFIG.get("trend_filter", {}) or {}
+TREND_MA_PERIOD = get_env_int("HERMES_VCP_TREND_MA_PERIOD", _trendfilter.get("trend_ma_period", 150))
+REPORT_MA_PERIOD = get_env_int("HERMES_VCP_REPORT_MA_PERIOD", _trendfilter.get("report_ma_period", 200))
+TREND_MA_HARD = bool(_trendfilter.get("trend_ma_hard", False))
+_MIN_PYH_BMA = _trendfilter.get("min_price_to_year_high_pct_below_ma", None)
+MIN_PRICE_TO_YH_BELOW_MA = None if _MIN_PYH_BMA is None else float(_MIN_PYH_BMA)
+_ga = CONFIG.get("gap_above", {}) or {}
+GAP_ABOVE_ENABLED = bool(_ga.get("enabled", True))
+GAP_ABOVE_MIN_PCT = get_env_float("HERMES_VCP_GAP_ABOVE_MIN_PCT", _ga.get("min_gap_pct", 2.0))
+GAP_ABOVE_LOOKBACK = get_env_int("HERMES_VCP_GAP_ABOVE_LOOKBACK", _ga.get("lookback_bars", 250))
+GAP_ABOVE_MAX_REPORT = get_env_int("HERMES_VCP_GAP_ABOVE_MAX_REPORT", _ga.get("max_report", 5))
+GAP_ABOVE_BONUS = get_env_float("HERMES_VCP_GAP_ABOVE_BONUS", _ga.get("score_bonus", 0.0))
+GAP_ABOVE_BONUS_CAP = get_env_float("HERMES_VCP_GAP_ABOVE_BONUS_CAP", _ga.get("score_bonus_cap", 4.0))
+GAP_ABOVE_FILL_TOL = get_env_float("HERMES_VCP_GAP_ABOVE_FILL_TOL", _ga.get("fill_tolerance_pct", 0.3))
+
 # 預設規則（production 走這條；數值門檻一律可由 config/HERMES_VCP_* 覆蓋）
 CONTRACTION_RULES = {
     "disjoint": REQUIRE_DISJOINT_CONTRACTIONS,
@@ -336,6 +367,17 @@ CONTRACTION_RULES = {
     "pp_vol_window": PP_VOL_WINDOW, "pp_min_pivot_age_bars": PP_MIN_PIVOT_AGE_BARS,
     "pp_max_above_pivot_pct": PP_MAX_ABOVE_PIVOT_PCT, "pp_bonus": PP_BONUS,
     "require_breakout_volume_on_breakout": REQUIRE_BREAKOUT_VOLUME_ON_BREAKOUT,
+    # ---- 2026-12-03：線下股放寬（①）＋上方未補下跌裂口（②）----
+    "gap_above": GAP_ABOVE_ENABLED,
+    "gap_above_min_pct": GAP_ABOVE_MIN_PCT,
+    "gap_above_lookback": GAP_ABOVE_LOOKBACK,
+    "gap_above_max_report": GAP_ABOVE_MAX_REPORT,
+    "gap_above_fill_tol_pct": GAP_ABOVE_FILL_TOL,
+    "gap_above_bonus": GAP_ABOVE_BONUS,
+    "trend_ma_hard": bool(_trendfilter.get("trend_ma_hard", False)),
+    "trend_ma_period": TREND_MA_PERIOD,
+    "report_ma_period": REPORT_MA_PERIOD,
+    "min_price_to_year_high_pct_below_ma": MIN_PRICE_TO_YH_BELOW_MA,
 }
 # 原倉規則（只供測試做逐欄 fidelity 比對用）：結構規則全關 ＋ 數值門檻釘回 CI 那次跑的放寬值。
 RULES_LEGACY = {
@@ -383,6 +425,12 @@ RULES_LEGACY = {
     "pp_vol_window": PP_VOL_WINDOW, "pp_min_pivot_age_bars": PP_MIN_PIVOT_AGE_BARS,
     "pp_max_above_pivot_pct": PP_MAX_ABOVE_PIVOT_PCT, "pp_bonus": PP_BONUS,
     "require_breakout_volume_on_breakout": False,
+    # 2026-12-03 新增項在原倉語意下不存在 → 全部關掉／釘回舊值，保住逐欄 fidelity 比對。
+    "gap_above": False, "gap_above_bonus": 0.0,
+    "gap_above_min_pct": GAP_ABOVE_MIN_PCT, "gap_above_lookback": GAP_ABOVE_LOOKBACK,
+    "gap_above_max_report": GAP_ABOVE_MAX_REPORT, "gap_above_fill_tol_pct": GAP_ABOVE_FILL_TOL,
+    "trend_ma_hard": False, "trend_ma_period": 150, "report_ma_period": 0,
+    "min_price_to_year_high_pct_below_ma": None,
 }
 
 
@@ -482,6 +530,7 @@ HIGH_VOL_PERCENTILE = _dynamic.get("high_volatility_percentile", 80)
 LOW_VOL_PERCENTILE = _dynamic.get("low_volatility_percentile", 20)
 
 MIN_PRICE_TO_YEAR_HIGH_PCT = CONFIG.get("trend_filter", {}).get("min_price_to_year_high_pct", 0.65)
+# 2026-12-03 新增的 trend／gap_above 常數必須在 CONTRACTION_RULES 之前定義，見該處上方區塊。
 HANDLE_BELOW_MIDLINE_PENALTY = CONFIG.get("cup_handle", {}).get("handle_below_midline_penalty", -3.0)
 
 # 杯柄严格参数
@@ -1090,6 +1139,15 @@ def _search_best_contraction_sequence(pullbacks: list, recent_len: int, rules: d
     return best
 
 
+def find_gaps_above(df: pd.DataFrame, rules: dict | None = None) -> dict:
+    """上方未補的向下跳空裂口。實作已搬到 core/gap_lib.py（四引擎共用，口徑只有一份），
+    這裡留 wrapper 讓 vcp 內部與既有腳本仍能呼叫。"""
+    from core import gap_lib
+    return gap_lib.find_gaps_above(
+        df, rules,
+        report_ma_period=int(_rgate(rules, 'report_ma_period', REPORT_MA_PERIOD) or 0))
+
+
 def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: dict | None = None):
     """原 us_vcp_scan.py 行 206–486。判定/打分逐行照抄；新增日期擴充欄（標「port 新增」）
     與收縮段結構規則（規則 1 disjoint / 規則 2 帶幅度的深度遞減 / 規則 3 前置上漲段 /
@@ -1148,6 +1206,12 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
                 min_price_to_year_high = max(0.55, min_price_to_year_high - 0.05)
             elif atr_pct < 1.5:
                 min_price_to_year_high = min(0.75, min_price_to_year_high + 0.05)
+
+    # 2026-12-03 ①：收盤在趨勢均線（預設 SMA150）之下時，52 週高門檻改用較寬的值。
+    # config 沒給（null）→ 沿用原值，行為與舊版一致；RULES_LEGACY 恆為 None。
+    _bma = (rules or {}).get('min_price_to_year_high_pct_below_ma')
+    if _bma is not None and latest_close < sma150:
+        min_price_to_year_high = float(_bma)
 
     min_price_threshold = year_high * min_price_to_year_high
     if min_price_to_year_high > 0 and latest_close < min_price_threshold:
@@ -1718,6 +1782,11 @@ def detect_cup_handle(symbol: str, df: pd.DataFrame, stderr_path: str = None, ru
             elif atr_pct < 1.5:
                 min_price_to_year_high = min(0.75, MIN_PRICE_TO_YEAR_HIGH_PCT + 0.05)
 
+    # 2026-12-03 ①：同 detect_vcp——收盤在 SMA150 之下時改用較寬的 52 週高門檻（config null=沿用）
+    _bma_c = (rules or {}).get('min_price_to_year_high_pct_below_ma')
+    if _bma_c is not None and latest_close < sma150:
+        min_price_to_year_high = float(_bma_c)
+
     min_price_threshold = year_high * min_price_to_year_high
     if min_price_to_year_high > 0 and latest_close < min_price_threshold:
         if stderr_path:
@@ -2046,6 +2115,40 @@ def detect_cup_handle(symbol: str, df: pd.DataFrame, stderr_path: str = None, ru
     }
 
 
+def _attach_pattern_extras(symbol: str, row: dict, df: pd.DataFrame,
+                           rules: dict | None) -> dict | None:
+    """2026-12-03：把「上方未補的下跌裂口」與長天期均線距離掛到 row（detail／marks／levels 共用）。
+
+    rules['gap_above'] 為 False（RULES_LEGACY、原倉語意）→ 完全不掛，逐欄 fidelity 不受影響。
+    加分預設 0（GAP_ABOVE_BONUS）：未過辨識力檢驗前只標記、不進分。
+    rules['trend_ma_hard'] 為 True 時，收盤低於 trend_ma_period 均線 → 回 None（預設 False＝線下也收）。
+    """
+    ru = rules if isinstance(rules, dict) else CONTRACTION_RULES
+    if not ru.get('gap_above', GAP_ABOVE_ENABLED):
+        return row
+    info = find_gaps_above(df, ru)
+    row['gap_above'] = info
+    row['gap_above_count'] = int(info.get('count') or 0)
+    for k in ('nearest_top', 'nearest_date', 'nearest_room_pct', 'widest_size_pct',
+              'report_ma_period', 'report_ma', 'report_ma_dist_pct', 'below_report_ma'):
+        if k in info:
+            row[k] = info[k]
+    bonus = float(ru.get('gap_above_bonus', GAP_ABOVE_BONUS) or 0.0)
+    if bonus > 0 and row['gap_above_count'] > 0:
+        add = min(float(GAP_ABOVE_BONUS_CAP), bonus)
+        row['gap_above_bonus_applied'] = round(add, 2)
+        row['score'] = round(float(row.get('score') or 0.0) + add, 2)
+    if ru.get('trend_ma_hard'):
+        per = int(ru.get('trend_ma_period', TREND_MA_PERIOD) or 150)
+        try:
+            c = df['Close'].astype(float).to_numpy()
+            if len(c) > per and float(c[-1]) < float(np.mean(c[-per:])):
+                return None
+        except Exception:
+            pass
+    return row
+
+
 def detect_best_pattern(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: dict | None = None):
     """原 us_vcp_scan.py 行 761–786，逐行照抄（兩邊都中 → pattern='BOTH' + matched_patterns）。
     rules 傳給 detect_vcp（收縮段結構規則）；None = 用 config 的預設（兩條規則都開）。"""
@@ -2065,7 +2168,7 @@ def detect_best_pattern(symbol: str, df: pd.DataFrame, stderr_path: str = None, 
         )[0]
         best['pattern'] = 'BOTH'
         best['matched_patterns'] = patterns
-        return best
+        return _attach_pattern_extras(symbol, best, df, rules)
     best = sorted(
         candidates,
         key=lambda x: (x.get('_sort_score', 0.0), 1 if x.get('pattern') == '杯柄' else 0),
@@ -2073,7 +2176,7 @@ def detect_best_pattern(symbol: str, df: pd.DataFrame, stderr_path: str = None, 
     )[0]
     matched = [x.get('pattern') for x in candidates if x.get('pattern')]
     best['matched_patterns'] = matched
-    return best
+    return _attach_pattern_extras(symbol, best, df, rules)
 
 
 # ============================================================
@@ -2176,6 +2279,17 @@ def _build_marks(row: dict) -> list[dict]:
             marks.append({"type": "hline", "p": row['fib618'], "d1": row.get('cup_low_date'), "d2": None,
                           "label": "杯身 0.618", "color": "fib", "dash": True})
 
+    # 2026-12-03 ②：上方尚未回補的下跌裂口（自然壓力／目標，PSN 2026-07-29 那種）
+    from core import gap_lib as _gl
+    marks.extend(_gl.gap_marks(row.get('gap_above') or {}))
+    # 2026-12-03 ①：長天期均線只畫線＋標距離，不因為線下就踢掉
+    if row.get('below_report_ma') and row.get('report_ma'):
+        marks.append({"type": "hline", "role": "trend_ma", "p": row.get('report_ma'),
+                      "d1": None, "d2": None,
+                      "label": (f"SMA{row.get('report_ma_period')}（現價在線下 "
+                                f"{row.get('report_ma_dist_pct')}%）"),
+                      "color": "note", "dash": True})
+
     bd = row.get('breakout_date')
     if bd:
         marks.append({"type": "vline", "d": bd, "label": "剛突破", "color": "trigger"})
@@ -2197,6 +2311,14 @@ def _levels_of(row: dict) -> dict:
     if row.get('tight_range_low') is not None:
         lv["tight_range_low"] = row['tight_range_low']
         lv["tight_range_high"] = row['tight_range_high']
+    # 2026-12-03 ②：上方未補裂口 → 裂口上緣當成自然目標／壓力（只做資訊，不改 stop/target）
+    from core import gap_lib as _gl
+    lv.update(_gl.gap_levels(row.get('gap_above') or {}))
+    # 2026-12-03 ①：長天期均線距離（線下不擋單，但要把距離講清楚）
+    if row.get('report_ma') is not None:
+        lv["trend_ma"] = {"period": row.get('report_ma_period'), "price": row.get('report_ma'),
+                          "dist_pct": row.get('report_ma_dist_pct'),
+                          "below": bool(row.get('below_report_ma'))}
     return lv
 
 

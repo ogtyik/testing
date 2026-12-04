@@ -14,6 +14,38 @@ trend_filter:
   # 環境變量: HERMES_VCP_MIN_PRICE_TO_YEAR_HIGH_PCT
   min_price_to_year_high_pct: 0.75
 
+  # ---------- 2026-12-03 使用者回饋 ①：不要求一定要在 200 天線之上（之下也行） ----------
+  # 事實：本掃描器的趨勢結構從來不是硬擋（scanners/vcp.py detect_vcp 內「不再硬性要求，改為加分項」），
+  #       且參照的是 SMA150＋近 20 根斜率，不是 SMA200；SMA200 只用在 momentum。
+  #       會把「線下股」擋掉其實是上面那道 52 週高門檻（0.75 = 距 52 週高 ≤25%）。
+  # 所以放寬走 min_price_to_year_high_pct_below_ma：收盤在趨勢均線之下時，52 週高門檻改用這個值。
+  #       0.55 = 距 52 週高最多 45%（設 null = 沿用 0.75；設 0 = 完全不限制）。
+  # trend_ma_hard: true 才會把「收盤低於該均線」變成硬性拒絕；預設 false = 線下照樣上榜，
+  #       只是拿不到趨勢加分，並在前端畫 SMA200 虛線＋標示距離（detail.below_report_ma）。
+  # 環境變量: HERMES_VCP_TREND_MA_PERIOD / HERMES_VCP_REPORT_MA_PERIOD
+  trend_ma_period: 150
+  report_ma_period: 200
+  trend_ma_hard: false
+  min_price_to_year_high_pct_below_ma: 0.55
+
+# ---------- 2026-12-03 使用者回饋 ②：上方有未補的「下跌裂口」更好（例：PSN） ----------
+# 口徑：向下跳空 = 當日 High < 前一日 Low；缺口區間 [當日High, 前一日Low]；
+#       其後任一日 High >= 上緣×(1−fill_tolerance_pct/100) 視為已補；
+#       只統計「缺口上緣仍在現價之上、且落在 lookback_bars 之內」的裂口。
+# 產出：hit.detail.gap_above（清單＋最近上緣與剩餘空間%）、marks 裡的 hline（role=gap_above）、
+#       hit.levels.gap_target（最近上緣＝自然壓力／目標）。
+# 紀律：score_bonus 預設 0 —— 未過辨識力檢驗前只標記不進分（同箱體那次的處理，
+#       詳見 _scratch/cond_review_mom.md §4）。要進分就把 score_bonus 調成 2–4。
+# 環境變量: HERMES_VCP_GAP_ABOVE_MIN_PCT / _LOOKBACK / _BONUS / _BONUS_CAP / _FILL_TOL / _MAX_REPORT
+gap_above:
+  enabled: true
+  min_gap_pct: 2.0          # 裂口最小寬度（以缺口上緣為基準的 %）
+  lookback_bars: 250        # 只回溯最近 N 根留下的裂口
+  fill_tolerance_pct: 0.3   # 觸及上緣 0.3% 以內算已補（避免臨界抖動）
+  max_report: 5             # detail／marks 最多列幾個（由近到遠）
+  score_bonus: 3.0          # 有未補裂口的加分（使用者 2026-12-03 明確同意進分；0 = 只標記）
+  score_bonus_cap: 4.0      # 加分上限
+
 # ---------- VCP 形態核心參數 ----------
 vcp:
   # 尋找價格高點的回看天數
