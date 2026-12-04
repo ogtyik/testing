@@ -217,26 +217,34 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
 
-      # 看板網址有就發連結；沒有就附單檔看板
+      # 看板網址有就發連結。注意：step 層的 if 不能用 secrets context（Actions 的 context 可用性限制，
+      # 寫了會整份 workflow Startup Failure），所以「有沒有 webhook」放到腳本裡判斷。
       - name: Post to Discord（選填）
-        if: ${{ inputs.post_discord != 'off' && secrets.DISCORD_WEBHOOK_URL != '' }}
+        if: ${{ inputs.post_discord != 'off' }}
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           BOARD_URL: ${{ steps.pages.outputs.url || steps.deployment.outputs.page_url }}
         run: |
           python - <<'PY'
           import json, os, urllib.request
-          wh = os.environ["DISCORD_WEBHOOK_URL"]
-          md = open("reports/combined_top.md", encoding="utf-8").read(3800)
+          wh = os.environ.get("DISCORD_WEBHOOK_URL") or ""
+          if not wh:
+              print("skip discord（沒有 secret DISCORD_WEBHOOK_URL）")
+              raise SystemExit(0)
+          if not os.path.exists("site/data/results.json"):
+              print("skip discord（沒有 results.json）")
+              raise SystemExit(0)
           d = json.load(open("site/data/results.json", encoding="utf-8"))
-          m = d["meta"]
-          txt = (f"港股掃描 {m['as_of_trade_date']}｜命中 {len(d['hits'])} 條"
-                 f"｜池 {m['downloaded_symbols']} 檔")
+          m, ss = d["meta"], d["meta"].get("short_sell", {})
+          by = "、".join(f"{v['label']} {v['ranked_hits']}" for v in d["summary"].values())
+          txt = (f"港股掃描 {m['as_of_trade_date']}｜命中 {len(d['hits'])} 條｜池 {m['downloaded_symbols']} 檔\n"
+                 f"{by}\n做空 {ss.get('short_hits', 0)} 筆"
+                 f"（不可賣空 {ss.get('short_not_eligible', 0)}，名單 as-of {ss.get('flags_as_of', '-')}）")
           url = os.environ.get("BOARD_URL") or ""
           if url:
               txt += f"\n看板：{url}"
           payload = {"content": txt}
           req = urllib.request.Request(wh, data=json.dumps(payload).encode(),
                                        headers={"Content-Type": "application/json"})
-          print(urllib.request.urlopen(req, timeout=30).status)
+          print("discord ok:", urllib.request.urlopen(req, timeout=30).status)
           PY
