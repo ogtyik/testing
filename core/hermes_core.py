@@ -21,7 +21,8 @@ import pandas as pd
 UA = "Mozilla/5.0 (X11; Linux x86_64) Hermes-Agent/1.0"
 
 PERIOD_MONTHS = {"5d": 0.2, "20d": 0.7, "1mo": 1.1, "2mo": 2.1, "3mo": 3.1,
-                 "6mo": 6.1, "8mo": 8.1, "10mo": 10.1, "1y": 12.1, "24mo": 24.2, "2y": 24.2}
+                 "6mo": 6.1, "8mo": 8.1, "10mo": 10.1, "1y": 12.1, "24mo": 24.2, "2y": 24.2,
+                 "3y": 36.2, "5y": 60.2}   # 2026-12-05：bottom_base 要 5y 窗看真正的歷史高點
 
 
 def now_utc() -> str:
@@ -293,7 +294,7 @@ DEFAULT_CONFIG = {
         "head_shoulder": {"enabled": True, "pool": "universe_b", "period": "8mo", "adjust": None},
         # 2026-12-05 第 6 引擎：底部橫盤（歷史低點 base）。yaml 缺檔时的保底；細節參數見
         # scanners/bottom_base.py 的模組常數（scan_config.yaml → bottom_base 段可覆蓋）。
-        "bottom_base":   {"enabled": True, "pool": "universe_a+universe_b", "period": "2y", "adjust": None},
+        "bottom_base":   {"enabled": True, "pool": "universe_a+universe_b", "period": "5y", "adjust": None},
     },
 }
 

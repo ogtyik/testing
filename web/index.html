@@ -127,6 +127,11 @@
       <option value="0">不限</option><option value="2">≥2 次</option>
       <option value="3">≥3 次</option><option value="4">≥4 次</option>
     </select>
+    <h3>底部橫盤 底部時長</h3>
+    <select id="minBaseDur">
+      <option value="0">不限</option><option value="3">≥3 個月</option>
+      <option value="6">≥6 個月</option><option value="12">≥1 年</option>
+    </select>
     <h3>動量排名（全池百分位）</h3>
     <select id="minRank">
       <option value="0">不限</option><option value="60">≥60</option>
@@ -194,6 +199,9 @@
 "use strict";
 const SC_LABEL = {fake_breakout:"假突破/破底翻", pullback:"回調買賣點", vcp:"VCP/杯柄", head_shoulder:"雙頂雙底回調", momentum:"動量回調買點", bottom_base:"底部橫盤/歷史低點base"};
 const SC_ORDER = ["fake_breakout","pullback","vcp","head_shoulder","momentum","bottom_base"];
+// 底部橫盤四個信號狀態（2026-12-05 使用者要求：狀態勾選篩選要固定出現，
+// 即使本次 0 筆也要可勾；順序＝掃描器信號優先序 ①破底翻→③剛突破→②中軸→④觀測中）
+const BB_PATTERNS = ["底部橫盤·破底翻當日","底部橫盤·剛突破盤整區","底部橫盤·中軸突破","底部橫盤·觀測中待突破"];
 const COLORS = {support:"#2e9e6b",resist:"#e05252",fib:"#e8a33d",stop:"#9aa0a6",
                 target:"#8e7cc3",structure:"#4aa3df",trigger:"#f2c14e",note:"#7f8c8d"};
 let DATA=null, klineCache={}, filtered=[], sortK="sigdate", sortDesc=true,
@@ -261,15 +269,17 @@ function buildFilters(){
   const bySC={};
   DATA.hits.forEach(h=>{(bySC[h.scanner]=bySC[h.scanner]||new Set()).add(h.pattern);});
   const box=$("#filterGroups");
-  // 五個引擎都要出現：某引擎 0 筆時（動量單本來稀有）仍要能看到它跑過、幾個命中，
-  // 否則看板上看起來像「只有四個掃描器」。
+  // 六個引擎都要出現：某引擎 0 筆時（動量單本來稀有）仍要能看到它跑過、幾個命中，
+  // 否則看板上看起來像「只有五個掃描器」。
   const shown=SC_ORDER.filter(s=>bySC[s]||(DATA.summary&&DATA.summary[s]));
   shown.forEach(s=>{
     const total=DATA.hits.filter(h=>h.scanner===s).length;
     const cnt=total||(DATA.summary&&DATA.summary[s]&&DATA.summary[s].ranked_hits)||0;
     const div=document.createElement("div");div.className="grp";
+    // bottom_base：四個信號狀態固定列出（本次沒命中也給勾選框）；其他引擎只列本次出現過的形態
+    const pats=s==="bottom_base"?[...new Set([...BB_PATTERNS,...(bySC[s]||[])])]:[...(bySC[s]||[])];
     div.innerHTML=`<label><input type="checkbox" data-sc="${s}" checked> ${SC_LABEL[s]}<span class="cnt">${cnt}</span></label>
-      <div class="sub">${[...(bySC[s]||[])].map(p=>`<label><input type="checkbox" data-sc="${s}" data-pat="${esc(p)}" checked> ${esc(p)}<span class="cnt">${DATA.hits.filter(h=>h.scanner===s&&h.pattern===p).length}</span></label>`).join("")}${total?"":`<span class="cnt" style="opacity:.6">本次 0 筆（引擎已跑）</span>`}</div>`;
+      <div class="sub">${pats.map(p=>`<label><input type="checkbox" data-sc="${s}" data-pat="${esc(p)}" checked> ${esc(p)}<span class="cnt">${DATA.hits.filter(h=>h.scanner===s&&h.pattern===p).length}</span></label>`).join("")}${total?"":`<span class="cnt" style="opacity:.6">本次 0 筆（引擎已跑）</span>`}</div>`;
     box.appendChild(div);
   });
   $("#dirChks").innerHTML=["做多","做空"].map(d=>`<label><input type="checkbox" data-dir="${d}" checked> ${d}</label>`).join("");
@@ -280,13 +290,14 @@ function buildFilters(){
   $("#recencySel").addEventListener("change",applyFilter);
   $("#minScore").addEventListener("input",()=>{$("#minScoreLbl").textContent=$("#minScore").value;applyFilter();});
   $("#minContr").addEventListener("change",applyFilter);
+  $("#minBaseDur").addEventListener("change",applyFilter);
   $("#minRank").addEventListener("change",applyFilter);
   $("#minConf").addEventListener("change",applyFilter);
   $("#searchBox").addEventListener("input",applyFilter);
   $("#resetBtn").addEventListener("click",()=>{
     document.querySelectorAll("#filters input[type=checkbox]").forEach(c=>c.checked=true);
     $("#recencySel").value="0";$("#minScore").value=0;$("#minScoreLbl").textContent=0;$("#searchBox").value="";
-    $("#minContr").value="0";$("#minConf").value="0";$("#minRank").value="0";
+    $("#minContr").value="0";$("#minConf").value="0";$("#minRank").value="0";$("#minBaseDur").value="0";
     applyFilter();
   });
 }
@@ -304,6 +315,7 @@ function currentFilters(){
   document.querySelectorAll("[data-band]:checked").forEach(c=>bands.add(c.dataset.band));
   return {scs,dirs,bands,recency:+$("#recencySel").value,minScore:+$("#minScore").value,
           minContr:+$("#minContr").value,minConf:+$("#minConf").value,minRank:+$("#minRank").value,
+          minBaseDur:+$("#minBaseDur").value,
           q:$("#searchBox").value.trim().toUpperCase()};
 }
 function applyFilter(){render();}
@@ -364,6 +376,11 @@ function render(){
       if(n==null){if(h.scanner==="vcp")return false;}
       else if(n<f.minContr)return false;
     }
+    // 2026-12-05 底部橫盤底部時長：只對 bottom_base 生效（掃描器已算 months＝bars/21）
+    if(f.minBaseDur&&h.scanner==="bottom_base"){
+      const m=h.detail&&h.detail.base&&h.detail.base.months;
+      if(m==null||m<f.minBaseDur)return false;
+    }
     if(f.minConf){
       const n=h.detail&&h.detail.hit_confluence;
       if(n==null){if(h.scanner==="pullback"||h.scanner==="head_shoulder")return false;}
@@ -378,6 +395,7 @@ function render(){
   });
   const hint=[];
   if(f.minContr)hint.push(`VCP 收縮≥${f.minContr} 次`);
+  if(f.minBaseDur)hint.push(`底部時長≥${f.minBaseDur>=12?"1 年":f.minBaseDur+" 個月"}`);
   if(f.minConf)hint.push(`共振≥${f.minConf} 種`);
   if(f.minRank)hint.push(`動量排名≥${f.minRank}`);
   $("#numHint").textContent=hint.length?"已套用："+hint.join("，")+"（剩 "+filtered.length+" 筆）":"";

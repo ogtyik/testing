@@ -98,6 +98,17 @@ def main():
         import importlib
         mods[name] = importlib.import_module(SCANNER_MODULES[name])
 
+    # 2026-12-05：下載深度取「要求週期 ∨ 各掃描器週期」的最大值——
+    # bottom_base 需要 5y 歷史（70% 跌幅關要看得到真正的歷史高點；2y 窗會把
+    # 「2 年前重挫、其後一直在低檔打底」的股票全部擋掉），其他掃描器照樣
+    # 按自己的 period 切片（2y/10mo 等）不受影響，只是下載深一點。
+    _pm = hc.PERIOD_MONTHS
+    _cands = [(float(_pm.get(str(period), 24.2)), str(period))]
+    for name in enabled:
+        _p = str(cfg["scanners"].get(name, {}).get("period", mods[name].DEFAULT_PERIOD))
+        _cands.append((float(_pm.get(_p, 24.2)), _p))
+    period = max(_cands)[1]
+
     if args.symbols:
         shard_symbols = [s.strip() for s in args.symbols.split(",") if s.strip()]
     elif args.shard_file:

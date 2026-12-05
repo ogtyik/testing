@@ -5,7 +5,7 @@
   ③ 剛突破盤整區（含「base 包絡把突破 K 框進去」的修正路徑——③ 用突破前箱 pre 判定）
   ② 中軸突破（含突破超過 recency 根仍站穩者）
   ④ 觀測中待突破（上緣壓力下方、收盤 < 20 天前）
-  拒絕：跌幅 <70%、半山腰（現價在 2y 區間中上部）、無橫盤窗
+  拒絕：跌幅 <70%、半山腰（現價在 5y 區間中上部）、無橫盤窗
   計分/水位/marks/dedup key（pullback_date＝base 起始日）健全性
 用法：python tests/verify_bottom_base.py
 """
@@ -187,7 +187,7 @@ def main():
 
     # ---- 模組契約 ----
     check("SCANNER 名稱", BB.SCANNER == "bottom_base")
-    check("DEFAULT_PERIOD=2y", BB.DEFAULT_PERIOD == "2y")
+    check("DEFAULT_PERIOD=5y", BB.DEFAULT_PERIOD == "5y")
     check("MIN_BARS=250", BB.MIN_BARS == 250)
     check("get_list_filters 回 {}", BB.get_list_filters() == {})
 
