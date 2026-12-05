@@ -1,23 +1,13 @@
-"""scanner_worker（港股版）— 單 shard 統一掃描入口。
+"""scanner_worker — 單 shard 統一掃描入口。
 
-抓一次 30mo 日線（騰訊回傳即前復權 qfq；core 內的復權倍率恒為 1），
-五個掃描器各自選池、切片、跑偵測器，輸出 worker JSON。
-
-與美股版的差異（港版口徑）：
-  · 抓數走 core.hermes_core 的「騰訊 → 東方財富」路徑，帶本地快取（data/cache/klines），
-    調參重跑時不再打網路。
-  · 股票池只有一份（data/universe，HKEX ListOfSecurities）；美股版的 universe_a／universe_b
-    在港版保留成別名、都指向同一份，所以美股版配置寫法照抄也能跑。
-  · 流動性門檻＝20 日均成交額 ≥ 2000 萬港元（用來源給的真實成交額，不是復權價 × 成交量）。
-  · K 線輸出的長天期均線欄是 ma250（美股版是 ma200）。
-  · 動量基準＝盈富基金 2800.HK（取代 SPY）。
+抓一次 2y 日線（auto_adjust=False，core 內本地換算前復權），
+四個掃描器各自選池、切片、跑偵測器，輸出 worker JSON。
 
 用法:
   python scanner_worker.py --shard-file symbols_01.txt --out output/STAMP/shards/worker_01.json
-  python scanner_worker.py --symbols 0700,0005,2800 --out w.json
-  可選: --config config/scan_config.yaml
-        --scanners fake_breakout,pullback,vcp,head_shoulder,momentum
-        --max-symbols N --period 30mo --cache-dir data/cache/klines --workers 6 --refresh-cache
+  python scanner_worker.py --symbols AAPL,EBAY --out w.json --offline-pkl shard_01_data.pkl
+  可選: --config config/scan_config.yaml --scanners fake_breakout,pullback,vcp,head_shoulder
+        --max-symbols N --period 2y
 """
 
 from __future__ import annotations
@@ -45,11 +35,14 @@ SCANNER_MODULES = {
     "vcp": "scanners.vcp",
     "head_shoulder": "scanners.head_shoulder",
     "momentum": "scanners.momentum",
+    "bottom_base": "scanners.bottom_base",
 }
 
-# 港版只有一份股票池；universe_a / universe_b 保留為別名，讓美股版的 pool 寫法照舊可用
-POOL_DIRS = {"universe": "data/universe", "universe_a": "data/universe", "universe_b": "data/universe"}
-POOL_FALLBACKS = {"universe": "data/universe"}
+POOL_DIRS = {"universe_a": "data/universe_a", "universe_b": "data/universe_b"}
+POOL_FALLBACKS = {
+    "universe_a": "data/universe_a",
+    "universe_b": "data/universe_b",
+}
 
 
 def load_offline_frames(pkl_path):
@@ -65,22 +58,10 @@ def load_offline_frames(pkl_path):
     return frames
 
 
-def _read_symbol_list(path):
-    out = []
-    for line in open(path, encoding="utf-8"):
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        out.append(hc.hk_yahoo_symbol(line) if not line.upper().endswith(".HK") else line.upper())
-    return out
-
-
-def build_kline(df, ma_long: int = 250):
-    """命中股票的 K 線（前復權）+ 長天期均線。港版欄位名是 ma250。"""
-    d = {"dates": [], "o": [], "h": [], "l": [], "c": [], "v": [], f"ma{ma_long}": []}
-    closes = df["Close"].astype(float)
-    ma = closes.rolling(int(ma_long)).mean()
-    key = f"ma{int(ma_long)}"
+def build_kline(df):
+    d = {"dates": [], "o": [], "h": [], "l": [], "c": [], "v": [], "ma200": []}
+    closes = df["Close"]
+    ma200 = closes.rolling(200).mean()
     for idx, row in df.iterrows():
         d["dates"].append(hc.date_str(idx))
         d["o"].append(round(float(row["Open"]), 4))
@@ -89,32 +70,28 @@ def build_kline(df, ma_long: int = 250):
         d["c"].append(round(float(row["Close"]), 4))
         v = row.get("Volume")
         d["v"].append(int(v) if v == v and v is not None else 0)
-        m = ma.loc[idx]
-        d[key].append(round(float(m), 4) if m == m else None)
+        m = ma200.loc[idx]
+        d["ma200"].append(round(float(m), 4) if m == m else None)
     return d
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--shard-file")
-    ap.add_argument("--symbols", help="逗號分隔（0700 或 0700.HK），覆蓋 shard-file")
+    ap.add_argument("--symbols", help="逗號分隔，覆蓋 shard-file")
     ap.add_argument("--out", required=True)
     ap.add_argument("--config", default="config/scan_config.yaml")
     ap.add_argument("--scanners", default=",".join(SCANNER_MODULES))
     ap.add_argument("--period", default=None)
     ap.add_argument("--max-symbols", type=int, default=0)
     ap.add_argument("--offline-pkl", default=None,
-                    help="用 pickle 的 {sym: OHLCV} 取代網路抓數（驗證／離線用）")
+                    help="用 pickle 的 {sym: OHLCV} 取代網路抓數（驗證/離線用）")
     ap.add_argument("--kline-out-dir", default=None,
                     help="另存命中股票 kline 單檔（combine 也能直接讀 worker 內嵌的）")
-    ap.add_argument("--cache-dir", default=os.environ.get("HERMES_KLINE_CACHE", "data/cache/klines"))
-    ap.add_argument("--workers", type=int, default=int(os.environ.get("HERMES_FETCH_WORKERS", "6")))
-    ap.add_argument("--refresh-cache", action="store_true", help="忽略快取、一律重抓")
     args = ap.parse_args()
 
     cfg = hc.load_config(args.config)
-    period = args.period or cfg.get("stage2_period", "30mo")
-    ma_long = int(cfg.get("ma_long", 250))
+    period = args.period or cfg.get("stage2_period", "2y")
     enabled = [s for s in args.scanners.split(",") if s.strip() in SCANNER_MODULES]
     mods = {}
     for name in enabled:
@@ -122,29 +99,26 @@ def main():
         mods[name] = importlib.import_module(SCANNER_MODULES[name])
 
     if args.symbols:
-        shard_symbols = [hc.hk_yahoo_symbol(x) for x in
-                         (s.strip() for s in args.symbols.split(",")) if x.strip()]
+        shard_symbols = [s.strip() for s in args.symbols.split(",") if s.strip()]
     elif args.shard_file:
-        shard_symbols = _read_symbol_list(args.shard_file)
+        shard_symbols = [l.strip() for l in open(args.shard_file, encoding="utf-8") if l.strip() and not l.startswith("#")]
     else:
         ap.error("need --shard-file or --symbols")
     if args.max_symbols:
         shard_symbols = shard_symbols[:args.max_symbols]
 
-    # 每個掃描器自己的池（pool 可寫 "universe" 或沿用 "universe_a+universe_b" 聯集寫法）
+    # 每個掃描器自己的池（沿用兩份 data-share 股票池）
+    #   pool 可寫 "universe_a" / "universe_b"，或 "universe_a+universe_b" 取兩池聯集
+    #   （動量引擎原本只掃 universe_b，會漏掉只在 A 池的標的；聯集後才跟 shard 口徑一致）
     manual = hc.load_manual_excludes(os.path.join("config", "exclude_symbols.txt"))
     pool_sets = {}
     pool_errors = {}
     for name in enabled:
-        pool_key = cfg["scanners"].get(name, {}).get("pool", "universe")
-        dirs = [POOL_DIRS.get(k.strip(), "data/universe")
-                for k in str(pool_key).split("+") if k.strip()] or ["data/universe"]
+        pool_key = cfg["scanners"].get(name, {}).get("pool", "universe_a")
+        dirs = [POOL_DIRS.get(k.strip(), POOL_DIRS["universe_a"])
+                for k in str(pool_key).split("+") if k.strip()] or [POOL_DIRS["universe_a"]]
         merged, errs = [], []
-        seen_dirs = set()
         for d in dirs:
-            if d in seen_dirs:
-                continue
-            seen_dirs.add(d)
             try:
                 merged += hc.load_pool(d, manual)
             except FileNotFoundError as exc:
@@ -154,19 +128,18 @@ def main():
             pool_sets[name] = set(shard_symbols)  # 退化：shard 全跑
         else:
             if errs:
-                pool_errors[name] = "; ".join(errs)
+                pool_errors[name] = "; ".join(errs)   # 部分池缺檔：用抓到的那部分，並記进 meta
             pool_sets[name] = set(merged)
 
     names = sorted(set(shard_symbols))
-
-    # ---- 動量基準（港版＝盈富基金 2800.HK）----
+    # ---- 動量基準（SPY）：只有開了 momentum 或 benchmark.enabled 才抓 ----
     bench = None
     bm_cfg = cfg.get("benchmark") or {}
     if "momentum" in enabled or bool(bm_cfg.get("enabled", False)):
         try:
             from core import momentum_lib as _ml
-            bench = _ml.fetch_benchmark(str(bm_cfg.get("symbol", "2800.HK")),
-                                        period=str(bm_cfg.get("period", period)),
+            bench = _ml.fetch_benchmark(str(bm_cfg.get("symbol", "SPY")),
+                                        period=str(bm_cfg.get("period", "2y")),
                                         cache_dir=str(bm_cfg.get("cache_dir", "data/cache/benchmark")))
         except Exception as exc:  # 基準抓不到：動量引擎照跑（REL 欄為 None），不拖垮整輪
             print(f"[benchmark] 基準抓取失敗：{exc!r}", flush=True)
@@ -178,13 +151,10 @@ def main():
         unresolved = {}
     else:
         unresolved = {}
-        frames = hc.download_daily(names, period=period, report=unresolved,
-                                   cache_dir=args.cache_dir, workers=args.workers,
-                                   max_age_hours=0.0 if args.refresh_cache else hc.CACHE_MAX_AGE_HOURS)
+        frames = hc.download_daily(names, period=period, report=unresolved)
 
     liq_days = int(cfg.get("liquidity", {}).get("days", 20))
-    liq_cfg = cfg.get("liquidity", {})
-    liq_min = float(liq_cfg.get("min_avg20d_hkd", liq_cfg.get("min_avg20d_usd", 20_000_000)))
+    liq_min = float(cfg.get("liquidity", {}).get("min_avg20d_usd", 20_000_000))
 
     hits = {name: [] for name in enabled}
     stats = {name: {"pool_in_shard": 0, "liquid": 0, "too_few_bars": 0, "hits": 0, "gated": []}
@@ -230,7 +200,7 @@ def main():
             hits[name].extend(got)
             st["hits"] += len(got)
 
-    # klines：命中股票（前復權 + MA250），嵌進 worker JSON
+    # klines：命中股票（前復權 2y + MA200），嵌進 worker JSON
     klines = {}
     hit_syms = sorted({h["symbol"] for lst in hits.values() for h in lst})
     for sym in hit_syms:
@@ -238,7 +208,7 @@ def main():
         if raw is None:
             continue
         adj = hc.make_adjusted(hc.slice_period(raw, period))
-        klines[sym] = build_kline(adj, ma_long)
+        klines[sym] = build_kline(adj)
         if args.kline_out_dir:
             os.makedirs(args.kline_out_dir, exist_ok=True)
             with open(os.path.join(args.kline_out_dir, f"{sym}.json"), "w", encoding="utf-8") as fh:
@@ -251,17 +221,14 @@ def main():
         for sym in downloaded:
             try:
                 base = hc.select_base(frames[sym], "adjusted")
-                mom_pool[sym] = _ml.pool_stats(base, bench, sma_n=ma_long)
+                mom_pool[sym] = _ml.pool_stats(base, bench)
             except Exception:
                 continue
 
     out = {
         "generated_at_utc": hc.now_utc(),
-        "market": "HK",
-        "currency": "HKD",
-        "ma_long": ma_long,
         "benchmark": (None if bench is None else
-                      {"symbol": str(cfg.get("benchmark", {}).get("symbol", "2800.HK")),
+                      {"symbol": str(cfg.get("benchmark", {}).get("symbol", "SPY")),
                        "bars": int(len(bench)), "last_date": str(bench.index[-1])[:10]}),
         "mom_pool": mom_pool,
         "period": period,

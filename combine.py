@@ -35,6 +35,7 @@ SCANNER_MODULES = {
     "vcp": "scanners.vcp",
     "head_shoulder": "scanners.head_shoulder",
     "momentum": "scanners.momentum",
+    "bottom_base": "scanners.bottom_base",
 }
 SCANNER_LABELS = {
     "fake_breakout": "假突破／破底翻",
@@ -42,54 +43,8 @@ SCANNER_LABELS = {
     "vcp": "VCP／杯柄",
     "head_shoulder": "雙頂雙底回調",
     "momentum": "動量回調買點",
+    "bottom_base": "底部橫盤（歷史低點base）",
 }
-
-
-# ---- 港版顯示標準化（combine 層，只影響顯示欄位，不動引擎鍵名與判定）----
-#   引擎移植自美股版，pattern／label／logic 是簡繁混雜（例：假突破确认、破线日、缩量整理）。
-#   這裡做一次單向簡→繁，只覆蓋實際出現过的簡體专属字，避免把「面／台／干」這類兩邊同形的字誤轉。
-SIMP_TO_TRAD = {
-    "线": "線", "确": "確", "顶": "頂", "缩": "縮", "阶": "階", "筹": "籌", "码": "碼",
-    "轴": "軸", "盘": "盤", "动": "動", "调": "調", "体": "體", "图": "圖", "归": "歸",
-    "号": "號", "术": "術", "难": "難", "观": "觀", "规": "規", "对": "對", "与": "與",
-    "并": "並", "击": "擊", "极": "極", "额": "額", "货": "貨", "币": "幣", "风": "風",
-    "险": "險", "报": "報", "计": "計", "进": "進", "趋": "趨", "势": "勢", "双": "雙",
-    "买": "買", "卖": "賣", "汇": "匯", "证": "證", "无": "無", "为": "為", "让": "讓",
-    "认": "認", "应": "應", "实": "實", "时": "時", "间": "間", "过": "過", "从": "從",
-    "这": "這", "来": "來", "个": "個", "们": "們", "总": "總", "备": "備", "语": "語",
-}
-_TRAD_TABLE = str.maketrans(SIMP_TO_TRAD)
-try:                                    # zhconv 是正規簡繁轉換器（處理「里/裡、干/幹、于/於」這種
-    from zhconv import convert as _zh_convert   # 一字多形」的情況）；沒裝就退回上面的對照表
-
-    def _to_trad(s: str) -> str:
-        try:
-            return _zh_convert(s, "zh-hant")
-        except Exception:
-            return s.translate(_TRAD_TABLE)
-except Exception:  # pragma: no cover
-    def _to_trad(s: str) -> str:
-        return s.translate(_TRAD_TABLE)
-# 顯示欄位白名單：這些 key 底下的「字串」會被轉換（鍵名本身不轉，引擎欄位契約不變）
-_DISPLAY_KEYS = {"pattern", "stage", "logic", "zone", "label", "volume_feature",
-                 "slowdown_feature", "signal_kind", "entry_status", "direction_text",
-                 "note", "title"}
-# 不要把數值欄或日期欄誤當文字轉
-_SKIP_KEYS = {"symbol", "scanner", "direction", "color", "role", "type", "shape",
-              "date", "dates", "d", "d1", "d2", "id", "band"}
-
-
-def localize_display(obj, key_hint: str = ""):
-    """遞迴把顯示欄位轉成繁體（只轉字串值；dict 的 key 一律不動）。"""
-    if isinstance(obj, str):
-        if key_hint in _DISPLAY_KEYS or key_hint == "":
-            return _to_trad(obj)
-        return obj
-    if isinstance(obj, dict):
-        return {k: (v if k in _SKIP_KEYS else localize_display(v, str(k))) for k, v in obj.items()}
-    if isinstance(obj, list):
-        return [localize_display(x, key_hint) for x in obj]
-    return obj
 
 
 def apply_list_filters(scanner: str, hits: list[dict]) -> list[dict]:
@@ -191,12 +146,12 @@ def kline_file(sym: str) -> str:
 
 
 BOARD_LAUNCHER = """@echo off
-rem hk-all-scanner (HK board) launcher
+rem us-all-scanner board launcher
 rem The dashboard loads data with fetch(), which browsers block on file:// URLs.
 rem Double-clicking index.html shows an empty page; run this instead.
 cd /d "%~dp0"
 set PORT=8765
-echo Starting hk-all-scanner HK board at http://127.0.0.1:%PORT%/
+echo Starting us-all-scanner board at http://127.0.0.1:%PORT%/
 echo Keep this window open while you browse. Close it (or Ctrl+C) to stop.
 start "" /b cmd /c "timeout /t 2 /nobreak >nul && start "" http://127.0.0.1:%PORT%/ && exit"
 where python >nul 2>nul
@@ -225,8 +180,7 @@ def _pack_klines(klines: dict) -> dict:
             "l": [round(x, 2) if x is not None else None for x in kl.get("l", [])],
             "c": [round(x, 2) if x is not None else None for x in kl.get("c", [])],
             "v": [int(x) if x is not None else None for x in kl.get("v", [])],
-            "ma250": [round(x, 2) if x is not None else None
-                      for x in (kl.get("ma250") or kl.get("ma200") or [])],
+            "ma200": [round(x, 2) if x is not None else None for x in kl.get("ma200", [])],
         }
     return out
 
@@ -315,9 +269,7 @@ def main():
             mom_pool.setdefault(sym, rel)
         if w.get("benchmark"):
             bench_meta = w["benchmark"]
-        meta_sc = {"period": w.get("period"), "ma_long": w.get("ma_long"),
-                 "universe_excluded": (meta_sc.get("universe_excluded") or 0)
-                                    + len(w.get("miss_symbols") or [])}
+        meta_sc = {"period": w.get("period")}
 
     asof = ""
     for kl in klines.values():
@@ -342,15 +294,15 @@ def main():
                           "rank_pct": _ml.composite_rank(r20, r60, r120),
                           "momentum_category": _ml.momentum_category(
                               r20, r60, r120,
-                              dist_sma250=(mom_pool[sym] or {}).get("dist_sma250_pct"),
-                              sma250_slope=(mom_pool[sym] or {}).get("sma250_slope")),
-                          # 【課】原掃描器 cat4 是「cat1∪cat2∪cat3 裡股價在長天期均線之上、斜率>0」的那批
-                          #       （momentum_rank_scanner.py:573-579）。港版長天期線＝SMA250。
-                          "cat4_near_sma250": bool(
-                              (mom_pool[sym] or {}).get("dist_sma250_pct") is not None
-                              and (mom_pool[sym] or {}).get("dist_sma250_pct") > 0
-                              and ((mom_pool[sym] or {}).get("sma250_slope") is None
-                                   or (mom_pool[sym] or {}).get("sma250_slope") > 0)
+                              dist_sma200=(mom_pool[sym] or {}).get("dist_sma200_pct"),
+                              sma200_slope=(mom_pool[sym] or {}).get("sma200_slope")),
+                          # 【課】原掃描器 cat4 是「cat1∪cat2∪cat3 裡股價在 SMA200 上、斜率>0」的那批
+                          #       （momentum_rank_scanner.py:573-579），跟主類別可重疊，所以另記旗標
+                          "cat4_near_sma200": bool(
+                              (mom_pool[sym] or {}).get("dist_sma200_pct") is not None
+                              and (mom_pool[sym] or {}).get("dist_sma200_pct") > 0
+                              and ((mom_pool[sym] or {}).get("sma200_slope") is None
+                                   or (mom_pool[sym] or {}).get("sma200_slope") > 0)
                               and _ml.momentum_category(r20, r60, r120) is not None)}
     #      momentum 榜單的 rank 過濾（【課】原掃描器 cat3 用 Rank≥90 這類口徑；這裡預設 0＝不过濾）
     _cfg_path = os.environ.get("HERMES_SCAN_CONFIG", "config/scan_config.yaml")
@@ -364,31 +316,6 @@ def main():
             if (ranks.get(h.get("symbol")) or {}).get("rank_pct") is None
             or float((ranks[h["symbol"]]["rank_pct"])) >= rank_min]
 
-    # 港版：替每一筆補上 5 位代碼、公司名稱、板塊／種類標記（看板顯示與搜尋用）
-    uni_dir = os.environ.get("HERMES_UNIVERSE_DIR", "data/universe")
-    meta_map = hc.load_meta_map(uni_dir)
-    cn_names = hc.load_cn_name_map(uni_dir)   # 港版：HKEX 池只有英文名，看板改顯示中文簡稱
-    for sym, nm in cn_names.items():
-        meta_map.setdefault(sym, {})["name_zh"] = nm
-    # 港版專屬：HKEX「可賣空」名單 + 每手股數（美股沒有這兩個概念）
-    short_flags = hc.load_short_flags(uni_dir)
-    sf_meta = hc.load_short_flags_meta(uni_dir)
-
-    def _decorate(h: dict) -> dict:
-        sym = str(h.get("symbol") or "")
-        h["code5"] = hc.to_code5(sym)
-        m = meta_map.get(sym) or {}
-        h["name_en"] = m.get("name") or ""              # HKEX 池的英文名稱保留
-        h.setdefault("name", _to_trad(m.get("name_zh") or "") or h["name_en"])
-        h.setdefault("board", m.get("board") or "")
-        h.setdefault("kind", m.get("kind") or "")
-        f = short_flags.get(sym)
-        # None＝名單查不到（新股/ETP/被剔除），不能當成「可以做空」
-        h["short_eligible"] = None if f is None else bool(f.get("short"))
-        if f and f.get("board_lot"):
-            h["board_lot"] = f["board_lot"]
-        return h
-
     hits_out = []
     summary = {}
     for sc, lst in hits_by_scanner.items():
@@ -399,10 +326,7 @@ def main():
             key = (h.get("symbol"), h.get("direction"), h.get("pattern"), h.get("pullback_date") or h.get("event_date"))
             if key not in best or (h.get("score") or 0) > (best[key].get("score") or 0):
                 best[key] = h
-        # 港版：先在這一層補 5 位代碼／中文名，再把顯示欄位統一繁體化，
-        # 之後的排名、summary.patterns、榜單附件、看板都用同一份物件（不要在從 best.values() 重建）。
-        ranked = sorted((localize_display(_decorate(h)) for h in best.values()),
-                        key=lambda h: (signal_date(h), h.get("score") or 0), reverse=True)
+        ranked = sorted(best.values(), key=lambda h: (signal_date(h), h.get("score") or 0), reverse=True)
         for i, h in enumerate(ranked, 1):
             h["id"] = f"{sc}-{i:03d}-{h.get('symbol')}"
             h["rank"] = i
@@ -416,23 +340,12 @@ def main():
                 h["momentum"] = mk
                 (h.setdefault("detail", {}))["momentum"] = mk
             attach_entry(h, klines, entry_cfg)
-            hits_out.append(h)   # 已在 ranked 這一層做過 _decorate + 繁體化
+            hits_out.append(h)
         patterns = {}
         for h in ranked:
             patterns[h.get("pattern")] = patterns.get(h.get("pattern"), 0) + 1
         summary[sc] = {"label": SCANNER_LABELS.get(sc, sc), "raw_hits": len(lst),
                        "ranked_hits": len(ranked), "patterns": patterns, "stats": stats.get(sc, {})}
-
-    # 港版：做空信號能不能真的建倉，取決於 HKEX 可賣空名單（統計進 meta，看板與榜單都引用）
-    short_hits = [h for h in hits_out if str(h.get("direction")) == "做空"]
-    short_stats = {
-        "short_hits": len(short_hits),
-        "short_not_eligible": sum(1 for h in short_hits if h.get("short_eligible") is False),
-        "short_unknown": sum(1 for h in short_hits if h.get("short_eligible") is None),
-        "flags_as_of": sf_meta.get("updated_as_at") or "",
-        "flags_total": sf_meta.get("symbols") or 0,
-        "flags_eligible": sf_meta.get("short_eligible") or 0,
-    }
 
     # results.json
     data_dir = os.path.join(args.out_dir, "data")
@@ -449,12 +362,6 @@ def main():
             "miss_symbols": misses,
             "kline_symbols": len(klines),
             "period": meta_sc.get("period"),
-            "market": "HK",
-            "currency": "HKD",
-            "ma_long": meta_sc.get("ma_long") or 250,
-            "benchmark": (bench_meta or {}).get("symbol") if bench_meta else None,
-            "universe_excluded": meta_sc.get("universe_excluded", 0),
-            "short_sell": short_stats,
         },
         "summary": summary,
         "hits": hits_out,
@@ -472,15 +379,7 @@ def main():
     rep_dir = "reports"
     os.makedirs(rep_dir, exist_ok=True)
     with open(os.path.join(rep_dir, "combined_top.md"), "w", encoding="utf-8") as fh:
-        fh.write(f"# 港股形態掃描總榜（{asof}）\n\n數據日期 {asof}｜命中 {len(hits_out)} 條｜K線覆蓋 {len(klines)} 檔"
-                 f"｜池 {downloaded} 檔｜流動性入圍見各引擎 stats\n")
-        if short_stats["short_hits"]:
-            fh.write(f"\n做空信號 {short_stats['short_hits']} 筆：HKEX 可賣空 "
-                     f"{short_stats['short_hits'] - short_stats['short_not_eligible'] - short_stats['short_unknown']} 筆、"
-                     f"**不在可賣空名單（形態再標準也建不了空倉）** {short_stats['short_not_eligible']} 筆、"
-                     f"名單查無此代號 {short_stats['short_unknown']} 筆"
-                     f"（名單版本 {short_stats['flags_as_of'] or '未知'}，全池 {short_stats['flags_eligible']}/{short_stats['flags_total']} 檔可賣空；"
-                     f"旗標可用看板左側「做空僅限 HKEX 可賣空名單」過濾）\n")
+        fh.write(f"# 美股形態掃描總榜（{asof}）\n\n數據日期 {asof}｜命中 {len(hits_out)} 條｜K線覆蓋 {len(klines)} 檔\n")
         for sc in SCANNER_MODULES:
             lst = [h for h in hits_out if h["scanner"] == sc][:15]
             if not lst:
@@ -489,10 +388,9 @@ def main():
                 fh.write(f"\n## {SCANNER_LABELS.get(sc, sc)}\n\n本次 0 筆"
                          f"（引擎已跑：流動性池 {st.get('liquid', 0)} 檔、根數不足 {st.get('too_few_bars', 0)} 檔）\n")
                 continue
-            fh.write(f"\n## {SCANNER_LABELS.get(sc, sc)}\n\n| # | 代碼 | 名稱 | 形態 | 方向 | 信號日 | 分數 |\n|---|---|---|---|---|---|---|\n")
+            fh.write(f"\n## {SCANNER_LABELS.get(sc, sc)}\n\n| # | 代碼 | 形態 | 方向 | 信號日 | 分數 |\n|---|---|---|---|---|---|\n")
             for h in lst:
-                fh.write(f"| {h['rank']} | {h.get('code5') or h['symbol']} | {h.get('name') or ''} "
-                         f"| {h.get('pattern')} | {h.get('direction')} |"
+                fh.write(f"| {h['rank']} | {h['symbol']} | {h.get('pattern')} | {h.get('direction')} |"
                          f" {signal_date(h)[:10]} | {h.get('score')} |\n")
 
     if ranks:
@@ -522,7 +420,6 @@ def main():
         sa_bytes = build_standalone(args.web_dir, args.out_dir, results, klines)
     print(json.dumps({"as_of": asof, "hits": len(hits_out), "kline_files": len(klines),
                       "standalone": standalone, "standalone_bytes": sa_bytes,
-                      "short_sell": short_stats,
                       "by_scanner": {k: v["ranked_hits"] for k, v in summary.items()}}, ensure_ascii=False))
 
 

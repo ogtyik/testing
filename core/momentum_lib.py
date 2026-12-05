@@ -14,8 +14,7 @@ import numpy as np
 import pandas as pd
 
 # ---------------------------------------------------------------- 相對強度
-# 【課】momentum_rank_scanner.py:420-421、529-530：REL20/60/120 = 個股減基準的區間報酬%，
-#       港版基準＝盈富基金 2800.HK（恆生指數 ETF，取代美股版的 SPY）。
+# 【課】momentum_rank_scanner.py:420-421、529-530：REL20/60/120 = 個股減 SPY 的區間報酬%，
 #       再對全池取百分位 20R/60R/120R，Rank = 0.2*20R + 0.4*60R + 0.4*120R。
 REL_WINDOWS = (20, 60, 120)
 RANK_WEIGHTS = (0.2, 0.4, 0.4)
@@ -33,7 +32,7 @@ def pct_change_over(close: pd.Series, n: int):
 
 
 def rel_to_benchmark(df: pd.DataFrame, bench: pd.DataFrame | None) -> dict:
-    """REL{20,60,120}：個股區間報酬 − 基準（港版＝2800.HK 盈富基金）區間報酬，單位百分點。
+    """REL{20,60,120}：個股區間報酬 − 基準（SPY）區間報酬，單位百分點。
 
     基準用「日期對齊」而不是「位置對齊」：個股可能缺某日（停牌），直接 iloc 對位會錯好幾天。
     """
@@ -82,13 +81,12 @@ def composite_rank(r20: int | None, r60: int | None, r120: int | None) -> float 
 
 
 # ---------------------------------------------------------------- 基準抓數
-BENCHMARK_SYMBOL_DEFAULT = "2800.HK"   # 港版：恆生指數 ETF（盈富基金），取代美股版 SPY
-MIN_BENCH_BARS = 300                   # 港版 250 日均線 + 120 根 REL 窗口，基準至少要 300 根
+BENCHMARK_SYMBOL_DEFAULT = "SPY"
 
 
-def fetch_benchmark(symbol: str = BENCHMARK_SYMBOL_DEFAULT, period: str = "30mo",
+def fetch_benchmark(symbol: str = BENCHMARK_SYMBOL_DEFAULT, period: str = "2y",
                     cache_dir: str = "data/cache/benchmark", quiet: bool = False):
-    """基準 K 線（港版預設 2800.HK 盈富基金）。順序：當日快取 → core 抓數（騰訊→東方財富）→ yfinance 直抓。
+    """基準 K 線（預設 SPY）。順序：快取 → yfinance → Nasdaq 公開 JSON（免 key）。
 
     快取命中當天就抓過就不用網路；yfinance 在 CI 可用，本機偶爾會被限流，所以留一條 Nasdaq
     免 key 的備援（未復權，ETF 配息差异約 1%/年，對 REL 的影響在 ranking 上可忽略）。
@@ -109,48 +107,30 @@ def fetch_benchmark(symbol: str = BENCHMARK_SYMBOL_DEFAULT, period: str = "30mo"
                                       blob.get("l") or [], blob.get("v") or [])
         except Exception:
             frames = None
-    if frames is None or len(frames) < MIN_BENCH_BARS:
-        frames = _bench_via_core(symbol, period)
-        if frames is not None and len(frames) >= MIN_BENCH_BARS:
+    if frames is None or len(frames) < 220:
+        frames = _bench_yfinance(symbol, period)
+        if frames is not None and len(frames) >= 220:
             _dump_bench(fp, frames)
-    if frames is None or len(frames) < MIN_BENCH_BARS:
+    if frames is None or len(frames) < 220:
         try:
-            alt = _bench_yfinance_direct(symbol, period)
+            alt = _bench_nasdaq(symbol)
         except Exception as exc:
             if not quiet:
-                print(f"[benchmark] yfinance 備援也失敗：{exc!r}", flush=True)
+                print(f"[benchmark] Nasdaq 備援也失敗：{exc!r}", flush=True)
             alt = None
-        if alt is not None and len(alt) >= MIN_BENCH_BARS:
+        if alt is not None and len(alt) >= 220:
             frames = alt
             _dump_bench(fp, frames)
     if frames is None and not quiet:
-        print(f"[benchmark] {symbol} 抓不到（騰訊／東方財富／yfinance 都失敗），動量層會退化", flush=True)
+        print(f"[benchmark] {symbol} 抓不到（yfinance 與 Nasdaq 都失敗），動量層會退化", flush=True)
     return frames
 
 
-def _bench_via_core(symbol: str, period: str):
-    """港版主路徑：走 core.hermes_core（騰訊港股日線 → 東方財富備援，含本地快取）。"""
+def _bench_yfinance(symbol: str, period: str):
     try:
         from core import hermes_core as hc
         got = hc.download_daily([symbol], period=period, batch=1, retries=2)
         return got.get(symbol)
-    except Exception:
-        return None
-
-
-def _bench_yfinance_direct(symbol: str, period: str):
-    """最後一道備援：本機裝了 yfinance 時直接抓（2800.HK 在 Yahoo 有報價，
-    但本機實測常被 YFRateLimitError 擋，所以只當備援、不當主路徑）。"""
-    try:
-        import yfinance as yf
-        df = yf.download(symbol, period=period, interval="1d", auto_adjust=True,
-                         progress=False, threads=False, prepost=False, timeout=30)
-        if df is None or getattr(df, "empty", True):
-            return None
-        if isinstance(df.columns, pd.MultiIndex):
-            df.columns = [c[0] if isinstance(c, tuple) else c for c in df.columns]
-        from core import hermes_core as hc
-        return hc._normalize_frame(df)
     except Exception:
         return None
 
@@ -192,8 +172,7 @@ def _frame_from_rows(dates, c, o, h, l, v):
         return None
     df = pd.DataFrame({"Open": o, "High": h, "Low": l, "Close": c,
                        "Volume": [int(x) for x in v]}, index=pd.to_datetime(dates))
-    idx = pd.to_datetime(df.index)
-    df.index = idx.tz_localize(None) if getattr(idx, "tz", None) is not None else idx
+    df.index = pd.to_datetime(df.index).tz_localize(None)
     return df.sort_index()
 
 
@@ -417,27 +396,26 @@ def wave_gate(symbol: str, df: pd.DataFrame, cfg: dict | None = None,
 
 # ---------------------------------------------------------------- 全池統計與類別
 def pool_stats(df: pd.DataFrame, bench: pd.DataFrame | None = None,
-               sma_n: int = 250, slope_bars: int = 20, window: int = 120) -> dict:
+               sma_n: int = 200, slope_bars: int = 20, window: int = 120) -> dict:
     """worker 對每一檔都算的動量原始值（百分位留给 combine）。
 
-    欄位對齊原掃描器輸出的 Symbol/Price/REL20/60/120/High120/VWAP120/SMA250/SMA250Slope/
-    BreakoutPct/VWAPDev/DistToSMA250（momentum_rank_scanner.py:420-421、465-514）。
-    港版把長天期均線從 200 改成 250（港股慣用 250 日線），欄位名稱也跟著叫 sma250。
+    欄位對齊原掃描器輸出的 Symbol/Price/REL20/60/120/High120/VWAP120/SMA200/SMA200Slope/
+    BreakoutPct/VWAPDev/DistToSMA200（momentum_rank_scanner.py:420-421、465-514）。
     """
     out = rel_to_benchmark(df, bench)
     close = df["Close"].astype(float)
     out["price"] = round(float(close.iloc[-1]), 4)
     sma = close.rolling(sma_n).mean()
     if len(sma.dropna()):
-        out["sma250"] = round(float(sma.iloc[-1]), 4)
-        out["dist_sma250_pct"] = round((float(close.iloc[-1]) / float(sma.iloc[-1]) - 1.0) * 100.0, 2)
+        out["sma200"] = round(float(sma.iloc[-1]), 4)
+        out["dist_sma200_pct"] = round((float(close.iloc[-1]) / float(sma.iloc[-1]) - 1.0) * 100.0, 2)
         y = sma.tail(slope_bars).to_numpy()
         if np.isfinite(y).all() and len(y) >= 2:
             x = np.arange(len(y), dtype=float)
             try:
-                out["sma250_slope"] = round(float(np.polyfit(x, y, 1)[0]), 6)
+                out["sma200_slope"] = round(float(np.polyfit(x, y, 1)[0]), 6)
             except Exception:
-                out["sma250_slope"] = None
+                out["sma200_slope"] = None
     hi = float(df["High"].astype(float).tail(window).max())
     if hi > 0:
         out["high_120"] = round(hi, 4)
@@ -450,13 +428,13 @@ def pool_stats(df: pd.DataFrame, bench: pd.DataFrame | None = None,
     return out
 
 
-def momentum_category(r20, r60, r120, dist_sma250=None, sma250_slope=None) -> str | None:
+def momentum_category(r20, r60, r120, dist_sma200=None, sma200_slope=None) -> str | None:
     """【課】momentum_rank_scanner.py:552-585 的四類；回 'cat1'..'cat4'，都不合回 None。
 
       cat1：20R 與 60R 同在 75–89，且 120R < 80          （剛啟動、還沒被炒過）
       cat2：20R 與 60R ≥ 90，且 120R < 80                （爆发中、年線還沒跟上）
       cat3：Rank ≥ 90                                    （综合实力前排）
-      cat4：股價在 SMA250（港版長天期線）之上且斜率 > 0（按距該線近→遠排）
+      cat4：股價在 SMA200 之上且斜率 > 0（按距 SMA200 近→遠排）
     """
     if None in (r20, r60, r120):
         return None
@@ -471,8 +449,8 @@ def momentum_category(r20, r60, r120, dist_sma250=None, sma250_slope=None) -> st
     if c3:
         return "cat3"
     # 【課】cat4 只從 cat1∪cat2∪cat3 的候選人裡挑（原檔 573-579 行：先 concat 三類再去重），
-    #       條件是股價在 SMA250 之上且斜率>0；不是「全池所有站上 SMA250 的都算 cat4」。
-    if (c1 or c2 or c3) and dist_sma250 is not None and dist_sma250 > 0 \
-            and (sma250_slope is None or sma250_slope > 0):
+    #       條件是股價在 SMA200 之上且斜率>0；不是「全池所有站上 SMA200 的都算 cat4」。
+    if (c1 or c2 or c3) and dist_sma200 is not None and dist_sma200 > 0 \
+            and (sma200_slope is None or sma200_slope > 0):
         return "cat4"
     return None

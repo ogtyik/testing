@@ -2237,10 +2237,11 @@ def _build_marks(row: dict) -> list[dict]:
         # ---- 形態之前的上漲段（第三輪②）與口袋樞紐點（第三輪④）----
         pa = row.get('prior_advance')
         if pa and pa.get('low_date') and pa.get('high_date'):
+            _pa_word = '做空鏡像·前期下跌' if row.get('mirror_short') else '前期上漲'
             marks.append({
                 "type": "path", "role": "prior_advance",
                 "pts": [[pa['low_date'], pa['low_price']], [pa['high_date'], pa['high_price']]],
-                "label": (f"前期上漲 {pa['gain_pct']}%｜{pa['low_date']}→{pa['high_date']}"
+                "label": (f"{_pa_word} {abs(pa.get('gain_pct') or 0):.1f}%｜{pa['low_date']}→{pa['high_date']}"
                           f"（{pa['bars']}根）"),
                 "color": "structure",
             })
@@ -2261,7 +2262,8 @@ def _build_marks(row: dict) -> list[dict]:
             if row.get(dkey) and row.get(pkey) is not None:
                 pts.append([row[dkey], row[pkey]])
         if len(pts) == 3:
-            marks.append({"type": "path", "pts": pts, "label": "杯身（左沿-杯底-右沿）", "color": "structure"})
+            _cup_word = '做空鏡像杯身（左沿-頂部-右沿）' if row.get('mirror_short') else '杯身（左沿-杯底-右沿）'
+            marks.append({"type": "path", "pts": pts, "label": _cup_word, "color": "structure"})
         if pivot is not None and row.get('left_rim_date'):
             marks.append({"type": "hline", "p": pivot, "d1": row['left_rim_date'], "d2": None,
                           "label": "杯沿 / pivot", "color": "resist", "dash": False})
@@ -2292,7 +2294,8 @@ def _build_marks(row: dict) -> list[dict]:
 
     bd = row.get('breakout_date')
     if bd:
-        marks.append({"type": "vline", "d": bd, "label": "剛突破", "color": "trigger"})
+        _bd_word = '剛跌破（做空）' if row.get('mirror_short') else '剛突破'
+        marks.append({"type": "vline", "d": bd, "label": _bd_word, "color": "trigger"})
     return marks
 
 
@@ -2322,8 +2325,9 @@ def _levels_of(row: dict) -> dict:
     return lv
 
 
-def _to_hit(symbol: str, row: dict) -> Hit:
-    """原 row（19 欄 + 擴充欄）→ CONTRACT §3 的 Hit。"""
+def _to_hit(symbol: str, row: dict, direction: str | None = None) -> Hit:
+    """原 row（19 欄 + 擴充欄）→ CONTRACT §3 的 Hit。
+    direction=None → 做多（原倉預設）；做空鏡像（2026-12-05）傳 "做空"。"""
     breakout = row.get('breakout_date') or None
     last_pullback = row.get('last_pullback_date') or None
     dv_m = row.get('avg_20d_dollar_volume_m')
@@ -2334,7 +2338,7 @@ def _to_hit(symbol: str, row: dict) -> Hit:
         "symbol": symbol,
         "scanner": SCANNER,
         "pattern": row.get('pattern'),
-        "direction": DIRECTION,
+        "direction": direction or DIRECTION,
         "score": row.get('score'),
         "event_date": breakout or last_pullback,
         "confirm_date": row.get('as_of_date'),
@@ -2353,6 +2357,123 @@ def _to_hit(symbol: str, row: dict) -> Hit:
 
 
 # ============================================================
+# 做空鏡像（2026-12-05 使用者要求 #5）
+# ============================================================
+# 做法與 scanners/pullback.py 相同：把 OHLC 上下翻轉（Open/Close 取負、High=-Low、
+# Low=-High；Date/Volume 原樣），在翻轉幀上跑**同一套多頭判定**（detect_best_pattern
+# 一行不改），最後把輸出的價格還原成真實口徑、方向記「做空」。
+# 鏡像幀上的「VCP 向上突破」＝真實幀的「向下跌破」；score／quality_filter 對稱沿用。
+#
+# 鏡像規則強行 gap_above=False：鏡像幀的「上方未補下跌裂口」實際是「下方未補上漲裂口」，
+# 直接掛會把支撐標成壓力（標籤全錯）；關掉後 _attach_pattern_extras 提前 return，
+# report_ma 系列欄位也一併跳過（同一個 early return）。
+# trend_ma_hard 維持規則原樣：鏡像幀「收盤低於均線」＝真實幀「收盤高於均線」，
+# 開啟時只留真實幀在線上的股票——做空方向本來就不想要線上股，語意對稱成立。
+SHORT_MIRROR = os.environ.get('HERMES_SCAN_SHORT_MIRROR', '1').strip().lower() not in ('0', 'off', 'no', 'false', '')
+SHORT_DIRECTION = "做空"
+
+# 只取負的價格（各帶自己的日期鍵；取負後 (日期,價格) 仍是真實點，不可對調）
+MIRROR_PRICE_KEYS = ('pivot', 'pivot_price_raw', 'price', 'fib618',
+                     'left_rim_price', 'right_rim_price',
+                     'cup_high_price', 'cup_low_price',
+                     'handle_low_price', 'handle_high_price')
+# 取負＋對調的價格對（無獨立日期鍵；鏡像幀的高/低語意剛好互換）
+MIRROR_SWAP_KEYS = (('tight_range_low', 'tight_range_high'),
+                    ('final_base_low', 'final_base_high'))
+
+
+def mirror_bars(d: pd.DataFrame) -> pd.DataFrame:
+    """上下翻轉：收/開取負，高低互換後取負。Date/Volume 不動（成交量與方向無關）。"""
+    m = d.copy()
+    hi = m['High'].astype(float).to_numpy()
+    lo = m['Low'].astype(float).to_numpy()
+    m['Open'] = -m['Open'].astype(float)
+    m['Close'] = -m['Close'].astype(float)
+    m['High'] = -lo
+    m['Low'] = -hi
+    return m
+
+
+def _unmirror_leg(leg: dict) -> dict:
+    """上腿／前期上漲段：鏡像幀的「低點」是真實幀的「高點」，日期與價格都要對調＋取負；
+    gain_pct 取負（鏡像幀的「前期上漲」＝真實幀的前期下跌）。"""
+    l = dict(leg)
+    if l.get('low_date') and l.get('high_date'):
+        l['low_date'], l['high_date'] = l['high_date'], l['low_date']
+    if l.get('low_price') is not None and l.get('high_price') is not None:
+        l['high_price'], l['low_price'] = -float(l['low_price']), -float(l['high_price'])
+    if l.get('gain_pct') is not None:
+        l['gain_pct'] = -float(l['gain_pct'])
+    if l.get('gain_atr') is not None:
+        l['gain_atr'] = -float(l['gain_atr'])
+    return l
+
+
+def _unmirror_fib(f: dict) -> dict:
+    """0.618 檢查：level/leg_low/leg_high 取負；leg_low/leg_high 對調。"""
+    fc = dict(f)
+    for k in ('level', 'leg_low', 'leg_high'):
+        if fc.get(k) is not None:
+            fc[k] = -float(fc[k])
+    if fc.get('leg_low') is not None and fc.get('leg_high') is not None:
+        fc['leg_low'], fc['leg_high'] = fc['leg_high'], fc['leg_low']
+    return fc
+
+
+def _unmirror_vcp_row(row: dict) -> dict:
+    """把鏡像幀結果還原成真實（未翻轉）價格口徑，並標記做空。
+    日期是位置量（鏡像幀上不變），只處理價格；比率量（score、depth、
+    distance_to_pivot_pct、量比）與方向無關，原樣保留。"""
+    r = dict(row)
+    for k in MIRROR_PRICE_KEYS:
+        v = r.get(k)
+        if v is not None:
+            r[k] = -float(v)
+    for a, b in MIRROR_SWAP_KEYS:
+        va, vb = r.get(a), r.get(b)
+        if va is not None and vb is not None:
+            # 取負＋對調才是「真實下沿／真實上沿」：鏡像幀的 tight_range_high（絕對值最接近 0
+            # 的負值）＝真實 tight_range_low，反之亦然（2026-12-05 修正：原本只對調未取負）
+            r[a], r[b] = -float(vb), -float(va)
+    fb = r.get('final_base')
+    if isinstance(fb, dict):
+        fb = dict(fb)
+        if fb.get('high') is not None and fb.get('low') is not None:
+            fb['high'], fb['low'] = -float(fb['low']), -float(fb['high'])
+        r['final_base'] = fb
+    pa = r.get('prior_advance')
+    if isinstance(pa, dict):
+        r['prior_advance'] = _unmirror_leg(pa)
+        if pa.get('gain_pct') is not None:
+            r['prior_advance_pct'] = -float(pa['gain_pct'])
+        if pa.get('low_date') and pa.get('high_date'):
+            r['prior_advance_low_date'], r['prior_advance_high_date'] = pa['high_date'], pa['low_date']
+    cds = []
+    for c in (r.get('contractions_dated') or []):
+        c = dict(c)
+        # 收縮段：start/end_date 是段內極值日（鏡像 high 日＝真實 low 日），
+        # 取負＋對調價格後，d1→d2 仍是時間順序且框住正確區間；upleg/fib 各自還原。
+        if c.get('high_price') is not None and c.get('low_price') is not None:
+            c['high_price'], c['low_price'] = -float(c['low_price']), -float(c['high_price'])
+        if c.get('seg_high') is not None and c.get('seg_low') is not None:
+            c['seg_high'], c['seg_low'] = -float(c['seg_low']), -float(c['seg_high'])
+        if c.get('upleg'):
+            c['upleg'] = _unmirror_leg(c['upleg'])
+        if c.get('fib618'):
+            c['fib618'] = _unmirror_fib(c['fib618'])
+        cds.append(c)
+    r['contractions_dated'] = cds
+    if cds and cds[-1].get('low_price') is not None:
+        r['last_contraction_low'] = cds[-1]['low_price']
+    # last_pullback_date／breakout_date／pivot_date 等是位置日期，原樣保留（語意自動反向）
+    r['mirror_short'] = True
+    r['feature_label'] = '做空鏡像·' + str(r.get('feature_label') or '')
+    if r.get('stage_label'):
+        r['stage_label'] = '做空鏡像·' + str(r['stage_label'])
+    return r
+
+
+# ============================================================
 # CONTRACT §3 入口
 # ============================================================
 
@@ -2366,18 +2487,35 @@ def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict | None = None,
     （與原 us_vcp_scan.py 的 load_config 一致），不用 cfg 覆蓋。
     rules=None → 收縮段結構規則走 config 預設（disjoint + 帶幅度的深度遞減都開）；
     測試要對原倉逐欄比對時傳 V.RULES_LEGACY（過濾前的原倉語意）。
+
+    2026-12-05 做空鏡像：cfg['short_mirror']（或環境 HERMES_SCAN_SHORT_MIRROR，預設開）時，
+    在上下翻轉的 K 線幀上再跑一遍同一套多頭判定 → 多輸出「做空」Hit。
+    與做多 Hit 相互獨立（同股可同時存在；combine 的 dedup key 含 direction，不會誤刪）。
     """
+    def _quality_ok(r: dict) -> bool:
+        if not QUALITY_FILTER_ENABLED:
+            return True
+        min_score = QUALITY_MIN_SCORE_BY_STAGE.get(r.get('stage', '整理末端'), DEFAULT_QUALITY_MIN_SCORE)
+        return (r.get('score') or 0) >= min_score
+
+    hits: list[Hit] = []
     row = detect_best_pattern(symbol, df, None, rules)
-    if not row:
-        return []
-    if QUALITY_FILTER_ENABLED:
-        stage = row.get('stage', '整理末端')
-        min_score = QUALITY_MIN_SCORE_BY_STAGE.get(stage, DEFAULT_QUALITY_MIN_SCORE)
-        if (row.get('score') or 0) < min_score:
-            return []
-    hit = _to_hit(symbol, row)
-    hit.setdefault('symbol', symbol)
-    return [hit]
+    if row and _quality_ok(row):
+        hits.append(_to_hit(symbol, row))
+    if (cfg or {}).get('short_mirror', SHORT_MIRROR):
+        # 做空鏡像：翻轉幀跑同一套判定（獨立 try，做多行已落地）。
+        # 鏡像規則強行 gap_above=False（理由見上方鏡像區塊註解）；其餘門檻不改。
+        try:
+            m_rules = dict(CONTRACTION_RULES if rules is None else rules)
+            m_rules['gap_above'] = False
+            row2 = detect_best_pattern(symbol, mirror_bars(df), None, m_rules)
+        except Exception:
+            row2 = None
+        if row2 and _quality_ok(row2):
+            hits.append(_to_hit(symbol, _unmirror_vcp_row(row2), direction=SHORT_DIRECTION))
+    for h in hits:
+        h.setdefault('symbol', symbol)
+    return hits
 
 
 def get_list_filters() -> dict:

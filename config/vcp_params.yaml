@@ -24,7 +24,7 @@ trend_filter:
   #       只是拿不到趨勢加分，並在前端畫 SMA200 虛線＋標示距離（detail.below_report_ma）。
   # 環境變量: HERMES_VCP_TREND_MA_PERIOD / HERMES_VCP_REPORT_MA_PERIOD
   trend_ma_period: 150
-  report_ma_period: 250   # 【港調】美股版 200：港版 detail/marks 報距離的長天期均線用 250 日線
+  report_ma_period: 200
   trend_ma_hard: false
   min_price_to_year_high_pct_below_ma: 0.55
 
