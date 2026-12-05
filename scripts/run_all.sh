@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# run_all.sh — CI 總入口：切 shard → N 併發 worker（四掃描器同跑）→ combine 出 site/
+# run_all.sh — CI 總入口：切 shard → N 併發 worker（六掃描器同跑）→ combine 出 site/
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -12,7 +12,9 @@ UNIVERSE_SHARDS=${HERMES_SCAN_UNIVERSE_SHARDS:-18}
 CONC=${HERMES_SCAN_WORKER_CONCURRENCY:-6}
 STAGGER=${HERMES_SCAN_WORKER_STAGGER:-0.5}
 MAX_SYMBOLS=${HERMES_SCAN_MAX_SYMBOLS:-0}
-SCANNERS=${HERMES_SCAN_LIST:-fake_breakout,pullback,vcp,head_shoulder,momentum}
+# 2026-12-05：預設清單補上 bottom_base（底部橫盤）——先前只改 scanner_worker 的
+# SCANNER_MODULES 登記，這裡的 CI 預設沒跟著加，導致 Actions 跑起來永遠沒有底部橫盤。
+SCANNERS=${HERMES_SCAN_LIST:-fake_breakout,pullback,vcp,head_shoulder,momentum,bottom_base}
 PERIOD=${HERMES_SCAN_STAGE2_PERIOD:-2y}
 
 python scripts/make_shards.py --out-dir "$SH" --shards "$UNIVERSE_SHARDS"

@@ -1,12 +1,12 @@
 """scanner_worker — 單 shard 統一掃描入口。
 
 抓一次 2y 日線（auto_adjust=False，core 內本地換算前復權），
-四個掃描器各自選池、切片、跑偵測器，輸出 worker JSON。
+各掃描器各自選池、切片、跑偵測器，輸出 worker JSON。
 
 用法:
   python scanner_worker.py --shard-file symbols_01.txt --out output/STAMP/shards/worker_01.json
   python scanner_worker.py --symbols AAPL,EBAY --out w.json --offline-pkl shard_01_data.pkl
-  可選: --config config/scan_config.yaml --scanners fake_breakout,pullback,vcp,head_shoulder
+  可選: --config config/scan_config.yaml --scanners fake_breakout,pullback,vcp,head_shoulder,momentum,bottom_base
         --max-symbols N --period 2y
 """
 
