@@ -18,7 +18,8 @@
     其後一直在低檔打底的長底部股會被誤擋）。上市未滿約一年的股票不进池
     （MIN_BARS=250），所以「歷史」實際口徑是「5 年內歷史」。
   - 橫盤判定雙保險：① 兩側包絡（High/Low）區間高度/中值 ≤ max_range_pct（兩指針找最長合格窗）；
-    ② 核心帶（收盤 P90−P10）、回歸斜率比、端點漂移比、上下緣觸碰次數——四道結構關，
+    ② 核心帶（收盤 P90−P10）、回歸斜率比、端點漂移比、上下緣觸碰次數（2026-12-06 起
+    觸碰改用箱體包絡＝收盤 P95／P5，事件日 K 線不再扰动判定）——四道結構關，
     把「單邊趨勢」「寬幅震盪」擋在門外（【課】不能誤判下跌/上升股）。
   - 破底翻＝盤整窗內「跌破截至當時的前低 → false_breakout_reclaim_bars 根內收盤收復前低」。
     緩跌股會一直创新低但收不回來 → 不算破底翻（【未】）。
@@ -42,6 +43,8 @@ MIN_DROP_FROM_HIGH_PCT = 70.0    # 【課】曾經從歷史高點跌 ≥70%
 LOW_POSITION_MAX = 0.35          # 【未】現價须在 5 年區間（高–低）的下緣 35% 以內（防半山腰）
 MAX_RANGE_PCT = 30.0             # 【課】橫盤「不要太寬」：包絡高度/中值 ≤30%
 CORE_MAX_PCT = 18.0              # 【未】核心帶（收盤 P90−P10）/P10 ≤18%（緊湊）
+CORE_QUALITY_TOL = 1.25          # 【未】候選窗品質優先：core ≤ 最小 core×1.25 裡取最長（防 V 窗搶選；2026-12-06）
+BREAKOUT_BUFFER_ATR = 0.5        # 【未】③越線緩衝：收盤 > 箱體 P95 + 0.5×ATR 才算「剛突破」（防 V 窗假 streak；2026-12-06）
 MAX_SLOPE_RATIO = 0.5            # 【課】|回歸斜率|×根數/區間高度 ≤0.5（防單邊趋势）
 MAX_DRIFT_RATIO = 0.45           # 【未】|末收−首收|/區間高度 ≤0.45（防單邊漂移）
 MIN_TOUCHES_EACH = 2             # 【未】上/下緣（±0.75×ATR14）各至少被收盤碰 2 次（真「盤整」）
@@ -111,14 +114,28 @@ def _structure_ok(s: int, e: int, highs, lows, closes, atr_last: float, cfg: dic
     p10, p90 = np.percentile(seg, [10, 90])
     core_pct = float((p90 - p10) / p10 * 100.0) if p10 > 0 else 999.0
     core_max_pct = float(cfg.get("core_max_pct", CORE_MAX_PCT))
-    # ④ 上下緣觸碰次數【未】
+    # ④ 上下緣觸碰次數【未】（2026-12-06 修正：改用「箱體包絡」＝窗內收盤 P95／P5。
+    #    舊版用 High/Low 包絡：包絡上緣常是單根突刺影線，且容差 0.75×ATR14 把事件日
+    #    大 K 線自己算進去——事件當天（突破／破底翻日）容差剛好差一點蓋不住真正貼邊的
+    #    收盤 → 觸碰數不足 → 整窗被判不合格，事件日掃不到、隔天 ATR 升格才通過
+    #    （實證：TFX 2026-11-4 差 0.05、SIRI 2026-02-04 差 0.18）。箱體分位不受單根
+    #    影線與事件 K 線擾動，事件當天即可判定。）
     tol = TOUCH_ATR_MULT * atr_last
-    upper_touch = int(np.sum(seg >= seg_hi - tol))
-    lower_touch = int(np.sum(seg <= seg_lo + tol))
+    p95, p05 = np.percentile(seg, [95.0, 5.0])
+    upper_touch = int(np.sum(seg >= p95 - tol))
+    lower_touch = int(np.sum(seg <= p05 + tol))
+    # 窗內收盤最大單段回撤（只記錄不設關——2026-12-06 加關後誤傷「底部緊接急跌」的股票：
+    # DNLI／FOUR 的 3 個月窗含跌勢尾巴、收盤回撤 >20% 被整窗否決变 NO BASE；而真正要防的
+    # SIRI 208 根「下跌＋底部」長窗回撤僅 17.4%、這關也擋不到——防污染的工作由下方
+    # 「品質優先揀選」做）。
+    cm = np.maximum.accumulate(seg)
+    max_dd = float(((cm - seg) / cm).max()) if len(seg) else 0.0
     min_touch = int(cfg.get("min_touches_each", MIN_TOUCHES_EACH))
     info = {"range_pct": round(range_pct, 2), "slope_ratio": round(slope_ratio, 3),
             "drift_ratio": round(drift_ratio, 3), "core_pct": round(core_pct, 2),
-            "upper_touch": upper_touch, "lower_touch": lower_touch}
+            "upper_touch": upper_touch, "lower_touch": lower_touch,
+            "body_hi": round(float(p95), 4), "body_lo": round(float(p05), 4),
+            "max_leg_drop_pct": round(max_dd * 100.0, 2)}
     if slope_ratio > max_slope_ratio:
         return False, info
     if drift_ratio > max_drift_ratio:
@@ -131,8 +148,9 @@ def _structure_ok(s: int, e: int, highs, lows, closes, atr_last: float, cfg: dic
 
 
 def _find_zone(highs, lows, closes, atr_last: float, cfg: dict, e_lo: int, e_hi: int):
-    """兩指針掃描：對每個收盤日 e ∈ [e_lo, e_hi]，找「結束於 e」的最長合格窗。
-    回傳 (bars, e, s, info) 或 None。區間高度隨窗變長單調不減 → 可提前 break。"""
+    """兩指針掃描：對每個收盤日 e ∈ [e_lo, e_hi]，找「結束於 e」的最長合格窗；
+    最後在全部候選窗裡做「品質優先」揀選（見迴圈後註解）。回傳 (bars, e, s, info) 或 None。
+    區間高度隨窗變長單調不減 → 可提前 break。"""
     n = len(closes)
     tiers_cfg = cfg.get("duration_tiers") or {}
     enabled_tiers = [m for k, m in TIER_MONTHS.items() if _flag(tiers_cfg.get(k), True)]
@@ -142,7 +160,9 @@ def _find_zone(highs, lows, closes, atr_last: float, cfg: dict, e_lo: int, e_hi:
     max_window = min(int(cfg.get("max_window_bars", MAX_WINDOW_BARS)), n)
     shrink_cap = int(cfg.get("shrink_cap", 260))     # 【未】縮窗重試上限（效能保險絲）
 
-    best = None   # (bars, e, s, info)
+    cands = []   # 每個 e 收集「最長合格窗」＋「最緊合格窗」（2026-12-06：只收最長窗時，
+                 # 近端緊箱體永遠進不了候選池——TFX 2026-11-4 實證：9–11 月箱體僅 ~45 根
+                 # 低于 min_bars，池裡全是 134–142 根 V 窗，品質優先無從比較）
     for e in range(e_hi, e_lo - 1, -1):
         if e + 1 < min_bars:
             break
@@ -158,6 +178,8 @@ def _find_zone(highs, lows, closes, atr_last: float, cfg: dict, e_lo: int, e_hi:
         if e - s + 1 < min_bars:
             continue
         s2, tries = s, 0
+        longest = None
+        tightest = None
         while s2 <= e and tries < shrink_cap:
             bars = e - s2 + 1
             if bars < min_bars:
@@ -165,12 +187,31 @@ def _find_zone(highs, lows, closes, atr_last: float, cfg: dict, e_lo: int, e_hi:
             ok, info = _structure_ok(s2, e, highs, lows, closes, atr_last, cfg)
             if ok:
                 cand = (bars, e, s2, info)
-                if best is None or cand[0] > best[0] or (cand[0] == best[0] and cand[1] > best[1]):
-                    best = cand
-                break
+                if longest is None:
+                    longest = cand
+                if tightest is None or info["core_pct"] < tightest[3]["core_pct"]:
+                    tightest = cand
+                    if info["core_pct"] <= 4.0:   # 已经够紧，不必再缩（效能保险丝）
+                        break
             s2 += 1
             tries += 1
-    return best
+        if longest is not None:
+            cands.append(longest)
+            if tightest is not longest and (tightest[0], tightest[1], tightest[2]) != (longest[0], longest[1], longest[2]):
+                cands.append(tightest)
+    # ---- 視窗品質優先（2026-12-06）----
+    # 舊版「最長窗優先」會讓 V 形／「下跌段＋底部」的長窗搶走selection：它們的
+    # 箱體 P95／中軸被下跌段拖低，造成假突破 streak 或狀態誤判（實證：TFX 2026-11-4
+    # 选中 142 根 V 窗 [03-31→10-21]，P95=139.0 低於 9–10 月箱頂 → streak 5 假信號；
+    # SIRI 2026-02 选中 208 根含跌窗，中軸 20.1 高過真底部 → 2-4 無信號）。
+    # 改为：合格候選中取「最緊」（core_pct ≤ 最小 core × core_quality_tol）的裡最長者。
+    # 真長底部（整段都緊）仍會因「裡最長」勝出，不犧牲「base 越長越好」。
+    if not cands:
+        return None
+    min_core = min(c[3]["core_pct"] for c in cands)
+    tol_core = min_core * float(cfg.get("core_quality_tol", CORE_QUALITY_TOL))
+    elig = [c for c in cands if c[3]["core_pct"] <= tol_core]
+    return max(elig, key=lambda c: (c[0], c[1]))
 
 
 def _mk_zone(cand, highs, lows, cfg: dict):
@@ -302,20 +343,33 @@ def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict | None = None) -> list:
         # ③ 剛突破盤整區：對「箱體上緣」＝窗內收盤 95 分位判定。不用包絡上緣——
         #    突破不大時包絡可能把尾端幾根突破 K（或跌勢段尾巴）一起框進去，
         #    包絡上緣就成了突破日高點、收盤永遠越不過 → ③ 永不成立（2026-12-05 修正）。
+        #    2026-12-06 再加「突破緩衝」＝收盤须 > P95 + breakout_buffer_atr×ATR 才算越線：
+        #    窗口選到 V 形／寬窗時 P95 可能落在近端盤區內部，一般收盤就會被計成
+        #    「突破」→ 假 streak（實證：TFX 2026-11-4，V 窗 P95=139.0，9–10 月一般收盤
+        #    139.5–141 全被計入 → streak 5、信號日誤標 10-29；加 0.5×ATR 緩衝後
+        #    streak 归 1、信號日正确落在 11-4 真突破日）。
         body_hi = float(np.percentile(closes[base["s"]:base["e"] + 1], 95.0))
+        break_hi = body_hi + float(cfg.get("breakout_buffer_atr", BREAKOUT_BUFFER_ATR)) * atr_last
         k = n - 1
         k_min = max(0, n - 1 - 60)
-        while k >= k_min and float(closes[k]) > body_hi + 1e-9:
+        while k >= k_min and float(closes[k]) > break_hi + 1e-9:
             streak += 1
             k -= 1
         if 1 <= streak <= recency:
             state = "剛突破盤整區"
             signal_date = _dstr(idx, n - streak)     # 連續突破段的第一根＝首次越過日
     if state is None:
-        zone_mid_b = base["mid"]
-        zone_hi_b = base["high"]
+        # ②/④ 用「箱體統計」＝收盤 P95／P5 與其中點，不用 High/Low 包絡——
+        # 包絡中點／上緣會被跌勢段影線拖坏（實證：含跌勢尾巴的 378 根窗包絡高 28.67
+        # 遠高於箱頂 26.9，④ 的「貼著壓力」永遠不成立；TFX V 窗同理）。箱體分位才是
+        # 橫盤真實的壓力／支撐／中軸（2026-12-06）。
+        seg_b = closes[base["s"]:base["e"] + 1]
+        b_hi = float(np.percentile(seg_b, 95.0))
+        b_lo = float(np.percentile(seg_b, 5.0))
+        zone_mid_b = (b_hi + b_lo) / 2.0
+        zone_hi_b = b_hi
         if price > zone_mid_b + 1e-9 and prev20 is not None and price >= prev20:
-            # ② 站上中軸且 ≥20 天前股價（含突破超過 recency 根仍站穩者——③只收「剛」突破）
+            # ② 站上中軸（箱體中點）且 ≥20 天前股價（含突破超過 recency 根仍站穩者——③只收「剛」突破）
             state = "中軸突破"
             signal_date = _dstr(idx, n - 1)
         else:
