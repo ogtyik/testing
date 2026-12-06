@@ -1,24 +1,30 @@
 name: Run Rotation HTML
 
 # 板塊輪動 HTML 報告（單頁 HTML）
-# - 只留手動觸發（workflow_dispatch），排程由外部 cronjob 呼叫此 workflow（與 run-brief.yml 同做法）
-#   例如：平日收市後 trigger mode=daily，週六 trigger mode=both（簡報＋週報合一，單檔 tab 切換；auto 依星期自動揀）
-# - 生成後：上傳 artifact + 部署到 GitHub Pages + 推文字摘要（含 HTML 連結）到 Discord
+# - 只留手動觸發（workflow_dispatch），排程由外部 cronjob 呼叫此 workflow
+#   例如：平日收市後 trigger mode=daily，週末 trigger mode=both（auto 依星期自動揀：週六/週日→both）
+# - 內置動量掃描引擎（原 momentum-scanner repo 已融合到此，舊 repo 可退役）：
+#   每次 run 先掃全市場動量排名，再帶入 build_report.py → 股票排名表＋股票 K 線齊全
+# - 本 repo 唔開 GitHub Pages：生成後把 site/ 推到另一個 public 倉（喺嗰邊開 Pages）
+#   沿用 us-all-scanner 模式：vars.PAGES_REPO ＋ secrets.PAGES_DEPLOY_PAT
 # - 注意：build_report.py 將 HTML 寫入 rotation-html/output/（相對腳本位置），唔係 repo 根 output/
-# 依赖：secrets.DISCORD_WEBHOOK_URL（可選）；Pages 需先在 Settings → Pages 開啟 Source: GitHub Actions
+# 依赖：secrets.DISCORD_WEBHOOK_URL（可選）；vars.PAGES_REPO ＋ secrets.PAGES_DEPLOY_PAT（推 Pages 倉用）
 
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "auto（依星期自動揀）/ daily / weekly / both（合一：單檔含簡報＋週報 tab）"
+        description: "auto（依星期自動揀：週六/週日→both）/ daily / weekly / both（合一：單檔含簡報＋週報 tab）"
         required: false
         default: "auto"
+      skip_momentum:
+        description: "跳過動量掃描（快but冇股票排名/K線；调试用）"
+        type: choice
+        options: ["no", "yes"]
+        default: "no"
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: rotation-html
@@ -31,7 +37,7 @@ jobs:
   build:
     name: Generate Rotation HTML
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 180
     env:
       DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
     outputs:
@@ -52,10 +58,64 @@ jobs:
           MODE="${{ inputs.mode }}"
           if [ -z "$MODE" ] || [ "$MODE" = "auto" ]; then
             DOW=$(date -u +%u)   # 1=週一 ... 6=週六 7=週日
-            if [ "$DOW" = "6" ]; then MODE=both; else MODE=daily; fi
+            # 美股週六日休市，週末出合一版（簡報＋週報 tab）
+            if [ "$DOW" = "6" ] || [ "$DOW" = "7" ]; then MODE=both; else MODE=daily; fi
           fi
           echo "mode=$MODE" >> "$GITHUB_OUTPUT"
           echo "本次模式：$MODE"
+
+      # ── 動量掃描（原 momentum-scanner repo 引擎，已融合）──────────────
+      - name: Install momentum scanner deps
+        if: inputs.skip_momentum != 'yes'
+        run: pip install -r requirements-momentum.txt
+
+      - name: Pull shared universe
+        if: inputs.skip_momentum != 'yes'
+        uses: actions/checkout@v4
+        with:
+          repository: cybergpxsee/data-share
+          path: .tmp/shared-universe
+          fetch-depth: 1
+
+      - name: Copy universe files
+        if: inputs.skip_momentum != 'yes'
+        run: |
+          mkdir -p data/universe
+          cp -r .tmp/shared-universe/data/universe/* data/universe/
+          ls -la data/universe
+
+      - name: Cache yfinance data
+        if: inputs.skip_momentum != 'yes'
+        uses: actions/cache@v4
+        with:
+          path: data/cache/
+          key: yfinance-cache-${{ hashFiles('data/universe/us_symbols.csv') }}
+          restore-keys: |
+            yfinance-cache-
+
+      - name: Run momentum rank scan
+        if: inputs.skip_momentum != 'yes'
+        id: scan
+        continue-on-error: true   # 掃描失败都繼續出報告（只冇股票區），唔使成個 run 報紅
+        env:
+          MOMENTUM_SCAN_STAGE1_PERIOD: "1mo"
+          MOMENTUM_SCAN_STAGE1_BATCH: "120"
+          MOMENTUM_SCAN_STAGE2_BATCH: "100"
+          MOMENTUM_SCAN_STAGE2_PERIOD: "1y"
+          MOMENTUM_SCAN_SPY_PERIOD: "2y"
+          MOMENTUM_SCAN_SHARDS: "4"
+          MOMENTUM_SCAN_ARTIFACT_DIR: output
+          MOMENTUM_CACHE_KEEP_DAYS: "365"
+        run: |
+          mkdir -p output
+          bash scripts/run_momentum_scan.sh
+          MOM_JSON=$(find output -name 'momentum_rank_output.json' | sort | tail -n 1)
+          if [ -n "$MOM_JSON" ] && [ -f "$MOM_JSON" ]; then
+            echo "momentum_json=$MOM_JSON" >> "$GITHUB_OUTPUT"
+            echo "動量 JSON：$MOM_JSON"
+          else
+            echo "WARN: 掃描冇產出 momentum_rank_output.json，本次報告不帶股票區"
+          fi
 
       - name: Generate HTML + summary
         run: |
@@ -64,6 +124,8 @@ jobs:
           if [ "$M" = "weekly" ]; then FLAGS="--weekly"; fi
           if [ "$M" = "daily" ]; then FLAGS="--daily"; fi
           if [ "$M" = "both" ]; then FLAGS="--both"; fi
+          MOM="${{ steps.scan.outputs.momentum_json }}"
+          if [ -n "$MOM" ] && [ -f "$MOM" ]; then FLAGS="$FLAGS --momentum $MOM"; fi
           mkdir -p output
           python3 rotation-html/build_report.py $FLAGS \
             --summary-out output/rotation-summary.txt
@@ -93,7 +155,7 @@ jobs:
           <h1>美股板塊輪動報告</h1>
           <p><a href="rotation/latest-daily.html">最新每日簡報</a></p>
           <p><a href="rotation/latest-weekly.html">最新每週週報（過去 5 個交易日）</a></p>
-          <p><a href="rotation/latest-both.html">最新簡報＋週報合一（週六產出，tab 切換）</a></p>
+          <p><a href="rotation/latest-both.html">最新簡報＋週報合一（週六/週日產出，tab 切換）</a></p>
           EOF
 
       - name: Upload HTML artifact
@@ -106,36 +168,57 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+      - name: Upload momentum scan artifact
+        if: inputs.skip_momentum != 'yes'
+        uses: actions/upload-artifact@v4
         with:
-          path: site
+          name: momentum-rank-output-${{ github.run_id }}
+          path: |
+            output/final/momentum_rank_output.json
+            output/final/momentum_rank_report.md
+          retention-days: 14
+          if-no-files-found: warn
+
+      # ── 推成品到另一個 public 倉（喺嗰邊開 Pages；本 repo 唔開）─────────
+      - name: Push site to Pages repo
+        id: pages
+        env:
+          PAGES_REPO: ${{ vars.PAGES_REPO }}
+          DEPLOY_TOKEN: ${{ secrets.PAGES_DEPLOY_PAT }}
+          PAGES_BRANCH: main
+        run: |
+          if [ -z "$PAGES_REPO" ] || [ -z "$DEPLOY_TOKEN" ]; then
+            echo "⚠️ 未設置 vars.PAGES_REPO / secrets.PAGES_DEPLOY_PAT，跳過推送（HTML 已存 artifact）" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          REMOTE="https://x-access-token:${DEPLOY_TOKEN}@github.com/${PAGES_REPO}.git"
+          WORK=$(mktemp -d)/site-deploy
+          mkdir -p "$WORK"
+          git init -q "$WORK"
+          cp -R site/. "$WORK"/
+          git -C "$WORK" -c user.name="rotation-html-ci" -c user.email="github-actions@users.noreply.github.com" add -A
+          git -C "$WORK" -c user.name="rotation-html-ci" -c user.email="github-actions@users.noreply.github.com" \
+            commit -q -m "rotation ${{ steps.mode.outputs.mode }} ${{ steps.meta.outputs.report_date }}｜$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git -C "$WORK" push -f "$REMOTE" "HEAD:${PAGES_BRANCH}"
+          rm -rf "$(dirname "$WORK")"
+          OWNER_LC=$(echo "${PAGES_REPO%%/*}" | tr 'A-Z' 'a-z')
+          URL="https://${OWNER_LC}.github.io/${PAGES_REPO##*/}/"
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "已推送 site/ → ${PAGES_REPO}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Post summary to Discord（含 HTML 連結）
         if: env.DISCORD_WEBHOOK_URL != ''
         run: |
           MODE="${{ steps.mode.outputs.mode }}"
-          REPO="${{ github.event.repository.name }}"
-          OWNER="${{ github.repository_owner }}"
-          LINK="https://${OWNER}.github.io/${REPO}/rotation/latest-${MODE}.html"
-          printf '\n\n📊 完整互動版（K線+排名表）：%s\n' "$LINK" >> output/rotation-summary.txt
+          PAGES_URL="${{ steps.pages.outputs.url }}"
+          if [ -n "$PAGES_URL" ]; then
+            LINK="${PAGES_URL}rotation/latest-${MODE}.html"
+            printf '\n\n📊 完整互動版（K線+排名表）：%s\n' "$LINK" >> output/rotation-summary.txt
+          fi
           python3 scripts/post_to_discord.py --file output/rotation-summary.txt --mode embed
-          echo "已推送 Discord：$LINK" >> "$GITHUB_STEP_SUMMARY"
+          echo "已推送 Discord" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Note when webhook not configured
         if: env.DISCORD_WEBHOOK_URL == ''
         run: |
           echo "⚠️ 未設置 DISCORD_WEBHOOK_URL secret，本次未推送 Discord（HTML 照常生成）" >> "$GITHUB_STEP_SUMMARY"
-
-  deploy:
-    name: Deploy to GitHub Pages
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy
-        id: deployment
-        uses: actions/deploy-pages@v4
