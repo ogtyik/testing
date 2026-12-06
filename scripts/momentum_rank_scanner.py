@@ -208,10 +208,32 @@ def load_cached_bars(symbol: str) -> pd.DataFrame | None:
 
 
 def save_cached_bars(symbol: str, df: pd.DataFrame) -> None:
-    """儲存快取（覆蓋）"""
+    """儲存快取：與現有快取合併（按日期去重、保留較新列），唔覆蓋甩歷史數據。
+
+    舊版直接覆蓋：stage1（1mo，約20行）寫入後會洗甩 stage2（1y，250+行）嘅快取，
+    令下一次 run 要重新下載全年數據，好易觸發 Yahoo rate limit。
+    合併之後，stage1 嘅小更新只係「刷新」last_date，歷史數據保留。
+    """
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     cache_path = CACHE_DIR / f"{symbol}.parquet"
+    old = load_cached_bars(symbol)
+    if old is not None and not old.empty:
+        df = pd.concat([old, df], ignore_index=True)
+        df = df.drop_duplicates(subset=['Date'], keep='last').sort_values('Date').reset_index(drop=True)
+    df = trim_to_rolling_window(df)
     df.to_parquet(cache_path, index=False)
+
+
+def _last_trading_day(ref_date):
+    """最近交易日的近似值：週末退回週五（不計假日，寧鬆勿緊）。
+
+    舊版快取新鲜度用「>= 昨日」，週末／假日時最後交易日嘅快取永遠被判过期，
+    強制全量重下載（CI 的 both 模式正好喺週末行，風險疊加）。
+    """
+    d = ref_date
+    while d.weekday() >= 5:  # 5=週六 6=週日
+        d -= timedelta(days=1)
+    return d
 
 
 def trim_to_rolling_window(df: pd.DataFrame, days: int = CACHE_DAYS_KEEP) -> pd.DataFrame:
@@ -221,6 +243,85 @@ def trim_to_rolling_window(df: pd.DataFrame, days: int = CACHE_DAYS_KEEP) -> pd.
     df = df[df['DateOnly'] >= cutoff].copy()
     df = df.drop(columns=['DateOnly'])
     return df
+
+
+# ===== 降級數據源：Yahoo v8 chart API =====
+# yf.download 俾 Yahoo rate limit／封锁時（YFRateLimitError 等）逐檔降級用。
+# 同 build_report.py 同一條 chart API 源（帶瀏覽器 UA＋Referer），實測 CI runner 行得通。
+_PERIOD_UNIT_DAYS = {'d': 1, 'w': 7, 'mo': 30, 'y': 365}
+CHART_API_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+
+
+def _period_to_days(period: str) -> int:
+    """'1mo'→30、'1y'→365、'2y'→730、'max'→1825"""
+    p = (period or '1y').strip().lower()
+    if p == 'max':
+        return 365 * 5
+    digits = ''.join(ch for ch in p if ch.isdigit())
+    n = int(digits) if digits else 1
+    return n * _PERIOD_UNIT_DAYS.get(p[-1] if p else 'y', 30)
+
+
+def fetch_bars_chart_api(symbol: str, start_dt, stderr_path: str,
+                         phase: str = 'DOWNLOAD') -> pd.DataFrame | None:
+    """直接調 Yahoo v8 chart API 攞日 K（yf.download 失败時嘅逐檔降級）。"""
+    from urllib.parse import quote
+    end_ts = int(time.time())
+    start_ts = int(datetime.combine(start_dt, datetime.min.time(),
+                                    tzinfo=timezone.utc).timestamp())
+    url = (f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(symbol)}"
+           f"?period1={start_ts}&period2={end_ts}&interval=1d&events=div,splits")
+    for attempt in range(3):
+        try:
+            req = Request(url, headers={
+                "User-Agent": CHART_API_UA,
+                "Accept": "application/json, text/plain, */*",
+                "Referer": "https://finance.yahoo.com/",
+            })
+            with urlopen(req, timeout=30) as resp:
+                payload = json.loads(resp.read().decode('utf-8'))
+            chart = (payload or {}).get('chart') or {}
+            if chart.get('error'):
+                append_log(stderr_path, f"{phase}_FALLBACK_YAHOO_ERR {symbol}: {chart['error']}")
+                return None
+            result = (chart.get('result') or [{}])[0]
+            ts = result.get('timestamp') or []
+            quote_arr = (result.get('indicators') or {}).get('quote') or [{}]
+            if not ts or not quote_arr:
+                append_log(stderr_path, f"{phase}_FALLBACK_EMPTY {symbol}")
+                return None
+            q = quote_arr[0]
+            n = len(ts)
+            rows = []
+            for i, epoch in enumerate(ts):
+                close = (q.get('close') or [None] * n)[i]
+                if close is None:
+                    continue
+
+                def _fill(key, _i=i, _n=n, _q=q):
+                    v = (_q.get(key) or [None] * _n)[_i]
+                    return close if v is None else v
+
+                rows.append({
+                    'Date': pd.Timestamp(datetime.fromtimestamp(epoch, tz=timezone.utc)
+                                         .replace(tzinfo=None)).normalize(),
+                    'Open': float(_fill('open')),
+                    'High': float(_fill('high')),
+                    'Low': float(_fill('low')),
+                    'Close': float(close),
+                    'Volume': int((q.get('volume') or [0] * n)[i] or 0),
+                })
+            if not rows:
+                append_log(stderr_path, f"{phase}_FALLBACK_NOROWS {symbol}")
+                return None
+            df = pd.DataFrame(rows, columns=['Date', 'Open', 'High', 'Low', 'Close', 'Volume'])
+            append_log(stderr_path, f"{phase}_FALLBACK_OK {symbol} rows={len(df)}")
+            return df
+        except Exception as e:
+            append_log(stderr_path, f"{phase}_FALLBACK_RETRY {symbol} attempt={attempt + 1}: {e}")
+            time.sleep(1.5 * (attempt + 1) + random.uniform(0, 1))
+    return None
 
 
 def download_bars(symbols, period, stderr_path, batch=200, phase='DOWNLOAD'):
@@ -237,8 +338,12 @@ def download_bars(symbols, period, stderr_path, batch=200, phase='DOWNLOAD'):
     cutoff_dt = today_dt - timedelta(days=CACHE_DAYS_KEEP)
 
     # ----- 第一步：分類 -----
-    full_download_list = []   # 完全沒有快取 → 需要完整下載
+    full_download_list = []   # 完全沒有快取或行數不足 → 需要完整下載
     update_list = []          # 有快取但太舊 → 需要增量更新（帶入最後日期）
+
+    # 新鲜度基準＝最近交易日（週末退回週五）。舊版用「>= 昨日」，
+    # 週末／假日時連最新嘅快取都被判过期 → 全量重下載 → 易撞 rate limit。
+    fresh_ref = _last_trading_day(today_dt)
 
     for sym in symbols:
         cached_df = load_cached_bars(sym)
@@ -247,13 +352,15 @@ def download_bars(symbols, period, stderr_path, batch=200, phase='DOWNLOAD'):
         else:
             last_date = pd.to_datetime(cached_df['Date']).max().date()
             rows = len(cached_df)
-            # 如果最後日期 >= 昨天 且 資料筆數足夠 (>= MIN_LOOKBACK_DAYS)，直接使用快取
-            if last_date >= today_dt - timedelta(days=1) and rows >= MIN_LOOKBACK_DAYS:
+            if last_date >= fresh_ref and rows >= MIN_LOOKBACK_DAYS:
+                # 快取新鲜且行數足夠 → 直接使用
                 frames[sym] = cached_df
+            elif rows >= MIN_LOOKBACK_DAYS:
+                # 数据旧但行數足夠 → 增量更新（舊版呢啲全入 full_download，update_list 永遠係空）
+                update_list.append((sym, last_date))
             else:
-                # 資料太舊 或 筆數不足 → 需要完整重新下載（筆數不足無法增量更新）
-                if rows < MIN_LOOKBACK_DAYS:
-                    append_log(stderr_path, f"{phase}_CACHE_INSUFFICIENT_ROWS {sym}: rows={rows} < MIN_LOOKBACK_DAYS={MIN_LOOKBACK_DAYS}, will full re-download")
+                # 行數不足 → 無法增量更新，需要完整重新下載
+                append_log(stderr_path, f"{phase}_CACHE_INSUFFICIENT_ROWS {sym}: rows={rows} < MIN_LOOKBACK_DAYS={MIN_LOOKBACK_DAYS}, will full re-download")
                 full_download_list.append(sym)
 
     append_log(stderr_path,
@@ -314,6 +421,24 @@ def download_bars(symbols, period, stderr_path, batch=200, phase='DOWNLOAD'):
                 except Exception as e:
                     append_log(stderr_path, f"{phase}_FULL_PARSE_ERROR {sym}: {e}")
                     misses.add(sym)
+
+            # ----- yfinance 失敗/缺失 → chart API 逐檔降級 -----
+            fb_syms = [s for s in group if s in misses]
+            if fb_syms:
+                append_log(stderr_path, f"{phase}_FALLBACK_BATCH {group_idx}/{total_batches} symbols={len(fb_syms)}")
+                fb_start = today_dt - timedelta(days=_period_to_days(period))
+                for sym in fb_syms:
+                    time.sleep(0.2 + random.uniform(0.0, 0.3))
+                    df_fb = fetch_bars_chart_api(sym, fb_start, stderr_path, phase)
+                    if df_fb is None:
+                        continue
+                    try:
+                        df_fb = trim_to_rolling_window(df_fb)
+                        save_cached_bars(sym, df_fb)
+                        frames[sym] = df_fb
+                        misses.discard(sym)
+                    except Exception as e:
+                        append_log(stderr_path, f"{phase}_FALLBACK_SAVE_ERROR {sym}: {e}")
 
     # ----- 第三步：增量更新（有快取但資料太舊） -----
     if update_list:
@@ -409,6 +534,29 @@ def download_bars(symbols, period, stderr_path, batch=200, phase='DOWNLOAD'):
                         frames[sym] = old_df
                     else:
                         misses.add(sym)
+
+            # ----- yfinance 失敗/缺失 → chart API 逐檔降級（合併舊快取）-----
+            fb_syms = [s for s in group if s in misses]
+            if fb_syms:
+                append_log(stderr_path, f"{phase}_FALLBACK_BATCH {group_idx}/{total_batches} symbols={len(fb_syms)}")
+                for sym in fb_syms:
+                    time.sleep(0.2 + random.uniform(0.0, 0.3))
+                    df_fb = fetch_bars_chart_api(sym, start_dl, stderr_path, phase)
+                    if df_fb is None:
+                        continue
+                    try:
+                        old_df = load_cached_bars(sym)
+                        if old_df is not None:
+                            combined = pd.concat([old_df, df_fb], ignore_index=True)
+                            combined = combined.drop_duplicates(subset=['Date']).sort_values('Date')
+                        else:
+                            combined = df_fb
+                        combined = trim_to_rolling_window(combined)
+                        save_cached_bars(sym, combined)
+                        frames[sym] = combined
+                        misses.discard(sym)
+                    except Exception as e:
+                        append_log(stderr_path, f"{phase}_FALLBACK_SAVE_ERROR {sym}: {e}")
 
     # 回傳所有成功載入的資料（含快取和更新）
     return frames, misses
@@ -748,6 +896,12 @@ def load_monthly_excluded() -> set:
 
 
 def main():
+    # Windows 控制台預設 GBK，印 📊 等 emoji 會 UnicodeEncodeError；強制 UTF-8（CI 上係 no-op）
+    try:
+        sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+        sys.stderr.reconfigure(encoding='utf-8', errors='replace')
+    except Exception:
+        pass
     parser = argparse.ArgumentParser(description='U.S. Momentum Rank Scanner')
     parser.add_argument('--format', choices=['json', 'markdown', 'discord'], default='json')
     parser.add_argument('--max-symbols', type=int, default=0, help='Optional cap on universe size for smoke tests')

@@ -172,6 +172,14 @@ footer .warn{color:var(--txt-2)}
   </div>
 </section>
 
+<!-- ===== 本週總結（週報 view 先顯示，取代今日總結） ===== -->
+<section id="sec-weekly-sum" style="display:none">
+  <div class="sec-head"><h2>本週總結</h2><span class="note">過去 5 個交易日 · 相對 SPY 超額</span></div>
+  <div class="summary-card">
+    <div class="week-text" id="weekly-text">—</div>
+  </div>
+</section>
+
 <!-- ===== 大類資產 ===== -->
 <section id="sec-macro">
   <div class="sec-head"><h2>大類資產</h2><span class="note">資金態度風向球</span></div>
@@ -235,7 +243,6 @@ footer .warn{color:var(--txt-2)}
 <!-- ===== 週報區段（僅週報模式渲染） ===== -->
 <section id="sec-weekly" style="display:none">
   <div class="sec-head"><h2>本週輪動回顧</h2><span class="note">過去 5 個交易日</span></div>
-  <div class="week-text" id="weekly-text">—</div>
   <div class="grid-2">
     <div class="panel">
       <h3>5日相對報酬</h3>
@@ -316,9 +323,17 @@ $("h-mode").textContent = DATA.weekly_mode ? "週報 · 含本週回顧" : "每�
 document.title = `美股板塊輪動${DATA.weekly_mode?"週報":"簡報"} ${DATA.report_date}`;
 
 /* ============ 合一模式：簡報 / 週報 view tab ============ */
+function applyView(v){
+  const weekly = (v === "weekly");
+  $("sec-weekly").style.display = weekly ? "" : "none";
+  $("sec-summary").style.display = weekly ? "none" : "";
+  $("sec-weekly-sum").style.display = weekly ? "" : "none";
+  const h1 = document.querySelector(".title-block h1");
+  if (h1) h1.textContent = weekly ? "美股板塊輪動週報" : "美股板塊輪動簡報";
+  if (weekly) renderWeekly();
+}
 function setView(v){
-  $("sec-weekly").style.display = (v === "weekly") ? "" : "none";
-  if (v === "weekly") renderWeekly();
+  applyView(v);
   document.title = `美股板塊輪動${v === "weekly" ? "週報" : "簡報"} ${DATA.report_date}`;
   document.querySelectorAll("#view-tabs .tab").forEach(b =>
     b.classList.toggle("active", b.dataset.view === v));
@@ -506,7 +521,7 @@ function renderWeekly(){
   $("tbl-rankcmp").querySelectorAll("tr").forEach(tr =>
     tr.addEventListener("click", () => openKline(tr.dataset.sym)));
 }
-if (DATA.weekly_mode && !DATA.both_mode){ $("sec-weekly").style.display = ""; renderWeekly(); }
+if (DATA.weekly_mode && !DATA.both_mode){ applyView("weekly"); }
 
 /* ============ 動量股票排名 ============ */
 (function(){

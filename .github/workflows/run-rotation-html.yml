@@ -149,13 +149,20 @@ jobs:
           cp "${{ steps.meta.outputs.html_file }}" "site/rotation/rotation-${MODE}-${DATE}.html"
           cp "${{ steps.meta.outputs.html_file }}" "site/rotation/latest-${MODE}.html"
           cat > site/index.html <<'EOF'
-          <!doctype html><html lang="zh-Hant"><meta charset="utf-8">
+          <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
+          <meta http-equiv="refresh" content="0;url=rotation/latest-both.html">
           <title>美股板塊輪動報告</title>
           <style>body{font-family:serif;max-width:640px;margin:80px auto;line-height:2}a{color:#b8860b}</style>
-          <h1>美股板塊輪動報告</h1>
-          <p><a href="rotation/latest-daily.html">最新每日簡報</a></p>
-          <p><a href="rotation/latest-weekly.html">最新每週週報（過去 5 個交易日）</a></p>
-          <p><a href="rotation/latest-both.html">最新簡報＋週報合一（週六/週日產出，tab 切換）</a></p>
+          </head><body>
+          <p>正在開啟「簡報＋週報」合一版…… <a href="rotation/latest-both.html">點此繼續</a></p>
+          <p>其他版本：<a href="rotation/latest-daily.html">每日簡報</a> · <a href="rotation/latest-weekly.html">每週週報</a></p>
+          <script>
+            // 合一版未產出時（例如平日先跑）降級去最新簡報
+            fetch("rotation/latest-both.html",{method:"HEAD"})
+              .then(r=>location.replace(r.ok?"rotation/latest-both.html":"rotation/latest-daily.html"))
+              .catch(()=>location.replace("rotation/latest-daily.html"));
+          </script>
+          </body></html>
           EOF
 
       - name: Upload HTML artifact
