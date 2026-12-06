@@ -103,9 +103,13 @@ def main():
     # 「2 年前重挫、其後一直在低檔打底」的股票全部擋掉），其他掃描器照樣
     # 按自己的 period 切片（2y/10mo 等）不受影響，只是下載深一點。
     _pm = hc.PERIOD_MONTHS
+    _sc = cfg.get("scanners") or {}          # 2026-12-06（魔搭複核）：cfg 缺 scanners 區時不 KeyError
     _cands = [(float(_pm.get(str(period), 24.2)), str(period))]
     for name in enabled:
-        _p = str(cfg["scanners"].get(name, {}).get("period", mods[name].DEFAULT_PERIOD))
+        _p = str(_sc.get(name, {}).get("period", mods[name].DEFAULT_PERIOD))
+        if _p not in _pm:
+            print(f"[worker] 警告：掃描器 {name} 的 period '{_p}' 不在 PERIOD_MONTHS，"
+                  f"下載深度以 2y 計", flush=True)
         _cands.append((float(_pm.get(_p, 24.2)), _p))
     period = max(_cands)[1]
 

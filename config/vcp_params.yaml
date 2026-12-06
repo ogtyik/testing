@@ -193,10 +193,12 @@ vcp:
   #   排掉：PPLI C2 用 10-30 的 34.79（比 C1 低點 38.07 還低，腿從前一段下面長出來）、
   #         CASY C2 用 9-23 的 574.55（跨過 C1 整段、沿用更早更低的腿）。
   require_upleg_from_prev_contraction: true
-  # 規則 8（require_rising_contraction_highs）：收縮「之後到的位置」（該段 swing high）要逐段抬高。
-  #   深度遞減＋低點抬升仍允許 high 一路走低（那是收在下降趨勢裡），這種「後段比前段低」的結構
-  #   使用者明確不接受：SEIC 110.00 < 112.15、EXPE 301.21 < 340.83、CVE 33.79 < 34.10 一律擋掉。
-  require_rising_contraction_highs: true
+  # 規則 8（require_low_floor，2026-12-06 使用者調整）：每次收縮的底部不得低於前一次收縮的
+  #   底部（等高可）。舊版要求「swing high 逐段抬高」（SEIC/EXPE/CVE 那類 high 走低一律擋）——
+  #   與 highs_converging 收斂加分（+8）互斥：production 開著時加分恆不觸發（魔搭複核 M2）。
+  #   改後 high 可自由收斂下降（經典 VCP tightening），底部不得創新低；規則 6
+  #   （require_rising_contraction_lows，嚴格高於）比本規則強——關掉規則 6 時本規則仍是安全網。
+  require_low_floor: true
   # ---------- 第七輪新增（2026-12-02 使用者對 PPLI／CASY 的上漲段定義）----------
   # 規則 3c：回調段（收縮）不得跌破它所屬上漲腿的低點。回調是從該腿上盤高點往下算的一段，
   #   連腿的起點都跌破就不是回調、而是原結構被破壞（PPLI 的 C2 原本用 10-30 的 34.79 當腿低）。

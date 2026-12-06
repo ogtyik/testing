@@ -188,7 +188,14 @@ def _normalize_frame(df):
             pass  # 無日期欄位可用，保留（稍後 to_datetime 會變 1970，屬數據問題非管線問題）
     df = df.dropna(subset=[c for c in ("Open", "High", "Low", "Close") if c in df.columns])
     if "Volume" in df.columns:
-        df = df[df["Volume"].fillna(0) > 0]
+        # 2026-12-06（魔搭複核 infra#6）：只在「有量的列夠多」時才滤掉零量列；否則
+        # （Volume 全 NaN 之类的怪数据）保留列、NaN 补 0——整檔变 None 会被当成「无报价」
+        # 喂给 auto_blacklist，有误杀退市路径的风险。留着的怪数据会被流动性闸（ADV=0）挡掉。
+        v_ok = df[df["Volume"].fillna(0) > 0]
+        if len(v_ok) >= max(20, int(len(df) * 0.5)):
+            df = v_ok
+        else:
+            df = df.assign(Volume=df["Volume"].fillna(0))
     if df.empty:
         return None
     keep = [c for c in ("Open", "High", "Low", "Close", "AdjClose", "Adj Close", "Volume") if c in df.columns]
@@ -292,6 +299,8 @@ DEFAULT_CONFIG = {
         "pullback":      {"enabled": True, "pool": "universe_b", "period": "24mo", "adjust": None},
         "vcp":           {"enabled": True, "pool": "universe_a", "period": "10mo", "adjust": None},
         "head_shoulder": {"enabled": True, "pool": "universe_b", "period": "8mo", "adjust": None},
+        # 2026-12-06（魔搭複核 infra#8）：補 momentum——yaml 缺檔时的保底跟其他五引擎一致
+        "momentum":        {"enabled": True, "pool": "universe_a+universe_b", "period": "2y", "adjust": None},
         # 2026-12-05 第 6 引擎：底部橫盤（歷史低點 base）。yaml 缺檔时的保底；細節參數見
         # scanners/bottom_base.py 的模組常數（scan_config.yaml → bottom_base 段可覆蓋）。
         "bottom_base":   {"enabled": True, "pool": "universe_a+universe_b", "period": "5y", "adjust": None},
@@ -301,14 +310,23 @@ DEFAULT_CONFIG = {
 
 def load_config(path="config/scan_config.yaml") -> dict:
     cfg = json.loads(json.dumps(DEFAULT_CONFIG))
+    user = {}                      # 2026-12-06（魔搭複核 infra#2）：path 为空时 user 未初始化会 UnboundLocalError
     try:
         import yaml
         if path:
             user = yaml.safe_load(open(path, encoding="utf-8")) or {}
         for k, v in user.items():
-            if k == "scanners" and isinstance(v, dict):
-                for name, sub in v.items():
-                    cfg["scanners"].setdefault(name, {}).update(sub or {})
+            if isinstance(v, dict) and isinstance(cfg.get(k), dict):
+                # 2026-12-06（魔搭複核 infra#2）：top-level dict 一律深合併（原本只有 scanners
+                # 深合併、其他 top-level key 整体替换会丢预设子键）。yaml 语法错仍让 YAMLError
+                # 炸出来（fail loud 比静默用错预设安全）。
+                for name, sub in (v or {}).items():
+                    sub = sub or {}
+                    cur = cfg[k].get(name)
+                    if isinstance(cur, dict):
+                        cur.update(sub)
+                    else:
+                        cfg[k][name] = sub
             else:
                 cfg[k] = v
     except FileNotFoundError:

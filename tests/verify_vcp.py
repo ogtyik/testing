@@ -535,14 +535,12 @@ def check_structure(hit: dict, frame: pd.DataFrame, problems: list, sym: str, st
             if up.get('low_price') is not None and up['low_price'] + 1e-9 < cds[i - 1]['low_price']:
                 problems.append(f"{sym}: 收縮{i + 1} 的上漲腿低點 {up['low_price']} 低於收縮{i} 低點 "
                                 f"{cds[i - 1]['low_price']}（PPLI 那一類）")
-    if ru.get('require_rising_contraction_highs'):
+    # 規則 8（2026-12-06 調整）：底部不得低於前一段底部（等高可；high 可收斂下降——M2 修正）
+    if ru.get('require_low_floor'):
         for i in range(1, len(cds)):
-            if not (cds[i]['high_price'] > cds[i - 1]['high_price'] + 1e-9):
-                problems.append(f"{sym}: 收縮{i + 1} 的高點 {cds[i]['high_price']} 未高於收縮{i} 高點 "
-                                f"{cds[i - 1]['high_price']}（require_rising_contraction_highs 未生效）")
-            hr = cds[i].get('high_rise_pct')
-            if hr is None or hr <= 0:
-                problems.append(f"{sym}: 收縮{i + 1} high_rise_pct={hr} 未記為正值")
+            if cds[i]['low_price'] < cds[i - 1]['low_price'] - 1e-9:
+                problems.append(f"{sym}: 收縮{i + 1} 底部 {cds[i]['low_price']} 低於收縮{i} 底部 "
+                                f"{cds[i - 1]['low_price']}（require_low_floor 未生效）")
 
     # 1e) 第七輪（2026-12-02 使用者對 PPLI／CASY 的定義）：回調段不得跌破它所屬上漲腿的低點、
     #     形態不得跌破前期上漲段的低點（腿取最近那條已由 1d 覆蓋）。
@@ -762,7 +760,7 @@ def check_new_rule_units2(problems: list, stats: dict):
     """規則 3（前置上漲段）/ 規則 5（收縮後盤整區）/ 規則 4（不遞減整筆擋）的邊界斷言。"""
     R = dict(V.CONTRACTION_RULES)
     # 本組只測深度/分級語意；第五、六輪的結構規則（低點、高點逐段抬升）不是這裡的變因
-    R = {**R, 'rising_lows': False, 'rising_highs': False}
+    R = {**R, 'rising_lows': False, 'low_floor': False}
 
     # H1：上漲 30% 後回檔 → 該段收縮的前置上漲段成立
     #     bars: 0..2 下跌、2 是局部低點（100）、2→12 上漲到 130（局部高點）、12→15 回檔
@@ -884,7 +882,7 @@ def check_round3_units(problems: list, stats: dict):
     """形態年齡 / 前期上漲 / 深度帶（軟性）/ 口袋樞紐 的邊界斷言（人造 frame，不用真實資料）。"""
     R = dict(V.CONTRACTION_RULES)
     # 本組只測深度/分級語意；第五、六輪的結構規則（低點、高點逐段抬升）不是這裡的變因
-    R = {**R, 'rising_lows': False, 'rising_highs': False}
+    R = {**R, 'rising_lows': False, 'low_floor': False}
 
     # I1：_find_prior_advance —— 120 根窗內有一段 +40% 的上漲 → 過；純下跌 frame → 不過
     rows = []
@@ -985,7 +983,7 @@ def check_min_dd_by_index_units(problems: list, stats: dict):
     """
     R = dict(V.CONTRACTION_RULES)
     # 本組只測深度/分級語意；第五、六輪的結構規則（低點、高點逐段抬升）不是這裡的變因
-    R = {**R, 'rising_lows': False, 'rising_highs': False}
+    R = {**R, 'rising_lows': False, 'low_floor': False}
     floors = V._min_dd_floors(R, V.MAX_PULLBACKS)
     floors_lg = V._min_dd_floors(V.RULES_LEGACY, V.MAX_PULLBACKS)
     floors_off = V._min_dd_floors({**R, 'min_drawdown_by_index': []}, V.MAX_PULLBACKS)
@@ -1176,8 +1174,8 @@ def check_round5_rules(problems: list, stats: dict):
     prev_seg = {'high_idx': 5, 'low_idx': 12, 'high_price': 100.0, 'low_price': 89.5, 'drawdown': 0.113}
     for tag, cur_low in (('略低', 89.2), ('等高', 89.5)):
         cur = {'high_idx': 20, 'low_idx': 30, 'high_price': 98.0, 'low_price': cur_low, 'drawdown': 0.0898}
-        ok_on, why_on = V._contraction_pair_ok(prev_seg, cur, {**V.CONTRACTION_RULES, 'rising_lows': True, 'rising_highs': False})
-        ok_off, _ = V._contraction_pair_ok(prev_seg, cur, {**V.CONTRACTION_RULES, 'rising_lows': False, 'rising_highs': False})
+        ok_on, why_on = V._contraction_pair_ok(prev_seg, cur, {**V.CONTRACTION_RULES, 'rising_lows': True, 'low_floor': False})
+        ok_off, _ = V._contraction_pair_ok(prev_seg, cur, {**V.CONTRACTION_RULES, 'rising_lows': False, 'low_floor': False})
         stats[f'r5b_{tag}'] = (ok_on, why_on, ok_off)
         if ok_on or why_on != 'low_not_rising':
             problems.append(f"VCP5B: 低點{tag}（{prev_seg['low_price']}→{cur_low}）应被 rising_lows 擋掉，"
@@ -1186,7 +1184,7 @@ def check_round5_rules(problems: list, stats: dict):
             problems.append(f"VCP5B: 關掉 rising_lows 後這一对仍被擋（舊容忍 0.995 應放過 {cur_low}）")
     # 抬升的一對必須放行，且 detail 要記 low_rise_pct
     cur_up = {'high_idx': 20, 'low_idx': 30, 'high_price': 98.0, 'low_price': 92.0, 'drawdown': 0.0612}
-    ok_up, why_up = V._contraction_pair_ok(prev_seg, cur_up, {**V.CONTRACTION_RULES, 'rising_lows': True, 'rising_highs': False})
+    ok_up, why_up = V._contraction_pair_ok(prev_seg, cur_up, {**V.CONTRACTION_RULES, 'rising_lows': True, 'low_floor': False})
     stats['r5b_抬升'] = (ok_up, why_up)
     if not ok_up:
         problems.append(f"VCP5B: 低點抬升（89.5→92.0）被誤擋 reason={why_up!r}")
@@ -1198,18 +1196,28 @@ def check_round5_rules(problems: list, stats: dict):
                 problems.append(f"VCP5C: 預設命中卻有低點未抬升 {cds[i - 1]['low_price']} → {cds[i]['low_price']}")
             if not (cds[i].get('low_rise_pct') or 0) > 0:
                 problems.append(f"VCP5C: 第{i + 1}段 low_rise_pct 未記為正值 {cds[i].get('low_rise_pct')}")
-    # (c) 規則 8：收縮之後到的位置（swing high）也要逐段抬高
-    for tag, cur_high in (('略低', 97.5), ('等高', 98.0)):
-        cur2 = {'high_idx': 20, 'low_idx': 30, 'high_price': cur_high, 'low_price': 92.0, 'drawdown': 0.051}
-        ok_on, why_on = V._contraction_pair_ok(prev_seg, cur2, {**V.CONTRACTION_RULES, 'rising_highs': True})
-        ok_off, _ = V._contraction_pair_ok(prev_seg, cur2, {**V.CONTRACTION_RULES, 'rising_highs': False})
-        stats[f'r6_high_{tag}'] = (ok_on, why_on, ok_off)
-        if ok_on or why_on != 'high_not_rising':
-            problems.append(f"VCP6H: 高點{tag}（98.0→{cur_high}）应被 rising_highs 擋掉，實得 ok={ok_on} reason={why_on!r}")
+    # (c) 規則 8（low_floor，2026-12-06 調整）：底部不得低於前一段底部（等高可）；high 可收斂下降
+    for tag, cur_low, should_pass in (('略低', 89.2, False), ('等高', 89.5, True)):
+        cur2 = {'high_idx': 20, 'low_idx': 30, 'high_price': 98.0, 'low_price': cur_low, 'drawdown': 0.051}
+        ok_on, why_on = V._contraction_pair_ok(prev_seg, cur2, {**V.CONTRACTION_RULES, 'low_floor': True, 'rising_lows': False})
+        ok_off, _ = V._contraction_pair_ok(prev_seg, cur2, {**V.CONTRACTION_RULES, 'low_floor': False, 'rising_lows': False})
+        stats[f'r6_low_{tag}'] = (ok_on, why_on, ok_off)
+        if should_pass and not ok_on:
+            problems.append(f"VCP6H: 底部{tag}（89.5→{cur_low}）low_floor 应放行（不得低於＝等高可），"
+                            f"實得 ok={ok_on} reason={why_on!r}")
+        if not should_pass and (ok_on or why_on != 'low_below_prev'):
+            problems.append(f"VCP6H: 底部{tag}（89.5→{cur_low}）应被 low_floor 擋掉，實得 ok={ok_on} reason={why_on!r}")
         if not ok_off:
-            problems.append(f"VCP6H: 關掉 rising_highs 後這一对仍被擋（{cur_high}）")
+            problems.append(f"VCP6H: 關掉 low_floor 後這一对仍被擋（{cur_low}）")
+    # M2 修正核心：high 下降＋low 抬升在預設規則下必須放行（收斂加分可觸發的結構）
+    cur_dn = {'high_idx': 20, 'low_idx': 30, 'high_price': 97.5, 'low_price': 92.0, 'drawdown': 0.051}
+    ok_dn, why_dn = V._contraction_pair_ok(prev_seg, cur_dn, dict(V.CONTRACTION_RULES))
+    stats['r6_low_下降high'] = (ok_dn, why_dn)
+    if not ok_dn:
+        problems.append(f"VCP6H: high 下降（100.0→97.5）＋low 抬升（89.5→92.0）預設規則應放行（M2 修正），"
+                        f"實得 ok={ok_dn} reason={why_dn!r}")
     # 預設 config 必須把四條都打开；legacy 必須都關（不然逐欄 fidelity 會變）
-    for k in ('rising_lows', 'fib618_held', 'rising_highs', 'upleg_from_prev',
+    for k in ('rising_lows', 'fib618_held', 'low_floor', 'upleg_from_prev',
               'holds_upleg_low', 'upleg_nearest', 'pattern_above_prior_advance', 'prior_advance_nearest'):
         if not V.CONTRACTION_RULES.get(k):
             problems.append(f"VCP5: config 預設 {k} 未打開")

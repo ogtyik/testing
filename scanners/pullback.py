@@ -302,7 +302,22 @@ def find_base(d: pd.DataFrame, i: int, atr: float, rules: dict | None = None,
             bidx = None
             for k in range(lj + 1, i + 1):
                 bp = min(float(lows[k]), float(closes[k]))
-                mag = (zl - bp) / zl
+                # 2026-12-06（魔搭複核 pullback BLOCKER，本地实证后修正；使用者確認要真鏡像）：
+                # 做空鏡像幀 zl<0，原本 (zl-bp)/zl 会让「真实突破双顶」的 bar（鏡像 bp<zl）
+                # 算出负 mag 被跳过、反而选中「真实价格回踩到双顶下方 0.5–3%」的 bar
+                # （实证：DOV 2026-10-07 真实High 190.42 < 双顶 194.81 被选中）——做空侧的
+                # 「假突破」元素等于没验。production 改用 abs(zl)：真实帧 zl>0 行为完全不变；
+                # 鏡像幀选中的才是「真实 High 高出双顶 0.5–3%」的真假突破 bar（DOV 实证：
+                # 10-16 起真实High 196.5–199.6 > 双顶）。修后做空＝真「假突破顶部→翻回」
+                # 鏡像（破底翻回調買的鏡像）。
+                # ⚠ 上游 retest_scan.py:391 同錯（mirror_bars 鏡像幀法＋同一公式；上游另檔
+                #   us_pattern_scan.py:1411 的原生做空 (break_price-zone_high)/zone_high 才是
+                #   符號正確——上游自己內部不一致，本 port 移植自 retest_scan.py）。故
+                #   legacy 模式（cfg['legacy']=True，僅 tests/verify_pullback.py 用）保留原
+                #   公式維持與上游逐欄 parity；production（非 legacy）用修正公式。
+                # 同 file line ~748 zone_hold 早已用 abs(zl)，此處是漏改的那一处。
+                _zl_den = zl if (cfg or {}).get('legacy') else abs(zl)
+                mag = (zl - bp) / _zl_den
                 if BREAK_MIN_PCT <= mag <= BREAK_MAX_PCT:
                     bidx = k
                     break

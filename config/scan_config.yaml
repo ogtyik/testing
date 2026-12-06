@@ -346,7 +346,7 @@ scanners:
     core_quality_tol: 1.25        # 【未】候選窗品質優先：core ≤ 最小 core×1.25 裡取最長（防 V 形窗搶選；2026-12-06）
     max_slope_ratio: 0.5          # 【課】|回歸斜率|×根數/區間高度 ≤0.5（防單邊趨勢誤判為橫盤）
     max_drift_ratio: 0.45         # 【未】|末收−首收|/區間高度 ≤0.45（防單邊漂移）
-    min_touches_each: 2           # 【未】上/下緣（箱體包絡＝收盤 P95／P5，±0.75×ATR14）各至少被收盤碰 2 次（真「盤整」；2026-12-06 起改用箱體包絡，事件日當天即可判定）
+    min_touches_each: 2           # （2026-12-06 起僅記錄、不設關：箱體 P95／P5 ±0.75×ATR 的觸碰計數對 n≥63 數學上必過＝空關；「真盤整」由 range／slope／drift／core 四關負責，含跌長窗由 core_quality_tol 品質優先揀選擋掉）
     zone_end_grace: 15            # 【未】橫盤區允許在最後 N 根之前結束（突破後的 K 線不屬於盤整區）
     breakout_recency_bars: 5      # 【課】信號③「剛突破」＝最後 N 根內首次收盤越過區間上緣
     breakout_buffer_atr: 0.5      # 【未】③越線緩衝：收盤 > 箱體 P95 + 0.5×ATR 才算越線（防 V 窗假 streak；2026-12-06）

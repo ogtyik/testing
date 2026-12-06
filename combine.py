@@ -404,6 +404,10 @@ def main():
     # web 靜態檔複製到 site/（保留已生成的 data/）
     if args.web_dir and os.path.isdir(args.web_dir):
         for entry in os.listdir(args.web_dir):
+            if entry == "data":
+                # 2026-12-06（魔搭複核 infra#3）：site/data 是本次產出；web/ 將來即使出現
+                # data/ 目錄也不許 rmtree 它（原本對同名目錄無條件 rmtree＋copytree）
+                continue
             src = os.path.join(args.web_dir, entry)
             dst = os.path.join(args.out_dir, entry)
             if os.path.isdir(src):

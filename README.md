@@ -225,7 +225,7 @@ CI：`scripts/run_all.sh` 的 `SCANNERS` 預設已含 `momentum`（可用 `HERME
 - **規則 3b `require_upleg_from_prev_contraction: true`**：第 n 段收縮的「上漲腿」必須是**前一段收縮之後重新長出來的腿**——腿低那根不得早於前一段收縮低點那根（同一根可以，前一段低點常常就是這條腿的起點），且腿低價格不得低於前一段收縮的低點。
   - PPLI：C2 之前用的是 10-30 的 34.79，比 C1 低點 38.07 **還低**（腿從前一段下面長出來）→ 擋。
   - CASY：C2 之前用 9-23 的 574.55，跨過 C1 整段、沿用更早更低的腿；修正後會選 11-02(652.99)→11-16(722.96) 這條當下腿 → 原來的錯腿擋掉。
-- **規則 8 `require_rising_contraction_highs: true`**：收縮「之後到的位置」（該段 swing high）要逐段抬高。SEIC 110.00 < 112.15、EXPE 301.21 < 340.83、CVE 33.79 < 34.10 → 全部擋。每段記 `contractions_dated[i].high_rise_pct`。
+- **規則 8 `require_low_floor: true`**（2026-12-06 使用者調整）：每次收縮的**底部不得低於前一次收縮的底部**（等高可）。舊版 `require_rising_contraction_highs`（swing high 逐段抬高，SEIC/EXPE/CVE 那類 high 走低一律擋）與 `highs_converging` 收斂加分（+8）互斥——production 開著時加分恆不觸發（魔搭複核 M2）。改後 high 可自由收斂下降（經典 VCP tightening：高點下降＋低點抬高），底部不得創新低；規則 6（`require_rising_contraction_lows`，嚴格高於）比本規則強，關掉規則 6 時本規則仍是安全網。每段仍記 `contractions_dated[i].high_rise_pct`（資訊欄）。
 - 影響（664 檔快取、只跑 VCP）：新規則全關 13 → 第五輪 6 → **這一輪 3**（剩 ADPT／DSGX／PCTY）；你點名的五檔 **全部離榜**。
 
 ### 回調信號日：第一次到位就要出信號（你問的 CRUS）

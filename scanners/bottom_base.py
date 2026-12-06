@@ -114,12 +114,11 @@ def _structure_ok(s: int, e: int, highs, lows, closes, atr_last: float, cfg: dic
     p10, p90 = np.percentile(seg, [10, 90])
     core_pct = float((p90 - p10) / p10 * 100.0) if p10 > 0 else 999.0
     core_max_pct = float(cfg.get("core_max_pct", CORE_MAX_PCT))
-    # ④ 上下緣觸碰次數【未】（2026-12-06 修正：改用「箱體包絡」＝窗內收盤 P95／P5。
-    #    舊版用 High/Low 包絡：包絡上緣常是單根突刺影線，且容差 0.75×ATR14 把事件日
-    #    大 K 線自己算進去——事件當天（突破／破底翻日）容差剛好差一點蓋不住真正貼邊的
-    #    收盤 → 觸碰數不足 → 整窗被判不合格，事件日掃不到、隔天 ATR 升格才通過
-    #    （實證：TFX 2026-11-4 差 0.05、SIRI 2026-02-04 差 0.18）。箱體分位不受單根
-    #    影線與事件 K 線擾動，事件當天即可判定。）
+    # ④ 上下緣觸碰次數（2026-12-06：僅記錄、不設關）。箱體包絡（收盤 P95／P5 ± 0.75×ATR）
+    #    對 n≥63 的窗數學上必過——P95 定義本身就保證 ~5% 收盤 ≥P95（63 根≈3 條），加 tol
+    #    只会更多 → 「碰 2 次」恒成立，是空關（魔搭複核 BB-1，本地復核確認）。真正負責
+    #    「真盤整」的是 range／slope／drift／core 四關；舊包絡版觸碰關的保護（擋掉 SIRI
+    #    208 根含跌窗之類）已由 _find_zone 的「品質優先揀選」接手。保留計算僅供诊断。
     tol = TOUCH_ATR_MULT * atr_last
     p95, p05 = np.percentile(seg, [95.0, 5.0])
     upper_touch = int(np.sum(seg >= p95 - tol))
@@ -130,7 +129,6 @@ def _structure_ok(s: int, e: int, highs, lows, closes, atr_last: float, cfg: dic
     # 「品質優先揀選」做）。
     cm = np.maximum.accumulate(seg)
     max_dd = float(((cm - seg) / cm).max()) if len(seg) else 0.0
-    min_touch = int(cfg.get("min_touches_each", MIN_TOUCHES_EACH))
     info = {"range_pct": round(range_pct, 2), "slope_ratio": round(slope_ratio, 3),
             "drift_ratio": round(drift_ratio, 3), "core_pct": round(core_pct, 2),
             "upper_touch": upper_touch, "lower_touch": lower_touch,
@@ -141,8 +139,6 @@ def _structure_ok(s: int, e: int, highs, lows, closes, atr_last: float, cfg: dic
     if drift_ratio > max_drift_ratio:
         return False, info
     if core_pct > core_max_pct:
-        return False, info
-    if upper_touch < min_touch or lower_touch < min_touch:
         return False, info
     return True, info
 
@@ -158,7 +154,7 @@ def _find_zone(highs, lows, closes, atr_last: float, cfg: dict, e_lo: int, e_hi:
     min_bars = max(int(cfg.get("min_base_bars", MIN_BASE_BARS)), int(round(min_months * MONTH_BARS)))
     max_range_pct = float(cfg.get("max_range_pct", MAX_RANGE_PCT))
     max_window = min(int(cfg.get("max_window_bars", MAX_WINDOW_BARS)), n)
-    shrink_cap = int(cfg.get("shrink_cap", 260))     # 【未】縮窗重試上限（效能保險絲）
+    shrink_cap = int(cfg.get("shrink_cap", 400))     # 【未】縮窗重試上限（效能保險絲；2026-12-06 260→400：5y 資料下長包絡窗縮不够會漏掉短而緊的合格窗）
 
     cands = []   # 每個 e 收集「最長合格窗」＋「最緊合格窗」（2026-12-06：只收最長窗時，
                  # 近端緊箱體永遠進不了候選池——TFX 2026-11-4 實證：9–11 月箱體僅 ~45 根
@@ -209,7 +205,12 @@ def _find_zone(highs, lows, closes, atr_last: float, cfg: dict, e_lo: int, e_hi:
     if not cands:
         return None
     min_core = min(c[3]["core_pct"] for c in cands)
-    tol_core = min_core * float(cfg.get("core_quality_tol", CORE_QUALITY_TOL))
+    # 2026-12-06（魔搭複核 BB-2）：tol 鉗制 ≥1.0——否則 min_core×tol < min_core，
+    # elig 會空 → max([]) 拋 ValueError（worker 只能記錯誤跳過整檔）。
+    # 取捨（已知、接受）：min_core 可能來自某段極緊的短窗，使「更長但 core 差 >25%」
+    # 的真長底部被排除、底部時長被低報——替代方案（最長窗優先）會放回 V 窗搶選問題，
+    # 兩害相權取「紧緻優先」；真長且整段都緊的底部仍因「裡最長」勝出。
+    tol_core = min_core * max(1.0, float(cfg.get("core_quality_tol", CORE_QUALITY_TOL)))
     elig = [c for c in cands if c[3]["core_pct"] <= tol_core]
     return max(elig, key=lambda c: (c[0], c[1]))
 
@@ -246,9 +247,13 @@ def _find_base(highs, lows, closes, atr_last: float, cfg: dict):
 # ============================================================
 
 def _find_false_breakouts(s: int, e: int, highs, lows, closes, idx, reclaim_bars: int):
-    """盤整窗內「跌破截至當時的前低 → reclaim_bars 根內收盤收復」的事件序列。
+    """「跌破截至當時的前低 → reclaim_bars 根內收盤收復」的事件序列。
 
     緩跌股一直创新低但收不回來 → 不成事件【未】。回傳 list（依時間序）。
+    2026-12-06（魔搭複核 BB-3）：呼叫端傳 e＝最後一根 K（n-1）而非窗尾——窗尾之後
+    （zone_end_grace 尾巴）跌破箱體前低、收復日恰好是最後一根的事件，舊版掃描截在窗內 e
+    會整類漏掉 → 信號①「破底翻當日」永遠等不到收復日＝最後一根。run_low 自窗內起算，
+    窗尾外的跌破相対箱體前低判定，語意一致。
     """
     events = []
     run_low = float(lows[s])
@@ -315,7 +320,7 @@ def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict | None = None) -> list:
     range_pos = (price - hist_low) / (hist_high - hist_low)
     low_pos_max = float(cfg.get("low_position_max", LOW_POSITION_MAX))
     if range_pos > low_pos_max + 1e-9:
-        return []                                  # 現價在半山腰（2 年區間中上部）
+        return []                                  # 現價在半山腰（5 年區間中上部）
 
     # ---- 橫盤區（最長合格窗）----
     base = _find_base(highs, lows, closes, atr_last, cfg)
@@ -326,7 +331,8 @@ def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict | None = None) -> list:
 
     # ---- 四種信號狀態判定（優先序 ①>③>②>④）【課】----
     reclaim_bars = int(cfg.get("false_breakout_reclaim_bars", RECLAIM_BARS))
-    fb_base = _find_false_breakouts(base["s"], base["e"], highs, lows, closes, idx, reclaim_bars)
+    # 2026-12-06（BB-3）：掃到最後一根 K（含 grace 尾巴），收復日＝當天的事件才可能被①收到
+    fb_base = _find_false_breakouts(base["s"], n - 1, highs, lows, closes, idx, reclaim_bars)
     recency = int(cfg.get("breakout_recency_bars", BREAKOUT_RECENCY_BARS))
     prev20 = float(closes[-1 - PRICE_LAG_BARS]) if n > PRICE_LAG_BARS else None
 
@@ -370,6 +376,9 @@ def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict | None = None) -> list:
         zone_hi_b = b_hi
         if price > zone_mid_b + 1e-9 and prev20 is not None and price >= prev20:
             # ② 站上中軸（箱體中點）且 ≥20 天前股價（含突破超過 recency 根仍站穩者——③只收「剛」突破）
+            # 注（2026-12-06 魔搭複核 BB-4，維持原樣）：「站上箱頂但 20 日下跌」與「收盤落在
+            # (P95, P95+緩衝帶] 且 <prev20」兩條窄縫不進榜——【課】口徑明文要求「價格高於或等於
+            # 20 天前的價格」，這是刻意門檻不是漏網。
             state = "中軸突破"
             signal_date = _dstr(idx, n - 1)
         else:
@@ -408,6 +417,7 @@ def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict | None = None) -> list:
     score = round(min(100.0, sc_duration + sc_depth + sc_tight + sc_pos + sc_fb + sc_state + sc_vol), 1)
 
     # ---- 水位／圖上標記 ----
+    _yrs = max(1, round(n / 250))   # 標簽用「幾年年線」：照實際切片根數算（5y≈1250根），不寫死
     stop = round(zone_lo - float(cfg.get("stop_atr_mult", STOP_ATR_MULT)) * atr_last, 4)
     target = round(zone_hi + height, 4)                       # 量度漲幅＝區間高度
     target_ext = round(zone_hi + height * float(cfg.get("target_ext", TARGET_EXT)), 4)
@@ -429,10 +439,10 @@ def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict | None = None) -> list:
         {"type": "hline", "role": "support", "p": zone_lo, "d1": zone["start_date"], "d2": None,
          "label": f"區間下緣（支撐）{zone_lo:.2f}", "color": "support", "dash": False},
         {"type": "point", "role": "hist_high", "d": _dstr(idx, hist_hi_pos), "p": round(hist_high, 4),
-         "label": f"2年高點 {hist_high:.2f}（最大跌幅 −{drop_from_high_pct:.1f}%）",
+         "label": f"{_yrs}年高點 {hist_high:.2f}（最大跌幅 −{drop_from_high_pct:.1f}%）",
          "shape": "dot", "color": "note"},
         {"type": "point", "role": "hist_low", "d": _dstr(idx, hist_lo_pos), "p": round(hist_low, 4),
-         "label": f"2年低點 {hist_low:.2f}", "shape": "dot", "color": "note"},
+         "label": f"{_yrs}年低點 {hist_low:.2f}", "shape": "dot", "color": "note"},
     ]
     for ev in fb_events:
         marks.append({"type": "point", "role": "false_breakout", "d": ev["break_date"],
@@ -460,11 +470,11 @@ def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict | None = None) -> list:
         "hist_high": {"price": round(hist_high, 4), "date": _dstr(idx, hist_hi_pos)},
         "hist_low": {"price": round(hist_low, 4), "date": _dstr(idx, hist_lo_pos)},
         "drop_from_high_pct": round(drop_from_high_pct, 1),
-        "range_pos_in_2y": round(range_pos, 3),
+        "range_pos_in_period": round(range_pos, 3),   # 現價在整個資料切片（目前 5y）區間的位置；旧名 range_pos_in_2y 已除名（2026-12-06）
         "false_breakouts": fb_events,
         "false_breakout_bonus": bool(fb_events),
         "vol_ratio_recent_vs_prior": vol_ratio,
-        "price": round(price, 4), "price_20d_ago": round(prev20, 4) if prev20 else None,
+        "price": round(price, 4), "price_20d_ago": round(prev20, 4) if prev20 is not None else None,
         "atr14": round(atr_last, 4),
         "score_parts": {"duration": round(sc_duration, 1), "depth": round(sc_depth, 1),
                         "tightness": round(sc_tight, 1), "low_position": round(sc_pos, 1),

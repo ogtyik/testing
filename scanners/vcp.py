@@ -66,11 +66,27 @@ CONFIG = load_config()
 # 動態參數（環境變量優先）—— 原行 54–188，逐行照抄
 # ============================================================
 def get_env_float(key: str, default: float) -> float:
-    return float(os.environ.get(key, default))
+    # 2026-12-06（魔搭複核 vcp M8）：環境變数脏值（HERMES_VCP_XXX=abc）過去會在 import 期
+    # 擲 ValueError 炸掉整個掃描器模組（worker 全部股票跳過）；改成逐鍵降級＋警告。
+    raw = os.environ.get(key)
+    if raw is None:
+        return default
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        print(f"[vcp] 警告：環境變數 {key}={raw!r} 不是合法浮點，降級用預設 {default}", flush=True)
+        return default
 
 
 def get_env_int(key: str, default: int) -> int:
-    return int(os.environ.get(key, default))
+    raw = os.environ.get(key)
+    if raw is None:
+        return default
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        print(f"[vcp] 警告：環境變數 {key}={raw!r} 不是合法整數，降級用預設 {default}", flush=True)
+        return default
 
 
 def get_env_float_list(key: str, default) -> list:
@@ -220,8 +236,12 @@ UPLEG_FIB618_BELOW_MODE = str(_vcp.get("upleg_fib618_below_mode", "streak")).str
 # 規則 3b：第 n 段的上漲腿起點不得早於第 n-1 段收縮低點那根，且腿低不得低於該低點
 #   （腿必須是「前一段收縮之後重新長出來的腿」，不能沿用更早、位置更低的腿）
 REQUIRE_UPLEG_FROM_PREV_CONTRACTION = str(_vcp.get("require_upleg_from_prev_contraction", True)).lower() not in ("false", "0", "no")
-# 規則 8：收縮「之後到的位置」（該段 swing high）要逐段抬高，不接受 high 一路走低的下跌／震盪結構
-REQUIRE_RISING_CONTRACTION_HIGHS = str(_vcp.get("require_rising_contraction_highs", True)).lower() not in ("false", "0", "no")
+# 規則 8（2026-12-06 使用者調整）：每次收縮的底部不得低於前一次收縮的底部（low_floor，等高可）。
+#   舊版要求「swing high 逐段抬高」——與 highs_converging 收斂加分（+8，高點逐段下降）互斥：
+#   production 規則 8 開著時加分恆不觸發（魔搭複核 M2）。改後 high 可自由收斂（經典 VCP
+#    tightening：高點下降＋低點抬高），底部不得低於前段。規則 6（rising_lows，嚴格高於）
+#   比本規則強——規則 6 開著時本規則自動被涵蓋，關掉規則 6 時本規則仍是底部安全網。
+REQUIRE_LOW_FLOOR = str(_vcp.get("require_low_floor", True)).lower() not in ("false", "0", "no")
 
 # ---- 第三輪（JLAW 03-patterns 明文數字落地）----
 # ①形態年齡：【課】03-patterns.md:43（5–15 週）→ pattern_min_bars/pattern_max_bars
@@ -338,7 +358,7 @@ CONTRACTION_RULES = {
     "fib618_below_mode": UPLEG_FIB618_BELOW_MODE,
     # ---- 第六輪（2026-12-02 回饋）：上升腿必須接在前一段收縮之後；收縮後的位置逐段抬高 ----
     "upleg_from_prev": REQUIRE_UPLEG_FROM_PREV_CONTRACTION,
-    "rising_highs": REQUIRE_RISING_CONTRACTION_HIGHS,
+    "low_floor": REQUIRE_LOW_FLOOR,
     # ---- 第三輪：把原先寫死在模組常數裡的放寬值也放進 rules，方便逐條開關做敏感度 ----
     "min_drawdown": MIN_DRAWDOWN, "max_drawdown": MAX_DRAWDOWN,
     # 第四輪：回撤下限依段序分級（空列表 = 不分級，全部段用 min_drawdown）
@@ -398,7 +418,7 @@ RULES_LEGACY = {
     "final_base_min_bars": FINAL_BASE_MIN_BARS,
     "final_base_max_bars": FINAL_BASE_MAX_BARS,
     "rising_lows": False, "fib618_held": False,
-    "upleg_from_prev": False, "rising_highs": False,
+    "upleg_from_prev": False, "low_floor": False,
     "holds_upleg_low": False, "upleg_nearest": False,
     "prior_advance_fresh_bars": 0, "prior_advance_max_above_pct": 999.0,
     "prior_advance_nearest": False,
@@ -1060,11 +1080,13 @@ def _contraction_pair_ok(prev: dict, cur: dict, rules: dict, symbol: str = '', s
         if not ok:
             return False, reason
 
-    # ---- 規則 8（rising_highs）：收縮「之後到的位置」（該段 swing high）也要逐段抬高 ----
-    if rules.get('rising_highs') and cur['high_price'] <= prev['high_price'] + 1e-9:
+    # ---- 規則 8（low_floor）：每次收縮的底部不得低於前一次收縮的底部（等高可）。
+    #      2026-12-06 使用者調整：舊版「swing high 逐段抬高」與收斂加分互斥（M2），
+    #      改底部地板規則——high 可收斂下降（經典 VCP），low 不得創新低。----
+    if rules.get('low_floor') and cur['low_price'] < prev['low_price'] - 1e-9:
         if stderr_path:
-            append_log(stderr_path, f"DEBUG_VCP {symbol}: contraction fail high_not_rising (prev_high={prev['high_price']:.2f}, cur_high={cur['high_price']:.2f})")
-        return False, 'high_not_rising'
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: contraction fail low_below_prev (prev_low={prev['low_price']:.2f}, cur_low={cur['low_price']:.2f})")
+        return False, 'low_below_prev'
 
     # ---- 規則 6（rising_lows）：收縮後的位置要一層比一層高（嚴格高於前段低點）----
     if rules.get('rising_lows') and cur['low_price'] <= prev['low_price'] + 1e-9:
@@ -1686,7 +1708,7 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
             'upleg_fib618_below_mode': str(rules.get('fib618_below_mode', UPLEG_FIB618_BELOW_MODE)),
             # ---- 第六輪（2026-12-02 回饋）----
             'require_upleg_from_prev_contraction': bool(rules.get('upleg_from_prev')),
-            'require_rising_contraction_highs': bool(rules.get('rising_highs')),
+            'require_low_floor': bool(rules.get('low_floor')),
             'require_strict_decreasing': bool(rules.get('strict_decreasing')),
             'require_final_base': bool(rules.get('final_base')),
             'final_base_max_pct': float(rules.get('final_base_max_pct', FINAL_BASE_MAX_PCT)),
@@ -2396,7 +2418,10 @@ def mirror_bars(d: pd.DataFrame) -> pd.DataFrame:
 
 def _unmirror_leg(leg: dict) -> dict:
     """上腿／前期上漲段：鏡像幀的「低點」是真實幀的「高點」，日期與價格都要對調＋取負；
-    gain_pct 取負（鏡像幀的「前期上漲」＝真實幀的前期下跌）。"""
+    gain_pct 取負（鏡像幀的「前期上漲」＝真實幀的前期下跌）。
+    已知鍵清單（2026-12-06 魔搭複核 Q-4）：low_date/high_date/low_price/high_price/
+    gain_pct/gain_atr/bars——upleg 只有這些鍵；若日后 leg 結構新增其他 *_price/*_date
+    鍵，記得一併處理，否則會静默遺漏。"""
     l = dict(leg)
     if l.get('low_date') and l.get('high_date'):
         l['low_date'], l['high_date'] = l['high_date'], l['low_date']
@@ -2423,7 +2448,16 @@ def _unmirror_fib(f: dict) -> dict:
 def _unmirror_vcp_row(row: dict) -> dict:
     """把鏡像幀結果還原成真實（未翻轉）價格口徑，並標記做空。
     日期是位置量（鏡像幀上不變），只處理價格；比率量（score、depth、
-    distance_to_pivot_pct、量比）與方向無關，原樣保留。"""
+    distance_to_pivot_pct、量比）與方向無關，原樣保留。
+
+    cup／handle 鍵的命名說明（2026-12-06 魔搭複核 VM-1，本地復核：功能正確、命名是鏡像語意）：
+    cup_high／low_price 與 handle_low／high_price 只取負、不與對偶鍵對調。原因：還原後
+    （日期, 價格）仍指向同一個真實事件——鏡像幀的 cup_low_date 就是真實 cup 高點的日期、
+    取負後的 cup_low_price 就是真實 cup 高點價 → 圖上「做空鏡像杯身」路徑的中點（標籤即
+    「頂部」）、柄點、fib 錨點全部自洽。若對調成真實幀語意，需要 cup_high_date——偵測列
+    根本沒存這個日期——反而把（日期, 價格）配對拆散。_levels_of 沒有把 cup／handle 暴露
+    成具名水位（只 pivot／fib618／last_contraction_low／tight_range，皆已正確還原），
+    故無顯示混淆；detail 原始欄位沿用鏡像語意，閱讀時留意。"""
     r = dict(row)
     for k in MIRROR_PRICE_KEYS:
         v = r.get(k)
@@ -2512,7 +2546,12 @@ def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict | None = None,
         except Exception:
             row2 = None
         if row2 and _quality_ok(row2):
-            hits.append(_to_hit(symbol, _unmirror_vcp_row(row2), direction=SHORT_DIRECTION))
+            # 2026-12-06（魔搭複核 NIT）：還原／hit 轉換也包獨立 try——它炸了不能連坐
+            # 已落地的做多 hit（worker 只能記錯誤跳過整檔，做多訊號會陪葬）。
+            try:
+                hits.append(_to_hit(symbol, _unmirror_vcp_row(row2), direction=SHORT_DIRECTION))
+            except Exception:
+                pass
     for h in hits:
         h.setdefault('symbol', symbol)
     return hits

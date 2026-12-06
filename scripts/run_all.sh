@@ -31,6 +31,21 @@ for f in "$SH"/symbols_*.txt; do
 done
 wait
 
+# 2026-12-06（魔搭複核 infra#1）：worker 退出碼過去沒人收——shard 崩了會靜默縮小股票池、
+# CI 仍綠。逐 shard 檢查 JSON 產出，缺檔就 fail（stderr log 指路）。
+missing=0
+for f in "$SH"/symbols_*.txt; do
+  n=$(basename "$f" .txt); n=${n#symbols_}
+  if [ ! -s "$SH/worker_$n.json" ]; then
+    echo "::error::worker_$n.json 缺失或空 — shard $n 失敗（詳見 $OUT/worker_${n}_stderr.log）"
+    missing=$((missing+1))
+  fi
+done
+if [ "$missing" -gt 0 ]; then
+  echo "::error::$missing 個 shard 沒有產出 — 結果不完整，CI fail（重跑即可；worker 對單股下載失敗自有 graceful 路徑，會走到這裡的是 worker 層崩潰）"
+  exit 1
+fi
+
 for f in "$OUT"/worker_*_stderr.log; do
   [ -s "$f" ] && echo "[stderr] $(basename "$f"): $(tail -c 400 "$f")"
 done
