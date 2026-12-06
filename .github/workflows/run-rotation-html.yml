@@ -1,0 +1,136 @@
+name: Run Rotation HTML
+
+# 板塊輪動 HTML 報告（單頁 HTML）
+# - 只留手動觸發（workflow_dispatch），排程由外部 cronjob 呼叫此 workflow（與 run-brief.yml 同做法）
+#   例如：平日收市後 trigger mode=daily，週六 trigger mode=weekly（或 auto 依星期自動揀）
+# - 生成後：上傳 artifact + 部署到 GitHub Pages + 推文字摘要（含 HTML 連結）到 Discord
+# 依赖：secrets.DISCORD_WEBHOOK_URL（可選）；Pages 需先在 Settings → Pages 開啟 Source: GitHub Actions
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "auto（依星期自動揀）/ daily / weekly"
+        required: false
+        default: "auto"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: rotation-html
+  cancel-in-progress: false
+
+env:
+  PYTHON_VERSION: "3.11"
+
+jobs:
+  build:
+    name: Generate Rotation HTML
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
+      report_date: ${{ steps.meta.outputs.report_date }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Resolve mode
+        id: mode
+        run: |
+          MODE="${{ inputs.mode }}"
+          if [ -z "$MODE" ] || [ "$MODE" = "auto" ]; then
+            DOW=$(date -u +%u)   # 1=週一 ... 6=週六 7=週日
+            if [ "$DOW" = "6" ]; then MODE=weekly; else MODE=daily; fi
+          fi
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          echo "本次模式：$MODE"
+
+      - name: Generate HTML + summary
+        run: |
+          FLAGS=""
+          if [ "${{ steps.mode.outputs.mode }}" = "weekly" ]; then FLAGS="--weekly"; fi
+          if [ "${{ steps.mode.outputs.mode }}" = "daily" ]; then FLAGS="--daily"; fi
+          mkdir -p output
+          python3 rotation-html/build_report.py $FLAGS \
+            --summary-out output/rotation-summary.txt
+
+      - name: Extract metadata
+        id: meta
+        run: |
+          HTML_FILE=$(ls output/*.html | head -n1)
+          BASE=$(basename "$HTML_FILE" .html)
+          DATE=${BASE##*-}
+          echo "report_date=$DATE" >> "$GITHUB_OUTPUT"
+          echo "html_file=$HTML_FILE" >> "$GITHUB_OUTPUT"
+          echo "html_name=$BASE" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare Pages site
+        run: |
+          MODE="${{ steps.mode.outputs.mode }}"
+          DATE="${{ steps.meta.outputs.report_date }}"
+          mkdir -p site/rotation
+          cp "${{ steps.meta.outputs.html_file }}" "site/rotation/rotation-${MODE}-${DATE}.html"
+          cp "${{ steps.meta.outputs.html_file }}" "site/rotation/latest-${MODE}.html"
+          cat > site/index.html <<'EOF'
+          <!doctype html><html lang="zh-Hant"><meta charset="utf-8">
+          <title>美股板塊輪動報告</title>
+          <style>body{font-family:serif;max-width:640px;margin:80px auto;line-height:2}a{color:#b8860b}</style>
+          <h1>美股板塊輪動報告</h1>
+          <p><a href="rotation/latest-daily.html">最新每日簡報</a></p>
+          <p><a href="rotation/latest-weekly.html">最新每週週報（過去 5 個交易日）</a></p>
+          EOF
+
+      - name: Upload HTML artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rotation-${{ steps.mode.outputs.mode }}-${{ steps.meta.outputs.report_date }}-${{ github.run_id }}
+          path: |
+            ${{ steps.meta.outputs.html_file }}
+            output/rotation-summary.txt
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Post summary to Discord（含 HTML 連結）
+        if: env.DISCORD_WEBHOOK_URL != ''
+        run: |
+          MODE="${{ steps.mode.outputs.mode }}"
+          REPO="${{ github.event.repository.name }}"
+          OWNER="${{ github.repository_owner }}"
+          LINK="https://${OWNER}.github.io/${REPO}/rotation/latest-${MODE}.html"
+          printf '\n\n📊 完整互動版（K線+排名表）：%s\n' "$LINK" >> output/rotation-summary.txt
+          python3 scripts/post_to_discord.py --file output/rotation-summary.txt --mode embed
+          echo "已推送 Discord：$LINK" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Note when webhook not configured
+        if: env.DISCORD_WEBHOOK_URL == ''
+        run: |
+          echo "⚠️ 未設置 DISCORD_WEBHOOK_URL secret，本次未推送 Discord（HTML 照常生成）" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4

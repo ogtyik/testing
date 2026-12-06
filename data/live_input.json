@@ -1,0 +1,859 @@
+{
+  "report_date": "2026-07-23",
+  "data_source": "Nasdaq Historical API；漲幅=單日報酬減SPY單日報酬",
+  "headline": "【普漲】多頭情緒高漲，資金像潮水一樣湧入絕大多數板塊；長債(TLT 0.9%)、高收益債(HYG 0.9%)同步上漲，流動性充裕推動股債雙贏。。核心領軍 工業、題材龍頭 存儲，核心板塊擴散（8升/3跌/11個）。",
+  "macro_headline": "QQQ轉弱，IWM未接力；TLT未明顯轉強，整體仍偏風險偏好。 ⚠️ 背離提示：存儲：中線偏弱但短線突然發力（弱勢 → 轉強），留意是否為左側探底信號；光通：中線偏弱但短線突然發力（弱勢 → 轉強），留意是否為左側探底信號。 【資金態度】風險偏好修復中。高收益債走弱但長債未顯著走強，信用利差擴大但無避險情緒，屬於震盪整理階段。",
+  "macro_assets": [
+    {
+      "代表": "DBC",
+      "動作": "可留意",
+      "資產": "商品",
+      "5日": "轉強",
+      "20日": "強勢",
+      "漲幅": "+2.7%"
+    },
+    {
+      "代表": "TLT",
+      "動作": "觀察",
+      "資產": "長債",
+      "5日": "輪入",
+      "20日": "弱勢",
+      "漲幅": "+0.9%"
+    },
+    {
+      "代表": "HYG",
+      "動作": "觀察",
+      "資產": "高收債",
+      "5日": "輪入",
+      "20日": "中性",
+      "漲幅": "+0.9%"
+    },
+    {
+      "代表": "KWEB等",
+      "動作": "觀察",
+      "資產": "中國",
+      "5日": "整理",
+      "20日": "改善",
+      "漲幅": "+0.9%"
+    },
+    {
+      "代表": "IWM",
+      "動作": "觀察",
+      "資產": "小盤",
+      "5日": "輪入",
+      "20日": "弱勢",
+      "漲幅": "+0.7%"
+    },
+    {
+      "代表": "SPY",
+      "動作": "觀察",
+      "資產": "大盤",
+      "5日": "整理",
+      "20日": "中性",
+      "漲幅": "+0.0%"
+    },
+    {
+      "代表": "IBIT",
+      "動作": "等回調",
+      "資產": "比特幣",
+      "5日": "鈍化",
+      "20日": "強勢",
+      "漲幅": "-0.6%"
+    },
+    {
+      "代表": "QQQ",
+      "動作": "遠觀",
+      "資產": "科技",
+      "5日": "整理",
+      "20日": "弱勢",
+      "漲幅": "-0.7%"
+    },
+    {
+      "代表": "GLD",
+      "動作": "觀察",
+      "資產": "黃金",
+      "5日": "鈍化",
+      "20日": "中性",
+      "漲幅": "-0.8%"
+    }
+  ],
+  "core_sectors": [
+    {
+      "板塊": "工業",
+      "代碼": "XLI",
+      "動作": "可留意",
+      "5日": "轉強",
+      "20日": "中性",
+      "漲幅": "+3.0%"
+    },
+    {
+      "板塊": "醫療",
+      "代碼": "XLV",
+      "動作": "可留意",
+      "5日": "輪入",
+      "20日": "改善",
+      "漲幅": "+2.5%"
+    },
+    {
+      "板塊": "公用",
+      "代碼": "XLU",
+      "動作": "可留意",
+      "5日": "轉強",
+      "20日": "中性",
+      "漲幅": "+1.8%"
+    },
+    {
+      "板塊": "能源",
+      "代碼": "XLE",
+      "動作": "可留意",
+      "5日": "轉強",
+      "20日": "強勢",
+      "漲幅": "+1.5%"
+    },
+    {
+      "板塊": "房產",
+      "代碼": "XLRE",
+      "動作": "觀察",
+      "5日": "輪入",
+      "20日": "中性",
+      "漲幅": "+1.1%"
+    },
+    {
+      "板塊": "金融",
+      "代碼": "XLF",
+      "動作": "可留意",
+      "5日": "輪入",
+      "20日": "改善",
+      "漲幅": "+0.8%"
+    },
+    {
+      "板塊": "材料",
+      "代碼": "XLB",
+      "動作": "遠觀",
+      "5日": "整理",
+      "20日": "弱勢",
+      "漲幅": "+0.2%"
+    },
+    {
+      "板塊": "科技",
+      "代碼": "XLK",
+      "動作": "遠觀",
+      "5日": "整理",
+      "20日": "弱勢",
+      "漲幅": "+0.2%"
+    },
+    {
+      "板塊": "必消",
+      "代碼": "XLP",
+      "動作": "遠觀",
+      "5日": "整理",
+      "20日": "弱勢",
+      "漲幅": "-0.2%"
+    },
+    {
+      "板塊": "通訊",
+      "代碼": "XLC",
+      "動作": "遠觀",
+      "5日": "轉弱",
+      "20日": "弱勢",
+      "漲幅": "-2.3%"
+    },
+    {
+      "板塊": "非必消",
+      "代碼": "XLY",
+      "動作": "遠觀",
+      "5日": "轉弱",
+      "20日": "弱勢",
+      "漲幅": "-3.4%"
+    }
+  ],
+  "theme_sectors": [
+    {
+      "代碼": "MU",
+      "動作": "觀察",
+      "主題": "存儲",
+      "5日": "轉強",
+      "20日": "弱勢",
+      "漲幅": "+4.4%"
+    },
+    {
+      "代碼": "ITA",
+      "動作": "可留意",
+      "主題": "宇航國防",
+      "5日": "轉強",
+      "20日": "中性",
+      "漲幅": "+4.3%"
+    },
+    {
+      "代碼": "PHO",
+      "動作": "觀察",
+      "主題": "水資源",
+      "5日": "整理",
+      "20日": "中性",
+      "漲幅": "+1.9%"
+    },
+    {
+      "代碼": "LITE",
+      "動作": "觀察",
+      "主題": "光通",
+      "5日": "轉強",
+      "20日": "弱勢",
+      "漲幅": "+1.7%"
+    },
+    {
+      "代碼": "XBI",
+      "動作": "觀察",
+      "主題": "生科",
+      "5日": "輪入",
+      "20日": "中性",
+      "漲幅": "+1.3%"
+    },
+    {
+      "代碼": "LIT",
+      "動作": "觀察",
+      "主題": "鋰電",
+      "5日": "輪入",
+      "20日": "弱勢",
+      "漲幅": "+1.3%"
+    },
+    {
+      "代碼": "NLR",
+      "動作": "觀察",
+      "主題": "核電",
+      "5日": "轉強",
+      "20日": "弱勢",
+      "漲幅": "+1.3%"
+    },
+    {
+      "代碼": "ARKG",
+      "動作": "觀察",
+      "主題": "基因組",
+      "5日": "整理",
+      "20日": "中性",
+      "漲幅": "+1.2%"
+    },
+    {
+      "代碼": "ARKX",
+      "動作": "觀察",
+      "主題": "太空",
+      "5日": "轉強",
+      "20日": "弱勢",
+      "漲幅": "+1.2%"
+    },
+    {
+      "代碼": "SRVR",
+      "動作": "觀察",
+      "主題": "數據中心",
+      "5日": "轉強",
+      "20日": "弱勢",
+      "漲幅": "+1.1%"
+    },
+    {
+      "代碼": "KWEB",
+      "動作": "不追高",
+      "主題": "中概網",
+      "5日": "整理",
+      "20日": "強勢",
+      "漲幅": "+0.6%"
+    },
+    {
+      "代碼": "SOXX",
+      "動作": "觀察",
+      "主題": "半導體",
+      "5日": "輪入",
+      "20日": "弱勢",
+      "漲幅": "+0.5%"
+    },
+    {
+      "代碼": "QTUM",
+      "動作": "遠觀",
+      "主題": "量子計算",
+      "5日": "整理",
+      "20日": "弱勢",
+      "漲幅": "+0.3%"
+    },
+    {
+      "代碼": "ICLN",
+      "動作": "觀察",
+      "主題": "清能",
+      "5日": "輪入",
+      "20日": "弱勢",
+      "漲幅": "+0.3%"
+    },
+    {
+      "代碼": "SMH",
+      "動作": "遠觀",
+      "主題": "半導體裝",
+      "5日": "整理",
+      "20日": "弱勢",
+      "漲幅": "+0.1%"
+    },
+    {
+      "代碼": "ROBO",
+      "動作": "遠觀",
+      "主題": "機器人",
+      "5日": "整理",
+      "20日": "弱勢",
+      "漲幅": "-0.1%"
+    },
+    {
+      "代碼": "BOTZ",
+      "動作": "遠觀",
+      "主題": "AI",
+      "5日": "整理",
+      "20日": "弱勢",
+      "漲幅": "-0.4%"
+    },
+    {
+      "代碼": "FINX",
+      "動作": "觀察",
+      "主題": "金融科技",
+      "5日": "整理",
+      "20日": "改善",
+      "漲幅": "-0.4%"
+    },
+    {
+      "代碼": "TAN",
+      "動作": "遠觀",
+      "主題": "太陽能",
+      "5日": "整理",
+      "20日": "弱勢",
+      "漲幅": "-0.4%"
+    },
+    {
+      "代碼": "CIBR",
+      "動作": "暫觀察",
+      "主題": "網安",
+      "5日": "轉弱",
+      "20日": "改善",
+      "漲幅": "-0.6%"
+    },
+    {
+      "代碼": "IBIT",
+      "動作": "等回調",
+      "主題": "比特幣",
+      "5日": "鈍化",
+      "20日": "強勢",
+      "漲幅": "-0.6%"
+    },
+    {
+      "代碼": "ARKQ",
+      "動作": "遠觀",
+      "主題": "工業自動",
+      "5日": "整理",
+      "20日": "弱勢",
+      "漲幅": "-0.7%"
+    },
+    {
+      "代碼": "REMX",
+      "動作": "遠觀",
+      "主題": "關鍵礦",
+      "5日": "轉弱",
+      "20日": "弱勢",
+      "漲幅": "-0.8%"
+    },
+    {
+      "代碼": "IGV",
+      "動作": "暫觀察",
+      "主題": "軟件",
+      "5日": "轉弱",
+      "20日": "中性",
+      "漲幅": "-0.9%"
+    },
+    {
+      "代碼": "METV",
+      "動作": "暫觀察",
+      "主題": "元宇宙",
+      "5日": "轉弱",
+      "20日": "改善",
+      "漲幅": "-1.0%"
+    },
+    {
+      "代碼": "SKYY",
+      "動作": "暫觀察",
+      "主題": "雲計算",
+      "5日": "轉弱",
+      "20日": "中性",
+      "漲幅": "-1.4%"
+    }
+  ],
+  "streaks": [
+    {
+      "板塊": "能源",
+      "連續上漲天數": 6,
+      "板塊_orig": "能源"
+    },
+    {
+      "板塊": "核電",
+      "連續上漲天數": 5,
+      "板塊_orig": "核電"
+    },
+    {
+      "板塊": "數據中心",
+      "連續上漲天數": 5,
+      "板塊_orig": "數據中心"
+    },
+    {
+      "板塊": "半導體",
+      "連續上漲天數": 4,
+      "板塊_orig": "半導體"
+    },
+    {
+      "板塊": "半導體裝",
+      "連續上漲天數": 4,
+      "板塊_orig": "半導體設備"
+    },
+    {
+      "板塊": "清能",
+      "連續上漲天數": 3,
+      "板塊_orig": "清潔能源"
+    },
+    {
+      "板塊": "鋰電",
+      "連續上漲天數": 3,
+      "板塊_orig": "鋰電池"
+    },
+    {
+      "板塊": "公用",
+      "連續上漲天數": 2,
+      "板塊_orig": "公用事業"
+    },
+    {
+      "板塊": "材料",
+      "連續上漲天數": 2,
+      "板塊_orig": "原材料"
+    },
+    {
+      "板塊": "金融",
+      "連續上漲天數": 2,
+      "板塊_orig": "金融"
+    },
+    {
+      "板塊": "工業",
+      "連續上漲天數": 2,
+      "板塊_orig": "工業"
+    },
+    {
+      "板塊": "宇航國防",
+      "連續上漲天數": 2,
+      "板塊_orig": "宇航國防"
+    }
+  ],
+  "interpretation": "【盤面定性】多頭情緒高漲，資金像潮水一樣湧入絕大多數板塊；長債(TLT 0.9%)、高收益債(HYG 0.9%)同步上漲，流動性充裕推動股債雙贏。。核心板塊 8/11 上漲；市場參與度極高；順勢為王。\n\n【進攻方向】資金最認可的是 工業、醫療，屬於中長線共振方向（醫療、能源、金融）；短線游資則圍繞 存儲、宇航國防 打游擊（—），快進快出特徵明顯。\n\n【風險預警】— 雖大趨勢未壞，但短線浮籌較多，回踩 20 日線企穩後再看性價比更稳妥。注意高位乖離與獲利盤兌現。\n\n【資金策略】聚焦主線板塊（強者恆強），忽略短期噪音；關注 HYG 是否企穩。\n\n【後市關鍵觀察】普漲行情中『順勢持有』勝過『精選』，但需警惕乖離率過大：若核心板塊集體偏離 20 日均線超 5%，短線回調概率顯著上升。 關鍵觀察位：SPY 20日線（中性）得失、QQQ 5日線、10年期美債收益率 4.2% 關口。\n\n⚠️ **專項風險提示**\n🟡 **中性風險｜正常輪動震盪**：無系統性避險信號，板块間正常分化。\n   • 建議：去弱留強、單邊止損 -3%、避免滿倉單邊押注。\n   • 關注：HYG 是否企穩、VIX 是否突破 25。\n🟡 **成交量異動**：GLD, HYG, XLC 出現放量異動，留意主力意圖。\n🔴 **量價背離**：DBC, FINX, FXI, IBIT, IGV, KWEB, METV, XLE 價升量縮/派發跡象，謹防短線回調。\n🟡 **乖離風險**：能源 相對 SPY 偏離 20 日線超 5%，短線回調概率上升。\n\n策略上宜 持有強勢、回踩均線加倉。風險提示：本分析僅反映板塊相對表現與資金輪動跡象，不構成投資建議。",
+  "volume_signals": {
+    "ARKG": {
+      "price_trend_pct": -3.22,
+      "obv_trend_pct": 5.77,
+      "obv_slope": -0.0125,
+      "volume_spike_ratio": 0.38,
+      "divergence": "bullish_divergence",
+      "signal": "weak_accumulation",
+      "signal_label": "🔍 底部背離，關注左側機會"
+    },
+    "ARKQ": {
+      "price_trend_pct": -5.64,
+      "obv_trend_pct": 34.36,
+      "obv_slope": -0.0208,
+      "volume_spike_ratio": 0.89,
+      "divergence": "bullish_divergence",
+      "signal": "weak_accumulation",
+      "signal_label": "🔍 底部背離，關注左側機會"
+    },
+    "ARKX": {
+      "price_trend_pct": -3.07,
+      "obv_trend_pct": -4.52,
+      "obv_slope": -0.0052,
+      "volume_spike_ratio": 0.7,
+      "divergence": "none",
+      "signal": "neutral",
+      "signal_label": "➖ 量價關係正常"
+    },
+    "ASHR": {
+      "price_trend_pct": -5.21,
+      "obv_trend_pct": -310.88,
+      "obv_slope": -0.1959,
+      "volume_spike_ratio": 0.41,
+      "divergence": "none",
+      "signal": "neutral",
+      "signal_label": "➖ 量價關係正常"
+    },
+    "BOTZ": {
+      "price_trend_pct": -6.28,
+      "obv_trend_pct": 33.69,
+      "obv_slope": -0.0294,
+      "volume_spike_ratio": 0.86,
+      "divergence": "bullish_divergence",
+      "signal": "weak_accumulation",
+      "signal_label": "🔍 底部背離，關注左側機會"
+    },
+    "CIBR": {
+      "price_trend_pct": 4.85,
+      "obv_trend_pct": 37.04,
+      "obv_slope": -0.0784,
+      "volume_spike_ratio": 0.73,
+      "divergence": "none",
+      "signal": "neutral",
+      "signal_label": "➖ 量價關係正常"
+    },
+    "DBC": {
+      "price_trend_pct": 12.55,
+      "obv_trend_pct": -133.43,
+      "obv_slope": 0.1085,
+      "volume_spike_ratio": 1.21,
+      "divergence": "bearish_divergence",
+      "signal": "weak_exit",
+      "signal_label": "⚠️ 量價背離，資金逐步撤離"
+    },
+    "FINX": {
+      "price_trend_pct": 4.69,
+      "obv_trend_pct": -40.44,
+      "obv_slope": 0.0449,
+      "volume_spike_ratio": 1.87,
+      "divergence": "bearish_divergence",
+      "signal": "strong_exit",
+      "signal_label": "🔥 放量派發，資金加速離場"
+    },
+    "FXI": {
+      "price_trend_pct": 8.78,
+      "obv_trend_pct": -69.44,
+      "obv_slope": 0.0712,
+      "volume_spike_ratio": 0.75,
+      "divergence": "bearish_divergence",
+      "signal": "weak_exit",
+      "signal_label": "⚠️ 量價背離，資金逐步撤離"
+    },
+    "GLD": {
+      "price_trend_pct": 0.56,
+      "obv_trend_pct": -35.17,
+      "obv_slope": 0.0196,
+      "volume_spike_ratio": 1.53,
+      "divergence": "none",
+      "signal": "volume_spike",
+      "signal_label": "📊 成交量異動，方向待確認"
+    },
+    "HYG": {
+      "price_trend_pct": -0.81,
+      "obv_trend_pct": -627.13,
+      "obv_slope": -0.1989,
+      "volume_spike_ratio": 1.81,
+      "divergence": "none",
+      "signal": "volume_spike",
+      "signal_label": "📊 成交量異動，方向待確認"
+    },
+    "IBIT": {
+      "price_trend_pct": 9.34,
+      "obv_trend_pct": -39.17,
+      "obv_slope": 0.0312,
+      "volume_spike_ratio": 0.84,
+      "divergence": "bearish_divergence",
+      "signal": "weak_exit",
+      "signal_label": "⚠️ 量價背離，資金逐步撤離"
+    },
+    "ICLN": {
+      "price_trend_pct": -9.46,
+      "obv_trend_pct": 110.22,
+      "obv_slope": -0.0351,
+      "volume_spike_ratio": 1.15,
+      "divergence": "bullish_divergence",
+      "signal": "weak_accumulation",
+      "signal_label": "🔍 底部背離，關注左側機會"
+    },
+    "IGV": {
+      "price_trend_pct": 2.76,
+      "obv_trend_pct": -58.55,
+      "obv_slope": 0.0773,
+      "volume_spike_ratio": 0.94,
+      "divergence": "bearish_divergence",
+      "signal": "weak_exit",
+      "signal_label": "⚠️ 量價背離，資金逐步撤離"
+    },
+    "ITA": {
+      "price_trend_pct": 0.36,
+      "obv_trend_pct": -96.39,
+      "obv_slope": -0.4079,
+      "volume_spike_ratio": 1.27,
+      "divergence": "none",
+      "signal": "neutral",
+      "signal_label": "➖ 量價關係正常"
+    },
+    "IWM": {
+      "price_trend_pct": -2.28,
+      "obv_trend_pct": -109.58,
+      "obv_slope": -0.0813,
+      "volume_spike_ratio": 1.26,
+      "divergence": "none",
+      "signal": "neutral",
+      "signal_label": "➖ 量價關係正常"
+    },
+    "KWEB": {
+      "price_trend_pct": 11.17,
+      "obv_trend_pct": -101.3,
+      "obv_slope": 3.5222,
+      "volume_spike_ratio": 0.68,
+      "divergence": "bearish_divergence",
+      "signal": "weak_exit",
+      "signal_label": "⚠️ 量價背離，資金逐步撤離"
+    },
+    "LIT": {
+      "price_trend_pct": -12.02,
+      "obv_trend_pct": 50.73,
+      "obv_slope": -0.0247,
+      "volume_spike_ratio": 0.54,
+      "divergence": "bullish_divergence",
+      "signal": "weak_accumulation",
+      "signal_label": "🔍 底部背離，關注左側機會"
+    },
+    "LITE": {
+      "price_trend_pct": -3.29,
+      "obv_trend_pct": 186.63,
+      "obv_slope": 0.1532,
+      "volume_spike_ratio": 1.01,
+      "divergence": "bullish_divergence",
+      "signal": "weak_accumulation",
+      "signal_label": "🔍 底部背離，關注左側機會"
+    },
+    "METV": {
+      "price_trend_pct": 4.62,
+      "obv_trend_pct": -346.32,
+      "obv_slope": 0.0749,
+      "volume_spike_ratio": 0.3,
+      "divergence": "bearish_divergence",
+      "signal": "weak_exit",
+      "signal_label": "⚠️ 量價背離，資金逐步撤離"
+    },
+    "MU": {
+      "price_trend_pct": -18.4,
+      "obv_trend_pct": -181.13,
+      "obv_slope": -0.4377,
+      "volume_spike_ratio": 0.81,
+      "divergence": "none",
+      "signal": "neutral",
+      "signal_label": "➖ 量價關係正常"
+    },
+    "NLR": {
+      "price_trend_pct": -5.09,
+      "obv_trend_pct": -37.06,
+      "obv_slope": 0.0079,
+      "volume_spike_ratio": 0.95,
+      "divergence": "none",
+      "signal": "neutral",
+      "signal_label": "➖ 量價關係正常"
+    },
+    "PHO": {
+      "price_trend_pct": -2.26,
+      "obv_trend_pct": 15.4,
+      "obv_slope": -0.0094,
+      "volume_spike_ratio": 1.83,
+      "divergence": "bullish_divergence",
+      "signal": "strong_accumulation",
+      "signal_label": "🚀 放量吸籌，聰明錢在佈局"
+    },
+    "QQQ": {
+      "price_trend_pct": -3.41,
+      "obv_trend_pct": 80.04,
+      "obv_slope": -0.0221,
+      "volume_spike_ratio": 1.16,
+      "divergence": "bullish_divergence",
+      "signal": "weak_accumulation",
+      "signal_label": "🔍 底部背離，關注左側機會"
+    },
+    "QTUM": {
+      "price_trend_pct": -10.47,
+      "obv_trend_pct": -196.46,
+      "obv_slope": -0.5835,
+      "volume_spike_ratio": 0.47,
+      "divergence": "none",
+      "signal": "neutral",
+      "signal_label": "➖ 量價關係正常"
+    },
+    "REMX": {
+      "price_trend_pct": -22.06,
+      "obv_trend_pct": 205.66,
+      "obv_slope": -0.0543,
+      "volume_spike_ratio": 1.01,
+      "divergence": "bullish_divergence",
+      "signal": "weak_accumulation",
+      "signal_label": "🔍 底部背離，關注左側機會"
+    },
+    "ROBO": {
+      "price_trend_pct": -6.14,
+      "obv_trend_pct": 81.87,
+      "obv_slope": -0.0446,
+      "volume_spike_ratio": 0.4,
+      "divergence": "bullish_divergence",
+      "signal": "weak_accumulation",
+      "signal_label": "🔍 底部背離，關注左側機會"
+    },
+    "SKYY": {
+      "price_trend_pct": 2.53,
+      "obv_trend_pct": 0.48,
+      "obv_slope": -0.0034,
+      "volume_spike_ratio": 0.77,
+      "divergence": "none",
+      "signal": "neutral",
+      "signal_label": "➖ 量價關係正常"
+    },
+    "SMH": {
+      "price_trend_pct": -8.9,
+      "obv_trend_pct": -478.38,
+      "obv_slope": -0.1715,
+      "volume_spike_ratio": 0.71,
+      "divergence": "none",
+      "signal": "neutral",
+      "signal_label": "➖ 量價關係正常"
+    },
+    "SOXX": {
+      "price_trend_pct": -11.83,
+      "obv_trend_pct": 899.43,
+      "obv_slope": -0.1007,
+      "volume_spike_ratio": 0.67,
+      "divergence": "bullish_divergence",
+      "signal": "weak_accumulation",
+      "signal_label": "🔍 底部背離，關注左側機會"
+    },
+    "SPY": {
+      "price_trend_pct": 0.53,
+      "obv_trend_pct": 2520.42,
+      "obv_slope": -0.1037,
+      "volume_spike_ratio": 1.15,
+      "divergence": "none",
+      "signal": "neutral",
+      "signal_label": "➖ 量價關係正常"
+    },
+    "SRVR": {
+      "price_trend_pct": -5.21,
+      "obv_trend_pct": 584.25,
+      "obv_slope": -0.0483,
+      "volume_spike_ratio": 0.47,
+      "divergence": "bullish_divergence",
+      "signal": "weak_accumulation",
+      "signal_label": "🔍 底部背離，關注左側機會"
+    },
+    "TAN": {
+      "price_trend_pct": -8.67,
+      "obv_trend_pct": 25.65,
+      "obv_slope": -0.0111,
+      "volume_spike_ratio": 0.48,
+      "divergence": "bullish_divergence",
+      "signal": "weak_accumulation",
+      "signal_label": "🔍 底部背離，關注左側機會"
+    },
+    "TLT": {
+      "price_trend_pct": -4.79,
+      "obv_trend_pct": -168.43,
+      "obv_slope": -0.3269,
+      "volume_spike_ratio": 1.35,
+      "divergence": "none",
+      "signal": "neutral",
+      "signal_label": "➖ 量價關係正常"
+    },
+    "XBI": {
+      "price_trend_pct": 0.42,
+      "obv_trend_pct": 24.2,
+      "obv_slope": 0.0029,
+      "volume_spike_ratio": 0.71,
+      "divergence": "none",
+      "signal": "neutral",
+      "signal_label": "➖ 量價關係正常"
+    },
+    "XLB": {
+      "price_trend_pct": -2.99,
+      "obv_trend_pct": -1039.2,
+      "obv_slope": -0.097,
+      "volume_spike_ratio": 1.01,
+      "divergence": "none",
+      "signal": "neutral",
+      "signal_label": "➖ 量價關係正常"
+    },
+    "XLC": {
+      "price_trend_pct": -0.19,
+      "obv_trend_pct": -24.76,
+      "obv_slope": 0.1368,
+      "volume_spike_ratio": 1.88,
+      "divergence": "none",
+      "signal": "volume_spike",
+      "signal_label": "📊 成交量異動，方向待確認"
+    },
+    "XLE": {
+      "price_trend_pct": 9.78,
+      "obv_trend_pct": -322.89,
+      "obv_slope": 0.2588,
+      "volume_spike_ratio": 1.22,
+      "divergence": "bearish_divergence",
+      "signal": "weak_exit",
+      "signal_label": "⚠️ 量價背離，資金逐步撤離"
+    },
+    "XLF": {
+      "price_trend_pct": 4.45,
+      "obv_trend_pct": 197.84,
+      "obv_slope": 0.0511,
+      "volume_spike_ratio": 0.71,
+      "divergence": "none",
+      "signal": "neutral",
+      "signal_label": "➖ 量價關係正常"
+    },
+    "XLI": {
+      "price_trend_pct": -1.18,
+      "obv_trend_pct": 98.02,
+      "obv_slope": 0.01,
+      "volume_spike_ratio": 1.28,
+      "divergence": "none",
+      "signal": "neutral",
+      "signal_label": "➖ 量價關係正常"
+    },
+    "XLK": {
+      "price_trend_pct": -3.32,
+      "obv_trend_pct": -20093.84,
+      "obv_slope": -0.1064,
+      "volume_spike_ratio": 0.74,
+      "divergence": "none",
+      "signal": "neutral",
+      "signal_label": "➖ 量價關係正常"
+    },
+    "XLP": {
+      "price_trend_pct": -0.87,
+      "obv_trend_pct": 22.06,
+      "obv_slope": -0.0049,
+      "volume_spike_ratio": 0.95,
+      "divergence": "none",
+      "signal": "neutral",
+      "signal_label": "➖ 量價關係正常"
+    },
+    "XLRE": {
+      "price_trend_pct": 0.81,
+      "obv_trend_pct": -2634.87,
+      "obv_slope": 0.0961,
+      "volume_spike_ratio": 0.97,
+      "divergence": "none",
+      "signal": "neutral",
+      "signal_label": "➖ 量價關係正常"
+    },
+    "XLU": {
+      "price_trend_pct": 0.74,
+      "obv_trend_pct": -59.51,
+      "obv_slope": -0.0631,
+      "volume_spike_ratio": 0.74,
+      "divergence": "none",
+      "signal": "neutral",
+      "signal_label": "➖ 量價關係正常"
+    },
+    "XLV": {
+      "price_trend_pct": 3.73,
+      "obv_trend_pct": 33.86,
+      "obv_slope": -0.0235,
+      "volume_spike_ratio": 0.61,
+      "divergence": "none",
+      "signal": "neutral",
+      "signal_label": "➖ 量價關係正常"
+    },
+    "XLY": {
+      "price_trend_pct": -4.05,
+      "obv_trend_pct": 29.3,
+      "obv_slope": -0.1688,
+      "volume_spike_ratio": 1.5,
+      "divergence": "bullish_divergence",
+      "signal": "strong_accumulation",
+      "signal_label": "🚀 放量吸籌，聰明錢在佈局"
+    }
+  }
+}
