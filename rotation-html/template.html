@@ -158,6 +158,7 @@ footer .warn{color:var(--txt-2)}
     <div class="seal" aria-hidden="true">輪動</div>
   </div>
   <div class="head-rule" aria-hidden="true"></div>
+  <div class="tabs" id="view-tabs" role="tablist" style="display:none;margin-top:16px"></div>
 </header>
 
 <!-- ===== 總結 ===== -->
@@ -314,6 +315,30 @@ $("h-gen").textContent = DATA.generated_at;
 $("h-mode").textContent = DATA.weekly_mode ? "週報 · 含本週回顧" : "每日";
 document.title = `美股板塊輪動${DATA.weekly_mode?"週報":"簡報"} ${DATA.report_date}`;
 
+/* ============ 合一模式：簡報 / 週報 view tab ============ */
+function setView(v){
+  $("sec-weekly").style.display = (v === "weekly") ? "" : "none";
+  if (v === "weekly") renderWeekly();
+  document.title = `美股板塊輪動${v === "weekly" ? "週報" : "簡報"} ${DATA.report_date}`;
+  document.querySelectorAll("#view-tabs .tab").forEach(b =>
+    b.classList.toggle("active", b.dataset.view === v));
+  window.scrollTo({top: 0, behavior: "smooth"});
+}
+if (DATA.both_mode){
+  const vt = $("view-tabs");
+  vt.style.display = "";
+  $("h-mode").textContent = "簡報＋週報 · tab 切換";
+  document.title = `美股板塊輪動簡報週報 ${DATA.report_date}`;
+  [["daily","簡報","今日快照"],["weekly","週報","過去 5 個交易日回顧"]].forEach(([key,label,desc])=>{
+    const b = document.createElement("button");
+    b.className = "tab" + (key === "daily" ? " active" : "");
+    b.textContent = label; b.title = desc; b.dataset.view = key;
+    b.setAttribute("role","tab");
+    b.addEventListener("click", () => setView(key));
+    vt.appendChild(b);
+  });
+}
+
 /* ============ 總結 ============ */
 (function(){
   const s = DATA.summary;
@@ -437,10 +462,11 @@ function openKline(sym){
 /* 默認展開最強板塊 */
 if (DATA.core_rows.length) openKline(DATA.core_rows[0].symbol);
 
-/* ============ 週報區段 ============ */
-(function(){
-  if(!DATA.weekly_mode) return;
-  $("sec-weekly").style.display = "";
+/* ============ 週報區段（lazy render：tab 切到週報時先建圖表） ============ */
+let weeklyRendered = false;
+function renderWeekly(){
+  if (weeklyRendered) return;
+  weeklyRendered = true;
   $("weekly-text").textContent = DATA.weekly_text || "（週報數據不足）";
   const nameMap = {};
   DATA.core_rows.forEach(r=>nameMap[r.symbol]=r["板塊"]);
@@ -479,7 +505,8 @@ if (DATA.core_rows.length) openKline(DATA.core_rows[0].symbol);
   }).join("");
   $("tbl-rankcmp").querySelectorAll("tr").forEach(tr =>
     tr.addEventListener("click", () => openKline(tr.dataset.sym)));
-})();
+}
+if (DATA.weekly_mode && !DATA.both_mode){ $("sec-weekly").style.display = ""; renderWeekly(); }
 
 /* ============ 動量股票排名 ============ */
 (function(){

@@ -10,6 +10,7 @@
 用法：
   python build_report.py                          # 每日模式（週六自動切週報）
   python build_report.py --weekly                 # 強制週報模式（過去5個交易日回顧）
+  python build_report.py --both                   # 合一模式：單檔包含簡報＋週報（HTML 內 tab 切換）
   python build_report.py --momentum path\to\momentum_rank_output.json
 
 產出：output/美股板塊輪動簡報-YYYY-MM-DD.html（白底水墨風，陰陽燭：陽=橘黃、陰=黑）
@@ -621,11 +622,14 @@ def main():
     ap.add_argument("--no-cache", action="store_true")
     ap.add_argument("--allow-stale", action="store_true")
     ap.add_argument("--daily", action="store_true", help="強制簡報模式（覆蓋週六自動週報）")
+    ap.add_argument("--both", action="store_true",
+                    help="合一模式：單檔同時包含簡報＋週報（HTML 內 tab 切換）")
     ap.add_argument("--summary-out", default=None, help="另輸出純文字摘要（供 Discord 推送）")
     args = ap.parse_args()
 
     today = dt.date.today()
-    weekly_mode = args.weekly or (today.weekday() == 5 and not args.daily)  # 週六自動週報
+    weekly_mode = (args.weekly or args.both
+                   or (today.weekday() == 5 and not args.daily))  # 週六自動週報；--both 必計週報區
     # 快取 TTL=1 天：當日內重複生成不重複抓數；跨日自動失效重新抓
     use_cache = not args.no_cache
 
@@ -730,7 +734,8 @@ def main():
 
     # 純文字摘要（供 Discord／CI 推送；--summary-out 路徑）
     if args.summary_out:
-        tag_txt = "週報" if weekly_mode else "簡報"
+        tag_txt = ("週報" if args.weekly
+                   else ("簡報＋週報" if args.both else "簡報"))
         lines = [f"美股板塊輪動{tag_txt}（基準日 {baseline_date}）", "",
                  summary["headline"], "", summary["macro_line"]]
         if summary["streak_line"]:
@@ -767,6 +772,7 @@ def main():
         "report_date": baseline_date,
         "generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
         "weekly_mode": weekly_mode,
+        "both_mode": args.both,
         "summary": summary,
         "macro_rows": macro_rows,
         "core_rows": core_rows,
@@ -794,7 +800,8 @@ def main():
         return 4
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    tag = "週報" if weekly_mode else "簡報"
+    tag = ("週報" if args.weekly
+           else ("簡報週報" if args.both else "簡報"))
     out_path = OUT_DIR / f"美股板塊輪動{tag}-{baseline_date}.html"
     out_path.write_text(html, encoding="utf-8")
     log(f"WROTE {out_path}（{out_path.stat().st_size / 1024:.0f} KB）")
