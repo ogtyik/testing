@@ -1,0 +1,165 @@
+# -*- coding: utf-8 -*-
+"""run_local — hk-all-scanner（港股版）本機一鍵跑：抓數 → 多 worker 掃描 → combine 出看板。
+
+美股版靠 GitHub Actions（run_all.sh + 18 片 × 6 併發）；港版先在本地跑通，
+所以這裡把同一條流水線包成一支腳本，Windows / PowerShell 可直接雙擊 run_board.bat。
+
+用法：
+  python run_local.py                       # 全量：五個引擎、整個港股池、產 site/ + 單檔看板
+  python run_local.py --limit 120           # 前 120 檔（調參/試跑）
+  python run_local.py --scanners vcp,momentum
+  python run_local.py --shards 8 --workers 6
+  python run_local.py --refresh-cache       # 忽略本地 K 線快取、一律重抓
+  python run_local.py --standalone on       # 額外產 board-standalone.html（雙擊就能看）
+"""
+from __future__ import annotations
+
+import sys as _sys
+for _s in (_sys.stdout, _sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
+
+import argparse
+import concurrent.futures as cf
+import json
+import os
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from core import hermes_core as hc  # noqa: E402
+
+ALL_SCANNERS = "fake_breakout,pullback,vcp,head_shoulder,momentum"
+
+
+def build_pool(cfg, universe_dir, apply_monthly: bool = True):
+    manual = hc.load_manual_excludes(os.path.join(HERE, "config", "exclude_symbols.txt"))
+    pool = hc.load_pool(universe_dir, manual, apply_monthly=apply_monthly)
+    uni = cfg.get("universe") or {}
+    if bool(uni.get("exclude_gem")) or bool(uni.get("exclude_etp")) or bool(uni.get("exclude_reit")):
+        meta = hc.load_meta_map(universe_dir)
+        keep = []
+        for s in pool:
+            m = meta.get(s) or {}
+            if uni.get("exclude_gem") and m.get("board") == "GEM":
+                continue
+            if uni.get("exclude_etp") and m.get("kind") == "ETP":
+                continue
+            if uni.get("exclude_reit") and m.get("kind") == "REIT":
+                continue
+            keep.append(s)
+        pool = keep
+    return pool
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", default="config/scan_config.yaml")
+    ap.add_argument("--universe-dir", default="data/universe")
+    ap.add_argument("--cache-dir", default="data/cache/klines")
+    ap.add_argument("--out-root", default="output")
+    ap.add_argument("--site-dir", default="site")
+    ap.add_argument("--shards", type=int, default=8)
+    ap.add_argument("--workers", type=int, default=6, help="同時跑幾個 worker 行程")
+    ap.add_argument("--fetch-workers", type=int, default=6, help="每個 worker 內部抓數執行緒數")
+    ap.add_argument("--scanners", default=ALL_SCANNERS)
+    ap.add_argument("--limit", type=int, default=0, help="只掃前 N 檔（0＝全量）")
+    ap.add_argument("--period", default=None)
+    ap.add_argument("--standalone", default=os.environ.get("HERMES_BUILD_STANDALONE", "on"))
+    ap.add_argument("--refresh-cache", action="store_true")
+    ap.add_argument("--no-stage1", action="store_true", help="跳過 stage1（直接用池內全部代號）")
+    ap.add_argument("--skip-stage1-write", action="store_true")
+    args = ap.parse_args()
+
+    os.chdir(HERE)
+    cfg = hc.load_config(args.config)
+    stamp = hc.run_stamp()
+    run_dir = os.path.join(args.out_root, stamp)
+    shard_dir = os.path.join(run_dir, "shards")
+    os.makedirs(shard_dir, exist_ok=True)
+
+    # stage1 要看**完整池**（不扣月更排除池）；只有跳過 stage1 時才沿用上一輪的月更池，
+    # 否則排除池會自我鎖死（上個月被排掉、這個月成交額變大的代號永遠回不來）。
+    pool = build_pool(cfg, args.universe_dir, apply_monthly=bool(args.no_stage1))
+
+    # ---- stage1：先只用 90 根日線算 20 日均成交額（港幣），把小流動性 / 拿不到資料的代號先排掉 ----
+    #   美股版靠 data-share 的月更池做這件事；港版自己每月用騰訊成交額重算一次。
+    uni_cfg = cfg.get("universe") or {}
+    liq_min = float((cfg.get("liquidity") or {}).get("min_avg20d_hkd", 20_000_000))
+    liq_days = int((cfg.get("liquidity") or {}).get("days", 20))
+    if bool(uni_cfg.get("stage1_prefilter", True)):
+        from scripts.stage1_liquidity import run_stage1
+        pool, s1 = run_stage1(pool, cfg, args.universe_dir, args.cache_dir, args.fetch_workers,
+                              refresh=args.refresh_cache, skip=bool(args.no_stage1))
+        print(f"[stage1] 有資料 {s1['ok']}／{s1['total']} 檔｜20日均額≥{liq_min/1e4:,.0f} 萬港元 → {len(pool)} 檔"
+              f"｜月更排除 {s1['excluded']} 檔（30日均額<{float(uni_cfg.get('monthly_exclude_min30d_hkd', 15000000))/1e4:,.0f} 萬港元或無資料）",
+              flush=True)
+        if not pool:
+            print("[stage1] 沒有通過流動性的股票，結束", flush=True)
+            return
+
+    if args.limit:
+        pool = pool[:args.limit]
+    shards = hc.split_into_shards(pool, args.shards)
+    print(f"[pool] {len(pool)} 檔 → {len(shards)} 片"
+          f"（{', '.join(str(len(s)) for s in shards)}）｜池目錄 {args.universe_dir}", flush=True)
+
+    paths = []
+    for i, sh in enumerate(shards, 1):
+        p = os.path.join(shard_dir, f"symbols_{i:02d}.txt")
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(sh) + "\n")
+        paths.append(p)
+
+    t0 = time.time()
+    logs = []
+
+    def run_worker(i, sym_file):
+        out = os.path.join(shard_dir, f"worker_{i:02d}.json")
+        log = os.path.join(shard_dir, f"worker_{i:02d}.log")
+        cmd = [sys.executable, "scanner_worker.py",
+               "--shard-file", sym_file, "--out", out,
+               "--config", args.config, "--scanners", args.scanners,
+               "--cache-dir", args.cache_dir, "--workers", str(args.fetch_workers)]
+        if args.period:
+            cmd += ["--period", args.period]
+        if args.refresh_cache:
+            cmd += ["--refresh-cache"]
+        with open(log, "w", encoding="utf-8") as fh:
+            fh.write(" ".join(cmd) + "\n")
+            fh.flush()
+            r = subprocess.run(cmd, stdout=fh, stderr=subprocess.STDOUT, cwd=HERE)
+        with open(log, encoding="utf-8") as fh:
+            tail = fh.read().strip().splitlines()[-3:]
+        return {"i": i, "rc": r.returncode, "out": out, "log": log, "tail": tail}
+
+    with cf.ThreadPoolExecutor(max_workers=max(1, args.workers)) as ex:
+        futs = [ex.submit(run_worker, i, p) for i, p in enumerate(paths, 1)]
+        for f in cf.as_completed(futs):
+            res = f.result()
+            logs.append(res)
+            print(f"[worker {res['i']:02d}] rc={res['rc']} {' | '.join(res['tail'])[:300]}", flush=True)
+
+    dt = time.time() - t0
+    print(f"[scan] 完成 {len(logs)} 個 worker，用時 {dt:.0f}s", flush=True)
+
+    cmd = [sys.executable, "combine.py", "--shards-dir", shard_dir,
+           "--out-dir", args.site_dir, "--web-dir", "web",
+           "--stamp", stamp, "--standalone", args.standalone]
+    r = subprocess.run(cmd, cwd=HERE)
+    print(f"[combine] rc={r.returncode} → {args.site_dir}/（看板：雙擊 site/start_board.bat 或直接開 site/board-standalone.html）",
+          flush=True)
+    summary = {"stamp": stamp, "pool": len(pool), "shards": len(shards),
+               "worker_rc": {x["i"]: x["rc"] for x in logs}, "seconds": round(dt, 1),
+               "site": args.site_dir}
+    with open(os.path.join(run_dir, "run_summary.json"), "w", encoding="utf-8") as fh:
+        json.dump(summary, fh, ensure_ascii=False, indent=1)
+    print(json.dumps(summary, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

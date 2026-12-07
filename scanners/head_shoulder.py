@@ -2450,11 +2450,6 @@ def scan_symbol(symbol, df, cfg):
         if getattr(idx.dtype, 'tz', None) is not None:
             idx = idx.tz_localize(None)
         work.insert(0, 'Date', idx)
-    # 2026-12-06（魔搭複核 hs#2）：先 dropna+reset（與 scan_long:1126／scan_short:1652 內部
-    # 同一欄位子集一致）——否則輸入含 NaN 列時，scan_long/short 過濾後的 _hs_idx 與未過濾的
-    # work 錯位，marks／levels／wave_gate 的日期與價格會靜默平移。生產輸入已被
-    # _normalize_frame 洗過，此修為防御性（清潔輸入下零行為變化）。
-    work = work.dropna(subset=['Open', 'High', 'Low', 'Close', 'Volume']).reset_index(drop=True)
     if len(work) < MIN_BARS:
         return []
 
