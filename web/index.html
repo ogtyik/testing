@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>美股形態掃描總覽</title>
+<script src="./assets/echarts.min.js"></script>
+<style>
+  :root{
+    --bg:#0a0c10; --panel:#10141b; --panel2:#161c26; --line:#1e2530;
+    --text:#e8edf4; --muted:#79828e; --accent:#f5a623;
+    --up:#2e9e6b; --down:#e05252;
+    --bull:#f5a623; --bear:#8a9099;
+    --c-support:#2e9e6b; --c-resist:#e05252; --c-fib:#e8a33d; --c-stop:#9aa0a6;
+    --c-target:#8e7cc3; --c-structure:#4aa3df; --c-trigger:#f2c14e; --c-note:#7f8c8d;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font-family:"Segoe UI","Microsoft JhengHei","PingFang TC",sans-serif;font-size:13.5px;
+       height:100vh;overflow:hidden;display:flex;flex-direction:column}  /* 2026-12-07 使用者#1：viewport 高度-app 版面，圖與表同屏不來回收滾 */
+  .num,td.num,.score{font-variant-numeric:tabular-nums}
+  header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;
+         padding:10px 18px;background:var(--panel);border-bottom:1px solid var(--line);
+         position:sticky;top:0;z-index:30}
+  header h1{font-size:15px;margin:0;font-weight:700;letter-spacing:.3px}
+  .badge{display:inline-block;padding:2px 9px;border-radius:999px;background:var(--panel2);
+         border:1px solid var(--line);color:var(--muted);font-size:11px}
+  .badge b{color:var(--text)}
+  #searchBox{margin-left:auto;padding:6px 10px;border-radius:8px;border:1px solid var(--line);
+             background:var(--panel2);color:var(--text);min-width:170px;font-size:12.5px}
+  .wrap{max-width:1560px;margin:0 auto;padding:10px 16px 12px;
+        flex:1;min-height:0;display:flex;flex-direction:column}
+  /* 2026-12-07 使用者#1/#2：mainrow＝左窄 watchlist 欄＋右英雄圖卡；表格在下、內部滾動 */
+  .mainrow{flex:1;min-height:0;display:flex;gap:10px}
+  .symrail{width:132px;flex-shrink:0;overflow:auto;padding:8px 6px;display:flex;flex-direction:column;gap:3px}
+  .symrail .rh{font-size:10px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;padding:2px 6px 6px}
+  .symrail button{display:block;width:100%;padding:5px 8px;border:1px solid transparent;border-radius:8px;
+    background:transparent;color:var(--text);cursor:pointer;font-size:12.5px;font-weight:700;letter-spacing:.4px;text-align:left}
+  .symrail button:hover{background:var(--panel2)}
+  .symrail button.on{background:#241d10;border-color:var(--accent)}
+  .resline{margin:6px 2px 2px;font-size:12px;font-weight:700;color:var(--c-trigger);cursor:default}
+  /* ---- 指令區：row1 掃描器/方向、row2 圖層、row3 摺疊其他過濾 ---- */
+  .cmd{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin-bottom:8px}
+  #filterGroups{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+  .grp{border:1px solid var(--line);border-radius:10px;padding:3px 8px;background:var(--panel2);
+       display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
+  .grp>label{font-weight:600;display:inline-flex;gap:6px;align-items:center;cursor:pointer;font-size:12px}
+  /* 2026-12-07 使用者#4：引擎核選時用各自顏色點亮字樣 */
+  .grp>label.scg-fake_breakout:has(input:checked){color:#ff8b6b}
+  .grp>label.scg-pullback:has(input:checked){color:#6cb8ff}
+  .grp>label.scg-vcp:has(input:checked){color:#e8c46b}
+  .grp>label.scg-head_shoulder:has(input:checked){color:#b39ddb}
+  .grp>label.scg-momentum:has(input:checked){color:#5ad18a}
+  .grp>label.scg-bottom_base:has(input:checked){color:#f5a623}
+  .minibtn{padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);
+           color:var(--muted);cursor:pointer;font-size:11px;white-space:nowrap}
+  .minibtn:hover{color:var(--text);border-color:var(--accent)}
+  .grp .sub{display:inline-flex;flex-wrap:wrap;gap:3px 8px;margin:0}
+  .grp .sub label{display:inline-flex;gap:5px;align-items:center;cursor:pointer;font-size:11px;color:var(--muted)}
+  .grp .sub label:hover{color:var(--text)}
+  .cnt{font-size:10px;color:var(--muted)}
+  .chks{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .chks label{display:inline-flex;gap:5px;align-items:center;cursor:pointer;font-size:12px;
+              border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--panel2);color:var(--muted)}
+  .layers{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 10px;
+          border:1px solid var(--line);border-radius:10px;background:var(--panel2)}
+  .layers label{display:inline-flex;gap:5px;align-items:center;cursor:pointer;font-size:11.5px;color:var(--muted)}
+  .layers label:hover{color:var(--text)}
+  .layers .lt{color:var(--text);font-weight:700;font-size:10px;text-transform:uppercase;letter-spacing:.08em}
+  details.more{margin:0 0 10px}
+  details.more summary{cursor:pointer;color:var(--muted);font-size:12px;padding:6px 2px;user-select:none}
+  details.more summary:hover{color:var(--text)}
+  .morGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px 14px;
+           background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .morGrid .f{display:flex;flex-direction:column;gap:4px}
+  .morGrid .f>label{margin:0;font-size:11px;color:var(--muted);font-weight:600}
+  select,input[type=range]{accent-color:var(--accent);background:var(--panel2);color:var(--text);
+         border:1px solid var(--line);border-radius:7px;padding:5px 8px;font-size:12px}
+  .cmd select,.herotop select{width:auto}
+  #resetBtn{padding:6px 12px;background:var(--panel2);color:var(--text);border:1px solid var(--line);
+            border-radius:8px;cursor:pointer;font-size:12px;align-self:end}
+  #resetBtn:hover{border-color:var(--accent)}
+  .hint{font-size:11px;color:var(--muted);line-height:1.4;grid-column:1/-1}
+  /* ---- 英雄圖卡 ---- */
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px}
+  .hero{padding:12px 14px;flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
+  .herotop{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:8px}
+  .bigsym{font-size:24px;font-weight:800;letter-spacing:.5px;line-height:1}
+  .patmeta{color:var(--muted);font-size:12px}
+  .herotop .spacer{flex:1}
+  .herotop .lt{color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.08em}
+  .herotop label{display:inline-flex;gap:5px;align-items:center;cursor:pointer;font-size:11.5px;color:var(--muted)}
+  #hitTabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+  #hitTabs button{padding:4px 9px;border-radius:999px;border:1px solid var(--line);
+                  background:var(--panel2);color:var(--muted);cursor:pointer;font-size:11px}
+  #hitTabs button.on{color:var(--text);border-color:var(--accent);background:#241d10}
+  #kchart{width:100%;flex:1;min-height:260px}
+  /* 2026-12-07 使用者：把圖表拉大＝專注模式——隐藏过滤器列与命中清单（watchlist rail 保留可换股），
+     取消勾选还原。旧做法（kchart.tall 加高）对 flex:1 的图表无效，废弃。 */
+  body.bigchart .cmd,body.bigchart details.more,body.bigchart .tblcard{display:none}
+  .lvls{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:6px 2px 2px}
+  .lvls b{color:var(--text);font-weight:600}
+  .legend{display:flex;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin:4px 2px}
+  .legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px}
+  #detail{display:none}  /* 2026-12-07 使用者#3：明細 kv＋logic＋標記清單不顯示（省空間）；改英雄卡共振一行；DOM 保留給 renderDetail 寫入不報錯 */
+  #detail .kv{display:flex;flex-wrap:wrap;gap:4px 18px;margin-bottom:4px}
+  #detail .kv span b{color:var(--muted);font-weight:500;margin-right:4px}
+  #detail .logic{color:var(--muted);margin-top:6px;white-space:pre-wrap}
+  #detail .flags{color:var(--c-fib)}
+  #detail .sub2{margin-top:8px;border-top:1px dashed var(--line);padding-top:6px}
+  #detail .sub2>b{color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+  table.mini{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:4px}
+  table.mini th,table.mini td{padding:3px 6px;border-bottom:1px solid #171d27;text-align:right;white-space:nowrap}
+  table.mini th:first-child,table.mini td:first-child{text-align:left}
+  table.mini th{color:var(--muted);font-weight:500}
+  .mks{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px;font-size:11.5px;color:var(--muted)}
+  .mks span{display:inline-flex;align-items:center;gap:5px}
+  .mks i{display:inline-block;width:9px;height:9px;border-radius:2px}
+  .mks em{font-style:normal;font-size:10px;border:1px solid var(--line);border-radius:4px;padding:0 4px}
+  /* ---- 命中清單 ---- */
+  .tblcard{overflow:hidden;flex:none;display:flex;flex-direction:column;margin-top:10px}
+  .tblhd{display:flex;align-items:center;gap:10px;padding:9px 14px;border-bottom:1px solid var(--line)}
+  .tblhd h3{margin:0;font-size:12px;font-weight:700}
+  .tblhd .muted{color:var(--muted);font-size:11px}
+  /* 2026-12-07 使用者：命中清單只露約 3 行（內部滾動），剩下的畫面高度全讓給 K 線圖 */
+  .tblscroll{flex:0 1 auto;overflow:auto;min-height:0;max-height:160px}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  thead th{position:sticky;top:0;background:var(--panel);padding:7px 10px;text-align:left;
+           cursor:pointer;user-select:none;border-bottom:1px solid var(--line);white-space:nowrap;z-index:2;
+           color:var(--muted);font-size:10.5px;letter-spacing:.6px;text-transform:uppercase}
+  thead th:hover{color:var(--accent)}
+  tbody td{padding:6px 10px;border-bottom:1px solid #151b25;white-space:nowrap;vertical-align:top}
+  tbody tr{cursor:pointer}
+  tbody tr:hover{background:#141a24}
+  tbody tr.sel{background:#1a212d;box-shadow:inset 2px 0 0 var(--accent)}
+  td.num{text-align:right;color:#c6cfd9}
+  .dir-l{color:var(--up)} .dir-s{color:var(--down)}
+  .sc-tag{font-size:10.5px;color:var(--muted)}
+  /* 2026-12-07 playbook 裁決徽章（VCP ACTIONABLE／WATCH／REJECTED；title=audit note） */
+  .vd{display:inline-flex;align-items:center;gap:5px;margin-left:6px;padding:1px 7px;border-radius:999px;
+      font-size:9.5px;font-weight:700;letter-spacing:.4px;vertical-align:1px;cursor:default}
+  .vd i{width:5px;height:5px;border-radius:50%}
+  .vd-ACTIONABLE{color:#5ad18a;background:rgba(46,158,107,.13);border:1px solid rgba(46,158,107,.45)}
+  .vd-ACTIONABLE i{background:#5ad18a}
+  .vd-WATCH{color:#e8c46b;background:rgba(185,141,47,.13);border:1px solid rgba(185,141,47,.45)}
+  .vd-WATCH i{background:#e8c46b}
+  .vd-REJECTED{color:#e08585;background:rgba(160,64,64,.13);border:1px solid rgba(160,64,64,.45)}
+  .vd-REJECTED i{background:#e08585}
+  .score{font-weight:700;color:var(--c-trigger)}
+  #empty{padding:36px;text-align:center;color:var(--muted)}
+  ::-webkit-scrollbar{width:9px;height:9px}
+  ::-webkit-scrollbar-thumb{background:#242c38;border-radius:6px}
+  ::-webkit-scrollbar-track{background:transparent}
+  @media (max-width:900px){
+    body{height:auto;overflow:auto}
+    .bigsym{font-size:20px}
+    #kchart{height:52vh;flex:none}
+    .tblcard{height:auto;max-height:60vh}
+    .tblscroll{max-height:60vh}
+    /* 2026-12-07 手機版：圖卡排最前（过滤器不擋圖），表格最後；窄 watchlist 欄隱藏（表格兼任清單） */
+    .wrap{height:auto}
+    .mainrow{flex:none;order:-1}
+    .hero{flex:none}
+    .symrail{display:none}
+  }</style>
+</head>
+
+<body>
+<header>
+  <h1>美股形態掃描總覽</h1>
+  <span class="badge">數據日期 <b id="mAsOf">–</b></span>
+  <span class="badge">命中 <b id="mHits">–</b></span>
+  <span class="badge">產出 <b id="mGen">–</b></span>
+  <span id="mBadges"></span>
+  <input id="searchBox" type="search" placeholder="搜尋股票代碼…">
+</header>
+
+<div class="wrap">
+  <!-- row 1：掃描器／形態狀態＋方向 -->
+  <div class="cmd">
+    <div id="filterGroups"></div>
+    <div class="chks" id="dirChks"></div>
+    <button id="scAllBtn" class="minibtn" title="勾選全部引擎及其形態狀態">全選</button>
+    <button id="scNoneBtn" class="minibtn" title="取消勾選全部引擎">全取消</button>
+  </div>
+  <!-- row 2：圖層開關（使用者指定放掃描器選項下一行）＋均線／量能 -->
+  <div class="cmd">
+    <div class="layers" id="layerBox">
+      <span class="lt">圖層</span>
+      <label><input type="checkbox" data-layer="box" checked> 形態框／整理區</label>
+      <label><input type="checkbox" data-layer="struct" checked> 雙頂雙底連線與腳頂點</label>
+      <label><input type="checkbox" data-layer="trade" checked> 回調買賣點</label>
+      <label><input type="checkbox" data-layer="chip"> 籌碼箱體線（chip_top/mid/lo）</label>
+      <label><input type="checkbox" data-layer="fib"> 0.618</label>
+      <label><input type="checkbox" data-layer="sr"> 支撐／壓力線</label>
+      <label><input type="checkbox" data-layer="stop"> 止損／目標線</label>
+      <label><input type="checkbox" data-layer="trigger"> 突破／觸發</label>
+      <label><input type="checkbox" data-layer="note"> 日期註記</label>
+    </div>
+    <div class="layers">
+      <span class="lt">均線／量能</span>
+      <label><input type="checkbox" id="showMA" checked> MA200</label>
+      <label><input type="checkbox" id="showVolMA" checked> 20日均量線</label>
+      <label><input type="checkbox" id="showVolBox" checked> 箱體量能著色</label>
+    </div>
+  </div>
+  <!-- row 3：其他過濾（摺疊；ID 全部保留給原 JS） -->
+  <details class="more">
+    <summary>其他過濾（流動性分帶／近 N 日信號／最低分數／收縮次數／底部時長／動量排名／共振次數）</summary>
+    <div class="morGrid">
+      <div class="f"><label>流動性分帶</label><div class="chks" id="bandChks"></div></div>
+      <div class="f"><label>近 N 個交易日內信號</label>
+        <select id="recencySel">
+          <option value="0">全部</option><option value="5">5</option><option value="10">10</option>
+          <option value="20">20</option><option value="30">30</option>
+        </select></div>
+      <div class="f"><label>最低分數 <span id="minScoreLbl">0</span></label>
+        <input type="range" id="minScore" min="0" max="160" step="5" value="0"></div>
+      <div class="f"><label>VCP 最少收縮次數</label>
+        <select id="minContr">
+          <option value="0">不限</option><option value="2">≥2 次</option>
+          <option value="3">≥3 次</option><option value="4">≥4 次</option>
+        </select></div>
+      <div class="f"><label>底部橫盤 底部時長</label>
+        <select id="minBaseDur">
+          <option value="0">不限</option><option value="3">≥3 個月</option>
+          <option value="6">≥6 個月</option><option value="12">≥1 年</option>
+        </select></div>
+      <div class="f"><label>動量排名（全池百分位）</label>
+        <select id="minRank">
+          <option value="0">不限</option><option value="60">≥60</option>
+          <option value="75">≥75</option><option value="90">≥90</option>
+        </select></div>
+      <div class="f"><label>回調買／賣點 最少共振次數</label>
+        <select id="minConf">
+          <option value="0">不限</option><option value="2">≥2 種</option>
+          <option value="3">≥3 種</option><option value="4">≥4 種</option><option value="5">≥5 種</option>
+        </select></div>
+      <div class="f"><button id="resetBtn">重置全部過濾</button></div>
+      <div class="hint" id="numHint"></div>
+    </div>
+  </details>
+
+  <div class="mainrow">
+  <aside class="symrail panel" id="symRail" title="watchlist：只顯示代碼；點代碼切圖，下方命中清單同步"></aside>
+  <!-- 英雄圖卡：大 symbol＋裁決徽章＋窗口＋圖＋關鍵位＋共振一行 -->
+  <section class="hero panel">
+    <div class="herotop">
+      <span class="bigsym" id="selSym">–</span>
+      <span class="patmeta" id="selPat"></span>
+      <span id="selChip"></span>
+      <div class="spacer"></div>
+      <span class="lt">窗口</span>
+      <select id="windowSel">
+        <option value="63">3個月</option><option value="252" selected>1年</option><option value="504">2年</option>
+      </select>
+      <label><input type="checkbox" id="showMarks" checked> 全部標記</label>
+      <label><input type="checkbox" id="showLabels" checked> 標記文字</label>
+      <label><input type="checkbox" id="wideBtn"> 把圖表拉大</label>
+    </div>
+    <div id="hitTabs"></div>
+    <div id="kchart"></div>
+    <div class="lvls" id="selLvls"></div>
+    <div class="resline" id="resLine" hidden></div>
+    <div class="legend" id="legend"></div>
+    <div id="detail"></div>
+  </section>
+  </div>
+
+  <!-- 命中清單 -->
+  <section class="panel tblcard">
+    <div class="tblhd"><h3>命中清單</h3><span class="muted">點列切圖；陽燭橘黃、陰燭灰</span></div>
+    <div class="tblscroll">
+      <table>
+        <thead><tr>
+          <th data-k="rank">#</th><th data-k="symbol">代碼</th><th data-k="pattern">形態</th>
+          <th data-k="direction">方向</th><th data-k="band">帶</th><th data-k="score">分數</th>
+          <th data-k="sigdate">信號日</th><th data-k="days">距今</th>
+          <th data-k="adv">日均額M</th><th data-k="mom">動量</th><th data-k="extra">關鍵位</th>
+        </tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+      <div id="empty" hidden>目前過濾條件下沒有命中</div>
+    </div>
+  </section>
+</div>
+<script>
+"use strict";
+const SC_LABEL = {fake_breakout:"假突破/破底翻", pullback:"回調買賣點", vcp:"VCP/杯柄", head_shoulder:"雙頂雙底回調", momentum:"動量回調買點", bottom_base:"底部橫盤/歷史低點base"};
+const SC_ORDER = ["fake_breakout","pullback","vcp","head_shoulder","momentum","bottom_base"];
+// 底部橫盤四個信號狀態（2026-12-05 使用者要求：狀態勾選篩選要固定出現，
+// 即使本次 0 筆也要可勾；順序＝掃描器信號優先序 ①破底翻→③剛突破→②中軸→④觀測中）
+const BB_PATTERNS = ["底部橫盤·破底翻當日","底部橫盤·剛突破盤整區","底部橫盤·中軸突破","底部橫盤·觀測中待突破"];
+const COLORS = {support:"#2e9e6b",resist:"#e05252",fib:"#e8a33d",stop:"#9aa0a6",
+                target:"#8e7cc3",structure:"#4aa3df",trigger:"#f2c14e",note:"#7f8c8d"};
+let DATA=null, klineCache={}, filtered=[], sortK="sigdate", sortDesc=true,
+      selSymbol=null, selHitId=null, chart=null;
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function sigDate(h){return h.trigger_date||h.pullback_date||h.confirm_date||h.event_date||"";}
+
+/* ---------------- boot ---------------- */
+// 單檔版（board-standalone.html）把 meta/summary/hits/klines 以 zlib+base64 內嵌在 window.__PACK__，
+// 這樣直接雙擊 html 就能看到內容（file:// 下 fetch 會被瀏覽器擋掉）。
+async function inflatePack(b64){
+  const bin=atob(b64), bytes=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+  if(typeof DecompressionStream!=="function")throw new Error("此瀏覽器不支援 DecompressionStream，請改用 index.html + 本地 http 服務");
+  const ds=new DecompressionStream("deflate");
+  const wr=ds.writable.getWriter(); wr.write(bytes); wr.close();
+  const rd=ds.readable.getReader(); const chunks=[]; let total=0;
+  for(;;){const {done,value}=await rd.read(); if(done)break; chunks.push(value); total+=value.length;}
+  const out=new Uint8Array(total); let off=0;
+  for(const ch of chunks){out.set(ch,off);off+=ch.length;}
+  return JSON.parse(new TextDecoder("utf-8").decode(out));
+}
+(async()=>{
+  try{
+    if(window.__PACK__){ DATA=await inflatePack(window.__PACK__); }
+    else{ const r=await fetch("./data/results.json?_="+Date.now(),{cache:"no-store"}); if(!r.ok)throw new Error(r.status); DATA=await r.json(); }
+    boot();
+  }catch(e){
+    $("#empty").hidden=false;
+    $("#empty").textContent="讀取資料失敗："+e.message+
+      "（用 index.html 請搭配 python -m http.server 或 start_board.bat；單檔版請用 board-standalone.html）";
+  }
+})();
+
+function boot(){
+  const m=DATA.meta||{};
+  $("#mAsOf").textContent=m.as_of_trade_date||"–";
+  $("#mGen").textContent=(m.generated_at_utc||"").slice(0,10);
+  $("#mBadges").innerHTML=SC_ORDER.filter(s=>DATA.summary&&DATA.summary[s])
+    .map(s=>`<span class="badge">${SC_LABEL[s]} <b>${DATA.summary[s].ranked_hits}</b></span>`).join(" ");
+  buildFilters(); bindTableSort(); bindTools(); render();
+  if(filtered.length&&!selHitId)selectHit(filtered[0].id);   // 2026-12-07 新版面：開機自動選第一筆（英雄卡不留白）
+  applyHash();   // #sym=CODE 或 #hit=<id> 直接打开對應標的（可分享的深連結）
+  window.addEventListener("hashchange",()=>{const h=parseHash();if(h)selectHit(h);});
+}
+function parseHash(){
+  const raw=String(location.hash||"").replace(/^#/,"");
+  if(!raw)return null;
+  const q=new URLSearchParams(raw);
+  const hit=q.get("hit");
+  if(hit&&DATA.hits.some(x=>x.id===hit))return hit;
+  const sym=(q.get("sym")||raw).toUpperCase();
+  const h=DATA.hits.find(x=>x.symbol.toUpperCase()===sym);
+  return h?h.id:null;
+}
+function applyHash(){
+  const q=new URLSearchParams(String(location.hash||"").replace(/^#/,""));
+  if(q.get("wide")==="1"){const wb=$("#wideBtn");if(wb){wb.checked=true;document.body.classList.add("bigchart");}}
+  const id=parseHash();if(id)selectHit(id);
+}
+
+/* ---------------- filters ---------------- */
+function buildFilters(){
+  const bySC={};
+  DATA.hits.forEach(h=>{(bySC[h.scanner]=bySC[h.scanner]||new Set()).add(h.pattern);});
+  const box=$("#filterGroups");
+  // 六個引擎都要出現：某引擎 0 筆時（動量單本來稀有）仍要能看到它跑過、幾個命中，
+  // 否則看板上看起來像「只有五個掃描器」。
+  const shown=SC_ORDER.filter(s=>bySC[s]||(DATA.summary&&DATA.summary[s]));
+  shown.forEach(s=>{
+    const total=DATA.hits.filter(h=>h.scanner===s).length;
+    const cnt=total||(DATA.summary&&DATA.summary[s]&&DATA.summary[s].ranked_hits)||0;
+    const div=document.createElement("div");div.className="grp";
+    // bottom_base：四個信號狀態固定列出（本次沒命中也給勾選框）；其他引擎只列本次出現過的形態
+    const pats=s==="bottom_base"?[...new Set([...BB_PATTERNS,...(bySC[s]||[])])]:[...(bySC[s]||[])];
+    div.innerHTML=`<label class="scg-${s}"><input type="checkbox" data-sc="${s}" checked> ${SC_LABEL[s]}<span class="cnt">${cnt}</span></label>
+      <div class="sub">${pats.map(p=>`<label><input type="checkbox" data-sc="${s}" data-pat="${esc(p)}" checked> ${esc(p)}<span class="cnt">${DATA.hits.filter(h=>h.scanner===s&&h.pattern===p).length}</span></label>`).join("")}${total?"":`<span class="cnt" style="opacity:.6">本次 0 筆（引擎已跑）</span>`}</div>`;
+    box.appendChild(div);
+  });
+  $("#dirChks").innerHTML=["做多","做空"].map(d=>`<label><input type="checkbox" data-dir="${d}" ${d==="做多"?"checked":""}> ${d}</label>`).join("");  // 2026-12-07 使用者#5：做空預設不勾
+  $("#bandChks").innerHTML=["50m_plus","20m_to_50m"].map(b=>`<label><input type="checkbox" data-band="${b}" checked> ${b==="50m_plus"?"≥50M":"20–50M"}</label>`).join("");
+  box.addEventListener("change",applyFilter);
+  $("#dirChks").addEventListener("change",applyFilter);
+  // 2026-12-07 使用者#4：引擎全選／全取消
+  $("#scAllBtn").addEventListener("click",()=>{document.querySelectorAll("#filterGroups input[type=checkbox]").forEach(c=>c.checked=true);applyFilter();});
+  $("#scNoneBtn").addEventListener("click",()=>{document.querySelectorAll("#filterGroups input[type=checkbox]").forEach(c=>c.checked=false);applyFilter();});
+  $("#bandChks").addEventListener("change",applyFilter);
+  $("#recencySel").addEventListener("change",applyFilter);
+  $("#minScore").addEventListener("input",()=>{$("#minScoreLbl").textContent=$("#minScore").value;applyFilter();});
+  $("#minContr").addEventListener("change",applyFilter);
+  $("#minBaseDur").addEventListener("change",applyFilter);
+  $("#minRank").addEventListener("change",applyFilter);
+  $("#minConf").addEventListener("change",applyFilter);
+  $("#searchBox").addEventListener("input",applyFilter);
+  $("#resetBtn").addEventListener("click",()=>{
+    document.querySelectorAll("#filterGroups input[type=checkbox],#bandChks input[type=checkbox]").forEach(c=>c.checked=true);
+    // 2026-12-07 使用者#5：重置回預設＝做空不勾
+    document.querySelectorAll("#dirChks input[type=checkbox]").forEach(c=>{c.checked=c.dataset.dir==="做多";});
+    $("#recencySel").value="0";$("#minScore").value=0;$("#minScoreLbl").textContent=0;$("#searchBox").value="";
+    $("#minContr").value="0";$("#minConf").value="0";$("#minRank").value="0";$("#minBaseDur").value="0";
+    applyFilter();
+  });
+}
+function currentFilters(){
+  const scs={}, dirs=new Set(), bands=new Set();
+  document.querySelectorAll("#filterGroups input[type=checkbox][data-sc]:not([data-pat])").forEach(c=>{
+    scs[c.dataset.sc]=scs[c.dataset.sc]||{on:false,pat:{}};
+    scs[c.dataset.sc].on=c.checked;
+  });
+  document.querySelectorAll("#filterGroups input[type=checkbox][data-pat]").forEach(c=>{
+    scs[c.dataset.sc]=scs[c.dataset.sc]||{on:false,pat:{}};
+    scs[c.dataset.sc].pat[c.dataset.pat]=c.checked;
+  });
+  document.querySelectorAll("[data-dir]:checked").forEach(c=>dirs.add(c.dataset.dir));
+  document.querySelectorAll("[data-band]:checked").forEach(c=>bands.add(c.dataset.band));
+  return {scs,dirs,bands,recency:+$("#recencySel").value,minScore:+$("#minScore").value,
+          minContr:+$("#minContr").value,minConf:+$("#minConf").value,minRank:+$("#minRank").value,
+          minBaseDur:+$("#minBaseDur").value,
+          q:$("#searchBox").value.trim().toUpperCase()};
+}
+function applyFilter(){render();}
+
+/* ---------------- table ---------------- */
+function bindTableSort(){
+  document.querySelectorAll("thead th").forEach(th=>th.addEventListener("click",()=>{
+    const k=th.dataset.k; if(k==="extra")return;
+    if(sortK===k)sortDesc=!sortDesc; else {sortK=k;sortDesc=true;}
+    render();
+  }));
+}
+function sortVal(h,k){
+  switch(k){
+    case "rank":return h.rank||0;
+    case "symbol":return h.symbol;
+    case "pattern":return h.pattern||"";
+    case "direction":return h.direction||"";
+    case "band":return h.band||"";
+    case "score":return h.score||0;
+    case "sigdate":return sigDate(h)||"";
+    case "days":return h.days_since==null?9999:h.days_since;
+    case "adv":return (h.avg_20d_dollar_volume||0)/1e6;
+    case "mom":return (h.momentum&&h.momentum.rank_pct!=null)?h.momentum.rank_pct:-1;
+  }
+  return 0;
+}
+function keyLevel(h){
+  const l=h.levels||{};
+  if(h.scanner==="vcp")return l.pivot!=null?`pivot ${l.pivot}${h.detail&&h.detail.distance_to_pivot_pct!=null?` (${h.detail.distance_to_pivot_pct>0?"+":""}${h.detail.distance_to_pivot_pct}%)`:""}`:(h.feature_label||h.detail&&h.detail.feature_label||"");
+  if(h.scanner==="momentum"){
+    const b=[];
+    if(l.trigger!=null)b.push("觸發 "+l.trigger);
+    if(l.stop!=null)b.push("損 "+l.stop);
+    if(l.target!=null)b.push("目標 "+l.target);
+    const det=h.detail||{};
+    if(det.wave_no!=null)b.push(`第${det.wave_no}波段`);
+    return b.join(" ");
+  }
+  const bits=[];
+  if(l.fib618!=null)bits.push("618 "+l.fib618);
+  if(l.stop!=null)bits.push("損 "+l.stop);
+  if(l.zone_low!=null&&l.zone_high!=null)bits.push(l.zone_low+"–"+l.zone_high);
+  return bits.join(" ");
+}
+function render(){
+  const f=currentFilters();
+  filtered=DATA.hits.filter(h=>{
+    const g=f.scs[h.scanner];
+    if(!g||!g.on)return false;
+    if(g.pat[h.pattern]===false)return false;
+    if(h.direction&&!f.dirs.has(h.direction))return false;
+    if(h.band&&!f.bands.has(h.band))return false;
+    if(f.recency&&!(h.days_since!=null&&h.days_since<=f.recency))return false;
+    if((h.score||0)<f.minScore)return false;
+    if(f.minContr){
+      const n=h.detail&&h.detail.contraction_count;
+      if(n==null){if(h.scanner==="vcp")return false;}
+      else if(n<f.minContr)return false;
+    }
+    // 2026-12-05 底部橫盤底部時長：只對 bottom_base 生效（掃描器已算 months＝bars/21）
+    if(f.minBaseDur&&h.scanner==="bottom_base"){
+      const m=h.detail&&h.detail.base&&h.detail.base.months;
+      if(m==null||m<f.minBaseDur)return false;
+    }
+    if(f.minConf){
+      const n=h.detail&&h.detail.hit_confluence;
+      if(n==null){if(h.scanner==="pullback"||h.scanner==="head_shoulder")return false;}
+      else if(n<f.minConf)return false;
+    }
+    if(f.minRank){
+      const r=h.momentum&&h.momentum.rank_pct;
+      if(r==null||r<f.minRank)return false;   // 沒抓基準（SPY）時排名是 null，一併排除
+    }
+    if(f.q&&!h.symbol.includes(f.q))return false;
+    return true;
+  });
+  const hint=[];
+  if(f.minContr)hint.push(`VCP 收縮≥${f.minContr} 次`);
+  if(f.minBaseDur)hint.push(`底部時長≥${f.minBaseDur>=12?"1 年":f.minBaseDur+" 個月"}`);
+  if(f.minConf)hint.push(`共振≥${f.minConf} 種`);
+  if(f.minRank)hint.push(`動量排名≥${f.minRank}`);
+  $("#numHint").textContent=hint.length?"已套用："+hint.join("，")+"（剩 "+filtered.length+" 筆）":"";
+  filtered.sort((a,b)=>{
+    const va=sortVal(a,sortK),vb=sortVal(b,sortK);
+    const r=(va>vb)-(va<vb);
+    return sortDesc?-r:r;
+  });
+  const tb=$("#tbody");
+  tb.innerHTML=filtered.map(h=>`<tr data-id="${esc(h.id)}" ${h.id===selHitId?'class="sel"':""}>
+    <td>${h.rank??""}</td><td><b>${esc(h.symbol)}</b></td>
+    <td>${esc(h.pattern)}${h.verdict?`<span class="vd vd-${h.verdict}" title="${esc(h.audit_note||"")}">${h.verdict}</span>`:""}<div class="sc-tag">${SC_LABEL[h.scanner]||h.scanner}</div></td>
+    <td class="${h.direction==="做多"?"dir-l":"dir-s"}">${esc(h.direction)}</td>
+    <td>${h.band==="50m_plus"?"≥50M":h.band==="20m_to_50m"?"20-50M":""}</td>
+    <td class="score">${h.score??""}</td>
+    <td>${(sigDate(h)||"").slice(0,10)}</td><td>${h.days_since??"–"}</td>
+    <td>${h.avg_20d_dollar_volume?(h.avg_20d_dollar_volume/1e6).toFixed(0):""}</td>
+    <td>${h.momentum&&h.momentum.rank_pct!=null?`<span title="20R ${h.momentum.r20}／60R ${h.momentum.r60}／120R ${h.momentum.r120}">${h.momentum.rank_pct}${h.momentum.momentum_category?`·${h.momentum.momentum_category}`:""}</span>`:"–"}</td>
+    <td style="color:var(--muted)">${esc(keyLevel(h))}</td></tr>`).join("");
+  $("#empty").hidden=filtered.length>0;
+  tb.querySelectorAll("tr").forEach(tr=>tr.addEventListener("click",()=>selectHit(tr.dataset.id)));
+  buildRail();   // 2026-12-07 使用者#2：圖左窄 watchlist 欄（只顯示代碼）
+  if(selSymbol) drawForSymbol(selSymbol); // refresh chart selection state
+}
+/* 2026-12-07 使用者#2：窄 watchlist 欄——filtered 命中裡的不重復代碼（依目前排序）；
+   點代碼→切圖＋下方表格同步高亮/滾到該列 */
+function buildRail(){
+  const rail=$("#symRail"); if(!rail)return;
+  const seen=new Map();
+  filtered.forEach(h=>{ if(!seen.has(h.symbol))seen.set(h.symbol,h); });
+  rail.innerHTML=`<div class="rh">watchlist ${seen.size}</div>`+
+    [...seen.keys()].map(sym=>{
+      const h=seen.get(sym);
+      return `<button data-sym="${esc(sym)}" class="${sym===selSymbol?"on":""}" title="${esc((SC_LABEL[h.scanner]||h.scanner)+"｜"+(h.pattern||""))}">${esc(sym)}</button>`;
+    }).join("");
+  rail.querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{
+    const sym=b.dataset.sym;
+    const h=filtered.find(x=>x.symbol===sym&&x.id===selHitId)||filtered.find(x=>x.symbol===sym);
+    if(h)selectHit(h.id);
+  }));
+}
+
+/* ---------------- chart ---------------- */
+function bindTools(){
+  ["windowSel","showMarks","showLabels","showMA","showVolMA","showVolBox"].forEach(id=>$("#"+id).addEventListener("change",()=>{if(selSymbol)drawForSymbol(selSymbol);}));
+  document.querySelectorAll("#layerBox input").forEach(c=>c.addEventListener("change",()=>{if(selSymbol)drawForSymbol(selSymbol);}));
+  const wb=$("#wideBtn");
+  if(wb)wb.addEventListener("change",()=>{
+    // 2026-12-07 使用者：「把圖表拉大」＝專注模式——隐藏过滤器列与命中清单（rail 保留），取消还原
+    document.body.classList.toggle("bigchart",wb.checked);
+    if(chart)setTimeout(()=>chart.resize(),60);
+  });
+  if(window.ResizeObserver){new ResizeObserver(()=>{if(chart)chart.resize();}).observe($("#kchart"));}
+  window.addEventListener("resize",()=>{if(chart)chart.resize();});
+}
+// 標記分層：優先看 role（掃描器給的角色欄位），沒有 role 的舊產物退回 color 推斷
+const ROLE_LAYER={contraction:"box",box:"box",base:"box",tight_range:"box",
+                  pullback:"box",wave_leg:"struct",pullback_low:"struct",
+                  feet_line:"struct",tops_line:"struct",neckline:"struct",
+                  foot_point:"struct",top_point:"struct",shoulder:"struct",
+                  fib:"fib",support:"sr",resist:"sr",stop:"stop",target:"stop",trigger:"trigger"};
+function layerOf(mk){
+  if(mk.type==="point"&&(mk.shape==="buy"||mk.shape==="sell"||mk.shape==="x"))return "trade";
+  // 籌碼箱體三條線（chip_top/chip_mid/chip_lo）掃描器給的 role 是 box，但視覺上要能單獨關掉
+  if(/^chip_(top|mid|lo)/i.test(String(mk.label||"")))return "chip";
+  const r=mk.role;
+  if(r){
+    if(ROLE_LAYER[r])return ROLE_LAYER[r];
+    if(r==="note")return "note";
+  }
+  if(mk.type==="rect")return "box";
+  if(mk.type==="path")return "struct";
+  if(mk.color==="fib")return "fib";
+  if(mk.color==="support"||mk.color==="resist")return "sr";
+  if(mk.color==="stop"||mk.color==="target")return "stop";
+  if(mk.color==="trigger")return "trigger";
+  if(mk.color==="structure")return "struct";
+  return "note";
+}
+function layerState(){
+  const o={};document.querySelectorAll("#layerBox input").forEach(c=>{o[c.dataset.layer]=c.checked;});
+  return o;
+}
+// 圖上只放短標籤（長 label 收進詳情，避免互相重疊）
+function shortLabel(mk){
+  const s=String(mk.label||"");
+  const cut=s.split(/[（(|｜·]/)[0].trim();
+  return cut.length>14?cut.slice(0,14)+"…":cut;
+}
+function selectHit(id){
+  const h=DATA.hits.find(x=>x.id===id); if(!h)return;
+  selSymbol=h.symbol; selHitId=id;
+  const want=`hit=${encodeURIComponent(id)}&sym=${encodeURIComponent(h.symbol)}`;
+  if(location.hash.slice(1)!==want){          // 寫回網址列，方便貼給別人（同值不再觸發 hashchange）
+    // ⚠ 單檔版是用 file:// 開啟的，瀏覽器對 file:// 呼叫 replaceState 會丟 SecurityError；
+    //   這裡必須吞掉，否則整條選取鏈路（含畫圖）會被這一行中斷。
+    try{ history.replaceState(null,"","#"+want); }catch(_e){ /* 不影響功能 */ }
+  }
+  document.querySelectorAll("#tbody tr").forEach(tr=>tr.classList.toggle("sel",tr.dataset.id===id));
+  // 2026-12-07 使用者#2：選中代碼時表格同步（高亮＋滾到該列，不離屏）
+  const trNow=document.querySelector('#tbody tr[data-id="'+id+'"]');
+  if(trNow)trNow.scrollIntoView({block:"nearest"});
+  document.querySelectorAll("#symRail button").forEach(b=>b.classList.toggle("on",b.dataset.sym===(DATA.hits.find(x=>x.id===id)||{}).symbol));
+  drawForSymbol(h.symbol);
+}
+async function getKline(sym){
+  if(klineCache[sym])return klineCache[sym];
+  if(DATA.klines){ // 單檔版：K 線已在內嵌資料裡
+    const j=DATA.klines[sym]||DATA.klines[sym+"~"];
+    if(!j)throw new Error("內嵌資料沒有 "+sym+" 的 K 線");
+    klineCache[sym]=j; return j;
+  }
+  // Windows 保留名（CON/PRN/AUX/NUL/COM1-9/LPT1-9）不能當檔名，combine.py 會改寫成 <sym>~.json
+  const bust="?_="+Date.now();
+  let r=await fetch(`./data/klines/${encodeURIComponent(sym)}.json${bust}`,{cache:"no-store"});
+  if(!r.ok)r=await fetch(`./data/klines/${encodeURIComponent(sym)}~.json${bust}`,{cache:"no-store"});
+  if(!r.ok)throw new Error("kline "+r.status);
+  const j=await r.json(); klineCache[sym]=j; return j;
+}
+function symbolHits(sym){return DATA.hits.filter(h=>h.symbol===sym);}
+
+/* 2026-12-07 新版面：英雄卡頭部（大 symbol＋裁決徽章＋關鍵位一排） */
+function renderHero(h){
+  if(!h)return;
+  const d=h.detail||{}, l=h.levels||{};
+  $("#selSym").textContent=h.symbol||"–";
+  $("#selPat").textContent=`${SC_LABEL[h.scanner]||h.scanner}｜${h.pattern||""}｜${h.direction||""}｜分數 ${h.score??""}`;
+  $("#selChip").innerHTML=h.verdict?`<span class="vd vd-${h.verdict}" title="${esc(h.audit_note||"")}">${h.verdict}</span>`:"";
+  const lv=[];
+  if(l.pivot!=null)lv.push(["pivot",l.pivot]);
+  if(l.stop!=null)lv.push(["損",l.stop]);
+  if(l.target!=null)lv.push(["標",l.target]);
+  if(d.stop_width_pct!=null)lv.push(["停損寬",d.stop_width_pct+"%"]);
+  if(d.chase_pct!=null)lv.push(["追高",d.chase_pct+"%"]);
+  if(d.vcp_check_count!=null)lv.push(["VCP 清單",d.vcp_check_count+"/5"]);
+  if(h.momentum&&h.momentum.rank_pct!=null)lv.push(["動量",h.momentum.rank_pct]);
+  $("#selLvls").innerHTML=lv.map(([k,v])=>`<span>${k} <b>${v}</b></span>`).join("");
+  // 2026-12-07 使用者#3：明細block不顯示；只留「觸發條件共振 X/Y」一行（pullback 共振池＝上升趨勢線/0.618/平台上沿/籌碼箱/前高 5 個有效層級；
+  //   chip_mid/chip_top 同箱體只計一次；無共振資料的掃描器改顯示裁決）
+  const rl=$("#resLine");
+  if(rl){
+    let txt="",tip="";
+    if(h.scanner==="pullback"&&d.hit_confluence!=null){
+      txt=`共振觸發 ${d.hit_confluence}/5`;
+      tip=d.hit_levels?`共振命中水平：${d.hit_levels}`:"";
+    }else if(h.verdict){
+      txt=`裁決 ${h.verdict}`;tip=h.audit_note||"";
+    }
+    rl.textContent=txt;rl.title=tip;rl.hidden=!txt;
+  }
+}
+async function drawForSymbol(sym){
+  let kl=null;
+  try{ kl=await getKline(sym); }catch(e){ renderDetail(null); $("#kchart").innerHTML=""; return; }
+  const hits=symbolHits(sym);
+  if(!hits.find(h=>h.id===selHitId)){selHitId=hits[0]&&hits[0].id;}
+  $("#hitTabs").innerHTML=hits.map(h=>`<button data-id="${esc(h.id)}" ${h.id===selHitId?'class="on"':""}>${SC_LABEL[h.scanner]}·${esc(h.pattern)}·${(sigDate(h)||"").slice(5,10)}·${h.direction}</button>`).join("");
+  $("#hitTabs").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>selectHit(b.dataset.id)));
+  const hit=hits.find(h=>h.id===selHitId)||hits[0];
+  renderHero(hit);
+  const nBars=+$("#windowSel").value;
+  const start=Math.max(0,kl.dates.length-nBars);
+  const dates=kl.dates.slice(start), o=kl.o.slice(start), h_=kl.h.slice(start),
+        l=kl.l.slice(start), c=kl.c.slice(start), v=kl.v.slice(start), ma=kl.ma200.slice(start);
+  const dateSet=new Set(dates);
+  const volStats=boxVolumeStats(kl,hit);
+  const opt={
+    animation:false, backgroundColor:"transparent",
+    axisPointer:{link:[{xAxisIndex:[0,1]}],label:{backgroundColor:"#333"}},
+    tooltip:{trigger:"axis",axisPointer:{type:"cross"},backgroundColor:"#1d242c",borderColor:"#2a333d",textStyle:{color:"#d8dee6",fontSize:12}},
+    grid:[{left:52,right:78,top:14,height:"58%"},{left:52,right:78,top:"72%",height:"18%"}],
+    xAxis:[
+      {type:"category",data:dates,gridIndex:0,boundaryGap:true,axisLine:{lineStyle:{color:"#2a333d"}},axisLabel:{color:"#8b98a5"},splitLine:{show:false}},
+      {type:"category",data:dates,gridIndex:1,axisLabel:{show:false},axisLine:{lineStyle:{color:"#2a333d"}},splitLine:{show:false}}
+    ],
+    yAxis:[
+      {scale:true,gridIndex:0,axisLabel:{color:"#8b98a5"},splitLine:{lineStyle:{color:"#1f262e"}}},
+      {gridIndex:1,axisLabel:{show:false},splitLine:{show:false}}
+    ],
+    dataZoom:[{type:"inside",xAxisIndex:[0,1],start:0,end:100}],
+    series:buildSeries(kl,{start,dates,o,h_,l,c,v,ma,dateSet,hit,volStats})
+  };
+  chart=chart&&chart.getDom()===document.getElementById("kchart")?chart:echarts.init($("#kchart"),null,{renderer:"canvas"});
+  chart.setOption(opt,true);
+  renderDetail(hit,volStats);
+  renderLegend();
+}
+function buildSeries(kl,ctx){
+  const {start,dates,o,h_,l,c,v,ma,dateSet,hit,volStats}=ctx;
+  const candle={name:"K",type:"candlestick",data:zip4(o,h_,l,c),itemStyle:{
+      color:"#F5A623",color0:"#8A9099",borderColor:"#F5A623",borderColor0:"#8A9099"}};  // 2026-12-07 使用者指定：陽燭橘黃、陰燭灰
+  const vol={name:"量",type:"bar",xAxisIndex:1,yAxisIndex:1,
+    data:v.map((x,i)=>({value:x,itemStyle:{color:c[i]>=o[i]?"#F5A623":"#8A9099",opacity:.7}}))};  // 量柱隨陰陽燭同色系
+  const series=[candle,vol];
+  if($("#showMA").checked&&ma.some(x=>x!=null)){
+    series.push({name:"MA200",type:"line",data:ma,showSymbol:false,lineStyle:{color:"#c9a227",width:1.2},emphasis:{disabled:true}});
+  }
+  if($("#showVolMA").checked){
+    const vma=windowMA(kl.v,20).slice(start);
+    if(vma.some(x=>x!=null))
+      series.push({name:"20日均量",type:"line",xAxisIndex:1,yAxisIndex:1,data:vma,showSymbol:false,
+                   lineStyle:{color:"#5b9bd5",width:1.1},emphasis:{disabled:true}});
+  }
+  candle.markLine={silent:true,symbol:"none",data:[]};
+  candle.markArea={silent:true,data:[]};
+  vol.markArea={silent:true,data:[]};
+  const L=layerState();
+  if($("#showMarks").checked&&hit){
+    const labels=$("#showLabels").checked;
+    const marks=(hit.marks||[]).filter(mk=>L[layerOf(mk)]);
+    // 先分桶再画：ECharts 的 hideOverlap/shiftY 只在「同一 series 內」生效。
+    // 之前每個標記各開一個 series，所以左腳/右腳/買點/收縮框的標籤照樣互相壓——
+    // 這才是使用者說「有些重疊」的根因。
+    const pts=[],notes=[],lines=[];
+    marks.forEach(mk=>{
+      if(mk.type==="point")pts.push(mk);
+      else if(mk.type==="vline"){notes.push(mk);pushMark(series,candle,{...mk,label:null},dates,dateSet,labels);}
+      else lines.push(mk);
+    });
+    lines.forEach((mk,i)=>pushMark(series,candle,mk,dates,dateSet,labels,i));
+    pushPointSeries(series,pts,dates,labels,h_);
+    pushNoteLabels(series,notes,dates,h_);
+  }
+  // 箱體／回踩段在成交量區間同樣位置著色，一眼看出整理期是量縮還是量增
+  if($("#showVolBox").checked&&volStats&&volStats.length){
+    volStats.forEach(b=>{
+      if(!dates.includes(b.d1))return;
+      const x2=dates.includes(b.d2)?b.d2:dates[dates.length-1];
+      const col=b.ratio==null?"#7f8c8d":(b.ratio<0.8?"#d97706":b.ratio>1.2?"#e05252":"#8b98a5");  // 量縮琥珀／量增紅（語意色保留，配合新燭色）
+      vol.markArea.data.push([
+        {xAxis:b.d1,itemStyle:{color:col+"26",borderColor:col,borderWidth:1,borderType:"dashed"},
+         label:$("#showLabels").checked?{show:true,position:"insideTop",color:col,fontSize:10,
+               formatter:b.ratio==null?"量能":("量"+b.ratio.toFixed(2)+"×")}:{show:false}},
+        {xAxis:x2}]);
+    });
+  }
+  return series;
+}
+function windowMA(arr,n){
+  const out=new Array(arr.length).fill(null);let s=0;
+  for(let i=0;i<arr.length;i++){s+=arr[i];if(i>=n)s-=arr[i-n];if(i>=n-1)out[i]=s/n;}
+  return out;
+}
+function findFullIdx(dates,d){
+  for(let i=0;i<dates.length;i++){if(dates[i]>=d)return i;}
+  return -1;
+}
+// 每個 rect（箱體／收縮段／整理區）的均量 vs 之前 20 根均量
+function boxVolumeStats(kl,hit){
+  if(!hit||!hit.marks)return [];
+  const v=kl.v, mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0, out=[];
+  (hit.marks||[]).filter(m=>m.type==="rect"&&m.d1).forEach(m=>{
+    const i=findFullIdx(kl.dates,m.d1); if(i<0)return;
+    let j=findFullIdx(kl.dates,m.d2||""); if(j<0)j=kl.dates.length-1; if(j<i)j=i;
+    const win=v.slice(i,j+1), base=v.slice(Math.max(0,i-20),i);
+    const mw=mean(win), mb=mean(base);
+    if(!win.length)return;
+    out.push({label:m.label||"區間",d1:kl.dates[i],d2:kl.dates[j],bars:j-i+1,
+      avgVol:mw,baseAvg:mb,ratio:mb?mw/mb:null,
+      verdict:!mb?"無前段基準":(mw<mb*0.8?"量縮":mw>mb*1.2?"量增":"量大約持平")});
+  });
+  return out;
+}
+function zip4(o,h,l,c){const out=[];for(let i=0;i<o.length;i++)out.push([o[i],c[i],l[i],h[i]]);return out;}
+function nearestDateIdx(dates,d){ // 找 >= d 的第一根；d 早於窗口則用 0；晚於窗口回 -1
+  if(!dates.length)return -1;
+  if(d<dates[0])return 0;
+  if(d>dates[dates.length-1])return -1;
+  for(let i=0;i<dates.length;i++){if(dates[i]>=d)return i;}
+  return -1;
+}
+/* 點標記（買賣點、左右腳/左右頂、要點）統一進 scatter：
+   同 series 才有 hideOverlap / moveOverlap:"shiftY"，標籤不會互相壓。*/
+function pushPointSeries(series,pts,dates,labels,h){
+  if(!pts.length)return;
+  const yMax=Math.max.apply(null,h.concat([0]));
+  const groups=[{shape:"buy",size:12},{shape:"sell",size:12},{shape:"",size:9}];
+  groups.forEach(g=>{
+    const list=pts.filter(mk=>{
+      const s=mk.shape||"";
+      return g.shape?s===g.shape:(s!=="buy"&&s!=="sell");
+    });
+    if(!list.length)return;
+    series.push({name:"markpts-"+(g.shape||"dot"),type:"scatter",
+      data:list.map(mk=>{
+        const i=nearestDateIdx(dates,mk.d); if(i<0)return null;
+        const sym=g.shape==="buy"?"triangle":g.shape==="sell"?"triangle":(mk.shape==="x"?"diamond":"circle");
+        return {value:[dates[i],mk.p],symbol:sym,
+                symbolRotate:g.shape==="sell"?180:0,symbolSize:g.shape?12:(mk.shape==="x"?12:9),
+                itemStyle:{color:COLORS[mk.color]||COLORS.note,borderColor:"#101418",borderWidth:1},
+                label:{show:labels&&!!mk.label,formatter:shortLabel(mk),
+                       color:COLORS[mk.color]||COLORS.note,fontSize:11,
+                       position:g.shape==="sell"?"bottom":(mk.role==="foot_point"?"bottom":"top"),
+                       distance:4}};
+      }).filter(Boolean),
+      labelLayout:{hideOverlap:true,moveOverlap:"shiftY"},emphasis:{disabled:true},silent:true});
+  });
+}
+/* 日期註記（vline）的文字改掛在圖頂一排：豎線還是畫，但文字不再跟形態標籤搶同一個位置 */
+function pushNoteLabels(series,notes,dates,h){
+  if(!notes.length)return;
+  const yTop=Math.max.apply(null,h.concat([0]));
+  const data=notes.map(mk=>{
+    const i=nearestDateIdx(dates,mk.d); if(i<0||!mk.label)return null;
+    return {value:[dates[i],yTop],label:{show:true,formatter:shortLabel(mk),
+            color:COLORS[mk.color]||COLORS.note,fontSize:10,position:"top",distance:3}};
+  }).filter(Boolean);
+  if(!data.length)return;
+  series.push({name:"notes-lbl",type:"scatter",symbolSize:0,silent:true,tooltip:{show:false},
+    data,labelLayout:{hideOverlap:true,moveOverlap:"shiftY"}});
+}
+function pushMark(series,candle,mk,dates,dateSet,labels,idx){
+  const col=COLORS[mk.color]||COLORS.note;
+  const dash=mk.dash||mk.color==="stop";
+  const k=idx|0;
+  if(mk.type==="hline"){
+    if(mk.p==null)return;
+    const i1=mk.d1?nearestDateIdx(dates,mk.d1):0, i2=mk.d2?nearestDateIdx(dates,mk.d2):dates.length-1;
+    if(i2<0&&mk.d2)return;
+    // markArea/markLine 的標籤不参与 labelLayout，所以同一價格帶多條線时要交錯擺位
+    const pos=(k%2)?"insideEndTop":"insideStartTop";
+    candle.markLine.data.push([
+      {coord:[dates[Math.max(0,i1)],mk.p],lineStyle:{color:col,type:dash?"dashed":"solid",width:1.4},
+       label:labels&&mk.label?{show:true,position:pos,formatter:shortLabel(mk),color:col,fontSize:11}:{show:false}},
+      {coord:[dates[i2<0?dates.length-1:i2],mk.p]}
+    ]);
+  }else if(mk.type==="vline"){
+    const i=nearestDateIdx(dates,mk.d); if(i<0)return;
+    candle.markLine.data.push({xAxis:dates[i],lineStyle:{color:col,type:"dotted",width:1.2},
+      label:labels&&mk.label?{show:true,formatter:shortLabel(mk),color:col,fontSize:10,position:"start"}:{show:false}});
+  }else if(mk.type==="rect"){
+    if(mk.p1==null||mk.p2==null)return;
+    const i1=nearestDateIdx(dates,mk.d1), i2=nearestDateIdx(dates,mk.d2||dates[dates.length-1]);
+    if(i2<0)return;
+    const rpos=(k%2)?"insideBottomLeft":"insideTopLeft";
+    // 只有幾根 K 線寬的框，文字一定疊到旁邊的框/標籤；這種只画框，名字放詳情
+    const showRectLabel=labels&&!!mk.label&&(i2-i1>=6||mk.role==="base");
+    candle.markArea.data.push([
+      {xAxis:dates[Math.max(0,i1)],yAxis:Math.min(mk.p1,mk.p2),
+       itemStyle:{color:(col)+"22",borderColor:col,borderWidth:1,borderType:"solid"},
+       label:showRectLabel?{show:true,position:rpos,color:col,fontSize:11,formatter:shortLabel(mk)}:{show:false}},
+      {xAxis:dates[i2],yAxis:Math.max(mk.p1,mk.p2)}
+    ]);
+  }else if(mk.type==="path"){
+    if(!Array.isArray(mk.pts)||mk.pts.length<2)return;
+    const pts=mk.pts.filter(pt=>pt&&pt[1]!=null).map(pt=>{
+      const d=pt[0],p=pt[1];
+      if(dateSet.has(d))return [d,p];
+      const i=nearestDateIdx(dates,d);
+      return i>=0?[dates[i],p]:null;
+    }).filter(Boolean);
+    if(pts.length<2)return;
+    series.push({name:mk.label||"path",type:"line",data:pts,symbol:"circle",symbolSize:6,
+      lineStyle:{color:col,width:1.3,type:dash?"dashed":"solid"},
+      itemStyle:{color:col},label:{show:false},labelLayout:{hideOverlap:true}});
+  }else if(mk.type==="point"){
+    const i=nearestDateIdx(dates,mk.d); if(i<0)return;
+    const d=mk.d;
+    let symbol="circle",symbolSize=9;
+    if(mk.shape==="x"){symbol="path://M-1,-1L1,1M-1,1L1,-1";symbolSize=13;}
+    else if(mk.shape==="buy"){symbol="triangle";symbolSize=12;}
+    else if(mk.shape==="sell"){symbol="triangle";symbolSize=12;}
+    series.push({name:mk.label||"pt",type:"scatter",symbol,symbolSize,
+      data:symbol==="triangle"&&mk.shape==="sell"
+        ?[{value:[d,mk.p],symbolRotate:180}]
+        :[[d,mk.p]],
+      itemStyle:{color:col,borderColor:"#101418",borderWidth:1},
+      label:labels&&mk.label?{show:true,position:mk.shape==="sell"?"bottom":"top",formatter:shortLabel(mk),color:col,fontSize:11}:{show:false},
+      labelLayout:{hideOverlap:true,moveOverlap:"shiftY"}});
+  }
+}
+function renderLegend(){
+  $("#legend").innerHTML=Object.entries({support:"支撐",resist:"壓力",fib:"0.618",stop:"止損",
+    target:"目標",structure:"形態",trigger:"觸發",note:"備註"})
+    .map(([k,zh])=>`<span><i style="background:${COLORS[k]}"></i>${zh}</span>`).join("");
+}
+/* ---------------- detail card ---------------- */
+const LAYER_ZH={fib:"0.618",sr:"支撐/壓力",struct:"雙頂雙底連線/腳頂點",trade:"買賣點",box:"形態框/整理區",chip:"籌碼箱體線",
+                stop:"止損/目標",trigger:"突破/觸發",note:"日期註記"};
+function renderDetail(h,volStats){
+  const d=$("#detail");
+  if(!h){d.innerHTML='<span style="color:var(--muted)">點選表格某行查看日線與形態標記</span>';return;}
+  const l=h.levels||{}, det=h.detail||{};
+  const kv=[];
+  kv.push(["形態",`${SC_LABEL[h.scanner]}｜${h.pattern}`]);
+  kv.push(["方向",h.direction]);
+  kv.push(["分數",h.score]);
+  if(h.band)kv.push(["分帶",h.band==="50m_plus"?"≥50M/日":"20–50M/日"]);
+  if(l.fib618!=null)kv.push(["0.618",l.fib618]);
+  if(l.stop!=null)kv.push(["止損參考",l.stop]);
+  if(Array.isArray(l.targets))l.targets.forEach((t,i)=>kv.push(["目標"+(i+1),t.price+(t.label?" ("+t.label+")":"")]));
+  if(l.zone_low!=null&&l.zone_high!=null)kv.push(["形態區間",l.zone_low+" – "+l.zone_high]);
+  if(l.chip_mid!=null)kv.push(["籌碼中軸",l.chip_mid]);
+  if(l.pivot!=null)kv.push(["樞紐點",l.pivot+(det.distance_to_pivot_pct!=null?`（距 ${det.distance_to_pivot_pct>0?"+":""}${det.distance_to_pivot_pct}%）`:"")]);
+  if(Array.isArray(det.contractions))kv.push(["收縮序列",det.contractions.join("% → ")+"%"]);
+  if(det.contraction_count!=null)kv.push(["收縮次數",det.contraction_count]);
+  // 2026-12-07 playbook 層（裁決／交易品質閘／Stage-2／VCP 清單／AVWAP／部位）
+  if(h.verdict){
+    kv.push(["裁決",h.verdict+(h.audit_note?`｜${h.audit_note}`:"")]);
+    if(det.stop_width_pct!=null)kv.push(["停損寬度",det.stop_width_pct+"%（結構停損＝末次收縮低點）"]);
+    if(det.chase_pct!=null)kv.push(["追高距離",det.chase_pct+"%（距 pivot）"]);
+    if(det.vcp_check_count!=null){
+      const miss=Object.entries(det.vcp_checklist||{}).filter(([k,ok])=>ok===false).map(([k])=>k);
+      kv.push(["VCP 清單",`${det.vcp_check_count}/5`+(miss.length?`（缺 ${miss.join("、")}）`:"（全過）")]);
+    }
+    if(det.stage2_count!=null)kv.push(["Stage-2",det.stage2_of===8&&det.stage2_count_8!=null?`${det.stage2_count_8}/8（RS ${det.stage2_rs_ok?"過":"未過"}）`:`${det.stage2_count}/${det.stage2_of}`]);
+    if(det.base_high_avwap!=null)kv.push(["Base-High AVWAP",`${det.base_high_avwap}（${det.above_base_high_avwap?"站上":"未站上"}）`]);
+    if(det.position_shares!=null)kv.push(["部位 shares",`${det.position_shares}（equity×risk% ÷ (價×停損%)）`]);
+  }
+  if(det.cup_depth_pct!=null)kv.push(["杯深",det.cup_depth_pct+"%"]);
+  if(det.handle_depth_pct!=null)kv.push(["柄深",det.handle_depth_pct+"%"]);
+  if(det.intraday_30m_status)kv.push(["30m確認",det.intraday_30m_status+(det.intraday_30m_signal_time?" @ "+det.intraday_30m_signal_time:"")]);
+  if(det.risk_flags)kv.push(["風險旗標",det.risk_flags]);
+  if(h.momentum){
+    const m=h.momentum;
+    kv.push(["動量排名",`${m.rank_pct??""}${m.momentum_category?"（"+m.momentum_category+"）":""}`]);
+    if(m.r20!=null)kv.push(["20R/60R/120R",`${m.r20} / ${m.r60} / ${m.r120}`]);
+    if(m.rel120!=null)kv.push(["對 SPY 120 日超額",m.rel120+"%"]);
+  }
+  if(det.wave_no!=null)kv.push(["波段序（上限 "+(det.wave_max??"")+"）",`${det.wave_no}｜波段高 ${(det.wave_high??"")} @ ${det.wave_high_date??""}`]);
+  if(det.retrace_ratio!=null)kv.push(["回調回撤比",`${det.retrace_ratio}（帶 ${(det.fib_band||[]).join("-")}）｜深度 ${det.pullback_depth_pct??""}%｜縮量 ${det.vol_ratio??""}×`]);
+  if(l.trigger!=null&&h.scanner==="momentum")kv.push(["觸發/止損/目標",`${l.trigger} / ${l.stop} / ${l.target}（風報 ${det.risk_reward??""}）`]);
+  const vcpLabel = det.feature_label;
+  const vs=(volStats||[]);
+  const volTbl=vs.length?`<div class="sub2"><b>箱體／整理段量能</b>
+      <table class="mini"><thead><tr><th>區間</th><th>根數</th><th>區間均量</th><th>前20根均量</th><th>倍數</th><th>判讀</th></tr></thead>
+      <tbody>${vs.map(b=>`<tr><td>${esc(b.d1)}→${esc(b.d2)}</td><td>${b.bars}</td>
+        <td>${b.avgVol?Math.round(b.avgVol).toLocaleString():"–"}</td>
+        <td>${b.baseAvg?Math.round(b.baseAvg).toLocaleString():"–"}</td>
+        <td style="color:${b.ratio==null?"var(--muted)":(b.ratio<0.8?"var(--up)":b.ratio>1.2?"var(--down)":"var(--muted)")}">${b.ratio==null?"–":b.ratio.toFixed(2)+"×"}</td>
+        <td>${esc(b.verdict||"")}</td></tr>`).join("")}</tbody></table></div>`:"";
+  const mkList=(h.marks||[]).length?`<div class="sub2"><b>標記（${h.marks.length} 個，圖上只顯示短名）</b>
+      <div class="mks">${h.marks.map(m=>`<span><i style="background:${COLORS[m.color]||COLORS.note}"></i>${esc(m.label||m.type)}<em>${LAYER_ZH[layerOf(m)]||""}</em></span>`).join("")}</div></div>`:"";
+  d.innerHTML=`<div style="font-size:15px;font-weight:600;margin-bottom:4px">${esc(h.symbol)}
+    <span style="color:var(--muted);font-weight:400">｜${esc(h.pattern)}｜信號日 ${(sigDate(h)||"").slice(0,10)}</span></div>
+    <div class="kv">${kv.map(([k,v])=>`<span><b>${esc(k)}</b>${esc(v)}</span>`).join("")}</div>
+    ${vcpLabel?`<div>${esc(vcpLabel)}</div>`:""}
+    ${det.logic?`<div class="logic">${esc(det.logic)}</div>`:""}
+    ${det.hit_levels?`<div class="flags">支撐共振：${esc(det.hit_levels)}（${det.hit_confluence??""} 種）</div>`:""}
+    ${l.zone?`<div style="color:var(--muted)">${esc(l.zone)}</div>`:""}
+    ${det.zone?`<div style="color:var(--muted)">${esc(det.zone)}</div>`:""}
+    ${volTbl}${mkList}`;
+}
+renderDetail(null);
+</script>
+</body>
+</html>

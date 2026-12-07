@@ -1,0 +1,475 @@
+# ============================================================
+# 美股 VCP + 杯柄掃描器參數配置（極度放寬版）
+# 環境變量可覆蓋本文件中的任何值（變量名見註釋）
+# ============================================================
+
+# ---------- 趨勢過濾 ----------
+trend_filter:
+  # 價格相對於 52 週高點的最小比例（設為 0 表示不限制）
+  # 【課】JLAW 03-patterns.md:30/:44（VCP 前提＝先有 20–25% 的上漲，代表機構資金已進駐）
+  #       ＋ data/trading_checklist.md:24-27（在 50/200 天線之上、低於 50 天線不超過 8%）；
+  #       「距 52 週高 ≤25%」這個百分比本身屬【未】（來源未給數字，領導股口徑的工程換算）。
+  # 第三輪：0.0（不限制）→ 0.75。dynamic_adjustment=true 時，高 ATR(>3%) 股放寬到 0.70、
+  #   低 ATR(<1.5%) 股收緊到 0.75（沿用原倉的動態調整邏輯，未改）。
+  # 環境變量: HERMES_VCP_MIN_PRICE_TO_YEAR_HIGH_PCT
+  min_price_to_year_high_pct: 0.75
+
+  # ---------- 2026-12-03 使用者回饋 ①：不要求一定要在 200 天線之上（之下也行） ----------
+  # 事實：本掃描器的趨勢結構從來不是硬擋（scanners/vcp.py detect_vcp 內「不再硬性要求，改為加分項」），
+  #       且參照的是 SMA150＋近 20 根斜率，不是 SMA200；SMA200 只用在 momentum。
+  #       會把「線下股」擋掉其實是上面那道 52 週高門檻（0.75 = 距 52 週高 ≤25%）。
+  # 所以放寬走 min_price_to_year_high_pct_below_ma：收盤在趨勢均線之下時，52 週高門檻改用這個值。
+  #       0.55 = 距 52 週高最多 45%（設 null = 沿用 0.75；設 0 = 完全不限制）。
+  # trend_ma_hard: true 才會把「收盤低於該均線」變成硬性拒絕；預設 false = 線下照樣上榜，
+  #       只是拿不到趨勢加分，並在前端畫 SMA200 虛線＋標示距離（detail.below_report_ma）。
+  # 環境變量: HERMES_VCP_TREND_MA_PERIOD / HERMES_VCP_REPORT_MA_PERIOD
+  trend_ma_period: 150
+  report_ma_period: 200
+  trend_ma_hard: false
+  min_price_to_year_high_pct_below_ma: 0.55
+
+# ---------- 2026-12-03 使用者回饋 ②：上方有未補的「下跌裂口」更好（例：PSN） ----------
+# 口徑：向下跳空 = 當日 High < 前一日 Low；缺口區間 [當日High, 前一日Low]；
+#       其後任一日 High >= 上緣×(1−fill_tolerance_pct/100) 視為已補；
+#       只統計「缺口上緣仍在現價之上、且落在 lookback_bars 之內」的裂口。
+# 產出：hit.detail.gap_above（清單＋最近上緣與剩餘空間%）、marks 裡的 hline（role=gap_above）、
+#       hit.levels.gap_target（最近上緣＝自然壓力／目標）。
+# 紀律：score_bonus 預設 0 —— 未過辨識力檢驗前只標記不進分（同箱體那次的處理，
+#       詳見 _scratch/cond_review_mom.md §4）。要進分就把 score_bonus 調成 2–4。
+# 環境變量: HERMES_VCP_GAP_ABOVE_MIN_PCT / _LOOKBACK / _BONUS / _BONUS_CAP / _FILL_TOL / _MAX_REPORT
+gap_above:
+  enabled: true
+  min_gap_pct: 2.0          # 裂口最小寬度（以缺口上緣為基準的 %）
+  lookback_bars: 250        # 只回溯最近 N 根留下的裂口
+  fill_tolerance_pct: 0.3   # 觸及上緣 0.3% 以內算已補（避免臨界抖動）
+  max_report: 5             # detail／marks 最多列幾個（由近到遠）
+  score_bonus: 3.0          # 有未補裂口的加分（使用者 2026-12-03 明確同意進分；0 = 只標記）
+  score_bonus_cap: 4.0      # 加分上限
+
+# ---------- VCP 形態核心參數 ----------
+vcp:
+  # 尋找價格高點的回看天數
+  price_high_lookback: 120
+  # 收縮形態分析的回看天數
+  contraction_lookback: 80
+  # 計算 pivot（支點）時參考的窗口大小
+  pivot_window: 15
+  # 最後 N 根 K 線要求收盤緊密收縮
+  last_tight_window: 10
+
+  # 杯柄相關（也用於 VCP 共用邏輯）
+  cup_lookback: 180
+  cup_min_bars: 30
+  handle_min_bars: 14
+  handle_max_bars: 60
+
+  # ---------- 回撤參數（第三輪：按 JLAW 深度帶收緊；第四輪：下限改成依段序分級） ----------
+  # 單次回撤最小幅度：0.03 → 0.05。第四輪起它是「沒有分級設定時」的統一下限／ fallback：
+  #   下面 min_drawdown_by_index 為空、或某段設 null 時，該段就用這個值。
+  # 【課】JLAW 03-patterns.md:31-33（第1次 10–25%、第2次 5–12%、第3次 3–8%）
+  #       → 三段最深都要 ≥3%，但 d2/d3 的下沿是 5%/3%。
+  # 【未】統一下限取 0.05 是第三輪的工程判斷；它同時把 JLAW 明文允許的「第 3/4 段 3–8%」
+  #   一起殺掉（673 檔快取實測：全站命中 11 筆、收縮段數分布 {2:11}，一段 3 段都沒有；
+  #   AHR 的 dd=4.14% 第三段就在這裡被擋），所以改成分級。
+  # 環境變量: HERMES_VCP_MIN_DRAWDOWN
+  min_drawdown: 0.05
+  # 回撤下限「依段序分級」：第 n 段收縮（第 n 次回檔）的最低回撤，列表第 n-1 個；
+  #   超出列表長度沿用最後一個；某段設 null → 該段退回上面的 min_drawdown；
+  #   整條設成 [] → 完全關掉分級（行為＝第三輪：每段都是 min_drawdown）。
+  # 【課】JLAW 03-patterns.md:31-33：第 1 段帶下沿 10%、第 2 段 5%、第 3 段 3%（第 4 段來源未給數字）
+  #       → 第 3、4 段下限取 0.03（= contraction_depth_pct_bands 第 3/4 條帶的下界）。
+  # 【未】第 1、2 段仍寫 0.05 而不是 bands 的 0.10/0.05 下界全開：第 1 段按 bands 下沿要 10%，
+  #       會比現行更嚴（本輪只處理「3 段被殺光」，不動前兩段的寬嚴），0.05 = 現行 min_drawdown，
+  #       等於「前兩段維持原樣、只放行第 3 段起的 3–8% 收縮」。
+  # 段序口徑（詳見 scanners/vcp.py 的 detect_vcp / _search_best_contraction_sequence 註解）：
+  #   ① 候選生成：用候選段在 recent 窗內「依時間先後的 swing high→swing low 配對清單」中的排序位置
+  #      （debug log 的 rank=N）當下限——這是它可能坐到的最寬位置，只做預篩；
+  #   ② 序列判定：選出收縮序列後，按「該段在序列中的第幾段」再驗一次（嚴格、真正生效的口徑），
+  #      因此時間上排第 3、深度 4% 的候選拿去當序列第 1 段照樣被擋 → 第 1 段不會變寬。
+  # 上限仍是 max_drawdown（不分級）；contraction_depth_pct_bands 仍是軟性扣分，不受本項影響。
+  # 環境變量: HERMES_VCP_MIN_DRAWDOWN_BY_INDEX="0.05,0.05,0.03,0.03"（整條覆蓋；設空字串＝關掉分級）
+  #           HERMES_VCP_MIN_DRAWDOWN_1ST / _2ND / _3RD / _4TH（只改單一段，例：
+  #           HERMES_VCP_MIN_DRAWDOWN_3RD=0.03）
+  min_drawdown_by_index: [0.05, 0.05, 0.03, 0.03]
+  # 單次回撤最大幅度：0.35 → 0.25
+  # 【課】JLAW 03-patterns.md:31（第 1 次回調 10–25%，超過即非典型 VCP）
+  max_drawdown: 0.25
+
+  # 回撤遞減因子：設為 1.0，offset 設 0，只要後波 < 前波即可（原倉殘留項，本 port 未使用）
+  drawdown_decrease_factor: 1.0
+  drawdown_decrease_offset: 0.0
+
+  # 低點容忍度（倍數口徑）：cur_low 必須 >= prev_low * low_price_tolerance
+  # 1.0（只准抬高）→ 0.995：允许比前段低點低 0.5%
+  # 【課】JLAW 未要求低點逐次抬高（03-patterns.md:46-48 只要求 pivot＝形態最高點）→ 這條屬【未】，
+  #   取 0.995 只是容許「影低點/平齊」的箱體語意，比 1.0 略寬、比舊值（等於不設限的寫法）嚴。
+  # 環境變量: HERMES_VCP_LOW_PRICE_TOLERANCE
+  low_price_tolerance: 0.995
+
+  # ---------- 收縮段結構規則（本 port 新增；原倉無此過濾） ----------
+  # 規則 1（require_disjoint_contractions）：每一次收縮必須是「前一段反彈之後的另一段回檔」。
+  #   第 n 段的起點（swing high 那根）必須落在第 n-1 段的終點（swing low 那根）之後，
+  #   也就是 high_idx_n > low_idx_(n-1)；兩段在時間上不重疊、依時間先後排列。
+  #   原倉的收縮是「每個局部低點配對它之前最近的局部高點」，同一個高點会被兩段相鄰低點
+  #   共用 → 兩框同一起點、後框把前框整段包住（實測 234 條裡 38 條有此現象）。
+  # 規則 2（require_decreasing_contractions）：收縮深度必須層層遞減，而且要「遞減到位」。
+  #   設 d_n 為第 n 段深度%（(swing_high - swing_low)/swing_high*100），要求
+  #     d_n <= min( d_(n-1) * contraction_decrease_factor ,
+  #                d_(n-1) - contraction_min_decrease_pp )
+  #   第三輪：0.98/0.2 → 0.80/2.0，對應來源的「10–25% → 5–12% → 3–8%」帶
+  #   （d2 ≈ 0.5×d1、d3 ≈ 0.6×d2，且至少淺 2 個百分點）。比率與 pp 數字本身屬【未】
+  #   （JLAW 03-patterns.md:9/:32-33 只講「波幅逐次收窄」的定性要求，未給比率）。
+  #   关掉本開關會退回原倉的「只要小一點點就算」規則。
+  require_disjoint_contractions: true
+  require_decreasing_contractions: true
+  # 環境變量: HERMES_VCP_CONTRACTION_DECREASE_FACTOR / HERMES_VCP_CONTRACTION_MIN_DECREASE_PP
+  contraction_decrease_factor: 0.80
+  contraction_min_decrease_pp: 2.0
+
+  # ---------- 收縮段結構規則（第二輪：上漲段 / 嚴格遞減 / 盤整區）----------
+  # 規則 3（require_upleg_before_contraction）：每一段收縮必須是「一段明確上漲之後的回調」。
+  #   該段的 swing high 之前必須存在局部低點 L，使 L→swing high 這條腿：
+  #     a) 中間沒有比該 swing high 更高的高點（真正的 swing low → swing high）；
+  #     b) L 與 swing high 至少間隔 upleg_min_bars 根，且在 upleg_lookback 根之內；
+  #     c) 漲幅 >= upleg_min_gain_pct（百分比口徑）或 絕對漲幅 >= upleg_min_atr_multiple × ATR(14)。
+  #   找不到上腿的段不算收縮（不進候選）；因此湊不出合法序列 → 整筆不進榜。
+  #   環境變量: HERMES_VCP_UPLEG_MIN_GAIN_PCT / HERMES_VCP_UPLEG_MIN_ATR_MULTIPLE
+  #             / HERMES_VCP_UPLEG_MIN_BARS / HERMES_VCP_UPLEG_LOOKBACK
+  require_upleg_before_contraction: true
+  upleg_min_gain_pct: 15.0
+  upleg_min_atr_multiple: 2.0
+  upleg_min_bars: 5
+  upleg_lookback: 90
+  # upleg_require_leg_peak: true（預設）= 上腿的最高點必須就是該段收縮的 swing high
+  #   （上腿低點 → 該 swing high 之間不能出現更高高點），下跌中途反彈形成的較低高點不算上腿。
+  #   false = 放寬成「該 swing high 之前某處曾有過 ≥ 門檻的上漲就算」。
+  upleg_require_leg_peak: true
+  # upleg_peak_max_above_pct：容許上腿區間內的前波高點比該段 swing high 高出幾個百分點。
+  #   0（預設，最嚴）；1–3 容許「差一點點的雙高點」。實測（663 檔、新預設、
+  #   pattern_start_anchor=first_high）：0→13 檔、1→15、2→21、3→23、require_leg_peak=false→32。
+  #   被 tol=0 拒掉的例子：RTX（前波高 225.56 vs 該段高 212.69，差 6%）、FDS（320.48 vs 289.78，差 10.6%）
+  #   明顯是下跌結構；BNY（165.12 vs 164.51，差 0.37%）則屬於「差一點點的雙高點」。
+  #   環境變量: HERMES_VCP_UPLEG_PEAK_MAX_ABOVE_PCT
+  upleg_peak_max_above_pct: 0.0
+
+  # 規則 4（require_strict_decreasing）：收縮深度必須 d1 > d2 > d3 > d4，且以顯示口徑
+  #   （1 位小數）也要嚴格遞減。段數只按結構條件（不重疊、低點不跌破前低、間隔）選，
+  #   選完再驗深度：不遞減 → 整筆不進榜（不會為了湊遞減去修剪段數）。
+  #   關掉本開關 → 退回「在序列搜尋途中就把不合遞減的段修剪掉」的舊行為。
+  require_strict_decreasing: true
+
+  # 規則 5（require_final_base）：最後一段收縮的低點之後到最後一根 K 之間，必須存在一段
+  #   窄幅盤整（區間高度 (max High - min Low)/min Low <= final_base_max_pct%，
+  #   根數介於 final_base_min_bars..final_base_max_bars 根，優先取最長且貼近最後一根的窗口）。
+  #   找不到 → 整筆不進榜；找到 → 畫 rect（role="base"），label 寫起訖日、根數、高度%。
+  #   環境變量: HERMES_VCP_FINAL_BASE_MAX_PCT / HERMES_VCP_FINAL_BASE_MIN_BARS
+  #             / HERMES_VCP_FINAL_BASE_MAX_BARS
+  require_final_base: true
+  final_base_max_pct: 10.0
+  final_base_min_bars: 5
+  final_base_max_bars: 60
+
+  # ---------- 第五輪新增（2026-12-02 使用者指令）：收縮要「一層比一層高」且不破 0.618 ----------
+  # 規則 6（require_rising_contraction_lows）：第 n 段收縮收盤所在的那個低點，必須**嚴格高於**
+  #   第 n-1 段收縮的低點。深度遞減（規則 2/4）只保證回撤變淺，不保證重心往上移；
+  #   一段比一段低的淺回撤仍是下跌／上下震盪，不是上升趨勢裡的健康收縮。
+  #   開著時 low_price_tolerance（上面 0.995，容許比前段低點低 0.5%）對該對段不再生效，
+  #   改採 cur_low > prev_low 的嚴格口徑。
+  require_rising_contraction_lows: true
+  # 規則 7（require_upleg_fib618_held）：每段收縮都掛在一條上升腿上（規則 3 找出的那條）。
+  #   水位 = 腿高 − upleg_fib618_level ×（腿高 − 腿低）；收縮期間（該段 swing high → swing low）
+  #   **收盤**在該水位之下的根數超過 upleg_fib618_max_days_below → 該段收縮不成立，
+  #   因而湊不出合法序列 → 整筆不進榜（用收盤口徑，單日長下影不會把形態判死）。
+  #   upleg_fib618_below_mode: streak（預設）= 最長連續跌破天數；total = 段內累計跌破天數。
+  #   環境變量: HERMES_VCP_UPLEG_FIB618_LEVEL / HERMES_VCP_UPLEG_FIB618_MAX_DAYS_BELOW
+  require_upleg_fib618_held: true
+  upleg_fib618_level: 0.618
+  upleg_fib618_max_days_below: 3
+  upleg_fib618_below_mode: streak
+  # ---------- 第六輪新增（2026-12-02 回饋：PPLI／CASY 的上涨腿選錯、SEIC／EXPE／CVE 後段比前段低）----------
+  # 規則 3b（require_upleg_from_prev_contraction）：第 n 段收縮的上涨腿必須是「前一段收縮之後
+  #   重新長出來的腿」——腿低點那根不得早於前一段收縮低點那根（同根可以，前一段低點常常就是
+  #   這條腿的起點），且腿低價格不得低於前一段收縮的低點。
+  #   排掉：PPLI C2 用 10-30 的 34.79（比 C1 低點 38.07 還低，腿從前一段下面長出來）、
+  #         CASY C2 用 9-23 的 574.55（跨過 C1 整段、沿用更早更低的腿）。
+  require_upleg_from_prev_contraction: true
+  # 規則 8（require_low_floor，2026-12-06 使用者調整）：每次收縮的底部不得低於前一次收縮的
+  #   底部（等高可）。舊版要求「swing high 逐段抬高」（SEIC/EXPE/CVE 那類 high 走低一律擋）——
+  #   與 highs_converging 收斂加分（+8）互斥：production 開著時加分恆不觸發（魔搭複核 M2）。
+  #   改後 high 可自由收斂下降（經典 VCP tightening），底部不得創新低；規則 6
+  #   （require_rising_contraction_lows，嚴格高於）比本規則強——關掉規則 6 時本規則仍是安全網。
+  require_low_floor: true
+  # ---------- 第七輪新增（2026-12-02 使用者對 PPLI／CASY 的上漲段定義）----------
+  # 規則 3c：回調段（收縮）不得跌破它所屬上漲腿的低點。回調是從該腿上盤高點往下算的一段，
+  #   連腿的起點都跌破就不是回調、而是原結構被破壞（PPLI 的 C2 原本用 10-30 的 34.79 當腿低）。
+  require_contraction_holds_upleg_low: true
+  # 規則 3d：上漲腿取「離該段收縮最近的合格腿」（腿低那根最晚），不是取漲幅最大的那條。
+  #   舊口徑會把跨過前一段收縮的陳年長腿當成本段上腿（CASY 的 C2 之前標成 9-23→11-16）。
+  upleg_prefer_nearest: true
+  # prior_advance（前期上漲段）也必須是「接在形態之前」的那段，不能沿用很久以前的陳年大段：
+  #   CASY 之前標成 6-01→6-11 的 737.92→926.27（高點比現在還高 28%），PPLI 標成 5-21→7-07。
+  prior_advance_fresh_bars: 60       # 上漲段高點距形態起點不得超過這多根（0＝不限制）
+  prior_advance_max_above_pct: 10.0  # 上漲段高點不得比形態 swing high 高出這多%（999＝不限制）
+  prior_advance_nearest: true        # 合格候選裡取「高點最晚」的那段（舊口徑取漲幅最大那段）
+  # 規則 3e：整個形態（含第一段收縮）不得跌破前期上漲段的低點。
+  #   PPLI 前期上漲段低點 39.42，但形態裡出現 34.79／38.07 都在它下面 → 第一次收縮已在上漲段之下，擋。
+  require_pattern_above_prior_advance: true
+  pattern_prior_advance_tol_pct: 0.0 # 允許跌破前段低點的容差%（0＝完全不准跌破）
+
+  # 兩次回撤低點之間的最小間隔（交易日）
+  min_bars_between_lows: 5
+
+  # ---------- 第三輪新增 ①：形態年齡（5–15 週）----------
+  # 形態起點 = 第一段收縮之前那條上腿的低點（規則 3 記錄的 upleg.low_pos；
+  #            若規則 3 關掉則退回第一段收縮的 swing high），終點 = 最後一根 K。
+  # 【課】JLAW 03-patterns.md:43（VCP 形態通常需要 5–15 週；太短不穩定、太長可能失效）
+  #   25 根 = 5 週、75 根 = 15 週（換算屬【課】；週→交易日為日線常識）。
+  # 環境變量: HERMES_VCP_PATTERN_MIN_BARS / HERMES_VCP_PATTERN_MAX_BARS
+  require_pattern_age: true
+  pattern_min_bars: 25
+  pattern_max_bars: 75
+  # pattern_start_anchor：形態起點取哪裡。
+  #   first_high（預設，對得上來源）= 第一段收縮的 swing high，只量「盤整基底」本身。
+  #     JLAW 03-patterns.md:43 的「形態 5–15 週」指的是基底長度，不含之前的上漲段；
+  #     上漲段由 require_prior_advance 單獨把關，所以這裡不該再把它算進來（否則重複計價）。
+  #     實測（663 檔樣本）：74→70。
+  #   upleg_low = 第一段收縮的上腿低點（把上腿也算進形態）→ 多數留榜形態 79–83 根，
+  #     會被 75 根上限大面積剔掉（74→27），屬重複計價的嚴檔，留作選項。
+  pattern_start_anchor: first_high
+
+  # ---------- 第三輪新增 ②：形態之前的上漲段（機構資金已進駐）----------
+  # 在形態起點之前 prior_advance_lookback 根內，必須存在一段
+  #   （區間最低 Low → 其後最高 High）漲幅 >= prior_advance_min_pct 的上漲。
+  # 【課】JLAW 03-patterns.md:30/:44/:260（V1：VCP 步驟 1＝先有至少 20–25% 的上漲）；
+  #   20.0 取來源下沿，120 根回看窗屬【未】（工程值，約半年）。
+  # prior_advance_anchor: pattern_start（デフォルト，量在上腿低點之前）| first_high
+  #   （放寬：把上腿本身也算進前期漲幅）。
+  # 環境變量: HERMES_VCP_PRIOR_ADVANCE_MIN_PCT / HERMES_VCP_PRIOR_ADVANCE_LOOKBACK
+  require_prior_advance: true
+  prior_advance_min_pct: 20.0
+  prior_advance_lookback: 120
+  prior_advance_anchor: pattern_start
+
+  # ---------- 第三輪新增 ③：分段深度帶（軟性，只扣分不剔除）----------
+  # 【課】JLAW 03-patterns.md:31-33（第1次 10–25%、第2次 5–12%、第3次 3–8%）；
+  #   第 4 段來源未給數字（03-patterns.md:40 只說通常 2–4 次）→ 沿用第 3 段帶，屬【未】。
+  # 超出帶：score += depth_band_penalty（每段），並在 detail 記 depth_band_ok / depth_band_detail；
+  #   設 depth_band_penalty=0 即完全關掉本項。
+  # 第四輪：本帶仍是軟性（不變成硬條件）。只有「下界」以硬下限的形式落地在
+  #   vcp.min_drawdown_by_index 的第 3/4 位（0.03 = bands[2][0]、bands[3][0]）；
+  #   帶的上界（25/12/8%）照舊只扣分，所以 12% 的第二段、9% 的第三段仍會留榜、只是扣 6 分。
+  contraction_depth_pct_bands: [[10, 25], [5, 12], [3, 8], [3, 8]]
+  depth_band_penalty: -6.0
+
+  # ---------- 第三輪新增 ④：口袋樞紐點（Pocket Pivot，只做加分＋標籤）----------
+  # 【課】JLAW 03-patterns.md:55-61、data/trading_checklist.md:12-14（P4）：
+  #   ①當日量 > 前 pp_vol_window(=50) 根均量 ②收高（收盤>開盤 且 收盤>前收）
+  #   ③處於收縮/盤整期（收盤不高於 pivot 之上 pp_max_above_pivot_pct%）
+  #   ④樞紐已運行 >= pp_min_pivot_age_bars(=3) 根。
+  # 四條全中 → 加 pp_bonus 分、detail.pocket_pivot=true、stage_label 標「口袋樞紐」。
+  # 不做硬門檻（來源把它當提前買點，不是形態成立條件）。
+  # 環境變量: HERMES_VCP_PP_VOL_WINDOW / HERMES_VCP_PP_MIN_PIVOT_AGE_BARS
+  #           / HERMES_VCP_PP_MAX_ABOVE_PIVOT_PCT / HERMES_VCP_PP_BONUS
+  pocket_pivot: true
+  pp_vol_window: 50
+  pp_min_pivot_age_bars: 3
+  pp_max_above_pivot_pct: 2.0
+  pp_bonus: 8.0
+
+  # ---------- 第三輪新增 ⑤：剛突破必須放量（只約束 stage=剛突破）----------
+  # 【統】獵人 v2.1:42／【課】JLAW 03-patterns.md:71-82（Power Play：突破日至少平均量的 1.5–2 倍）、
+  #   03-patterns.md:46-52（買入＝放量突破 pivot）。1.3 倍是來源「至少」的下沿，屬【統】。
+  # 只对 stage=剛突破 生效；未突破的整理中候選不適用（會誤殺）。關掉＝設 false。
+  # 突破日的量比 = 突破日成交量 ÷ 突破日前 20 根均量（沿用原倉 avg_vol_20 口徑）。
+  require_breakout_volume_on_breakout: true
+
+  # 最少回撤次數
+  min_pullbacks: 2
+  # 最多回撤次數（用於搜索序列）
+  max_pullbacks: 4
+
+  # 最後一個低點距離當前日期的最大天數
+  last_low_recency: 30
+
+  # 最近 last_tight_window(=10) 根的價格區間振幅上限
+  # 【課】JLAW 03-patterns.md:41/:262、data/trading_checklist.md:16（最終波幅 ≤10%，理想 5–8%）
+  # 第三輪：20.0 → 10.0（20% 等於把收縮語意放空）。5–8% 的「理想帶」由評分項体现，不做硬門檻。
+  # 環境變量: HERMES_VCP_TIGHT_RANGE_MAX_PCT
+  tight_range_max_pct: 10.0
+
+  # 最後低點最小成交額（可配置，預設 1000 萬）
+  last_low_min_dollar_volume: 10000000
+
+  # ---------- 2026-12-07 Playbook 層（使用者：Phase 1-5 全做，參考外部 Rule Matrix 掃描器）----------
+  # 裁決 ACTIONABLE/WATCH/REJECTED＋交易品質閘＋Stage-2 模板＋VCP n/5 清單＋AVWAP＋部位 shares。
+  # 只在 production 掛（rules['playbook']）；RULES_LEGACY／做空鏡像路徑不掛（parity 不變）。
+  playbook_enabled: true
+  playbook_max_stop_pct: 4.0        # 停損寬度上限 %（使用者指定 4%；外部掃描器用 2.5%）
+  playbook_max_chase_pct: 3.0       # 追高上限 %（照抄外部 <+3.0%）
+  playbook_stop_reject_mult: 1.5    # 停損 > cap×1.5（=6%）→ REJECTED（硬失敗帶）
+  playbook_chase_reject_mult: 2.0   # 追高 > cap×2（=6%）→ REJECTED
+  stage2_min_count_7: 5             # Stage-2 模板（scanner 7 條件口徑）過線；條件 8 RS 由 combine 補成 n/8
+  position_equity: 80000            # 部位計算用 Equity（照抄外部截圖設定）
+  position_risk_pct: 0.5            # Risk %（0.5R）：shares = equity×risk% / (price×stop_width%)
+
+# ---------- 近突破 / 突破窗口 ----------
+near_pivot:
+  # 距離 pivot 的價格範圍。上限 +5% 保留（【課】JLAW 03-patterns.md:51-52/:266：
+  #   不要高於突破點 5% 以上追入；checklist 分 <5%/<3%/<2% 三档 → 見 detail.pivot_tier）。
+  # 下沿 -30% → -15%：-30% 等於把形態中段也當「近突破」，屬【未】的收緊（工程判斷）。
+  # 環境變量: HERMES_VCP_NEAR_PIVOT_MIN_PCT / HERMES_VCP_NEAR_PIVOT_MAX_PCT
+  window_min_pct: -15.0
+  window_max_pct: 5.0
+  # 三档標記用的上沿（【課】trading_checklist.md:30-32）：≤2% 最佳、≤3% 次之、≤5% 可
+  pivot_tiers_pct: [2.0, 3.0, 5.0]
+
+# ---------- 成交量參數（第三輪：從「等於無」改回有意義，但仍以加分為主） ----------
+volume:
+  # 縮量閾值：1.0 → 0.85（近 10 根均量 < 近 50 根均量×0.85 才算「量縮」，軟性加分）
+  # 【課】JLAW 03-patterns.md:31-33/:42/:137（回調段成交量逐步萎縮）、§5 表 L7/L11；
+  #   獵人側 F11 有反向證據 → 不做硬剔除（skill_rules 附錄衝突 4），只落欄位＋加分。
+  # 環境變量: HERMES_VCP_VOLUME_DRY_THRESHOLD
+  dry_threshold: 0.85
+  # 突破放量倍數：0.5 → 1.3（只對 stage=剛突破 生效；見 vcp.require_breakout_volume_on_breakout）
+  # 【統】獵人 v2.1（突破認證）＋【課】JLAW 03-patterns.md:46-52（放量突破 pivot）/:71-82（Power Play 1.5–2×）
+  # 環境變量: HERMES_VCP_BREAKOUT_VOL_MULTIPLIER
+  breakout_vol_multiplier: 1.3
+  # 收縮量判斷（用於加分；本 port 目前與 dry_threshold 同用）
+  shrink_threshold: 0.85
+
+# ---------- 結構 / 趨勢線參數 ----------
+structure:
+  short_trend_lookback: 30
+  long_trend_lookback: 90
+  swing_window: 3
+  min_bars_between_swings: 5
+  long_term_trend_bonus: 5.0
+
+# ---------- 斐波那契 0.618 相關 ----------
+fibonacci:
+  max_reclaim_days: 5
+  reclaim_close_above: true
+  reclaim_gap_ok: true
+  touch_tolerance_pct: 0.015
+
+# ---------- 確認日（蠟燭質量）參數 ----------
+confirmation:
+  min_body_shrink_pct: 0.85
+  min_tr_shrink_pct: 0.90
+  vol_shrink_threshold: 1.0
+
+# ---------- 評分權重（加強加分項權重） ----------
+scoring:
+  vcp:
+    base_score: 50.0
+    per_contraction: 8.0
+    distance_weight: 2.0
+    tight_range_weight: 0.8
+    trend_strength_weight: 0.6
+    volume_dry_bonus: 12.0
+    breakout_vol_bonus: 12.0
+    breakout_today_bonus: 8.0
+    strong_contraction_bonus: 10.0
+    # 新增加分項（需代碼配合）
+    atr_contraction_bonus: 8.0
+    highs_convergence_bonus: 8.0
+    trend_structure_bonus: 10.0
+
+  cup_handle:
+    base_score: 56.0
+    distance_weight: 2.0
+    cup_depth_weight: 30.0
+    handle_depth_weight: 80.0
+    trend_strength_weight: 0.6
+    volume_dry_bonus: 10.0
+    breakout_vol_bonus: 12.0
+    breakout_today_bonus: 8.0
+    handle_days_bonus: 5.0
+    # 新增加分項（需代碼配合）
+    atr_contraction_bonus: 8.0
+    highs_convergence_bonus: 8.0
+    trend_structure_bonus: 10.0
+
+# ---------- 動態調整（基於 ATR） ----------
+dynamic_adjustment:
+  enabled: true
+  atr_period: 14
+  high_volatility_percentile: 80
+  low_volatility_percentile: 20
+
+# 杯柄形態專用參數（極度放寬） ----------
+cup_handle:
+  # 柄低於杯身中線的扣分（減輕懲罰）
+  handle_below_midline_penalty: -1.0
+  # 左右杯沿對齊的最小/最大比例（右杯沿不得高於左杯沿 1%）
+  rim_alignment_min: 0.70
+  rim_alignment_max: 1.01
+  # 杯身深度範圍（放寬）
+  cup_depth_min: 0.08
+  cup_depth_max: 0.50
+  # 柄深度範圍（極度放寬）
+  handle_depth_min: 0.01
+  handle_depth_max: 0.30
+  # 柄相對於杯身中線的最大高度比例（放寬）
+  handle_max_height_pct: 0.20
+  # 是否允許柄跌破杯身中線（改為 false，改用 0.618 斐波那契限制）
+  handle_allow_below_midline: false
+  # 柄不得跌破杯身 0.618 斐波那契回撤位
+  # 0.618 是使用者原話的硬口徑；752 檔 liquid 樣本（10mo 切片、2026-11-30 snapshot）實測：
+  #   0.618 → 杯柄 0 筆；0.5 → 1 筆（MWA：杯深 18.4%、柄深 7.8%＝杯深的 0.42，比 0.618 線只差杯深的 4%）；
+  #   完全不限制柄深 → 3 筆（ENB/EPD/MWA）。注意：把圓度門檻全關掉也不會變出命中，
+  #   752 檔樣本裡能走到「柄」這一步的只有約 36 檔，瓶頸在杯沿配對／圓底／柄需在右沿之下這三道。
+  #   淺杯（杯深 10% 上下）的 0.618 線只剩 3–4 個百分點的空間，正常柄一定跌破 → 預設設 0.5，要原口徑改回 0.618。
+  handle_max_fib_retracement: 0.618
+  # ---- 第六輪（2026-12-02）：杯柄能用起來的兩個關鍵 ----
+  # 舊版要求「柄高點 ≤ cup_mid + handle_max_height_pct×杯深」，跟上面
+  #   「柄低點 ≥ cup_low + 0.618×杯深」互斥：可用帶只剩 0.082×杯深（20% 深的杯只有約 1.6 個百分點）
+  #   → 整份 universe 跑完杯柄 0 筆。現在只要求柄不衝過右杯沿。
+  handle_rim_tol_pct: 0.005
+  # 柄深相對杯身（使用者：柄的深度不要低於杯身的 0.618 → 回撤 ≤ 杯深×0.382）
+  handle_max_depth_frac_of_cup: 0.382  # 與上一條同義（1 − 0.618）；0.5 是放寬選項（見下方實測）
+  # 圓底度量（使用者：底部要圓一點；V 尖底、單根插針不算杯底）
+  cup_round_near_pct: 0.05          # 算「貼底」的容差（杯低 +5% 以內）
+  cup_round_min_frac: 0.18          # 貼底根數 / 杯寬 下限
+  cup_round_min_span: 7             # 貼底最長連續根數下限
+  cup_round_max_bar_move_pct: 8.0   # 杯身內單根最大收盤變動上限（尖底排除）
+  cup_symmetry_min: 0.45            # 左半杯/右半杯根數比下限
+  cup_symmetry_max: 2.20            # 上限
+
+# ---------- 數據獲取 ----------
+data_fetch:
+  stage1_period: "20d"
+  stage2_period: "10mo"
+  stage1_batch: 90
+  stage2_batch: 100
+  download_timeout: 30
+  max_retries: 3
+  retry_delay: 5.0
+  nasdaq_cache_hours: 24
+
+# ---------- 並行處理 ----------
+parallel:
+  stage1_batch_size: 90
+  stage2_batch_size: 100
+  max_workers: 8
+  universe_shard_count: 18
+  worker_concurrency: 6
+
+# ---------- 輸出 ----------
+output:
+  top_n: 20
+  markdown_format: true
+  include_logic: true
+  include_recent_windows: true
+
+# ---------- 質量過濾（降低門檻配合放寬條件） ----------
+quality_filter:
+  enabled: true
+  min_score_by_stage:
+    剛突破: 50.0
+    近突破點: 40.0
+    整理末端: 30.0
+  default_min_score: 35.0
+
+# ---------- 風險提示（文本） ----------
+risk_disclaimer: "這是 AI 掃描出的參考買賣點，不涉及投資建議，做多/做空有風險。"
