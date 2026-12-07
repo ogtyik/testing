@@ -37,7 +37,9 @@ OUT_DIR = HERE / "output"
 
 BROWSER_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
               "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
-YAHOO_RANGE_DAYS = 365
+# 攞 2 年數據：K 線只嵌最近 250 根（≈1年），但 SMA200 線需要 200 根歷史，
+# 攞 730 天先令可視區間每一根都有 SMA200 值（365 天嘅話頭 199 根係空）
+YAHOO_RANGE_DAYS = 730
 NETWORK_ERRORS = (urllib.error.URLError, TimeoutError, OSError,
                   json.JSONDecodeError, ValueError)
 RETRYABLE_HTTP = (429, 500, 502, 503, 504)
@@ -220,9 +222,9 @@ def fetch_yahoo(symbol):
 
 
 def fetch_nasdaq(symbol):
-    fromdate = (dt.date.today() - dt.timedelta(days=400)).isoformat()
+    fromdate = (dt.date.today() - dt.timedelta(days=730)).isoformat()
     params = urllib.parse.urlencode({"assetclass": ASSET_CLASS.get(symbol, "etf"),
-                                     "fromdate": fromdate, "limit": "300"})
+                                     "fromdate": fromdate, "limit": "500"})
     url = f"https://api.nasdaq.com/api/quote/{symbol}/historical?{params}"
     raw = _http_get(url, {"User-Agent": BROWSER_UA, "Accept": "application/json",
                           "Origin": "https://www.nasdaq.com", "Referer": "https://www.nasdaq.com/"},
@@ -560,6 +562,18 @@ def momentum_candle_symbols(momentum):
     return syms[:STOCK_CANDLE_MAX]
 
 
+def sma_series(closes, window=200):
+    """滾動簡單移動平均（不足 window 根的位置係 None）。"""
+    out = []
+    s = 0.0
+    for i, c in enumerate(closes):
+        s += c
+        if i >= window:
+            s -= closes[i - window]
+        out.append(round(s / window, 2) if i >= window - 1 else None)
+    return out
+
+
 def build_stock_candles(momentum, results, baseline_date):
     """為動量股抓 K 線（Yahoo → Nasdaq → Stooq，沿用 ETF 快取鏈）。"""
     out = {}
@@ -576,13 +590,17 @@ def build_stock_candles(momentum, results, baseline_date):
         fetched = fetch_all(need, use_cache=True)
         for s in need:
             rows = fetched.get(s, ([], "none"))[0]
-            rows = [r for r in rows if r["date"] <= baseline_date][-STOCK_BARS:]
+            rows = [r for r in rows if r["date"] <= baseline_date]
             if len(rows) >= 25:
+                # SMA200 用全history計，再對齊到可視區間（避免只有尾段有值）
+                sma = sma_series([r["close"] for r in rows])[-STOCK_BARS:]
+                rows = rows[-STOCK_BARS:]
                 out[s] = {
                     "dates": [r["date"][5:] for r in rows],
                     "ohlc": [[round(r["open"], 2), round(r["close"], 2),
                               round(r["low"], 2), round(r["high"], 2)] for r in rows],
                     "vols": [r["volume"] for r in rows],
+                    "sma200": sma,
                 }
     return out
 
@@ -1030,19 +1048,22 @@ def main():
         out_sum.write_text("\n".join(lines), encoding="utf-8")
         log(f"WROTE {out_sum}")
 
-    # K 線數據（核心+主題，最近 CANDLE_BARS 根）
+    # K 線數據（核心+主題，最近 CANDLE_BARS 根；SMA200 用全 history 計再對齊）
     candles = {}
     for i in CORE_SECTORS + THEME_SECTORS:
         rows, src = results.get(i["symbol"], ([], "none"))
         if not rows:
             continue
-        rows = [r for r in rows if r["date"] <= baseline_date][-CANDLE_BARS:]
+        rows = [r for r in rows if r["date"] <= baseline_date]
         if len(rows) >= 30:
+            sma = sma_series([r["close"] for r in rows])[-CANDLE_BARS:]
+            tail = rows[-CANDLE_BARS:]
             candles[i["symbol"]] = {
                 "name": i["name"],
-                "dates": [r["date"][5:] for r in rows],
-                "ohlc": [[r["open"], r["close"], r["low"], r["high"]] for r in rows],
-                "vols": [r["volume"] for r in rows],
+                "dates": [r["date"][5:] for r in tail],
+                "ohlc": [[r["open"], r["close"], r["low"], r["high"]] for r in tail],
+                "vols": [r["volume"] for r in tail],
+                "sma200": sma,
             }
     # SPY 基準線（同樣根數，供對比）
     spy_tail = [r for r in spy_rows if r["date"] <= baseline_date][-CANDLE_BARS:]

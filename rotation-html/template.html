@@ -50,6 +50,10 @@ h1{font-size:28px;font-weight:700;letter-spacing:.08em;line-height:1.3;color:var
   display:flex;align-items:center;justify-content:center;
   writing-mode:vertical-rl;letter-spacing:3px;font-size:19px;font-weight:700;line-height:1.1;
   box-shadow:0 0 14px rgba(227,179,65,.18)}
+/* 輪動印按資金態度改變：進攻/輪動=琥珀、防守=石板灰、中性=深灰 */
+.seal.off,.seal.rot{border-color:var(--accent);color:var(--accent);box-shadow:0 0 14px rgba(227,179,65,.18)}
+.seal.def{border-color:#57606A;color:#8B949E;box-shadow:none}
+.seal.neu{border-color:#30363D;color:#6E7681;box-shadow:none}
 .mode-badge{display:inline-block;margin-top:10px;padding:3px 12px;border:1px solid var(--accent-dim);
   color:var(--accent);border-radius:4px;font-size:13px;letter-spacing:.2em;background:rgba(227,179,65,.07)}
 .head-rule{height:1px;margin-top:18px;background:linear-gradient(90deg,var(--accent) 0,var(--accent) 90px,var(--line) 90px,var(--line) 100%)}
@@ -186,7 +190,7 @@ footer .warn{color:var(--txt-2)}
       <div class="subtitle">基準日 <b id="h-date">—</b> · 生成於 <span id="h-gen">—</span> · 漲幅口徑：相對 SPY 超額</div>
       <span class="mode-badge" id="h-mode">每日</span>
     </div>
-    <div class="seal" aria-hidden="true">輪動</div>
+    <div class="seal" id="att-seal" aria-hidden="true">輪動</div>
   </div>
   <div class="head-rule" aria-hidden="true"></div>
   <div class="tabs" id="view-tabs" role="tablist" style="display:none;margin-top:16px"></div>
@@ -370,6 +374,20 @@ $("h-date").textContent = DATA.report_date;
 $("h-gen").textContent = DATA.generated_at;
 $("h-mode").textContent = DATA.weekly_mode ? "週報 · 含本週回顧" : "每日";
 document.title = `美股板塊輪動${DATA.weekly_mode?"週報":"簡報"} ${DATA.report_date}`;
+/* 資金態度印：進攻／防守／輪動／中性（按市場定性＋資金流向判定） */
+(function(){
+  const s = DATA.summary || {};
+  const rg = s.regime || {}, mf = s.money_flow || {};
+  const t = mf.type || "", label = rg.label || "";
+  const has = (...xs) => xs.some(x => label.indexOf(x) >= 0);
+  let state = "中性", cls = "neu";
+  if (t === "exit" || t === "cautious_defensive" ||
+      has("普跌", "資金離場", "謹慎防禦", "防禦相對佔優")) { state = "防守"; cls = "def"; }
+  else if (t === "bullish_both" || has("普漲")) { state = "進攻"; cls = "off"; }
+  else if (t === "rotation" || has("高低切", "題材輪動", "二八分化")) { state = "輪動"; cls = "rot"; }
+  const el = $("att-seal");
+  if (el) { el.textContent = state; el.className = "seal " + cls; }
+})();
 
 /* ============ 合一模式：簡報 / 週報 view tab ============ */
 function applyView(v){
@@ -508,7 +526,8 @@ let klineSym = null;
 let klineBars = 250;   /* 預設 1 年；可切 3 個月（63 根） */
 function sliceBars(cd, n){
   if(!cd || cd.dates.length <= n) return cd;
-  return {dates: cd.dates.slice(-n), ohlc: cd.ohlc.slice(-n), vols: cd.vols.slice(-n)};
+  return {dates: cd.dates.slice(-n), ohlc: cd.ohlc.slice(-n), vols: cd.vols.slice(-n),
+          sma200: cd.sma200 ? cd.sma200.slice(-n) : null};
 }
 function klineOption(cd){
   return {
@@ -532,6 +551,9 @@ function klineOption(cd){
       {name:"K線",type:"candlestick",data:cd.ohlc,
        itemStyle:{color:UP_FILL,color0:DOWN,borderColor:UP_FILL,borderColor0:DOWN,borderWidth:1.2},
        emphasis:{itemStyle:{borderWidth:2}}},
+      {name:"SMA200",type:"line",data:cd.sma200||[],symbol:"none",z:3,
+       lineStyle:{width:1.3,color:"#58A6FF"},itemStyle:{color:"#58A6FF"},
+       connectNulls:false},
       {name:"成交量",type:"bar",xAxisIndex:1,yAxisIndex:1,data:cd.vols.map((v,i)=>({
         value:v,itemStyle:{color:cd.ohlc[i][1]>=cd.ohlc[i][0]?UP_FILL:DOWN,opacity:.55}}))}
     ]
@@ -548,7 +570,7 @@ function openKline(sym){
   panel.classList.add("show");
   $("kline-name").textContent = `${cd.name} ${sym}`;
   const last = cd.ohlc[cd.ohlc.length-1];
-  $("kline-close").textContent = `收 ${last[1]} · 最近 ${cd.dates.length} 根日K（${klineBars >= 250 ? "1年" : "3個月"}）· 陰陽燭：陽橘黃 / 陰淺灰`;
+  $("kline-close").textContent = `收 ${last[1]} · 最近 ${cd.dates.length} 根日K（${klineBars >= 250 ? "1年" : "3個月"}）· 陰陽燭：陽橘黃 / 陰淺灰 · 藍線=SMA200`;
   if(!klineChart) klineChart = mkChart("chart-kline");
   klineChart.setOption(klineOption(cd), true);
   panel.scrollIntoView({behavior:"smooth",block:"nearest"});
@@ -694,7 +716,7 @@ if (DATA.weekly_mode && !DATA.both_mode){ applyView("weekly"); }
     const prev = cd.ohlc.length > 1 ? cd.ohlc[cd.ohlc.length-2][1] : last[1];
     const chg = last[1]/prev - 1;
     $("mom-kline-close").textContent =
-      `收 ${last[1]}（${chg>0?"+":""}${(chg*100).toFixed(2)}%）· 最近 ${cd.dates.length} 根日K（${momBars >= 250 ? "1年" : "3個月"}）· 陰陽燭：陽橘黃 / 陰淺灰`;
+      `收 ${last[1]}（${chg>0?"+":""}${(chg*100).toFixed(2)}%）· 最近 ${cd.dates.length} 根日K（${momBars >= 250 ? "1年" : "3個月"}）· 陰陽燭：陽橘黃 / 陰淺灰 · 藍線=SMA200`;
     if(!momKlineChart) momKlineChart = mkChart("chart-kline-mom");
     momKlineChart.setOption(klineOption(cd), true);
     panel.scrollIntoView({behavior:"smooth",block:"nearest"});

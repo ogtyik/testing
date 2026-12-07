@@ -9,6 +9,7 @@ name: Run Rotation HTML
 #   → 股票排名表（含板塊標籤＋篩選）＋股票 K 線齊全
 # - 本 repo 唔開 GitHub Pages：生成後把 site/ 推到另一個 public 倉（喺嗰邊開 Pages）
 #   沿用 us-all-scanner 模式：vars.PAGES_REPO ＋ secrets.PAGES_DEPLOY_PAT
+#   site/index.html 直接就是最新報告（冇跳轉中轉頁），Discord 連結用根地址即可
 # - 注意：build_report.py 將 HTML 寫入 rotation-html/output/（相對腳本位置），唔係 repo 根 output/
 # 依赖：secrets.DISCORD_WEBHOOK_URL（可選）；vars.PAGES_REPO ＋ secrets.PAGES_DEPLOY_PAT（推 Pages 倉用）
 
@@ -152,7 +153,8 @@ jobs:
         id: meta
         run: |
           # HTML 由 build_report.py 寫入 rotation-html/output/（相對腳本位置），唔係 repo 根 output/
-          HTML_FILE=$(ls rotation-html/output/*.html | head -n1)
+          # ls -t：按修改時間新→旧揀，防止 repo 殘留舊 HTML 時 head -n1 揀错
+          HTML_FILE=$(ls -t rotation-html/output/*.html | head -n1)
           BASE=$(basename "$HTML_FILE" .html)
           DATE=${BASE##*-}
           echo "report_date=$DATE" >> "$GITHUB_OUTPUT"
@@ -166,22 +168,8 @@ jobs:
           mkdir -p site/rotation
           cp "${{ steps.meta.outputs.html_file }}" "site/rotation/rotation-${MODE}-${DATE}.html"
           cp "${{ steps.meta.outputs.html_file }}" "site/rotation/latest-${MODE}.html"
-          cat > site/index.html <<'EOF'
-          <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
-          <meta http-equiv="refresh" content="0;url=rotation/latest-both.html">
-          <title>美股板塊輪動報告</title>
-          <style>body{font-family:serif;max-width:640px;margin:80px auto;line-height:2}a{color:#b8860b}</style>
-          </head><body>
-          <p>正在開啟「簡報＋週報」合一版…… <a href="rotation/latest-both.html">點此繼續</a></p>
-          <p>其他版本：<a href="rotation/latest-daily.html">每日簡報</a> · <a href="rotation/latest-weekly.html">每週週報</a></p>
-          <script>
-            // 合一版未產出時（例如平日先跑）降級去最新簡報
-            fetch("rotation/latest-both.html",{method:"HEAD"})
-              .then(r=>location.replace(r.ok?"rotation/latest-both.html":"rotation/latest-daily.html"))
-              .catch(()=>location.replace("rotation/latest-daily.html"));
-          </script>
-          </body></html>
-          EOF
+          # 根路徑直接就是報告本身（舊版嘅跳轉中轉頁已移除，免多一步停留）
+          cp "${{ steps.meta.outputs.html_file }}" site/index.html
 
       - name: Upload HTML artifact
         uses: actions/upload-artifact@v4
