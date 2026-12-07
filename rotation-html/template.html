@@ -87,16 +87,9 @@ section{margin:34px 0}
 .moneyflow-block b{color:var(--accent);font-weight:700}
 .moneyflow-block .mf-advice{color:var(--txt-3);font-size:13px}
 
-/* ===== 折疊下拉（明細表／股票排名表） ===== */
-details.collapse{border:1px solid var(--line);background:var(--card);border-radius:8px;margin-top:16px}
-details.collapse>summary{cursor:pointer;padding:10px 16px;font-size:15px;font-weight:700;
-  color:var(--txt);list-style:none;display:flex;align-items:center;gap:8px;user-select:none}
-details.collapse>summary::-webkit-details-marker{display:none}
-details.collapse>summary::before{content:"▸";color:var(--accent);font-size:13px;flex:0 0 auto;
-  transition:transform .15s}
-details.collapse[open]>summary::before{transform:rotate(90deg)}
-details.collapse>summary .cnt{color:var(--txt-3);font-weight:400;font-size:13px}
-details.collapse>.collapse-body{padding:0 16px 14px}
+/* ===== 滾動式清單（明細表／股票排名表：固定高度＋內部滾動＋sticky 表頭） ===== */
+.panel h3 .cnt{color:var(--txt-3);font-weight:400;font-size:13px;margin-left:6px}
+/* 滾動容器沿用 .rank-scroll（max-height:432px + sticky thead），與 .tbl-scroll 疊加橫向滾動 */
 
 /* ===== K 線區間切換 ===== */
 .range-toggle{display:inline-flex;gap:6px;margin-left:auto}
@@ -261,30 +254,26 @@ footer .warn{color:var(--txt-2)}
   </div>
 
   <div class="grid-2" style="margin-top:20px">
-    <details class="collapse" id="det-core">
-      <summary>核心板塊明細<span class="cnt" id="cnt-core"></span></summary>
-      <div class="collapse-body">
-        <div class="tbl-scroll">
-          <table>
-            <colgroup><col style="width:26%"><col style="width:15%"><col style="width:15%"><col style="width:15%"><col style="width:14%"><col style="width:15%"></colgroup>
-            <thead><tr><th>板塊</th><th>單日相對</th><th>5日相對</th><th>20日相對</th><th>短期</th><th>動作</th></tr></thead>
-            <tbody id="tbl-core"></tbody>
-          </table>
-        </div>
+    <div class="panel">
+      <h3>核心板塊明細<span class="cnt" id="cnt-core"></span></h3>
+      <div class="tbl-scroll rank-scroll">
+        <table>
+          <colgroup><col style="width:26%"><col style="width:15%"><col style="width:15%"><col style="width:15%"><col style="width:14%"><col style="width:15%"></colgroup>
+          <thead><tr><th>板塊</th><th>單日相對</th><th>5日相對</th><th>20日相對</th><th>短期</th><th>動作</th></tr></thead>
+          <tbody id="tbl-core"></tbody>
+        </table>
       </div>
-    </details>
-    <details class="collapse" id="det-theme">
-      <summary>主題板塊明細<span class="cnt" id="cnt-theme"></span></summary>
-      <div class="collapse-body">
-        <div class="tbl-scroll">
-          <table>
-            <colgroup><col style="width:26%"><col style="width:15%"><col style="width:15%"><col style="width:15%"><col style="width:14%"><col style="width:15%"></colgroup>
-            <thead><tr><th>主題</th><th>單日相對</th><th>5日相對</th><th>20日相對</th><th>短期</th><th>動作</th></tr></thead>
-            <tbody id="tbl-theme"></tbody>
-          </table>
-        </div>
+    </div>
+    <div class="panel">
+      <h3>主題板塊明細<span class="cnt" id="cnt-theme"></span></h3>
+      <div class="tbl-scroll rank-scroll">
+        <table>
+          <colgroup><col style="width:26%"><col style="width:15%"><col style="width:15%"><col style="width:15%"><col style="width:14%"><col style="width:15%"></colgroup>
+          <thead><tr><th>主題</th><th>單日相對</th><th>5日相對</th><th>20日相對</th><th>短期</th><th>動作</th></tr></thead>
+          <tbody id="tbl-theme"></tbody>
+        </table>
       </div>
-    </details>
+    </div>
   </div>
 </section>
 
@@ -331,19 +320,17 @@ footer .warn{color:var(--txt-2)}
     </div>
     <div class="chart tall" id="chart-kline-mom"></div>
   </div>
-  <details class="collapse" id="det-mom">
-    <summary>股票排名表<span class="cnt" id="cnt-mom"></span></summary>
-    <div class="collapse-body">
-      <div class="tbl-scroll">
-        <table>
-          <colgroup><col style="width:9%"><col style="width:14%"><col style="width:8%"><col style="width:6%"><col style="width:6%"><col style="width:7%"><col style="width:8%"><col style="width:9%"><col style="width:33%"></colgroup>
-          <thead><tr><th>代碼</th><th>板塊</th><th>價格</th><th>20R</th><th>60R</th><th>120R</th><th>總Rank</th><th>距200日</th><th>Rank 分佈</th></tr></thead>
-          <tbody id="tbl-mom"></tbody>
-        </table>
-      </div>
-      <div class="hint" style="margin-top:6px">點擊任何一行，上方展開該股票 K 線（1年／3個月可選）</div>
+  <div class="panel" style="margin-top:16px">
+    <h3>股票排名表<span class="cnt" id="cnt-mom"></span></h3>
+    <div class="tbl-scroll rank-scroll">
+      <table>
+        <colgroup><col style="width:9%"><col style="width:14%"><col style="width:8%"><col style="width:6%"><col style="width:6%"><col style="width:7%"><col style="width:8%"><col style="width:9%"><col style="width:33%"></colgroup>
+        <thead><tr><th>代碼</th><th>板塊</th><th>價格</th><th>20R</th><th>60R</th><th>120R</th><th>總Rank</th><th>距200日</th><th>Rank 分佈</th></tr></thead>
+        <tbody id="tbl-mom"></tbody>
+      </table>
     </div>
-  </details>
+    <div class="hint" style="margin-top:6px">點擊任何一行，上方展開該股票 K 線（1年／3個月可選）</div>
+  </div>
 </section>
 
 <footer>

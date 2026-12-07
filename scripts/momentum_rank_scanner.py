@@ -5,7 +5,7 @@
 1. 20R和60R同時在75-89但120R在80以下（底部反轉 1）
 2. 20R和60R同時在90以上但120R在80以下（底部反轉 2）
 3. 總Rank >= 90（超強勢）
-4. 貼近 200日均線（價格在 SMA200 上方且距離 ≤ MOMENTUM_CAT4_NEAR_MAX%，預設 20；斜率為正）
+4. 貼近 200日均線（全掃描池篩選：價格在 SMA200 上方且距離 ≤ MOMENTUM_CAT4_NEAR_MAX%，預設 20；斜率為正）
 排序：類別 1/2/3 按 Rank 從高到低；類別 4 按 DistToSMA200 升序（越貼近越前），同距則 VWAPDev 升序
 """
 
@@ -718,13 +718,15 @@ def filter_categories(df: pd.DataFrame, breakout_threshold: float = 5.0) -> dict
     for cat in [cat1, cat2, cat3]:
         cat.sort_values('Rank', ascending=False, inplace=True)
 
-    # 4. 貼近 200日均線：從所有三類候選中篩選
+    # 4. 貼近 200日均線：從【全部掃描標的】中篩選（舊版只從 cat1-3 候選篩，
+    #    實測 ETF 池掃描時 cat1-3 冇一档貼近 SMA200 → cat4 成個空；
+    #    全池其實有幾十檔貼近，例如 dist=0.15%）
     # 條件：價格在 200日均線之上且「距離 ≤ 上限」（貼近字面化，舊版無上限，
     #       結果高出 SMA200 150% 的股票都入列）、200日均線斜率為正、
     #       按距離升序（越接近越前）、VWAPDev 升序（越接近 VWAP 越前）
     # 上限可經 MOMENTUM_CAT4_NEAR_MAX 覆蓋（百分比，預設 20）
     near_max = float(os.environ.get('MOMENTUM_CAT4_NEAR_MAX', '20'))
-    all_candidates = pd.concat([cat1, cat2, cat3]).drop_duplicates(subset=['Symbol'])
+    all_candidates = df
     cat4 = all_candidates[
         (all_candidates['DistToSMA200'] > 0) &          # 價格在 200日均線之上
         (all_candidates['DistToSMA200'] <= near_max) &  # 且真的「貼近」（≤ 上限）
