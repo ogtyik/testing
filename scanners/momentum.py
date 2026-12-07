@@ -2,11 +2,10 @@
 
 來源與口徑（逐條標出【課】=照動量掃描器/使用者明示，【未】=我定的工程數字，全部可在 config 調）：
   【課】momentum_rank_scanner.py:30-40     標的池＝Nasdaq Trader 清單；流動性＝20 日均額 ≥ 20M
-                                          港版改成：HKEX ListOfSecurities 池；流動性＝20 日均成交額 ≥ 2000 萬港元
-  【課】momentum_rank_scanner.py:420-430   REL20/60/120＝個股區間報酬 − 基準區間報酬（港版基準＝盈富基金 2800.HK）
+                                          （本 repo 已用同一個流動性門檻，池用自己的 universe）
+  【課】momentum_rank_scanner.py:420-430   REL20/60/120＝個股區間報酬 − SPY 區間報酬
   【課】momentum_rank_scanner.py:529-530   Rank = 0.2·20R + 0.4·60R + 0.4·120R（百分位排名）
-  【課】momentum_rank_scanner.py:465-514   長天期均線與「最近 20 根的線性回歸斜率」、High120、VWAP120
-                                          港版：均線用 SMA250（港股慣用 250 日線，美股版是 200）
+  【課】momentum_rank_scanner.py:465-514   SMA200 與「最近 20 根 SMA200 的線性回歸斜率」、High120、VWAP120
   【課】使用者（2026-12-02）               「超過第二個波段的不要做」＋「買點要是回調，不是追高」
 
 分工（重要）：
@@ -21,22 +20,22 @@ import pandas as pd
 
 from core import momentum_lib as ml
 
-DEFAULT_PERIOD = "30mo"
-MIN_BARS = 280                       # 港版：SMA250 要 250 根，再留 20 根算斜率 + 緩衝（美股版 220）
+DEFAULT_PERIOD = "2y"
+MIN_BARS = 220                       # 【課】原掃描器 MIN_LOOKBACK_DAYS=200；多留 20 根給 SMA200 斜率
 
-TREND_SMA = 250                      # 【課→港】港股用 250 日線（美股版 200）
-SLOPE_BARS = 20                      # 【課】polyfit 最近 20 根 SMA250
+TREND_SMA = 200                      # 【課】
+SLOPE_BARS = 20                      # 【課】polyfit 最近 20 根 SMA200
 WAVE_LOOKBACK = 120                  # 【課】波段窗口對齊 High120/VWAP120
 WAVE_ATR_MULT = 1.5                  # 【未】折線翻轉門檻＝1.5×ATR14
 MAX_WAVES = 2                        # 【課】使用者：超過第二個波段不做
 PB_DEPTH_MIN = 3.0                   # 【未】淺過 3% 不算回調
 PB_DEPTH_MAX = 25.0                  # 【未】深過 25% 已是反轉不是回調
-FIB_LO = 0.236                       # 2026-12-03 美股版放寬（原 0.382）；港版沿用並在 config 覆寫
+FIB_LO = 0.382                       # 【課】使用者要 0.618 一帶；0.382–0.618 是常規回調帶
 FIB_HI = 0.618
 FIB_TOL_PCT = 2.0                    # 【未】帶的上下容忍
-VOL_SHRINK_MAX = 0.95                # 【未】回調期均額 ≤ 上漲期均額 ×0.95（美股版同值；港版用真實成交額）
-NEAR_HIGH_MAX_PCT = 20.0             # 【未】收盤距 120 日高 ≤20%（美股版實測 12% 太緊 → 0 筆）
-SLOPE_MIN = 0.0                      # 【課】SMA250 斜率 > 0
+VOL_SHRINK_MAX = 0.85                # 【未】回調期均額 ≤ 上漲期均額 ×0.85
+NEAR_HIGH_MAX_PCT = 12.0             # 【未】收盤距 120 日高 ≤12%（動量股要在高位附近）
+SLOPE_MIN = 0.0                      # 【課】SMA200 斜率 > 0
 PB_MIN_BARS = 3                      # 【未】回調至少 3 根（單根不算回調）
 PB_MAX_BARS = 40                     # 【未】回調太久就不是回調了
 STOP_ATR = 0.5                       # 【未】止損＝回調低 −0.5×ATR14
@@ -44,19 +43,6 @@ TARGET_EXT = 0.618                   # 【課】目標＝波段高 +0.618×波�
 RR_MIN = 1.0                         # 【未】風報下限。實測：目標用「波段高 +0.618×波段高」、
                                      #   止損用「回調低 −0.5×ATR14」時，回撤 0.382 的標準回調 R/R≈1.2、
                                      #   回撤 0.618 只有≈0.9；1.5 會把帶内上半部全殺掉（415 檔×18 as-of 0 筆）
-
-
-def _amt_mean(part: pd.DataFrame) -> float:
-    """一段区間的平均成交額。
-    港版優先直接用來源的 Amount（港幣成交額）——復權價 × 成交量會被除權除息扭曲，
-    港股高股息標的（如 0005 匯豐）這塊誤差可達數個百分點。沒有 Amount 才退回 Close×Volume。"""
-    if part is None or part.empty:
-        return 0.0
-    if "Amount" in part.columns:
-        a = part["Amount"].astype(float)
-        if float(a.sum()) > 0:
-            return float(a.mean())
-    return float((part["Close"].astype(float) * part["Volume"].astype(float)).mean())
 
 
 def _slope_last(vals: np.ndarray) -> float:
@@ -91,7 +77,7 @@ def _dstr(idx, pos: int) -> str:
 def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict | None = None,
                 bench: pd.DataFrame | None = None) -> list:
     """回傳 hit list（可空）。cfg＝scan_config.yaml 的 scanners.momentum 段；
-    bench＝基準（港版 2800.HK）的 OHLCV（有就順帶算 REL20/60/120 放 detail，沒有就留 None）。"""
+    bench＝SPY 的 OHLCV（有就順帶算 REL20/60/120 放 detail，沒有就留 None）。"""
     cfg = cfg or {}
     if df is None or len(df) < MIN_BARS:
         return []
@@ -105,7 +91,7 @@ def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict | None = None,
     if not np.isfinite(atr_last) or atr_last <= 0:
         return []
 
-    # ---- 趨勢與位置（【課】SMA250／斜率／距 120 日高點）----
+    # ---- 趨勢與位置（【課】SMA200／斜率／距 120 日高點）----
     n_sma = int(cfg.get("trend_sma", TREND_SMA))
     sma = close.rolling(n_sma).mean()
     if not np.isfinite(sma.iloc[-1]) or float(close.iloc[-1]) <= float(sma.iloc[-1]):
@@ -171,8 +157,8 @@ def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict | None = None,
     # ---- 回調期縮量 ----
     up_leg = d.iloc[w_low_pos:hi_pos + 1]
     dn_leg = d.iloc[hi_pos + 1:]
-    up_amt = _amt_mean(up_leg)
-    dn_amt = _amt_mean(dn_leg)
+    up_amt = float((up_leg["Close"].astype(float) * up_leg["Volume"].astype(float)).mean())
+    dn_amt = float((dn_leg["Close"].astype(float) * dn_leg["Volume"].astype(float)).mean())
     vol_ratio = (dn_amt / up_amt) if up_amt > 0 else 9.9
     if vol_ratio > float(cfg.get("vol_shrink_max", VOL_SHRINK_MAX)):
         return []
@@ -239,14 +225,14 @@ def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict | None = None,
         "pullback_bars": int(len(after)), "pullback_depth_pct": round(depth_pct, 2),
         "retrace_ratio": round(retrace, 3), "fib_band": [lo_b, hi_b],
         "vol_ratio": round(vol_ratio, 3), "atr14": round(atr_last, 4),
-        "sma250": round(float(sma.iloc[-1]), 4), "sma250_slope": round(slope, 6),
+        "sma200": round(float(sma.iloc[-1]), 4), "sma200_slope": round(slope, 6),
         "dist_to_high_pct": round(dist_high_pct, 2), "high_120": round(high_w, 4),
         "vwap120": None if vwap_w is None else round(vwap_w, 4),
         "rel20": rel.get("rel20"), "rel60": rel.get("rel60"), "rel120": rel.get("rel120"),
         "trigger": trigger, "stop": stop, "target": target, "risk_reward": rr,
         "zone": (f"回調 {depth_pct:.1f}% 落在 {lo_b}-{hi_b} 帶（實測回撤 {retrace:.3f}）"
                  f" / 不破波段低 {w_low:.2f} / 縮量 {vol_ratio:.2f}× / 距 120 日高 {dist_high_pct:+.1f}%"),
-        "logic": ("動量回調買點：收盤在 SMA250 上且斜率>0、距 120 日高點 ≤"
+        "logic": ("動量回調買點：收盤在 SMA200 上且斜率>0、距 120 日高點 ≤"
                   f"{cfg.get('near_high_max_pct', NEAR_HIGH_MAX_PCT)}%、120 根内第 {nwav} 個上漲波段"
                   f"（上限 {mx}，超過不做）、回調 {depth_pct:.1f}% 落在 {lo_b}-{hi_b} 回撤帶且不破波段起點、"
                   f"回調期均額 {vol_ratio:.2f}×上漲期"),
@@ -260,7 +246,7 @@ def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict | None = None,
            "detail": detail, "marks": marks,
            "levels": {"stop": stop, "trigger": trigger, "target": target, "fib618": fib618,
                       "wave_low": round(w_low, 4), "wave_high": round(w_high, 4),
-                      "sma250": round(float(sma.iloc[-1]), 4)},
+                      "sma200": round(float(sma.iloc[-1]), 4)},
            "pullback_date": pb_low_date, "confirm_date": signal_date,
            "event_date": _dstr(idx, hi_pos),
            "trigger_date": signal_date if triggered else None}

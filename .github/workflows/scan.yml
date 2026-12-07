@@ -1,93 +1,58 @@
-# hk-all-scanner — 港股五合一形態掃描 + GitHub Pages 看板
-# 觸發：workflow_dispatch（手動）＋ schedule（每月 1 號 20:00 港時間自動 full＋月更池）
-#
-# 需要的倉庫設定（名稱跟美股版一致，所以兩邊同一套 secrets）：
-#   vars.PAGES_REPO        例：ogtyik/hk-all-scanner-site   ← 注意是 scann**er**，別打錯
-#   secrets.PAGES_DEPLOY_PAT   fine-grained PAT，只給那個 Pages 倉、Contents: Read and write
-#   vars.PAGES_BRANCH      選填，預設 main
-#   secrets.DISCORD_WEBHOOK_URL 選填（post_discord=enabled 時用；預設已 enabled）
-#
-# 港版跟美股版的兩處不同：
-#   1) 不需要 data-share 共享名冊（港股池自帶在 data/universe/，含 HKEX 名單與可賣空旗標）
-#   2) 抓數走騰訊 ifzq.gtimg.cn（不是 Yahoo），所以 CI 能不能跑取決於 runner 到那台主機通不通
-#      → 手動 Run 預設已是 full＋發 Discord（含 combined_top.md 附件）；想輕量驗證管線可選 smoke_200
-name: hk-all-scanner
+# us-all-scanner — 四合一美股形態掃描 + GitHub Pages 看板
+# 觸發：僅 workflow_dispatch（外部 cronjob 打 GitHub API 觸發即可）
+name: us-all-scanner
 
 on:
   workflow_dispatch:
     inputs:
       run_mode:
-        description: "full = 整個港股池（stage1 先過流動性）；smoke_200 = 只掃前 200 檔驗證管線"
+        description: "full = 全股票池；smoke_200 = 只掃 200 檔快速驗證"
         type: choice
         options: [full, smoke_200]
         default: full
-      shards:
-        description: "分片數（每片一個 worker 行程）"
+      universe_shards:
+        description: "universe 分片數"
         type: number
-        default: 10
-      workers:
-        description: "同時幾個 worker 行程"
+        default: 18
+      worker_concurrency:
+        description: "同機併發 worker 數"
         type: number
-        default: 5
-      fetch_workers:
-        description: "每個 worker 內部抓數執行緒數（騰訊併發別超過 8）"
-        type: number
-        default: 4
-      refresh_universe:
-        description: "enabled = 先抓 HKEX《ListOfSecurities》重建股票池與可賣空名單（月更用）"
-        type: choice
-        # 注意：開關值用 enabled/disabled，不用 on/off——GitHub 對布爾詞（on/off/yes/no/true/false）
-        # 的解析有坑（選項會變布爾值、default 對不上就掉第一項），enabled/disabled 不會被誤判
-        options: ["disabled", "enabled"]
-        default: "disabled"
-      refresh_cache:
-        description: "enabled = 忽略 K 線快取一律重抓"
-        type: choice
-        options: ["disabled", "enabled"]
-        default: "disabled"
-      build_standalone:
-        description: "enabled = 額外產單檔版 board-standalone.html（要當 Discord 附件時才需要）"
-        type: choice
-        options: ["disabled", "enabled"]
-        default: "disabled"
+        default: 6
+      stage2_period:
+        description: "統一日線抓取深度（各掃描器再切片）"
+        type: string
+        default: "2y"
       post_discord:
-        description: "enabled = 完成後發 Discord（摘要文字＋combined_top.md 附件；需要 secret DISCORD_WEBHOOK_URL）"
+        description: "完成後發 Discord webhook（secret DISCORD_WEBHOOK_URL）"
         type: choice
-        options: ["disabled", "enabled"]
-        default: "enabled"
+        options: [off, on]
+        default: on
+      build_standalone:
+        description: "額外產單檔版 board-standalone.html（7–8 MB，只在沒開 Pages 要當附件時才需要）"
+        type: choice
+        options: [off, on]
+        default: off
       publish_pages:
-        description: "disabled=不發布；repo=推到 PAGES_REPO 那個 public 倉（推薦，源碼留私倉）；self=本倉自己開 Pages"
+        description: "off=不發布（只在 artifact/附件）；repo=推到 public 倉開 Pages（推薦，源碼留私倉）；self=本倉自己開 Pages"
         type: choice
-        options: ["disabled", "repo", "self"]
+        options: [off, repo, self]
         default: repo
-      check_board:
-        description: "enabled = 推送前跑 node tools/check_board.js site（五引擎都在榜、欄位齊、JS 編譯過）"
-        type: choice
-        options: ["enabled", "disabled"]
-        default: "enabled"
-
-  # 定期觸發：schedule 沒有 inputs，workflow 內用 fallback 預設（full＋月更池＋發 Pages＋發 Discord）。
-  # 注意：GitHub cron 可能延遲數十分鐘；倉庫 60 天沒有任何 commit 會被自動停用（每月跑一次就不會）。
-  schedule:
-    - cron: "0 12 1 * *"   # 每月 1 號 UTC 12:00 ＝ 港時間 20:00，港股已收市、當日日線底定
 
 permissions:
-  contents: read
+  contents: write   # auto_blacklist 步要往源仓提交 config/exclude_symbols.txt（退市自动拉黑）
   pages: write
   id-token: write
 
 concurrency:
-  group: hk-all-scanner
+  group: us-all-scanner
   cancel-in-progress: false
 
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-    env:
-      # schedule 觸發時 inputs 全空，用 fallback：自動跑＝full＋發到 Pages repo
-      RUN_MODE: ${{ inputs.run_mode || 'full' }}
-      PUBLISH: ${{ inputs.publish_pages || 'repo' }}
+    timeout-minutes: 120
+    # 要讓 run 連結到 Pages 環境可在這裡加 environment: {name: github-pages,
+    # url: ${{ steps.deployment.outputs.page_url }}；私倉未開 Pages 時留空比較稳
     steps:
       - uses: actions/checkout@v4
 
@@ -95,96 +60,58 @@ jobs:
         with:
           python-version: "3.11"
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-
       - name: Install deps
         run: pip install -r requirements.txt
 
-      # 港版的命門：CI（美國 runner）能不能抓到騰訊港股日線。先探一道，
-      # 抓不到就早點失敗給明確指示，不要等 stage1 跑完 3000 檔才發現全部超時。
-      - name: Preflight 騰訊 kline 可達性
-        run: |
-          python - <<'PY'
-          import json, sys
-          from core import hermes_core as hc
-          # 用掃描器同一組主機＋同一個 path 构造函数＋同一條 keep-alive 取數路徑，
-          # 這樣「預檢過了」才等於「掃描那段也會過」（proxy.finance.qq.com 的路徑跟另兩台不同）。
-          ok = {}
-          for h in hc.TC_HOSTS:
-              try:
-                  payload = json.loads(hc._http_get_keepalive(h, hc._tc_path(h, "00700", 30, "qfq")))
-                  bars = ((payload.get("data") or {}).get("hk00700") or {}).get("qfqday") or []
-                  ok[h] = len(bars)
-              except Exception as e:
-                  ok[h] = f"FAIL {type(e).__name__}: {str(e)[:90]}"
-          for h, v in ok.items():
-              print(f"  {h}: {v}")
-          good = [h for h, v in ok.items() if isinstance(v, int) and v > 0]
-          if not good:
-              print("::error::CI 抓不到騰訊港股 kline（三個主機全失敗）。")
-              print("  改用本機路線：run_local.py → powershell -File scripts\\deploy_pages.ps1；")
-              print("  或先確認這台 runner 的出口不被資料源擋。")
-              sys.exit(1)
-          print(f"[preflight] 可用主機：{', '.join(good)}｜可用 {len(good)}/{len(hc.TC_HOSTS)}")
-          PY
-
-      # K 線快取：全量首跑要抓 3000+ 檔，之後只抓當日增補，差很多
-      - name: Restore kline cache
-        uses: actions/cache@v4
+      - name: Pull shared universe A (fake_breakout / vcp)
+        uses: actions/checkout@v4
         with:
-          path: data/cache
-          key: hk-klines-${{ env.RUN_MODE }}-${{ github.run_id }}
-          restore-keys: |
-            hk-klines-${{ env.RUN_MODE }}-
-            hk-klines-
+          repository: ogtyik/data-share
+          path: .tmp/universe_a
+          persist-credentials: false
 
-      - name: Refresh HKEX universe（月更）
-        if: ${{ inputs.refresh_universe == 'enabled' || github.event_name == 'schedule' }}
+      - name: Pull shared universe B (pullback / head_shoulder)
+        uses: actions/checkout@v4
+        with:
+          repository: cybergpxsee/data-share
+          path: .tmp/universe_b
+          persist-credentials: false
+
+      - name: Merge shared universes
         run: |
-          python - <<'PY'
-          import urllib.request
-          u = "https://www.hkex.com.hk/eng/services/trading/securities/securitieslists/ListOfSecurities.xlsx"
-          req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
-          open("data/universe/hkex_ListOfSecurities_latest.xlsx", "wb").write(urllib.request.urlopen(req, timeout=60).read())
-          PY
-          python scripts/rebuild_universe.py --xlsx data/universe/hkex_ListOfSecurities_latest.xlsx
+          if [ -d .tmp/universe_a/data/universe ]; then cp -f .tmp/universe_a/data/universe/* data/universe_a/ || true; fi
+          if [ -d .tmp/universe_b/data/universe ]; then cp -f .tmp/universe_b/data/universe/* data/universe_b/ || true; fi
+          ls -la data/universe_a data/universe_b
 
-      - name: Run scan（5 引擎 × 分片 → site/）
+      - name: Run scan (6 scanners × shards)
         env:
-          HERMES_BUILD_STANDALONE: ${{ inputs.build_standalone || 'disabled' }}
-          REFRESH: ${{ inputs.refresh_cache || 'disabled' }}
-          MODE: ${{ env.RUN_MODE }}
-          SHARDS: ${{ inputs.shards || 10 }}
-          WORKERS: ${{ inputs.workers || 5 }}
-          FETCH: ${{ inputs.fetch_workers || 4 }}
-        run: |
-          ARGS="--shards $SHARDS --workers $WORKERS --fetch-workers $FETCH --standalone $HERMES_BUILD_STANDALONE"
-          # smoke 只驗證管線：跳過 stage1 全池流動性預篩（首跑無快取時 3066 檔要花約 3 分鐘），
-          # 直接掃前 200 檔；full 模式照跑 stage1（其後各跑命中 kline 快取，stage1 只剩幾十秒）。
-          if [ "$MODE" = "smoke_200" ]; then ARGS="$ARGS --limit 200 --no-stage1"; fi
-          if [ "$REFRESH" = "enabled" ]; then ARGS="$ARGS --refresh-cache"; fi
-          echo "python run_local.py $ARGS"
-          python run_local.py $ARGS
-          # 中文名補完依賴 stage1 名冊；smoke 跳過 stage1 時沒有名冊檔，跳過這步（看板用已提交的 hk_names_cn.json）
-          if [ -f data/universe/liquid_symbols_stage1.json ]; then
-            python scripts/update_cn_names.py --only-liquid --resume
-          else
-            echo "[names] 無 stage1 名冊，跳過中文名補完（smoke）"
-          fi
-          # 中文名補完之後重建一次看板，榜單與 site 的 name 欄才會用中文
-          STAMP=$(ls -1 output | tail -1)
-          python combine.py --shards-dir "output/$STAMP/shards" --out-dir site --web-dir web --stamp "$STAMP" --standalone "$HERMES_BUILD_STANDALONE"
+          HERMES_SCAN_UNIVERSE_SHARDS: ${{ inputs.universe_shards || 18 }}
+          HERMES_SCAN_WORKER_CONCURRENCY: ${{ inputs.worker_concurrency || 6 }}
+          HERMES_SCAN_STAGE2_PERIOD: ${{ inputs.stage2_period || '2y' }}
+          HERMES_SCAN_MAX_SYMBOLS: ${{ inputs.run_mode == 'smoke_200' && 200 || 0 }}
+          HERMES_BUILD_STANDALONE: ${{ inputs.build_standalone }}
+        run: bash scripts/run_all.sh
 
-      - name: Integrity check（推送前擋一道）
-        if: ${{ inputs.check_board != 'disabled' }}
-        run: node tools/check_board.js site
+      # 退市自动拉黑：worker JSON 的 unresolved（Yahoo 正常回应但无报价＝退市特征）
+      # 累积写进 config/exclude_symbols.txt，下次扫描不再重试、省掉 404 重试时间。
+      # 网络例外（error 类）不拉黑，只记在本次 artifact。
+      - name: Auto-blacklist delisted symbols
+        run: |
+          python scripts/auto_blacklist.py output config/exclude_symbols.txt || true
+          if ! git diff --quiet -- config/exclude_symbols.txt; then
+            git config user.name "us-all-scanner-bot"
+            git config user.email "scanner-bot@users.noreply.github.com"
+            git add config/exclude_symbols.txt
+            git commit -m "chore(blacklist): auto-add delisted/no-quote symbols"
+            git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" || echo "WARN: blacklist commit push failed"
+          else
+            echo "no new blacklist entries"
+          fi
 
       - name: Upload raw scan artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: hk-all-scanner-${{ github.run_id }}
+          name: us-all-scanner-${{ github.run_id }}
           path: |
             output/
             site/
@@ -195,22 +122,12 @@ jobs:
       - name: Job summary
         run: |
           cat reports/combined_top.md >> "$GITHUB_STEP_SUMMARY" || true
-          if [ -f site/data/results.json ]; then
-            python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
-          import json
-          m = json.load(open("site/data/results.json", encoding="utf-8"))["meta"]
-          ss = m.get("short_sell", {})
-          print(f"\n數據日期 {m.get('as_of_trade_date')}｜池 {m.get('downloaded_symbols')} 檔｜"
-                f"K 線 {m.get('kline_files')} 檔｜做空 {ss.get('short_hits')} 筆"
-                f"（不可賣空 {ss.get('short_not_eligible')}）｜名單 as-of {ss.get('flags_as_of')}")
-          PY
-          else
-            echo "site/data/results.json 不存在" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          SITE=site/data/results.json
+          if [ -f "$SITE" ]; then du -h "$SITE" >> "$GITHUB_STEP_SUMMARY"; else echo "site/data/results.json 不存在" >> "$GITHUB_STEP_SUMMARY"; fi
 
-      # 方式 A（推薦）：成品推到另一個 public 倉，那裡開免費 Pages；源碼留在這個倉
+      # 方式 A（推薦）：成品推到另一個 public 倉，那裡開免費 Pages；源碼留在这个私倉
       - name: Deploy site to public Pages repo
-        if: ${{ env.PUBLISH == 'repo' }}
+        if: ${{ inputs.publish_pages == 'repo' || inputs.publish_pages == true }}
         id: pages
         env:
           PAGES_REPO: ${{ vars.PAGES_REPO }}
@@ -219,7 +136,7 @@ jobs:
           PAGES_BRANCH: ${{ vars.PAGES_BRANCH || 'main' }}
         run: bash scripts/deploy_pages.sh
 
-      # 方式 B：本倉自己開 Pages（public 倉免費，private 倉要 Pro）
+      # 方式 B：本倉自己開 Pages（公倉免費、私倉要 Pro）
       - name: Setup Pages
         if: ${{ inputs.publish_pages == 'self' }}
         uses: actions/configure-pages@v4
@@ -235,75 +152,27 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
 
-      # 看板網址有就發連結。注意：step 層的 if 不能用 secrets context（Actions 的 context 可用性限制，
-      # 寫了會整份 workflow Startup Failure），所以「有沒有 webhook」放到腳本裡判斷。
-      - name: Post to Discord（選填）
-        # 推送 Pages 失敗也要發：掃描結果照常上 Discord（看板網址留空即可），只有取消才跳過。
-        if: ${{ !cancelled() && inputs.post_discord != 'disabled' }}
+      # 有看板網址就發連結；沒有才附上單檔看板
+      # 注意用 != 'off' 而不是 == 'on'：GitHub 的 inputs 解析有時會滯留在舊布林版，
+      # 用 == 'on' 會讓 Discord 被靜默跳過
+      - name: Post to Discord (optional)
+        if: ${{ inputs.post_discord != 'off' }}
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           BOARD_URL: ${{ steps.pages.outputs.url || steps.deployment.outputs.page_url }}
         run: |
-          python - <<'PY'
-          import json, os, time, urllib.error, urllib.request, uuid
-          wh = os.environ.get("DISCORD_WEBHOOK_URL") or ""
-          if not wh:
-              print("skip discord（沒有 secret DISCORD_WEBHOOK_URL）")
-              raise SystemExit(0)
-          if not os.path.exists("site/data/results.json"):
-              print("skip discord（沒有 results.json）")
-              raise SystemExit(0)
-          d = json.load(open("site/data/results.json", encoding="utf-8"))
-          m, ss = d["meta"], d["meta"].get("short_sell", {})
-          by = "、".join(f"{v['label']} {v['ranked_hits']}" for v in d["summary"].values())
-          txt = (f"港股掃描 {m['as_of_trade_date']}｜命中 {len(d['hits'])} 條｜池 {m['downloaded_symbols']} 檔\n"
-                 f"{by}\n做空 {ss.get('short_hits', 0)} 筆"
-                 f"（不可賣空 {ss.get('short_not_eligible', 0)}，名單 as-of {ss.get('flags_as_of', '-')}）")
-          url = os.environ.get("BOARD_URL") or ""
-          if url:
-              txt += f"\n看板：{url}"
-          # 把 reports/combined_top.md 一併當附件發出去（完整榜單 markdown）。
-          # webhook 發附件要用 multipart/form-data：payload_json 放文字、files[0] 放檔案。
-          md_path = "reports/combined_top.md"
-          boundary = "hk-all-scanner-" + uuid.uuid4().hex
-          parts = [
-              f'--{boundary}\r\nContent-Disposition: form-data; name="payload_json"\r\n'
-              f'Content-Type: application/json\r\n\r\n'.encode()
-              + json.dumps({"content": txt}).encode() + b"\r\n",
-          ]
-          if os.path.exists(md_path) and os.path.getsize(md_path) > 0:
-              parts.append(
-                  f'--{boundary}\r\nContent-Disposition: form-data; name="files[0]"; '
-                  f'filename="hk_scan_{m["as_of_trade_date"]}.md"\r\n'
-                  f'Content-Type: text/markdown\r\n\r\n'.encode()
-                  + open(md_path, "rb").read() + b"\r\n")
-          else:
-              print(f"（無 {md_path}，只發摘要文字）")
-          parts.append(f"--{boundary}--\r\n".encode())
-          body = b"".join(parts)
-          # Discord 邊緣節點對 GitHub runner 的預設 Python-urllib UA 會回 403（常見），
-          # 所以伪装瀏覽器 UA＋重試 3 次；最後失敗只印 warning、不讓整 run 變紅（看板已推送成功）。
-          hdrs = {"Content-Type": f"multipart/form-data; boundary={boundary}",
-                  "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) hk-all-scanner-ci"}
-          last = ""
-          for attempt in range(1, 4):
-              try:
-                  req = urllib.request.Request(wh, data=body, headers=hdrs)
-                  print("discord ok:", urllib.request.urlopen(req, timeout=60).status)
-                  last = ""
-                  break
-              except urllib.error.HTTPError as e:
-                  try:
-                      body = e.read().decode("utf-8", "replace")[:300]
-                  except Exception:
-                      body = ""
-                  last = f"HTTP {e.code} {e.reason}｜body: {body}"
-              except Exception as e:
-                  last = f"{type(e).__name__}: {str(e)[:200]}"
-              print(f"discord attempt {attempt}/3 failed: {last}")
-              time.sleep(3 * attempt)
-          if last:
-              print(f"::warning::discord 推送失敗（看板不受影響）：{last}")
-              print("  403/404 多為 webhook 被刪除或重設 → Discord 頻道 設定→整合→Webhooks，")
-              print("  複製新 URL 更新 repo secret DISCORD_WEBHOOK_URL；429 是限流，下次跑會自動再試。")
-          PY
+          if [ -z "$DISCORD_WEBHOOK_URL" ] || [ ! -f reports/combined_top.md ]; then
+            echo "skip discord (no webhook or report)"; exit 0
+          fi
+          SUM=$(python scripts/summary_line.py site/data/summary.json)
+          if [ -n "$BOARD_URL" ]; then
+            echo "Discord 發連結：$BOARD_URL"
+            python scripts/post_to_discord.py reports/combined_top.md --link "$BOARD_URL" \
+              --report-as-file --summary "$SUM" || true
+          elif [ -f site/board-standalone.html ]; then
+            python scripts/post_to_discord.py reports/combined_top.md --report-as-file \
+              --attach site/board-standalone.html || true
+          else
+            echo "無 Pages 連結、且 build_standalone=off → 只發榜單附件"
+            python scripts/post_to_discord.py reports/combined_top.md --report-as-file || true
+          fi
