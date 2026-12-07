@@ -1,5 +1,6 @@
-﻿yfinance
+yfinance
 pandas
 numpy
 pyarrow
+pyyaml
 

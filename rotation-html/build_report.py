@@ -125,10 +125,24 @@ ACTION_RULES = {
     "轉弱": {"強勢": "暫回避", "改善": "暫觀察", "中性": "暫觀察", "偏弱": "暫回避", "弱勢": "遠觀"},
 }
 STREAK_MIN = 3
-CANDLE_BARS = 120          # 嵌進 HTML 的 ETF K 線根數
-STOCK_BARS = 60            # 股票 K 線根數（控制 HTML 體積）
+CANDLE_BARS = 250          # 嵌進 HTML 的 ETF K 線根數（≈1 年；HTML 內可切 3 個月）
+STOCK_BARS = 250           # 股票 K 線根數（≈1 年；控制總抓檔數見 STOCK_CANDLE_MAX）
 STOCK_CANDLE_MAX = 110     # 股票 K 線抓取上限（按 cat1-3 → 完整排名 → cat4 優先）
 CRITICAL = ["SPY", "QQQ", "IWM", "TLT", "HYG"]
+
+# ── 市場狀態判定（移植自上游 generate_narrative.py，門檻對齊 thresholds.yaml）──
+# 注意：上游 defensive 關鍵詞「必消」匹配唔到「必需消費」，呢度修正為全称。
+DEFENSIVE_KEYWORDS = ["公用", "必需消費", "醫療"]
+OFFENSIVE_KEYWORDS = ["科技", "金融", "工業"]
+BREADTH_EXPANSION = 0.72        # 上漲家數/總數 ≥ 0.72 → 擴散
+BREADTH_CONTRACTION = 0.55      # 下跌家數/總數 ≥ 0.55 → 收斂
+THEME_HOT_MIN = 3               # 主題中線強勢/改善 ≥ 此數算「題材活躍」
+MF_EXIT = {"hy_rel20_max": -2.0, "tlt_rel20_min": 1.0}        # 離場避險
+MF_ROTATION = {"iwm_rel20_min": 2.0, "tlt_rel20_max": 0.5}    # 高低切
+MF_BULLISH_BOTH_CORE_UP_MIN = 8                                # 股債同漲需核心≥8升
+CAUTIOUS_TRIGGER = 3               # 謹慎防禦：5 conditions 任 3
+CAUTIOUS_ASSET_DROP = -1.0         # HYG/IWM 本身單日絕對跌幅門檻（%）
+CAUTIOUS_DEFENSIVE_TOP3_MIN = 2    # 前三領漲至少幾多防守
 
 
 def log(msg, level="INFO"):
@@ -459,7 +473,23 @@ def classify_stock(r):
     return 0
 
 
-def load_momentum(path):
+def load_sector_map(path):
+    """讀 ETF 持倉 → 板塊映射（etf_sector_map.json），供股票表板塊標籤＋篩選。"""
+    if not path:
+        return {}
+    p = Path(path)
+    if not p.exists():
+        log(f"板塊映射文件不存在：{p}（股票表唔會有板塊標籤）", "WARN")
+        return {}
+    try:
+        blob = json.loads(p.read_text(encoding="utf-8"))
+        return blob.get("map") or {}
+    except (ValueError, OSError) as e:
+        log(f"板塊映射讀取失敗：{e}", "WARN")
+        return {}
+
+
+def load_momentum(path, sector_map=None):
     if not path:
         return None
     p = Path(path)
@@ -468,27 +498,52 @@ def load_momentum(path):
         return None
     blob = json.loads(p.read_text(encoding="utf-8"))
     full = blob.get("full_rankings") or []
+    cats_raw = blob.get("categories") or {}
     cats = {1: [], 2: [], 3: [], 4: []}
-    for r in full:
-        c = classify_stock(r)
-        if c:
-            cats[c].append(r)
-    cats[3].sort(key=lambda x: -x["Rank"])
-    cats[1].sort(key=lambda x: -x["Rank"])
-    cats[2].sort(key=lambda x: -x["Rank"])
-    cat4 = [r for r in full if r.get("Price", 0) > r.get("SMA200", 0)
-            and r.get("SMA200Slope", 0) > 0]
-    cat4.sort(key=lambda x: (x.get("DistToSMA200", 9e9), x.get("VWAPDev", 9e9)))
+    if cats_raw:
+        # 直接用掃描器的分類（單一共識；類別4 已含「貼近 SMA200」距離上限）
+        cats[1] = sorted(cats_raw.get("category1_20R60R_75_89_120R_lt80") or [],
+                         key=lambda x: -x["Rank"])
+        cats[2] = sorted(cats_raw.get("category2_20R60R_ge90_120R_lt80") or [],
+                         key=lambda x: -x["Rank"])
+        cats[3] = sorted(cats_raw.get("category3_rank_ge90") or [],
+                         key=lambda x: -x["Rank"])
+        c4 = list(cats_raw.get("category4_near_sma200") or [])
+        c4.sort(key=lambda x: (x.get("DistToSMA200", 9e9), x.get("VWAPDev", 9e9)))
+        cats[4] = c4
+    else:
+        # 降級：舊版 JSON 冇 categories → 由完整排名重算（類別4 無距離上限，僅備用）
+        for r in full:
+            c = classify_stock(r)
+            if c:
+                cats[c].append(r)
+        cats[3].sort(key=lambda x: -x["Rank"])
+        cats[1].sort(key=lambda x: -x["Rank"])
+        cats[2].sort(key=lambda x: -x["Rank"])
+        cat4 = [r for r in full if r.get("Price", 0) > r.get("SMA200", 0)
+                and r.get("SMA200Slope", 0) > 0]
+        cat4.sort(key=lambda x: (x.get("DistToSMA200", 9e9), x.get("VWAPDev", 9e9)))
+        cats[4] = cat4
     top_full = sorted(full, key=lambda x: -x["Rank"])[:80]
-    slim = lambda rows: [{k: r.get(k) for k in
-                          ("Symbol", "Price", "1D%", "20R", "60R", "120R", "Rank",
-                           "REL20", "REL60", "REL120", "DistToSMA200")} for r in rows]
+    sm = sector_map or {}
+
+    def slim(rows):
+        out = []
+        for r in rows:
+            d = {k: r.get(k) for k in
+                 ("Symbol", "Price", "1D%", "20R", "60R", "120R", "Rank",
+                  "REL20", "REL60", "REL120", "DistToSMA200")}
+            info = sm.get(r.get("Symbol"))
+            d["sector"] = info.get("sector", "") if isinstance(info, dict) else ""
+            out.append(d)
+        return out
+
     return {
         "scan_date": (blob.get("scan_info") or {}).get("scan_date", ""),
         "universe_total": (blob.get("scan_info") or {}).get("universe_total"),
         "valid_count": (blob.get("scan_info") or {}).get("valid_count"),
         "cat1": slim(cats[1]), "cat2": slim(cats[2]),
-        "cat3": slim(cats[3]), "cat4": slim(cat4[:60]),
+        "cat3": slim(cats[3]), "cat4": slim(cats[4][:60]),
         "top_full": slim(top_full),
     }
 
@@ -533,23 +588,239 @@ def build_stock_candles(momentum, results, baseline_date):
 
 
 # ──────────────────────────────────────────────
-# 總結文字（規則式，與上游 narrative 口徑一致的精簡版）
+# 市場狀態判定（廣度 → 資金流向 → 定性；移植自上游 narrative）
+# 數值口徑：build_report 的 rel20/raw_day/day_rel 皆為百分比（已 ×100）
+# ──────────────────────────────────────────────
+def core_avg_rel20(rows, keywords):
+    """某類核心板塊的平均 20 日相對超額（%）。"""
+    vals = [r["rel20"] for r in rows if any(k in r.get("板塊", "") for k in keywords)]
+    return sum(vals) / len(vals) if vals else 0.0
+
+
+def breadth_stats(core_rows):
+    """廣度：漲跌家數用絕對口徑（raw_day），跑贏 SPY 家數用相對口徑（day_rel）。"""
+    total = len(core_rows)
+    ups = sum(1 for r in core_rows if r["raw_day"] > 0)
+    downs = sum(1 for r in core_rows if r["raw_day"] < 0)
+    beat = sum(1 for r in core_rows if r["day_rel"] > 0)
+    up_ratio = ups / total if total else 0.0
+    down_ratio = downs / total if total else 0.0
+    if up_ratio >= BREADTH_EXPANSION:
+        verdict, key = "核心板塊擴散", "expansion"
+    elif down_ratio >= BREADTH_CONTRACTION:
+        verdict, key = "核心板塊收斂", "contraction"
+    else:
+        verdict, key = "核心板塊分化", "divergence"
+    return {"total": total, "ups": ups, "downs": downs, "beat_spy": beat,
+            "key": key, "verdict": verdict,
+            "note": f"{verdict}（{ups}升/{downs}跌/{total}個；{beat}個跑贏 SPY）"}
+
+
+def check_cautious_defensive(macro_by_group, core_rows, theme_rows):
+    """5 條件任 3 滿足即觸發（跌幅用絕對、領漲用相對，同上游口徑）。"""
+    hy = macro_by_group.get("高收益債")
+    tlt = macro_by_group.get("長債")
+    iwm = macro_by_group.get("小盤")
+    if not (hy and tlt and iwm):
+        return False, []
+    cond = []
+    if hy["raw_day"] < CAUTIOUS_ASSET_DROP and hy["day_rel"] < 0:
+        cond.append(f"HYG 本身 {hy['raw_day']:+.1f}%、相對 SPY {hy['day_rel']:+.1f}%")
+    ranked = sorted(core_rows, key=lambda r: -r["day_rel"])
+    top3 = [r["板塊"] for r in ranked[:3]]
+    defensive_top = [n for n in top3 if any(k in n for k in DEFENSIVE_KEYWORDS)]
+    if len(defensive_top) >= CAUTIOUS_DEFENSIVE_TOP3_MIN and len(ranked) >= 3:
+        cond.append("相對 SPY 前三領漲皆防守：" + "、".join(top3))
+    if iwm["raw_day"] < CAUTIOUS_ASSET_DROP and iwm["day_rel"] < 0:
+        cond.append(f"IWM 本身 {iwm['raw_day']:+.1f}%、相對 SPY {iwm['day_rel']:+.1f}%")
+    if tlt["day_rel"] > 0:
+        cond.append(f"TLT 相對 SPY {tlt['day_rel']:+.1f}%")
+    core_down = sum(1 for r in core_rows if r["raw_day"] < 0)
+    theme_down = sum(1 for r in theme_rows if r["raw_day"] < 0)
+    if core_rows and theme_rows and core_down > len(core_rows) - core_down \
+            and theme_down > len(theme_rows) - theme_down:
+        cond.append(f"核心 {core_down}跌>{len(core_rows)-core_down}漲、"
+                    f"主題 {theme_down}跌>{len(theme_rows)-theme_down}漲")
+    return len(cond) >= CAUTIOUS_TRIGGER, cond
+
+
+def detect_money_flow(macro_by_group, core_rows, theme_rows):
+    """資金態度判定（优先级：離場避險 → 高低切 → 謹慎防禦 → 股債同漲 → 修復中 → 中性）。"""
+    hy = macro_by_group.get("高收益債")
+    tlt = macro_by_group.get("長債")
+    iwm = macro_by_group.get("小盤")
+    if not (hy and tlt and iwm):
+        missing = [lbl for lbl, row in (("高收益債 HYG", hy), ("長債 TLT", tlt), ("小盤 IWM", iwm))
+                   if not row]
+        return {"status": "資金態度無法判定", "type": "unknown",
+                "desc": f"缺少關鍵資產：{'、'.join(missing)}，本輪不下資金流向結論。",
+                "advice": "以板塊相對強弱與廣度為主。"}
+    hy20, tlt20, iwm20 = hy["rel20"], tlt["rel20"], iwm["rel20"]
+    hy_abs, tlt_abs = hy["raw_day"], tlt["raw_day"]
+    defense = core_avg_rel20(core_rows, DEFENSIVE_KEYWORDS)
+    offense = core_avg_rel20(core_rows, OFFENSIVE_KEYWORDS)
+
+    # 1) 離場避險：信用端 20 日明顯跑輸，同時長債 20 日跑贏
+    if hy20 < MF_EXIT["hy_rel20_max"] and tlt20 > MF_EXIT["tlt_rel20_min"]:
+        return {"status": "資金離場避險", "type": "exit",
+                "desc": (f"高收益債 20 日相對 SPY {hy20:+.1f}%、長債 {tlt20:+.1f}%，"
+                         f"信用端被拋售、資金流向國債。"),
+                "advice": "嚴控倉位，不追高任何強勢板塊；防守類（公用、必消、醫療）優先。"}
+    # 2) 內部輪動（高低切）：小盤 20 日跑贏、長債沒被買、進攻類強於防守類
+    if iwm20 > MF_ROTATION["iwm_rel20_min"] and tlt20 < MF_ROTATION["tlt_rel20_max"] \
+            and offense > defense:
+        return {"status": "資金內部輪動（高低切）", "type": "rotation",
+                "desc": (f"小盤 20 日相對 SPY {iwm20:+.1f}%，進攻類平均超額 {offense:+.1f}% "
+                         f"優於防守類 {defense:+.1f}%，資金未離場、在做結構性調倉。"),
+                "advice": "關注弱勢板塊的補漲機會，強勢板塊可適度高拋。"}
+    # 3) 謹慎防禦
+    is_cautious, cond = check_cautious_defensive(macro_by_group, core_rows, theme_rows)
+    if is_cautious:
+        return {"status": "⚠️ 謹慎防禦", "type": "cautious_defensive",
+                "desc": f"觸發 {len(cond)} 條防禦條件：{'；'.join(cond)}。",
+                "advice": "嚴控倉位，防守類優先；減少進攻型倉位並嚴設止損。"}
+    # 4) 股債同漲（普漲/流動性充裕）
+    same_up_abs = tlt_abs > 0 and hy_abs > 0
+    same_up_rel20 = tlt20 > 0 and hy20 > 0
+    up_core = sum(1 for r in core_rows if r["raw_day"] > 0)
+    if (same_up_abs or same_up_rel20) and up_core >= MF_BULLISH_BOTH_CORE_UP_MIN:
+        if same_up_abs and same_up_rel20:
+            basis = (f"長債與高收益債單日同步上漲（{tlt_abs:+.1f}%／{hy_abs:+.1f}%）、"
+                     f"20 日相對也同步跑贏（{tlt20:+.1f}%／{hy20:+.1f}%）")
+        elif same_up_abs:
+            basis = f"長債與高收益債單日同步上漲（{tlt_abs:+.1f}%／{hy_abs:+.1f}%）"
+        else:
+            day_state = "同跌" if (tlt_abs < 0 and hy_abs < 0) else "一漲一跌"
+            basis = (f"長債與高收益債 20 日相對同步跑贏 SPY（{tlt20:+.1f}%／{hy20:+.1f}%），"
+                     f"但單日{day_state}（{tlt_abs:+.1f}%／{hy_abs:+.1f}%），"
+                     "属「債券中線轉強」而非「當日股債齊漲」")
+        return {"status": "股債同漲 / 普漲特徵", "type": "bullish_both",
+                "desc": f"{basis}；核心板塊 {up_core}/{len(core_rows)} 上漲，廣度極佳。",
+                "advice": "順勢持有強勢板塊，但留意高位的乖離風險。"}
+    # 5) 信用弱、債也弱 → 震盪，唔係避險
+    if hy20 < -1.0 and tlt20 < 0.5:
+        return {"status": "風險偏好修復中", "type": "neutral",
+                "desc": (f"高收益債 20 日相對 {hy20:+.1f}% 偏弱，但長債並未轉強（{tlt20:+.1f}%），"
+                         f"属震盪整理而非避險。"),
+                "advice": "聚焦主線板塊，關注 HYG 是否企穩。"}
+    return {"status": "資金態度中性", "type": "neutral",
+            "desc": (f"信用 20 日相對 {hy20:+.1f}%、長債 {tlt20:+.1f}%、小盤 {iwm20:+.1f}%，"
+                     f"未出現系統性避險或搶筹信號。"),
+            "advice": "去弱留強，聚焦主線板塊。"}
+
+
+def _pick_tone(kind):
+    tones = {
+        "bullish": {"risk": "做多情緒積極，順勢而為", "action": "持有強勢、回踩短均線再加倉",
+                    "warning": "注意高位乖離與獲利盤兌現"},
+        "bearish": {"risk": "空頭佔優，恐慌蔓延", "action": "嚴控倉位，等待右側信號",
+                    "warning": "不宜盲目抄底，防止踩踏"},
+        "defensive": {"risk": "風險偏好下降，資金求穩", "action": "配置防禦、高股息、低波動",
+                      "warning": "進攻型倉位需對沖或減倉"},
+        "divergence": {"risk": "大小盤分化嚴重，指數失真", "action": "只做龍頭，放棄跟隨者",
+                       "warning": "小盤股流動性風險驟增"},
+        "rotation": {"risk": "題材快速輪動，游擊戰特徵", "action": "快進快出，設好止損",
+                     "warning": "追高易被套，重在節奏"},
+        "neutral": {"risk": "多空分歧加大，方向未定", "action": "去弱留強，緊盯短均線得失",
+                    "warning": "突破前不重倉"},
+    }
+    return tones.get(kind, tones["neutral"])
+
+
+def detect_market_regime(core_rows, theme_rows, macro_by_group, money_flow, breadth):
+    """先廣度、再結構，避免「9 升 2 跌」被貼上「防禦避險」。"""
+    qqq = macro_by_group.get("大型科技")
+    iwm = macro_by_group.get("小盤")
+    tlt = macro_by_group.get("長債")
+    hy = macro_by_group.get("高收益債")
+    defense = core_avg_rel20(core_rows, DEFENSIVE_KEYWORDS)
+    offense = core_avg_rel20(core_rows, OFFENSIVE_KEYWORDS)
+    theme_strong = sum(1 for r in theme_rows if r["mid"] in ("強勢", "改善"))
+    mf = money_flow.get("type")
+
+    # 1) 廣度優先
+    if breadth["key"] == "expansion":
+        extra = "；且呈現股債同漲的流動性特徵" if mf == "bullish_both" else ""
+        return {"label": "普漲 / 廣度擴散",
+                "description": (f"{breadth['note'].split('（')[0]}，核心板塊 "
+                                f"{breadth['ups']}/{breadth['total']} 上漲，市場參與度高{extra}。"),
+                "key_traits": [f"絕對上漲 {breadth['ups']} 個、下跌 {breadth['downs']} 個",
+                               f"跑贏 SPY {breadth['beat_spy']}/{breadth['total']} 個",
+                               f"防守類超額 {defense:+.1f}% vs 進攻類 {offense:+.1f}%"],
+                "tone": _pick_tone("bullish")}
+    if breadth["key"] == "contraction":
+        return {"label": "普跌 / 廣度收斂",
+                "description": f"核心板塊 {breadth['downs']}/{breadth['total']} 下跌，無處可藏。",
+                "key_traits": [f"絕對下跌 {breadth['downs']} 個",
+                               f"跑贏 SPY 僅 {breadth['beat_spy']} 個", "現金為王"],
+                "tone": _pick_tone("bearish")}
+
+    # 2) 結構：資金流向已給出明確類型時沿用（定性用精簡結構描述，
+    #    具體數據證據留在「資金態度」欄，避免同一句長文出現兩次）
+    if mf == "exit":
+        return {"label": "資金離場", "description": "信用端被拋售、資金流向國債，風險偏好萎縮。",
+                "key_traits": ["HYG 20 日跑輸", "TLT 20 日跑贏", "風險偏好萎縮"],
+                "tone": _pick_tone("defensive")}
+    if mf == "cautious_defensive":
+        return {"label": "謹慎防禦", "description": "防守板塊相對領漲、風險偏好收縮。",
+                "key_traits": ["防守板塊相對領漲", "小盤走弱", "債券相對走強"],
+                "tone": _pick_tone("defensive")}
+    if mf == "rotation":
+        return {"label": "高低切輪動", "description": "資金在板塊間內部輪動（高低切），未離場。",
+                "key_traits": ["IWM 相對跑贏", "進攻類優於防守類", "資金內部轉移"],
+                "tone": _pick_tone("rotation")}
+
+    # 3) 二八分化
+    if qqq and iwm and qqq["mid"] in ("強勢", "改善") and iwm["mid"] in ("弱勢", "偏弱"):
+        return {"label": "二八分化",
+                "description": "資金集中在大盤科技，小盤未接力，賺指數不賺錢。",
+                "key_traits": [f"QQQ 20 日相對 {qqq['rel20']:+.1f}%",
+                               f"IWM 20 日相對 {iwm['rel20']:+.1f}%",
+                               f"跑贏 SPY 的板塊僅 {breadth['beat_spy']}/{breadth['total']}"],
+                "tone": _pick_tone("divergence")}
+
+    # 4) 防禦相對佔優（相對口徑，唔係「在漲」）
+    if defense > offense and defense > 0:
+        tlt_txt = f"TLT 20 日相對 {tlt['rel20']:+.1f}%" if tlt else "TLT 缺數據"
+        hy_txt = f"HYG 20 日相對 {hy['rel20']:+.1f}%" if hy else "HYG 缺數據"
+        return {"label": "防禦相對佔優",
+                "description": (f"防守類 20 日平均超額 {defense:+.1f}% 優於進攻類 {offense:+.1f}%，"
+                                f"風險偏好偏低但非全面避險。"),
+                "key_traits": [tlt_txt, hy_txt, "資金尋求確定性"],
+                "tone": _pick_tone("defensive")}
+
+    # 5) 題材輪動
+    if theme_strong >= THEME_HOT_MIN and breadth["beat_spy"] < breadth["total"] / 2:
+        return {"label": "題材輪動",
+                "description": (f"核心缺乏方向，{theme_strong} 個主題中線轉強，"
+                                f"資金在題材間打游擊。"),
+                "key_traits": [f"主題中線強勢/改善 {theme_strong} 個",
+                               f"核心僅 {breadth['beat_spy']}/{breadth['total']} 個跑贏 SPY",
+                               "短線情緒主導"],
+                "tone": _pick_tone("rotation")}
+
+    return {"label": "有序輪動",
+            "description": "板塊間輪動有序，無明顯極端特徵。",
+            "key_traits": [breadth["note"], f"防守 {defense:+.1f}% vs 進攻 {offense:+.1f}%",
+                           "適合個股/單邊 ETF 選擇"],
+            "tone": _pick_tone("neutral")}
+
+
+# ──────────────────────────────────────────────
+# 總結文字（規則式：廣度＋資金流向＋市場定性，同上游 narrative 口徑一致）
 # ──────────────────────────────────────────────
 def build_summary(core_rows, theme_rows, macro_by_group, streaks, report_date):
-    up = [r for r in core_rows if r["raw_day"] > 0]
-    down = [r for r in core_rows if r["raw_day"] < 0]
-    n = len(core_rows)
-    if len(up) / max(n, 1) >= 0.72:
-        breadth = "普漲"
-    elif len(down) / max(n, 1) >= 0.55:
-        breadth = "普跌"
-    else:
-        breadth = "分歧"
+    breadth = breadth_stats(core_rows)
+    money_flow = detect_money_flow(macro_by_group, core_rows, theme_rows)
+    regime = detect_market_regime(core_rows, theme_rows, macro_by_group,
+                                  money_flow, breadth)
+    up, down = breadth["ups"], breadth["downs"]
+    n = breadth["total"]
     core_sorted = sorted(core_rows, key=lambda r: -r["rel20"])
     top, bottom = core_sorted[0], core_sorted[-1]
     theme_strong = sorted([r for r in theme_rows if r["short"] in ("轉強", "輪入")],
                           key=lambda r: -r["rel5"])
-    headline = (f"【{breadth}】核心板塊 {len(up)}升/{len(down)}跌。"
+    headline = (f"【{breadth['verdict']}】核心板塊 {up}升/{down}跌。"
                 f"中期最強：{top[label_key_of(top)]}（20日相對 {top['rel20_s']}），"
                 f"最弱：{bottom[label_key_of(bottom)]}（{bottom['rel20_s']}）。")
     if theme_strong:
@@ -559,12 +830,13 @@ def build_summary(core_rows, theme_rows, macro_by_group, streaks, report_date):
     def g(name):
         return macro_by_group.get(name)
     stance_bits = []
-    qqq, iwm, tlt, hyg = g("大型科技"), g("小盤"), g("長債"), g("高收益債")
+    qqq, iwm = g("大型科技"), g("小盤")
     if qqq:
         stance_bits.append(f"QQQ{qqq['short']}")
     if iwm:
         stance_bits.append(f"IWM{iwm['short']}")
     risk_bits = []
+    tlt, hyg = g("長債"), g("高收益債")
     if tlt and tlt["short"] in ("轉強", "輪入"):
         risk_bits.append("長債轉強")
     if hyg and hyg["raw_day"] <= -1:
@@ -583,9 +855,10 @@ def build_summary(core_rows, theme_rows, macro_by_group, streaks, report_date):
     if streaks:
         s = streaks[0]
         streak_line = f"{s['name']}已連續 {s['days']} 個交易日跑贏 SPY。"
-    return {"breadth": breadth, "headline": headline, "macro_line": macro_line,
+    return {"breadth": breadth["key"], "headline": headline, "macro_line": macro_line,
             "divergences": divergences, "streak_line": streak_line,
-            "up_count": len(up), "down_count": len(down), "total": n}
+            "up_count": up, "down_count": down, "total": n,
+            "regime": regime, "money_flow": money_flow, "breadth_note": breadth["note"]}
 
 
 def label_key_of(row):
@@ -625,6 +898,8 @@ def main():
     ap.add_argument("--both", action="store_true",
                     help="合一模式：單檔同時包含簡報＋週報（HTML 內 tab 切換）")
     ap.add_argument("--summary-out", default=None, help="另輸出純文字摘要（供 Discord 推送）")
+    ap.add_argument("--sector-map", default=None,
+                    help="ETF 持倉板塊映射 JSON（data/universe/etf_sector_map.json），股票表加板塊標籤＋篩選")
     args = ap.parse_args()
 
     today = dt.date.today()
@@ -729,15 +1004,21 @@ def main():
     weekly_text = weekly_summary_text(weekly, name_by_symbol, baseline_date) if weekly_mode else ""
 
     summary = build_summary(core_rows, theme_rows, macro_by_group, streaks, baseline_date)
-    momentum = load_momentum(args.momentum)
+    momentum = load_momentum(args.momentum, load_sector_map(args.sector_map))
     stock_candles = build_stock_candles(momentum, results, baseline_date)
 
     # 純文字摘要（供 Discord／CI 推送；--summary-out 路徑）
     if args.summary_out:
         tag_txt = ("週報" if args.weekly
                    else ("簡報＋週報" if args.both else "簡報"))
-        lines = [f"美股板塊輪動{tag_txt}（基準日 {baseline_date}）", "",
-                 summary["headline"], "", summary["macro_line"]]
+        lines = [f"美股板塊輪動{tag_txt}（基準日 {baseline_date}）", ""]
+        rg = summary.get("regime")
+        if rg:
+            lines.append(f"【市場狀態】{rg['label']}：{rg['description']}")
+        mf = summary.get("money_flow")
+        if mf:
+            lines.append(f"【資金態度】{mf['status']}：{mf['desc']}")
+        lines += ["", summary["headline"], "", summary["macro_line"]]
         if summary["streak_line"]:
             lines += ["", summary["streak_line"]]
         for d in summary["divergences"][:3]:

@@ -5,7 +5,7 @@
 1. 20R和60R同時在75-89但120R在80以下（底部反轉 1）
 2. 20R和60R同時在90以上但120R在80以下（底部反轉 2）
 3. 總Rank >= 90（超強勢）
-4. 貼近 200日均線 / 籌碼密集（價格在 SMA200 上方）
+4. 貼近 200日均線（價格在 SMA200 上方且距離 ≤ MOMENTUM_CAT4_NEAR_MAX%，預設 20；斜率為正）
 排序：類別 1/2/3 按 Rank 從高到低；類別 4 按 DistToSMA200 升序（越貼近越前），同距則 VWAPDev 升序
 """
 
@@ -718,12 +718,17 @@ def filter_categories(df: pd.DataFrame, breakout_threshold: float = 5.0) -> dict
     for cat in [cat1, cat2, cat3]:
         cat.sort_values('Rank', ascending=False, inplace=True)
 
-    # 4. 貼近 200日均線 / 籌碼密集：從所有三類候選中篩選
-    # 條件：價格在 200日均線之上、200日均線斜率為正、按距離 200日均線升序（越接近越前）、VWAPDev 升序（越接近 VWAP 越前）
+    # 4. 貼近 200日均線：從所有三類候選中篩選
+    # 條件：價格在 200日均線之上且「距離 ≤ 上限」（貼近字面化，舊版無上限，
+    #       結果高出 SMA200 150% 的股票都入列）、200日均線斜率為正、
+    #       按距離升序（越接近越前）、VWAPDev 升序（越接近 VWAP 越前）
+    # 上限可經 MOMENTUM_CAT4_NEAR_MAX 覆蓋（百分比，預設 20）
+    near_max = float(os.environ.get('MOMENTUM_CAT4_NEAR_MAX', '20'))
     all_candidates = pd.concat([cat1, cat2, cat3]).drop_duplicates(subset=['Symbol'])
     cat4 = all_candidates[
-        (all_candidates['DistToSMA200'] > 0) &  # 價格在 200日均線之上
-        (all_candidates['SMA200Slope'] > 0)     # 200日均線斜率為正
+        (all_candidates['DistToSMA200'] > 0) &          # 價格在 200日均線之上
+        (all_candidates['DistToSMA200'] <= near_max) &  # 且真的「貼近」（≤ 上限）
+        (all_candidates['SMA200Slope'] > 0)             # 200日均線斜率為正
     ].copy()
     # 排序：先按距離 200日均線升序（越接近越前），再按 VWAPDev 升序
     cat4 = cat4.sort_values(['DistToSMA200', 'VWAPDev'], ascending=[True, True])
@@ -875,6 +880,32 @@ def load_universe_from_cache() -> pd.DataFrame | None:
     return None
 
 
+def load_universe_file(path: str) -> pd.DataFrame | None:
+    """讀取自訂股票池 CSV（例如 ETF 持倉前10去重池）。
+
+    期望欄位：`Symbol`（必要）。可選 `name`。大小寫不敏感、自動去重、去空白。
+    回傳 None 如果檔案不存在或冇 Symbol 欄。
+    """
+    p = Path(path)
+    if not p.exists():
+        return None
+    try:
+        df = pd.read_csv(p)
+    except Exception:
+        return None
+    # 欄位名大小寫對映
+    colmap = {str(c).strip().lower(): c for c in df.columns}
+    if 'symbol' not in colmap:
+        return None
+    sym_col = colmap['symbol']
+    name_col = colmap.get('name')
+    out = pd.DataFrame({'Symbol': df[sym_col].astype(str).str.strip().str.upper()})
+    out['name'] = df[name_col].fillna('').astype(str) if name_col else ''
+    out = out[out['Symbol'].str.len() > 0]
+    out = out.drop_duplicates(subset=['Symbol']).reset_index(drop=True)
+    return out[['Symbol', 'name']].copy() if len(out) else None
+
+
 def load_monthly_excluded() -> set:
     """讀取月更排除清單"""
     excluded = set()
@@ -905,6 +936,8 @@ def main():
     parser = argparse.ArgumentParser(description='U.S. Momentum Rank Scanner')
     parser.add_argument('--format', choices=['json', 'markdown', 'discord'], default='json')
     parser.add_argument('--max-symbols', type=int, default=0, help='Optional cap on universe size for smoke tests')
+    parser.add_argument('--universe-file', default=os.environ.get('MOMENTUM_SCAN_UNIVERSE_FILE', ''),
+                        help='自訂股票池 CSV（如 ETF 持倉池）；唔存在時自動降級去共享池/Nasdaq Trader')
     parser.add_argument('--stderr-path', default='/tmp/momentum_scan_stderr.log')
     parser.add_argument('--shards', type=int, default=int(os.environ.get('MOMENTUM_SCAN_SHARDS', '4')))
     parser.add_argument('--artifact-dir', default=os.environ.get('MOMENTUM_SCAN_ARTIFACT_DIR', ''))
@@ -924,10 +957,21 @@ def main():
     scan_date = datetime.now(timezone.utc).strftime('%Y-%m-%d')
     append_log(stderr_path, f"MOMENTUM_SCAN_START format={args.format} max_symbols={args.max_symbols or 'all'} shards={max(1, args.shards)} stage1_period={args.stage1_period}")
 
-    # 1. 獲取股票池（優先讀取共享篩選池）
-    uni = load_universe_from_cache()
+    # 1. 獲取股票池（優先級：自訂股票池檔案 → 共享篩選池 → Nasdaq Trader）
+    uni = None
+    curated = False
+    if args.universe_file:
+        uni = load_universe_file(args.universe_file)
+        if uni is not None:
+            curated = True
+            append_log(stderr_path, f"UNIVERSE_LOADED_FROM_FILE {args.universe_file}: {len(uni)} symbols")
+        else:
+            append_log(stderr_path, f"UNIVERSE_FILE_UNUSABLE {args.universe_file}, falling back")
+    if uni is None:
+        uni = load_universe_from_cache()
     if uni is not None:
-        append_log(stderr_path, f"UNIVERSE_LOADED_FROM_CACHE: {len(uni)} symbols")
+        if not curated:
+            append_log(stderr_path, f"UNIVERSE_LOADED_FROM_CACHE: {len(uni)} symbols")
     else:
         append_log(stderr_path, "UNIVERSE_CACHE_NOT_FOUND, falling back to Nasdaq Trader")
         nasdaq = parse_nasdaq_listed(fetch_text(NASDAQ_LISTED_URL))
@@ -937,8 +981,8 @@ def main():
         uni['keep'] = uni.apply(lambda r: is_regular_security(r['Symbol'], r['name'], bool(r['etf']), bool(r['test_issue'])), axis=1)
         uni = uni[uni['keep']].copy()
 
-    # 2. 應用月更排除清單
-    monthly_excluded = load_monthly_excluded()
+    # 2. 應用月更排除清單（curated 池跳過：持倉已篩選，避免誤刪）
+    monthly_excluded = set() if curated else load_monthly_excluded()
     if monthly_excluded:
         uni['Symbol'] = uni['Symbol'].astype(str).str.upper()
         pre_count = len(uni)

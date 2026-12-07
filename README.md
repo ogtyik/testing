@@ -15,27 +15,36 @@
 
 `rotation-html/build_report.py` ＋ `template.html` 生成自包含單頁 HTML（白底水墨風）：
 
+- **總結區**：市場狀態定性（廣度→資金流向→市場標籤，移植自上游 narrative 邏輯：
+  普漲/普跌/資金離場/謹慎防禦/高低切/二八分化/防禦佔優/題材輪動/有序輪動）
+  ＋資金態度判定（HYG/TLT/IWM 交叉）＋操作基調與風險提示
 - **輪動區**：核心/主題板塊 20 日相對強弱對比圖，點任何一行展開該板塊 K 線
-- **總結區**：今日總結（規則式解讀）＋大類資產資金風向球
+  （**1 年 K 線，可切 3 個月**；明細表收折埋下拉，睇圖唔使上下移）
 - **週報區**：過去 5 個交易日滾動總結；`both` 模式下簡報＋週報同一檔案 tab 切換
   （週六/週日休市出合一版最合理）
-- **強勢股動量排名**：類別 1–4 分組＋完整排名表＋股票 K 線
+- **強勢股動量排名**：類別 1–4 分組＋完整排名表＋股票 K 線（1年/3個月可選）。
+  股票表帶**板塊標籤＋板塊篩選**（來自 ETF 持倉映射）；類別4＝**貼近 200 日均線**
+  （SMA200 上方且距離 ≤ `MOMENTUM_CAT4_NEAR_MAX`%，預設 20，按貼近程度排序）
 
-**內置動量掃描引擎**（原 momentum-scanner repo 已融合，舊 repo 可退役）：每次 run 先掃全市場
-（`scripts/momentum_rank_scanner.py`，universe 由 `cybergpxsee/data-share` 取得），掃描 JSON 經
-`--momentum` 帶入報告。掃描三層穩健性：
+**內置動量掃描引擎**（原 momentum-scanner repo 已融合，舊 repo 可退役）：
 
-1. yfinance 批次下載（`yf.download`）
-2. 失敗/被限流 → Yahoo v8 chart API 逐檔降級（帶瀏覽器 UA＋Referer）
-3. 滾動 parquet 快取（`data/cache/yfinance`）：新鲜度按「最近交易日」判定（週末/假日跑唔會
-   全量重下載），寫入時與舊快取合併（唔會洗甩長歷史），數據舊但夠行數時只做增量更新
+- **股票池＝主題 ETF 前 10 大持倉去重**（`config/etf_universe.yaml` 邊啲 ETF；
+  `scripts/build_etf_universe.py` 由 stockanalysis.com 抓持倉，月更——池檔案舊過 25 日先重建）。
+  池檔案缺失/構建失敗時自動降級：共享池（`cybergpxsee/data-share`）→ Nasdaq Trader。
+  池産物：`data/universe/momentum_universe.csv`（掃描池）＋`etf_sector_map.json`（板塊映射→報告篩選）
+- 掃描 JSON 經 `--momentum` 帶入報告；`--sector-map` 帶入板塊映射
+- 掃描三層穩健性：
+  1. yfinance 批次下載（`yf.download`）
+  2. 失敗/被限流 → Yahoo v8 chart API 逐檔降級（帶瀏覽器 UA＋Referer）
+  3. 滾動 parquet 快取（`data/cache/yfinance`）：新鲜度按「最近交易日」判定（週末/假日跑唔會
+     全量重下載），寫入時與舊快取合併（唔會洗甩長歷史），數據舊但夠行數時只做增量更新
 
 模式（`workflow_dispatch` 輸入 `mode`）：`auto`（週六/日→both，平日→daily）/ `daily` / `weekly` / `both`。
 `skip_momentum=yes` 跳過掃描（除錯用；報告冇股票區）。
 
 需要嘅 vars / secrets（推 Pages 倉）：`vars.PAGES_REPO`、`secrets.PAGES_DEPLOY_PAT`
 （同 us-all-scanner 做法：本 repo 唔開 Pages，生成後把 `site/` 推到另一個 public 倉開 Pages）。
-`secrets.DISCORD_WEBHOOK_URL` 可選（推送總結＋HTML 連結）。
+`secrets.DISCORD_WEBHOOK_URL` 可選（推送總結＋**Pages 根地址**連結——index.html 自動跳最新合一版）。
 
 ## 流程
 

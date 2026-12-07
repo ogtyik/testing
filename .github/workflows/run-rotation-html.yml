@@ -4,7 +4,9 @@ name: Run Rotation HTML
 # - 只留手動觸發（workflow_dispatch），排程由外部 cronjob 呼叫此 workflow
 #   例如：平日收市後 trigger mode=daily，週末 trigger mode=both（auto 依星期自動揀：週六/週日→both）
 # - 內置動量掃描引擎（原 momentum-scanner repo 已融合到此，舊 repo 可退役）：
-#   每次 run 先掃全市場動量排名，再帶入 build_report.py → 股票排名表＋股票 K 線齊全
+#   股票池＝主題 ETF 前 10 大持倉去重（config/etf_universe.yaml，月更；build_etf_universe.py），
+#   池檔案缺失/構建失敗時自動降級共享池→Nasdaq Trader。掃描完帶入 build_report.py
+#   → 股票排名表（含板塊標籤＋篩選）＋股票 K 線齊全
 # - 本 repo 唔開 GitHub Pages：生成後把 site/ 推到另一個 public 倉（喺嗰邊開 Pages）
 #   沿用 us-all-scanner 模式：vars.PAGES_REPO ＋ secrets.PAGES_DEPLOY_PAT
 # - 注意：build_report.py 將 HTML 寫入 rotation-html/output/（相對腳本位置），唔係 repo 根 output/
@@ -84,6 +86,14 @@ jobs:
           cp -r .tmp/shared-universe/data/universe/* data/universe/
           ls -la data/universe
 
+      - name: Build ETF holdings universe (monthly)
+        if: inputs.skip_momentum != 'yes'
+        run: |
+          # 主題 ETF 前 10 大持倉去重 → 動量掃描池＋板塊映射；池檔案舊過 25 日先重建
+          python3 scripts/build_etf_universe.py --if-stale-days 25 || \
+            echo "::warning::ETF 池構建失敗，降級用 committed 池／共享池"
+          ls -la data/universe/ | grep -E 'momentum_universe|etf_sector_map' || true
+
       - name: Cache yfinance data
         if: inputs.skip_momentum != 'yes'
         uses: actions/cache@v4
@@ -106,6 +116,10 @@ jobs:
           MOMENTUM_SCAN_SHARDS: "4"
           MOMENTUM_SCAN_ARTIFACT_DIR: output
           MOMENTUM_CACHE_KEEP_DAYS: "365"
+          # 股票池＝ETF 持倉池（唔存在時掃描器自動降級共享池/Nasdaq Trader）
+          MOMENTUM_SCAN_UNIVERSE_FILE: data/universe/momentum_universe.csv
+          # 類別4「貼近200日均線」距離上限（%）
+          MOMENTUM_CAT4_NEAR_MAX: "20"
         run: |
           mkdir -p output
           bash scripts/run_momentum_scan.sh
@@ -126,6 +140,10 @@ jobs:
           if [ "$M" = "both" ]; then FLAGS="--both"; fi
           MOM="${{ steps.scan.outputs.momentum_json }}"
           if [ -n "$MOM" ] && [ -f "$MOM" ]; then FLAGS="$FLAGS --momentum $MOM"; fi
+          # 板塊映射（ETF 持倉池產物）：股票表加板塊標籤＋篩選
+          if [ -f data/universe/etf_sector_map.json ]; then
+            FLAGS="$FLAGS --sector-map data/universe/etf_sector_map.json"
+          fi
           mkdir -p output
           python3 rotation-html/build_report.py $FLAGS \
             --summary-out output/rotation-summary.txt
@@ -213,14 +231,13 @@ jobs:
           echo "url=$URL" >> "$GITHUB_OUTPUT"
           echo "已推送 site/ → ${PAGES_REPO}" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Post summary to Discord（含 HTML 連結）
+      - name: Post summary to Discord（總結＋Pages 連結）
         if: env.DISCORD_WEBHOOK_URL != ''
         run: |
-          MODE="${{ steps.mode.outputs.mode }}"
           PAGES_URL="${{ steps.pages.outputs.url }}"
           if [ -n "$PAGES_URL" ]; then
-            LINK="${PAGES_URL}rotation/latest-${MODE}.html"
-            printf '\n\n📊 完整互動版（K線+排名表）：%s\n' "$LINK" >> output/rotation-summary.txt
+            # 只發 Pages 根地址（index.html 會自動跳最新合一版），唔加 xxx.html 路徑
+            printf '\n\n📊 完整互動版（K線+排名表）：%s\n' "$PAGES_URL" >> output/rotation-summary.txt
           fi
           python3 scripts/post_to_discord.py --file output/rotation-summary.txt --mode embed
           echo "已推送 Discord" >> "$GITHUB_STEP_SUMMARY"
