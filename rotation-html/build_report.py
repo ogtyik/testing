@@ -34,6 +34,14 @@ HERE = Path(__file__).resolve().parent
 CACHE_DIR = HERE / "_cache"
 OUT_DIR = HERE / "output"
 
+# 批量下載第一輪優先用 scripts/hk_kline.py 嘅 fetch_all（yfinance 一次session批量）；
+# import 失敗（單檔部署冇 scripts/）先退化用本檔內嵌嘅逐檔鏈
+try:
+    sys.path.insert(0, str(HERE.parent / "scripts"))
+    from hk_kline import fetch_all as _hk_fetch_all
+except Exception:  # noqa: BLE001
+    _hk_fetch_all = None
+
 BROWSER_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
               "(KHTML, like Gecko) Chrome/126.0 Safari/537.36")
 RANGE_DAYS = 730            # 抓約 2 年日K（HTML 內預設顯示最近 250 根 ≈ 1 年）
@@ -93,6 +101,17 @@ class TransientMiss(SourceMiss):
     pass
 
 
+def _yahoo_symbol(symbol):
+    """內部 5 位補零代碼（09988.HK）→ Yahoo/yfinance 符號格式。
+
+    Yahoo 港股符號係「去前導零、補到至少 4 位」：09988→9988、00700→0700、
+    00020→0020、00005→0005。直接用 5 位補零格式會俾 Yahoo 報 Quote not found。
+    （東方財富備源用 5 位 secid=116.XXXXX，不受影響。）
+    """
+    digits = "".join(ch for ch in str(symbol) if ch.isdigit())
+    return (digits.lstrip("0") or "0").zfill(4) + ".HK"
+
+
 def _http_get(url, headers, timeout=10, max_retries=2, backoff=1.0, label=""):
     last = None
     for attempt in range(max_retries):
@@ -119,7 +138,7 @@ def fetch_yahoo(symbol):
     start = end - RANGE_DAYS * 86400
     params = urllib.parse.urlencode({"period1": str(start), "period2": str(end),
                                      "interval": "1d", "events": "div,splits"})
-    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(symbol)}?{params}"
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(_yahoo_symbol(symbol))}?{params}"
     raw = _http_get(url, {"User-Agent": BROWSER_UA,
                           "Accept": "application/json, text/plain, */*",
                           "Referer": "https://finance.yahoo.com/"},
@@ -205,7 +224,7 @@ def fetch_yfinance(symbol):
     import math
     end = dt.date.today() + dt.timedelta(days=1)
     start = end - dt.timedelta(days=RANGE_DAYS)
-    df = yf.download(symbol, start=start.isoformat(), end=end.isoformat(),
+    df = yf.download(_yahoo_symbol(symbol), start=start.isoformat(), end=end.isoformat(),
                      interval="1d", auto_adjust=True, progress=False, threads=False)
     if df is None or len(df) == 0:
         raise SourceMiss(f"yfinance:{symbol} 無數據")
@@ -334,7 +353,7 @@ def parse_pct_str(value):
     return (float(m.group(0)) / 100.0) if m else None
 
 
-def sma_series(closes, window=200):
+def sma_series(closes, window=250):
     out, s = [], 0.0
     for i, c in enumerate(closes):
         s += c
@@ -493,6 +512,160 @@ def regime_from_breadth(core_rows, southbound_rows):
     }
 
 
+def _closes_of(history_map, sym):
+    """history_map 值可以是 row dict 列表或 (date, close) tuple 列表，統一攞 closes。"""
+    v = history_map.get(sym) or []
+    if not v:
+        return []
+    if isinstance(v[0], dict):
+        return [r["close"] for r in v]
+    return [c for _, c in v]
+
+
+def weekly_block(history_map, defs=None):
+    """5 日滾動回顧：每板塊 5 日相對/絕對報酬＋排名變化（rel20 五個交易日前 vs 而家）。
+
+    排名口徑同主表一致（20 日相對 2800.HK）；rank_then 用 5 日前截點的 rel20 計秩。
+    defs=None 時計晒核心＋主題；有 defs 就只計嗰組。
+    回傳 [{name, kind, ret5_rel, ret5_abs, rank_then, rank_now, rank_delta}]，rank_delta>0＝上升。
+    """
+    bench_closes = _closes_of(history_map, BENCHMARK)
+    if len(bench_closes) < 26:
+        return []
+    b5 = pct(bench_closes[-1], bench_closes[-6])
+    b20 = pct(bench_closes[-1], bench_closes[-21])
+    b20_then = pct(bench_closes[-6], bench_closes[-26])
+    groups = (("core", CORE_SECTORS), ("theme", THEME_SECTORS)) if defs is None else (("core", defs),)
+    raw = []
+    for kind, group in groups:
+        for item in group:
+            closes_by_sym = [_closes_of(history_map, s) for s in item["symbols"] if s in history_map]
+            closes_by_sym = [cs for cs in closes_by_sym if len(cs) >= 26]
+            if not closes_by_sym:
+                continue
+            ret5 = statistics.mean(pct(cs[-1], cs[-6]) for cs in closes_by_sym)
+            rel20_now = statistics.mean(pct(cs[-1], cs[-21]) for cs in closes_by_sym) - b20
+            rel20_then = statistics.mean(pct(cs[-6], cs[-26]) for cs in closes_by_sym) - b20_then
+            raw.append({"name": item["name"], "kind": kind,
+                        "ret5_rel": round((ret5 - b5) * 100, 2),
+                        "ret5_abs": round(ret5 * 100, 2),
+                        "rel20_now": rel20_now, "rel20_then": rel20_then})
+    if not raw:
+        return []
+    by_now = sorted(raw, key=lambda r: -r["rel20_now"])
+    by_then = sorted(raw, key=lambda r: -r["rel20_then"])
+    rank_now = {r["name"]: i + 1 for i, r in enumerate(by_now)}
+    rank_then = {r["name"]: i + 1 for i, r in enumerate(by_then)}
+    out = []
+    for r in raw:
+        out.append({"name": r["name"], "kind": r["kind"],
+                    "ret5_rel": r["ret5_rel"], "ret5_abs": r["ret5_abs"],
+                    "rank_then": rank_then[r["name"]], "rank_now": rank_now[r["name"]],
+                    "rank_delta": rank_then[r["name"]] - rank_now[r["name"]]})
+    out.sort(key=lambda r: -r["ret5_rel"])
+    return out
+
+
+def weekly_summary_text(weekly_rows):
+    if not weekly_rows:
+        return ""
+    top = weekly_rows[:3]
+    movers = sorted(weekly_rows, key=lambda r: -r["rank_delta"])
+    rise = movers[0] if movers and movers[0]["rank_delta"] > 0 else None
+    fall = sorted(weekly_rows, key=lambda r: r["rank_delta"])[0] if movers else None
+    parts = ["本週 5 日相對強弱：" + "、".join(
+        f"{r['name']} {r['ret5_rel']:+.1f}%" for r in top)]
+    if rise:
+        parts.append(f"排名上升最多：{rise['name']}（{rise['rank_then']}→{rise['rank_now']}）")
+    if fall and fall["rank_delta"] < 0:
+        parts.append(f"排名回落最多：{fall['name']}（{fall['rank_then']}→{fall['rank_now']}）")
+    return "；".join(parts) + "。"
+
+
+def short_status(day_rel, rel5):
+    if day_rel >= 0.01 and rel5 >= 0.02:
+        return "轉強"
+    if day_rel >= 0.003 and rel5 >= 0:
+        return "輪入"
+    if day_rel < 0 and rel5 >= 0.02:
+        return "鈍化"
+    if rel5 <= -0.02 and day_rel < -0.003:
+        return "轉弱"
+    return "整理"
+
+
+def mid_status(rel20):
+    if rel20 >= 0.05:
+        return "強勢"
+    if rel20 >= 0.015:
+        return "改善"
+    if rel20 > -0.015:
+        return "中性"
+    if rel20 > -0.05:
+        return "偏弱"
+    return "弱勢"
+
+
+def action_status(short, mid):
+    if mid == "強勢":
+        if short == "鈍化":
+            return "等回調"
+        if short == "整理":
+            return "不追高"
+        return "可留意"
+    if mid == "改善":
+        return "可留意" if short in {"轉強", "輪入"} else "觀察"
+    if mid == "中性":
+        return "暫觀察" if short == "轉弱" else "觀察"
+    return "暫回避" if short == "轉弱" else "遠觀"
+
+
+def etf_sector_rows(etf_holdings, history_map, bench_day, bench_5, bench_20):
+    """ETF 板塊 basket：每隻港股通 ETF 的前 N 大持股做等權籃子，計相對強弱。
+
+    history_map 值係 row dict 列表（{date, close, ...}），同 build_basket_candles 一致。
+    """
+    rows = []
+    for code, info in (etf_holdings.get("etfs") or {}).items():
+        syms = [h["sym"] for h in (info.get("holdings") or []) if h.get("sym") in history_map]
+        if len(syms) < 2:
+            continue
+        closes_by_sym = [[r["close"] for r in history_map[s]] for s in syms]
+        day = avg_ret(closes_by_sym, 1)
+        rel5 = avg_ret(closes_by_sym, 5)
+        rel20 = avg_ret(closes_by_sym, 20)
+        d = None if (day is None or bench_day is None) else day - bench_day
+        r5 = None if (rel5 is None or bench_5 is None) else rel5 - bench_5
+        r20 = None if (rel20 is None or bench_20 is None) else rel20 - bench_20
+        short = short_status(d, r5) if d is not None and r5 is not None else ""
+        mid = mid_status(r20) if r20 is not None else ""
+        rows.append({"name": "ETF·" + info.get("sector", code), "sector": info.get("sector", code),
+                     "etf_code": code, "etf_name": info.get("name", ""),
+                     "display": code,
+                     "symbols": syms,
+                     "day_rel": None if d is None else round(d * 100, 2),
+                     "rel5": None if r5 is None else round(r5 * 100, 2),
+                     "rel20": None if r20 is None else round(r20 * 100, 2),
+                     "day_rel_s": fmt_pct(d), "rel5_s": fmt_pct(r5), "rel20_s": fmt_pct(r20),
+                     "short": short, "mid": mid,
+                     "action": action_status(short, mid) if short and mid else ""})
+    rows.sort(key=lambda r: -(r["day_rel"] if r["day_rel"] is not None else -99))
+    return rows
+
+
+def southbound_sanity_note(south_rows_raw):
+    """北水數據 sanity check：筆數過少或單日淨買額偏離常態（>500億）時回傳提示。"""
+    if not south_rows_raw:
+        return ""
+    if len(south_rows_raw) < 5:
+        return "北水數據少於 5 筆，區間匯總可能不完整"
+    amts = [abs(float(r.get("淨買額") or 0)) for r in south_rows_raw[-20:]]
+    peak = max(amts)
+    if peak > 500:
+        return f"北水單日淨買額峰值 {peak:.0f} 億偏離常態（歷史多見 ±100 億內），請人手核對"
+    return ""
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", required=True, help="live_input.json（build_market_data.py 產物）")
@@ -503,6 +676,10 @@ def main():
                     help="momentum_rank_output.json（momentum_scanner.py 產物），帶入動量排名區")
     ap.add_argument("--sector-map", default=None,
                     help="etf_sector_map.json（build_etf_universe.py 產物），股票表加板塊標籤")
+    ap.add_argument("--etf-holdings", default=None,
+                    help="etf_holdings.json（build_etf_universe.py 產物），加 ETF 板塊 basket 區")
+    ap.add_argument("--weekly", action="store_true", help="週報模式（本週回顧取代今日總結）")
+    ap.add_argument("--both", action="store_true", help="合一模式：簡報＋週報 tab 切換")
     args = ap.parse_args()
 
     today = dt.date.today()
@@ -515,14 +692,26 @@ def main():
     streaks_in = inp.get("streaks") or []
 
     # ── K 線歷史（yfinance → yahoo → eastmoney；全部失敗都只降級，不中止）──
+    # ETF 持股代碼（--etf-holdings）一併納入抓取清單，basket 區先有數據
+    etf_holdings_raw = None
+    if args.etf_holdings and Path(args.etf_holdings).exists():
+        try:
+            etf_holdings_raw = json.loads(Path(args.etf_holdings).read_text(encoding="utf-8"))
+        except (ValueError, OSError) as e:
+            log(f"etf-holdings 讀取失敗，跳過 ETF basket 區：{e}", "WARN")
+    etf_symbols = sorted({h.get("sym")
+                          for info in (etf_holdings_raw or {}).get("etfs", {}).values()
+                          for h in (info.get("holdings") or []) if h.get("sym")})
+    fetch_symbols = sorted(set(ALL_SYMBOLS) | set(etf_symbols))
     history_map, source_used, missing = {}, {}, []
     stale_days = None
     if args.no_candles:
         log("--no-candles：跳過 K 線抓取")
     else:
-        log(f"抓取 {len(ALL_SYMBOLS)} 個港股標的日K（快取={use_cache}）")
-        results = fetch_all(ALL_SYMBOLS, use_cache=use_cache)
-        for sym in ALL_SYMBOLS:
+        log(f"抓取 {len(fetch_symbols)} 個港股標的日K（快取={use_cache}）")
+        _fetch = _hk_fetch_all or fetch_all
+        results = _fetch(fetch_symbols, use_cache=use_cache)
+        for sym in fetch_symbols:
             rows, src = results.get(sym, ([], "none"))
             source_used[sym] = src
             if len(rows) < 26:
@@ -532,17 +721,27 @@ def main():
         bench_rows = history_map.get(BENCHMARK)
         if bench_rows:
             age = (today - dt.date.fromisoformat(bench_rows[-1]["date"])).days
-            # 港股長假期（農曆新年／国庆金色週等）最後交易日距今可以好幾日：
-            # 只警告＋頁脚標示「數據可能過舊」，绝不 exit code 非零（免假期每日報紅）
-            if age > 5:
+            # 日曆感知：港股最長自然休市（農曆新年／復活節週＋週末）約 5-6 個日曆日，
+            # threshold 設 8 日可覆蓋所有正常假期；超過先標「數據可能過舊」。
+            # 只警告＋頁脚標示，绝不 exit code 非零（免假期每日報紅）
+            if age > 8:
                 stale_days = age
                 log(f"基準日 {bench_rows[-1]['date']} 距今 {age} 天，數據可能過舊"
-                    "（可能係長假期；照常出報，頁脚會標示）", "WARN")
+                    "（或非尋常休市）；照常出報，頁脚會標示", "WARN")
             if bench_rows[-1]["date"] > report_date:
                 report_date = bench_rows[-1]["date"]
-            log(f"K線就緒：{len(history_map)}/{len(ALL_SYMBOLS)} 檔，基準日 {bench_rows[-1]['date']}")
+            log(f"K線就緒：{len(history_map)}/{len(fetch_symbols)} 檔，基準日 {bench_rows[-1]['date']}")
         else:
             log("2800.HK K線抓取失敗：報告照常生成，唯圖表/K區缺席", "WARN")
+            # 基準股抓唔到時都要有過舊標註：用 live_input 的 report_date 計
+            if report_date:
+                try:
+                    age0 = (today - dt.date.fromisoformat(report_date)).days
+                    if age0 > 8:
+                        stale_days = age0
+                        log(f"live_input 基準日 {report_date} 距今 {age0} 天，頁脚會標示可能過舊", "WARN")
+                except ValueError:
+                    pass
 
     # ── 相對強弱數值（掃描器 output 優先，其次重算）──
     bench_day = bench_5 = bench_20 = None
@@ -568,17 +767,19 @@ def main():
     # ── 南向持股前五個股 K 線（點擊看圖用）──
     stock_candles = {}
     leader_codes = []
+    leader_name = {}
     for key in ("day_top5", "five_day_top5"):
         for row in leaders.get(key) or []:
             code = str(row.get("代碼", "")).strip()
             if code.isdigit():
                 sym = code.zfill(5) + ".HK"
                 row["sym"] = sym
+                leader_name[sym] = row.get("股份", "")
                 if sym not in leader_codes:
                     leader_codes.append(sym)
     if leader_codes and not args.no_candles:
         log(f"抓取南向持股前五 {len(leader_codes)} 檔個股 K 線")
-        lres = fetch_all(leader_codes, use_cache=use_cache)
+        lres = (_hk_fetch_all or fetch_all)(leader_codes, use_cache=use_cache)
         for sym in leader_codes:
             rows = lres.get(sym, ([], "none"))[0]
             if len(rows) < 30:
@@ -586,11 +787,11 @@ def main():
             tail = rows[-CANDLE_BARS:]
             sma = sma_series([r["close"] for r in rows])[-CANDLE_BARS:]
             stock_candles[sym] = {
-                "name": "",
+                "name": leader_name.get(sym, ""),
                 "dates": [r["date"][5:] for r in tail],
                 "ohlc": [[r["open"], r["close"], r["low"], r["high"]] for r in tail],
                 "vols": [r["volume"] for r in tail],
-                "sma200": [None if v is None else round(v, 2) for v in sma],
+                "SMA250": [None if v is None else round(v, 2) for v in sma],
             }
 
     # ── 動量排名區（momentum_scanner.py 產物，可選）──
@@ -620,6 +821,28 @@ def main():
                 row["sectors"] = info.get("sectors") or [row.get("sector", "")]
         momentum = {k: v for k, v in momentum.items() if k != "stock_candles"}
 
+    # ── 週報區（5 日滾動回顧＋排名變化）──
+    weekly_rows = weekly_block({k: [(r["date"], r["close"]) for r in v]
+                                for k, v in history_map.items()}) if history_map else []
+    weekly_text = weekly_summary_text(weekly_rows)
+    weekly_mode = args.weekly or args.both
+
+    # ── ETF 板塊 basket（港股通 ETF 持股籃子）──
+    etf_rows = []
+    if etf_holdings_raw:
+        etf_rows = etf_sector_rows(etf_holdings_raw, history_map, bench_day, bench_5, bench_20)
+        etf_defs = [{"name": r["name"], "symbols": r["symbols"]} for r in etf_rows]
+        for key, cd_val in (build_basket_candles(etf_defs, history_map,
+                                                 history_map.get(BENCHMARK)) or {}).items():
+            cd_val["name"] = key
+            candles[key] = cd_val
+        log(f"ETF 板塊 basket：{len(etf_rows)} 個板塊")
+
+    # ── 北水 sanity check ──
+    south_note = southbound_sanity_note(south_rows_raw)
+    if south_note:
+        log(f"北水數據提示：{south_note}", "WARN")
+
     streaks = sorted(
         ({"name": s.get("板塊", ""), "days": int(s.get("連續上漲天數", 0) or 0)}
          for s in streaks_in if int(s.get("連續上漲天數", 0) or 0) > 0),
@@ -647,7 +870,7 @@ def main():
                                    "sha256_16": hashlib.sha256(Path(args.input).read_bytes()).hexdigest()[:16]},
                    "momentum": ({"path": str(args.momentum),
                                  "sha256_16": hashlib.sha256(Path(args.momentum).read_bytes()).hexdigest()[:16]}
-                                if momentum else None)},
+                                if args.momentum and Path(args.momentum).exists() else None)},
         "sources_used": sources_used_counts,
         "data_source": inp.get("data_source", ""),
     }
@@ -672,10 +895,15 @@ def main():
         "candles": candles,
         "stock_candles": stock_candles,
         "momentum": momentum,
+        "etf_rows": etf_rows,
+        "weekly": weekly_rows,
+        "weekly_text": weekly_text,
+        "weekly_mode": weekly_mode,
+        "both_mode": args.both,
         "manifest": manifest,
-        "data_quality": {"usable": len(history_map), "expected": len(ALL_SYMBOLS),
+        "data_quality": {"usable": len(history_map), "expected": len(fetch_symbols),
                          "missing": missing, "sources": sources_used_counts,
-                         "stale_days": stale_days},
+                         "stale_days": stale_days, "southbound_note": south_note},
     }
 
     # ── 純文字摘要（Discord／CI）──
@@ -686,11 +914,39 @@ def main():
             lines += ["", inp["headline"]]
         if inp.get("interpretation"):
             lines += ["", inp["interpretation"]]
+        # 北水趨勢＋動量 Top3（摘要升級）
+        cont = next((r for r in southbound_rows if r.get("區間") == "連續淨流入"), None)
+        cum20 = next((r for r in southbound_rows if r.get("區間") == "20日累計"), None)
+        if cont or cum20:
+            trend = []
+            if cont:
+                trend.append(f"連續淨流入 {cont.get('金額')}")
+            if cum20:
+                trend.append(f"20日累計 {cum20.get('金額')}（{cum20.get('方向')}）")
+            lines += ["", "【北水趨勢】" + " · ".join(trend)]
+        if momentum:
+            top3 = (momentum.get("top_full") or [])[:3]
+            if top3:
+                lines += ["", "【動量 Top 3】" + "、".join(
+                    f"{r.get('Symbol')} {r.get('Name', '')}（Rank {r.get('Rank')}）" for r in top3)]
+        if weekly_mode and weekly_text:
+            lines += ["", "【本週回顧】" + weekly_text]
         out_sum = Path(args.summary_out)
         out_sum.parent.mkdir(parents=True, exist_ok=True)
         out_sum.write_text("\n".join(lines), encoding="utf-8")
         log(f"WROTE {out_sum}")
         manifest_path = out_sum.parent / "rotation-manifest.json"
+        # 南向持股 top5 快照（Pages 倉 archive 用）
+        snap = {"date": leaders.get("latest_date", "") or report_date,
+                "day_top5": [{"code": r.get("代碼"), "name": r.get("股份")}
+                             for r in (leaders.get("day_top5") or [])],
+                "five_day_top5": [{"code": r.get("代碼"), "name": r.get("股份")}
+                                  for r in (leaders.get("five_day_top5") or [])]}
+        try:
+            (out_sum.parent / "southbound_top5_snapshot.json").write_text(
+                json.dumps(snap, ensure_ascii=False), encoding="utf-8")
+        except OSError as e:
+            log(f"南向快照寫入失敗：{e}", "WARN")
     else:
         manifest_path = OUT_DIR / "rotation-manifest.json"
     try:

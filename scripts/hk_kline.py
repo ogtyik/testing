@@ -15,6 +15,7 @@ import concurrent.futures as cf
 import datetime as dt
 import json
 import random
+import sys
 import threading
 import time
 import urllib.error
@@ -34,7 +35,7 @@ NETWORK_ERRORS = (urllib.error.URLError, TimeoutError, OSError)
 
 def log(msg, level="INFO"):
     prefix = {"INFO": "[kline]", "WARN": "[kline:WARN]", "ERROR": "[kline:ERROR]"}[level]
-    print(f"{prefix} {msg}", file=__import__("sys").stderr)
+    print(f"{prefix} {msg}", file=sys.stderr)
 
 
 class SourceMiss(Exception):
@@ -43,6 +44,17 @@ class SourceMiss(Exception):
 
 class TransientMiss(SourceMiss):
     pass
+
+
+def _yahoo_symbol(symbol):
+    """內部 5 位補零代碼（09988.HK）→ Yahoo/yfinance 符號格式。
+
+    Yahoo 港股符號係「去前導零、補到至少 4 位」：09988→9988、00700→0700、
+    00020→0020、00005→0005。直接用 5 位補零格式會俾 Yahoo 報 Quote not found。
+    （東方財富備源用 5 位 secid=116.XXXXX，不受影響。）
+    """
+    digits = "".join(ch for ch in str(symbol) if ch.isdigit())
+    return (digits.lstrip("0") or "0").zfill(4) + ".HK"
 
 
 def _http_get(url, headers, timeout=10, max_retries=2, backoff=1.0, label=""):
@@ -71,7 +83,7 @@ def fetch_yahoo(symbol):
     start = end - RANGE_DAYS * 86400
     params = urllib.parse.urlencode({"period1": str(start), "period2": str(end),
                                      "interval": "1d", "events": "div,splits"})
-    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(symbol)}?{params}"
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(_yahoo_symbol(symbol))}?{params}"
     raw = _http_get(url, {"User-Agent": BROWSER_UA,
                           "Accept": "application/json, text/plain, */*",
                           "Referer": "https://finance.yahoo.com/"},
@@ -157,7 +169,7 @@ def fetch_yfinance(symbol):
     import math
     end = dt.date.today() + dt.timedelta(days=1)
     start = end - dt.timedelta(days=RANGE_DAYS)
-    df = yf.download(symbol, start=start.isoformat(), end=end.isoformat(),
+    df = yf.download(_yahoo_symbol(symbol), start=start.isoformat(), end=end.isoformat(),
                      interval="1d", auto_adjust=True, progress=False, threads=False)
     if df is None or len(df) == 0:
         raise SourceMiss(f"yfinance:{symbol} 無數據")
@@ -248,8 +260,63 @@ def fetch_rows(symbol, use_cache=True, cache_ttl_days=0):
 
 def fetch_all(symbols, use_cache=True, max_workers=3):
     out = {}
+    # 第一輪：yfinance 批量下載（一次 session 攔全部，CI 效能好很多）；
+    # 批量缺檔／失敗嘅標的再行逐檔降級鏈
+    missing = list(symbols)
+    try:
+        import math as _math
+        import yfinance as yf
+        yahoo_syms = {_yahoo_symbol(s): s for s in missing}
+        end = dt.date.today() + dt.timedelta(days=1)
+        start = end - dt.timedelta(days=RANGE_DAYS)
+        df = yf.download(list(yahoo_syms.keys()), start=start.isoformat(), end=end.isoformat(),
+                         interval="1d", auto_adjust=True, progress=False, threads=True,
+                         group_by="ticker")
+        if df is not None and not df.empty:
+            for ysym, sym in yahoo_syms.items():
+                try:
+                    sub = df[ysym]
+                except KeyError:
+                    continue
+                rows = []
+                for i in range(len(sub)):
+                    c = sub["Close"].iloc[i]
+                    if c is None or _math.isnan(float(c)):
+                        continue
+                    d = sub.index[i]
+                    dstr = d.strftime("%Y-%m-%d") if hasattr(d, "strftime") else str(d)[:10]
+
+                    def _num(key, fallback):
+                        try:
+                            v = sub[key].iloc[i]
+                            return fallback if v is None or _math.isnan(float(v)) else float(v)
+                        except Exception:  # noqa: BLE001
+                            return fallback
+
+                    rows.append({"date": dstr,
+                                 "open": round(_num("Open", float(c)), 4),
+                                 "high": round(_num("High", float(c)), 4),
+                                 "low": round(_num("Low", float(c)), 4),
+                                 "close": round(float(c), 4),
+                                 "volume": int(_num("Volume", 0))})
+                rows.sort(key=lambda r: r["date"])
+                if rows:
+                    out[sym] = (rows, "yfinance-batch")
+                    missing.remove(sym)
+                    try:
+                        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+                        (CACHE_DIR / f"{sym}.json").write_text(
+                            json.dumps({"fetched_on": dt.date.today().isoformat(),
+                                        "source": "yfinance-batch", "rows": rows},
+                                       ensure_ascii=False), encoding="utf-8")
+                    except OSError:
+                        pass
+            if missing:
+                log(f"批量下載後仍缺 {len(missing)} 檔，行逐檔降級鏈")
+    except Exception as e:  # noqa: BLE001
+        log(f"yfinance 批量下載失敗，全行逐檔鏈：{e}", "WARN")
     with cf.ThreadPoolExecutor(max_workers=max_workers) as pool:
-        futs = {pool.submit(fetch_rows, s, use_cache): s for s in symbols}
+        futs = {pool.submit(fetch_rows, s, use_cache): s for s in missing}
         for fut in cf.as_completed(futs):
             s = futs[fut]
             try:

@@ -8,7 +8,7 @@ name: Run HK Rotation HTML
 # - 本 repo 唔開 GitHub Pages：生成後把 site/ 推到另一個 public 倉（喺嗰邊開 Pages + 綁網域）
 #   沿用 us-rotation-html 模式：vars.PAGES_REPO ＋ secrets.PAGES_DEPLOY_PAT
 #   site/index.html 直接就是最新報告；CNAME（hksector.geminix.ccwu.cc）跟推送樹行走，
-#   放進 site/ 就成為推送內容的一部分，Pages 倉每次 force-push 覆蓋都唔會沖走自訂域名
+#   放進 site/ 就成為推送內容的一部分，Pages 倉无论 append-only 定 force-push 都唔會沖走自訂域名
 # - 注意：build_report.py 將 HTML 寫入 rotation-html/output/（相對腳本位置），唔係 repo 根 output/
 # 依賴：secrets.DISCORD_WEBHOOK_URL（可選）；vars.PAGES_REPO ＋ secrets.PAGES_DEPLOY_PAT（推 Pages 倉用）
 
@@ -25,6 +25,11 @@ on:
         type: choice
         options: ["no", "yes"]
         default: "no"
+      mode:
+        description: "auto（週六/日→both）/ daily / weekly / both（簡報＋週報 tab 合一）"
+        type: choice
+        options: ["auto", "daily", "weekly", "both"]
+        default: "auto"
 
 permissions:
   contents: read
@@ -55,6 +60,19 @@ jobs:
       - name: Install dependencies
         run: |
           python3 -m pip install -r requirements.txt
+
+      - name: Resolve mode
+        id: mode
+        run: |
+          MODE="${{ inputs.mode }}"
+          if [ -z "$MODE" ] || [ "$MODE" = "auto" ]; then
+            # 用港股時區計星期（UTC 會差 8 個鐘，清晨 run 會錯判）
+            DOW=$(TZ=Asia/Hong_Kong date +%u)   # 1=週一 ... 6=週六 7=週日
+            # 港股週末休市，週六日出合一版（簡報＋週報 tab）最合理
+            if [ "$DOW" = "6" ] || [ "$DOW" = "7" ]; then MODE=both; else MODE=daily; fi
+          fi
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          echo "本次模式：$MODE"
 
       - name: Cache K-line data
         uses: actions/cache@v4
@@ -106,6 +124,12 @@ jobs:
               FLAGS="$FLAGS --sector-map data/universe/etf_sector_map.json"
             fi
           fi
+          if [ -f data/universe/etf_holdings.json ]; then
+            FLAGS="$FLAGS --etf-holdings data/universe/etf_holdings.json"
+          fi
+          M="${{ steps.mode.outputs.mode }}"
+          if [ "$M" = "weekly" ]; then FLAGS="$FLAGS --weekly"; fi
+          if [ "$M" = "both" ]; then FLAGS="$FLAGS --both"; fi
           mkdir -p output
           python3 rotation-html/build_report.py \
             --input data/live_input.json \
@@ -126,11 +150,16 @@ jobs:
       - name: Prepare Pages site
         run: |
           DATE="${{ steps.meta.outputs.report_date }}"
-          mkdir -p site/rotation
+          mkdir -p site/rotation site/southbound_top5
           cp "${{ steps.meta.outputs.html_file }}" "site/rotation/hk-rotation-${DATE}.html"
           cp "${{ steps.meta.outputs.html_file }}" site/rotation/latest.html
           # 根路徑直接就是報告本身（冇跳轉中轉頁）
           cp "${{ steps.meta.outputs.html_file }}" site/index.html
+          # 南向持股 top5 快照 archive（append-only：舊日期快照保留）
+          if [ -f output/southbound_top5_snapshot.json ]; then
+            cp output/southbound_top5_snapshot.json "site/southbound_top5/${DATE}.json"
+            cp output/southbound_top5_snapshot.json site/southbound_top5/latest.json
+          fi
           # CNAME 跟推送樹行走：Pages 倉每次都被 force-push 成個 tree 覆蓋，
           # 直接加喺 Pages 倉嘅 CNAME 每次推送都會被沖走；放進 site/ 就成為
           # 推送內容的一部分，自訂域名永遠在（源倉根嘅 CNAME 係唯一來源）
@@ -164,12 +193,29 @@ jobs:
           REMOTE="https://x-access-token:${DEPLOY_TOKEN}@github.com/${PAGES_REPO}.git"
           WORK=$(mktemp -d)/site-deploy
           mkdir -p "$WORK"
-          git init -q "$WORK"
+          # append-only：先試 clone 現有 Pages 倉（保留歷史日期 HTML 同南向快照），
+          # 分支名唔啱就試 default branch；都失敗（空倉）先退化做 init + force-push
+          CLONED=0
+          if git clone -q --depth 1 --branch "$PAGES_BRANCH" "$REMOTE" "$WORK" 2>/dev/null; then
+            CLONED=1
+            echo "已 clone Pages 倉（$PAGES_BRANCH），append-only 推送（保留歷史檔案）" >> "$GITHUB_STEP_SUMMARY"
+          elif git clone -q --depth 1 "$REMOTE" "$WORK" 2>/dev/null; then
+            CLONED=1
+            echo "⚠️ Pages 倉 default branch 唔係 $PAGES_BRANCH，已 clone default branch；請確認 Pages source 分支" >> "$GITHUB_STEP_SUMMARY"
+          else
+            rm -rf "$WORK"; mkdir -p "$WORK"
+            git init -q "$WORK"
+            echo "Pages 倉 clone 失敗（可能係空倉），改用 init + force-push" >> "$GITHUB_STEP_SUMMARY"
+          fi
           cp -R site/. "$WORK"/
           git -C "$WORK" -c user.name="hk-rotation-html-ci" -c user.email="github-actions@users.noreply.github.com" add -A
           git -C "$WORK" -c user.name="hk-rotation-html-ci" -c user.email="github-actions@users.noreply.github.com" \
             commit -q -m "hk rotation ${{ steps.meta.outputs.report_date }}｜$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          git -C "$WORK" push -f "$REMOTE" "HEAD:${PAGES_BRANCH}"
+          if ! git -C "$WORK" push "$REMOTE" "HEAD:${PAGES_BRANCH}" 2>/dev/null; then
+            # shallow clone 落 normal push 被拒先 force；site 數據以 tip tree 為準，不影響 Pages 內容
+            echo "⚠️ normal push 失敗，改用 force-push（Pages 內容不受影響，git history 會重置）" >> "$GITHUB_STEP_SUMMARY"
+            git -C "$WORK" push -f "$REMOTE" "HEAD:${PAGES_BRANCH}"
+          fi
           rm -rf "$(dirname "$WORK")"
           OWNER_LC=$(echo "${PAGES_REPO%%/*}" | tr 'A-Z' 'a-z')
           URL="https://${OWNER_LC}.github.io/${PAGES_REPO##*/}/"

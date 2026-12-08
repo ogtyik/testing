@@ -168,11 +168,12 @@ footer .warn{color:var(--txt-2)}
     <div class="title-block">
       <h1>港股板塊輪動簡報</h1>
       <div class="subtitle">基準日 <b id="h-date">—</b> · 生成於 <span id="h-gen">—</span> · 漲幅口徑：相對 2800.HK（盈富基金）超額</div>
-      <span class="mode-badge">每日</span>
+      <span class="mode-badge" id="h-mode">每日</span>
     </div>
     <div class="seal" id="att-seal" aria-hidden="true">輪動</div>
   </div>
   <div class="head-rule" aria-hidden="true"></div>
+  <div class="tabs" id="view-tabs" role="tablist" style="display:none;margin-top:16px"></div>
 </header>
 
 <!-- ===== 今日總結 ===== -->
@@ -184,6 +185,14 @@ footer .warn{color:var(--txt-2)}
     <div class="headline" id="sum-headline" style="margin-top:10px">—</div>
     <div class="interp" id="sum-interp">—</div>
     <div class="stat-row" id="sum-stats"></div>
+  </div>
+</section>
+
+<!-- ===== 本週總結（週報 view 先顯示） ===== -->
+<section id="sec-weekly-sum" style="display:none">
+  <div class="sec-head"><h2>本週總結</h2><span class="note">過去 5 個交易日 · 相對 2800.HK 超額</span></div>
+  <div class="summary-card">
+    <div class="week-text" id="weekly-text" style="border-left:3px solid var(--accent);padding:4px 0 4px 14px;color:var(--txt-2);font-size:14.5px">—</div>
   </div>
 </section>
 
@@ -234,6 +243,52 @@ footer .warn{color:var(--txt-2)}
           <colgroup><col style="width:22%"><col style="width:13%"><col style="width:13%"><col style="width:13%"><col style="width:12%"><col style="width:12%"><col style="width:15%"></colgroup>
           <thead><tr><th>主題</th><th>單日相對</th><th>5日相對</th><th>20日相對</th><th>短期</th><th>中期</th><th>動作</th></tr></thead>
           <tbody id="tbl-theme"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== ETF 板塊 basket（港股通 ETF 持股籃子，月更池） ===== -->
+<section id="sec-etf" style="display:none">
+  <div class="sec-head"><h2>ETF 板塊 basket</h2><span class="note">港股通 ETF 前十大持股等權籃子 · 點擊任何一行展開該 basket vs 盈富走勢</span></div>
+  <div class="grid-2">
+    <div class="panel">
+      <h3>ETF 板塊 · 20日相對強弱</h3>
+      <div class="hint" id="hint-etf">相對 2800.HK 的 20 日超額報酬（%）</div>
+      <div class="chart-scroll"><div class="chart" id="chart-etf"></div></div>
+    </div>
+    <div class="panel">
+      <h3>ETF 板塊明細<span class="cnt" id="cnt-etf"></span></h3>
+      <div class="tbl-scroll rank-scroll">
+        <table>
+          <colgroup><col style="width:24%"><col style="width:13%"><col style="width:13%"><col style="width:13%"><col style="width:12%"><col style="width:12%"><col style="width:13%"></colgroup>
+          <thead><tr><th>板塊</th><th>單日相對</th><th>5日相對</th><th>20日相對</th><th>短期</th><th>中期</th><th>動作</th></tr></thead>
+          <tbody id="tbl-etf"></tbody>
+        </table>
+      </div>
+      <div class="hint" style="margin-top:6px">籃子＝該 ETF 前十大持股等權；池每月更新（config/etf_universe.json）</div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 本週輪動回顧（週報 view 先顯示） ===== -->
+<section id="sec-weekly" style="display:none">
+  <div class="sec-head"><h2>本週輪動回顧</h2><span class="note">過去 5 個交易日</span></div>
+  <div class="grid-2">
+    <div class="panel">
+      <h3>5日相對報酬</h3>
+      <div class="hint">核心 + 主題，相對 2800.HK（%），降冪</div>
+      <div class="chart-scroll"><div class="chart tall" id="chart-week"></div></div>
+    </div>
+    <div class="panel">
+      <h3>強弱排名變化 · 對照表</h3>
+      <div class="hint">20日相對強弱排名：5個交易日前 → 而家（按而家排名排序，點擊行可看該板塊 K 線）</div>
+      <div class="tbl-scroll rank-scroll">
+        <table>
+          <colgroup><col style="width:34%"><col style="width:13%"><col style="width:13%"><col style="width:15%"><col style="width:25%"></colgroup>
+          <thead><tr><th>板塊</th><th>5日前</th><th>而家</th><th>變化</th><th>幅度</th></tr></thead>
+          <tbody id="tbl-rankcmp"></tbody>
         </table>
       </div>
     </div>
@@ -291,7 +346,7 @@ footer .warn{color:var(--txt-2)}
 
 <!-- ===== 個股 K 線（南向持股／動量排名共用） ===== -->
 <section id="sec-stockkline" style="display:none">
-  <div class="sec-head"><h2>個股 K 線</h2><span class="note">陰陽燭：陽橘黃 / 陰淺灰 · 藍線=SMA200</span></div>
+  <div class="sec-head"><h2>個股 K 線</h2><span class="note">陰陽燭：陽橘黃 / 陰淺灰 · 藍線=SMA250</span></div>
   <div class="panel" id="stockkline-panel" style="display:block">
     <div id="stockkline-title" style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
       <h3 id="stockkline-name">—</h3>
@@ -312,14 +367,13 @@ footer .warn{color:var(--txt-2)}
   <div class="sector-filter" id="mom-sector-wrap" style="display:none">
     <label for="mom-sector-filter">板塊篩選：</label>
     <select id="mom-sector-filter"><option value="">全部</option></select>
-    <span id="mom-filter-note" style="color:var(--txt-3);font-size:13px"></span>
   </div>
   <div class="panel" style="margin-top:16px">
     <h3>股票排名表<span class="cnt" id="cnt-mom"></span></h3>
     <div class="tbl-scroll rank-scroll">
       <table>
-        <colgroup><col style="width:10%"><col style="width:13%"><col style="width:9%"><col style="width:7%"><col style="width:7%"><col style="width:8%"><col style="width:8%"><col style="width:9%"><col style="width:29%"></colgroup>
-        <thead><tr><th>代碼</th><th>板塊</th><th>價格</th><th>20R</th><th>60R</th><th>120R</th><th>總Rank</th><th>距200日</th><th>Rank 分佈</th></tr></thead>
+        <colgroup><col style="width:9%"><col style="width:11%"><col style="width:8%"><col style="width:6%"><col style="width:6%"><col style="width:6%"><col style="width:7%"><col style="width:7%"><col style="width:8%"><col style="width:7%"><col style="width:7%"><col style="width:18%"></colgroup>
+        <thead><tr><th>代碼</th><th>板塊</th><th>價格</th><th>20R</th><th>60R</th><th>120R</th><th>總Rank</th><th>Δ5</th><th>距250日</th><th>量比</th><th>連跑贏</th><th>Rank 分佈</th></tr></thead>
         <tbody id="tbl-mom"></tbody>
       </table>
     </div>
@@ -572,7 +626,7 @@ let stockKlineBars = 250;
 function sliceStockBars(cd, n){
   if(!cd || cd.dates.length <= n) return cd;
   return {dates: cd.dates.slice(-n), ohlc: cd.ohlc.slice(-n), vols: cd.vols.slice(-n),
-          sma200: cd.sma200 ? cd.sma200.slice(-n) : null, name: cd.name};
+          SMA250: cd.SMA250 ? cd.SMA250.slice(-n) : null, name: cd.name};
 }
 function stockKlineOption(cd){
   return {
@@ -596,7 +650,7 @@ function stockKlineOption(cd){
       {name:"K線",type:"candlestick",data:cd.ohlc,
        itemStyle:{color:UP_FILL,color0:DOWN,borderColor:UP_FILL,borderColor0:DOWN,borderWidth:1.2},
        emphasis:{itemStyle:{borderWidth:2}}},
-      {name:"SMA200",type:"line",data:cd.sma200||[],symbol:"none",z:3,
+      {name:"SMA250",type:"line",data:cd.SMA250||[],symbol:"none",z:3,
        lineStyle:{width:1.3,color:"#58A6FF"},itemStyle:{color:"#58A6FF"},
        connectNulls:false},
       {name:"成交量",type:"bar",xAxisIndex:1,yAxisIndex:1,data:(cd.vols||[]).map((v,i)=>({
@@ -642,7 +696,7 @@ document.querySelectorAll('.range-toggle[data-target="stock"] button').forEach(b
   $("mom-note").textContent = `掃描日 ${m.scan_date || "—"} · 有效 ${m.valid_count}/${m.universe_total} 檔 · ${m.rank_formula || ""}`;
   const tabs = [
     {key:"cat_strong",label:"超強勢",desc:"總Rank ≥ 85"},
-    {key:"cat_near_sma",label:"貼近200日線",desc:"SMA200 上方、距離≤20%、斜率為正，按貼近程度排序"},
+    {key:"cat_near_sma",label:"貼近250日線",desc:"SMA250 上方、距離≤20%、斜率為正，按貼近程度排序"},
     {key:"top_full",label:"完整排名",desc:"總Rank 前 60"},
   ];
   let momActiveKey = "cat_strong";
@@ -669,15 +723,18 @@ document.querySelectorAll('.range-toggle[data-target="stock"] button').forEach(b
     const rows = filteredRows();
     $("cnt-mom").textContent = `（${rows.length}${rows.length!==all.length ? "/"+all.length : ""} 檔）`;
     $("tbl-mom").innerHTML = rows.map(r=>`
-      <tr data-sym="${esc(r.Symbol)}" title="點擊看 ${esc(r.Symbol)} K 線">
+      <tr data-sym="${esc(r.Symbol)}" title="${(DATA.stock_candles||{})[r.Symbol] ? "點擊看 " + esc(r.Symbol) + " K 線" : "本次冇呢檔嘅 K 線（封頂 60 檔）"}">
         <td class="name">${esc(r.Symbol)}<small>${esc(r.Name || "")}</small></td>
         <td>${esc(r.sector || "—")}</td>
         <td>${r.Price!=null?Number(r.Price).toFixed(2):"—"}</td>
         <td>${r["20R"]!=null?r["20R"]:"—"}</td><td>${r["60R"]!=null?r["60R"]:"—"}</td><td>${r["120R"]!=null?r["120R"]:"—"}</td>
         <td class="num-up">${r.Rank!=null?Number(r.Rank).toFixed(1):"—"}</td>
-        <td>${r.DistToSMA200!=null?Number(r.DistToSMA200).toFixed(1)+"%":"—"}</td>
+        <td>${r.RankDelta!=null?((r.RankDelta>0?"+":"")+Number(r.RankDelta).toFixed(1))+(r.NewEntrant?' <span class="chip s-in">新入榜</span>':""):"—"}</td>
+        <td>${r.DistToSMA250!=null?Number(r.DistToSMA250).toFixed(1)+"%":"—"}</td>
+        <td>${r.VolRatio!=null?Number(r.VolRatio).toFixed(2):"—"}</td>
+        <td>${r.StreakDays!=null?r.StreakDays+"日":"—"}</td>
         <td style="text-align:left"><span class="rankbar" style="width:${r.Rank!=null?Math.round(Number(r.Rank)):0}%"></span></td>
-      </tr>`).join("") || `<tr><td colspan="9" style="text-align:center;color:var(--txt-3)">此類別無股票</td></tr>`;
+      </tr>`).join("") || `<tr><td colspan="12" style="text-align:center;color:var(--txt-3)">此類別無股票</td></tr>`;
     $("tbl-mom").querySelectorAll("tr[data-sym]").forEach(tr =>
       tr.addEventListener("click", () => openStockKline(tr.dataset.sym)));
     const first = rows.find(r => (DATA.stock_candles||{})[r.Symbol]);
@@ -717,6 +774,101 @@ document.querySelectorAll('.range-toggle[data-target="stock"] button').forEach(b
     </tr>`).join("");
 })();
 
+/* ============ ETF 板塊 basket（港股通 ETF 持股籃子） ============ */
+(function(){
+  const rows = DATA.etf_rows || [];
+  if (!rows.length) return;
+  $("sec-etf").style.display = "";
+  $("cnt-etf").textContent = `（${rows.length}）`;
+  hbar("chart-etf", "hint-etf", rows);
+  $("tbl-etf").innerHTML = rows.map(r => `
+    <tr data-name="${esc(r.name)}" title="點擊看 ${esc(r.sector)} basket vs 盈富走勢">
+      <td class="name">${esc(r.sector)}<small>${esc(r.etf_code)} ${esc(r.etf_name)}</small></td>
+      <td class="${cls(r.day_rel)}">${r.day_rel_s}</td>
+      <td class="${cls(r.rel5)}">${r.rel5_s}</td>
+      <td class="${cls(r.rel20)}">${r.rel20_s}</td>
+      <td><span class="chip ${chipCls(r.short)}">${esc(r.short)}</span></td>
+      <td><span class="chip ${chipCls(r.mid)}">${esc(r.mid)}</span></td>
+      <td>${esc(r.action)}</td>
+    </tr>`).join("");
+  $("tbl-etf").querySelectorAll("tr").forEach(tr =>
+    tr.addEventListener("click", () => openBasket(tr.dataset.name)));
+})();
+
+/* ============ 週報 view（簡報／週報 tab 切換） ============ */
+let weeklyRendered = false;
+function renderWeekly(){
+  if (weeklyRendered) return;
+  weeklyRendered = true;
+  $("weekly-text").textContent = DATA.weekly_text || "（週報數據不足）";
+  const rows = (DATA.weekly || []).slice().sort((a,b)=>a.ret5_rel-b.ret5_rel);
+  const wkEl = $("chart-week");
+  if (wkEl) wkEl.style.height = Math.max(380, rows.length * 20) + "px";
+  const c = mkChart("chart-week");
+  if (c) c.setOption({
+    grid:{left:8,right:48,top:6,bottom:6,containLabel:true},
+    tooltip:{...tipStyle,confine:true,formatter:p=>{
+      const r=rows[p.dataIndex];
+      return `<b>${esc(r.name)}</b><br/>5日相對 2800.HK：${fmtPct(r.ret5_rel)}<br/>5日絕對：${fmtPct(r.ret5_abs)}`;}},
+    xAxis:{type:"value",...axisStyle,axisLabel:{...axisStyle.axisLabel,formatter:"{value}%"}},
+    yAxis:{type:"category",data:rows.map(r=>r.name),...axisStyle,splitLine:{show:false},
+      axisLabel:{...axisStyle.axisLabel,interval:0,fontSize:11}},
+    series:[{type:"bar",barWidth:"60%",
+      data:rows.map(r=>({value:r.ret5_rel,
+        itemStyle:{color:r.ret5_rel>=0?UP_FILL:DOWN,borderRadius:[0,2,2,0]}})),
+      label:{show:true,position:"right",color:TXT2,fontSize:11,formatter:p=>fmtPct(p.value)}}]
+  });
+  /* 排名對照表：5日前 → 而家，按而家排名排序，行可點擊開 K 線 */
+  const rc = (DATA.weekly || []).slice().sort((a,b)=>a.rank_now-b.rank_now);
+  const maxD = Math.max(...rc.map(r=>Math.abs(r.rank_delta)), 1);
+  $("tbl-rankcmp").innerHTML = rc.map(r=>{
+    const d = r.rank_delta;
+    const w = Math.round(Math.abs(d)/maxD*100);
+    const arrow = d>0?"▲":(d<0?"▼":"—");
+    const dc = d>0?"num-up":(d<0?"num-down":"");
+    const barColor = d>0?"var(--up)":(d<0?"var(--down)":"var(--txt-3)");
+    return `<tr data-name="${esc(r.name)}" title="點擊看 ${esc(r.name)} K 線">
+      <td class="name">${esc(r.name)}</td>
+      <td>${r.rank_then}</td><td>${r.rank_now}</td>
+      <td class="${dc}">${arrow}${d!==0?Math.abs(d):""}</td>
+      <td style="text-align:left"><span class="delta-bar" style="width:${w}%;background:${barColor}"></span></td>
+    </tr>`;
+  }).join("");
+  $("tbl-rankcmp").querySelectorAll("tr").forEach(tr =>
+    tr.addEventListener("click", () => openBasket(tr.dataset.name)));
+}
+function applyView(v){
+  const weekly = (v === "weekly");
+  $("sec-weekly").style.display = weekly ? "" : "none";
+  $("sec-summary").style.display = weekly ? "none" : "";
+  $("sec-weekly-sum").style.display = weekly ? "" : "none";
+  const h1 = document.querySelector(".title-block h1");
+  if (h1) h1.textContent = weekly ? "港股板塊輪動週報" : "港股板塊輪動簡報";
+  if (weekly) renderWeekly();
+}
+if (DATA.both_mode){
+  const vt = $("view-tabs");
+  vt.style.display = "";
+  $("h-mode").textContent = "簡報＋週報 · tab 切換";
+  [["daily","簡報","今日快照"],["weekly","週報","過去 5 個交易日回顧"]].forEach(([key,label,desc])=>{
+    const b = document.createElement("button");
+    b.className = "tab" + (key === "daily" ? " active" : "");
+    b.textContent = label; b.title = desc; b.dataset.view = key;
+    b.setAttribute("role","tab");
+    b.addEventListener("click", () => {
+      applyView(key);
+      document.querySelectorAll("#view-tabs .tab").forEach(x =>
+        x.classList.toggle("active", x.dataset.view === key));
+      window.scrollTo({top: 0, behavior: "smooth"});
+    });
+    vt.appendChild(b);
+  });
+}
+if (DATA.weekly_mode && !DATA.both_mode){
+  $("h-mode").textContent = "週報";
+  applyView("weekly");
+}
+
 /* ============ 頁脚 ============ */
 (function(){
   const q = DATA.data_quality || {};
@@ -731,8 +883,9 @@ document.querySelectorAll('.range-toggle[data-target="stock"] button').forEach(b
   const mf = DATA.manifest || {};
   const srcs = Object.entries(mf.sources_used || {}).map(([k, v]) => `${k}:${v}`).join(" · ");
   const inSha = (mf.inputs && mf.inputs.live_input && mf.inputs.live_input.sha256_16) || "—";
-  const stale = q.stale_days ? ` ⚠️ 最後交易日距今 ${q.stale_days} 天，數據可能過舊（或係長假期）。` : "";
-  $("foot-quality").textContent = txt + stale;
+  const stale = q.stale_days ? ` ⚠️ 最後交易日距今 ${q.stale_days} 天，數據可能過舊（或非尋常休市）。` : "";
+  const sbNote = q.southbound_note ? ` ⚠️ ${q.southbound_note}。` : "";
+  $("foot-quality").textContent = txt + stale + sbNote;
   $("foot-basis").textContent =
     `數據來源：${DATA.data_source || "—"} · 復權口徑：${mf.basis || "前復權"} · ` +
     `構建指紋：git ${String(mf.git_sha || "?").slice(0, 7)} · input ${inSha}${srcs ? " · K線源 " + srcs : ""}`;

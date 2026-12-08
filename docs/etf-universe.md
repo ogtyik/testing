@@ -62,7 +62,7 @@
 | 3115 | 安硕恒生指数 | 存在（寬基，同 2800 重複，不納入） |
 | 3037 | 南方恒指 | 存在（同上） |
 | 3117 | Global X 中國遊戲及娛樂 | 查無數據（可能退市） |
-| 2800 | 盈富基金 |  already 係報告基準 |
+| 2800 | 盈富基金 |  原本已係報告基準 |
 
 結論：**港股本地 ETF 暫時唔強行纳入股票池**（持股核實成本太高、易引入錯股票）。
 如果以後想加，喺 `config/etf_universe.json` 個 ETF 條目填 `static_holdings`
@@ -82,4 +82,13 @@ output/momentum_rank_output.json  → build_report.py --momentum → HTML 動量
 
 排名口徑：20R/60R/120R＝20/60/120 日報酬（相對 2800.HK 超額）喺池內嘅百分位；
 總Rank = 0.5×20R + 0.3×60R + 0.2×120R。「超強勢」＝總Rank ≥ 85；
-「貼近200日線」＝價喺 SMA200 上方、距離 ≤ 20%、斜率為正。
+「貼近250日線」＝價喺 SMA250 上方、距離 ≤ 20%、斜率為正。
+## 六、池產物同報告嘅接駁（2026-12 更新）
+
+`build_etf_universe.py` 家輸出三份檔案：
+- `momentum_universe.csv`：去重後嘅掃描池（symbol,name,sector）
+- `etf_sector_map.json`：symbol → 多重板塊／來源 ETF／最大權重（動量區篩选用）
+- `etf_holdings.json`：每隻 ETF 嘅前十大持股明細（報告「ETF 板塊 basket」區用）
+
+報告側：`rotation-html/build_report.py --etf-holdings data/universe/etf_holdings.json`
+會將每隻 ETF 嘅持股做等權籃子，計相對 2800.HK 強弱＋basket vs 盈富走勢圖。

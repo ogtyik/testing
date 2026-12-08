@@ -8,6 +8,7 @@
 各 ETF 持股去重後輸出：
 - data/universe/momentum_universe.csv   symbol,name,sector（掃描池）
 - data/universe/etf_sector_map.json     symbol → {sector, sectors, etfs, weight}（報告篩選用）
+- data/universe/etf_holdings.json       etf code → {name, sector, holdings}（ETF 板塊 basket 用）
 
 用法：
   python scripts/build_etf_universe.py --if-stale-days 25   # 池檔案舊過 25 日先重建（CI 用）
@@ -60,27 +61,19 @@ def map_age_days(map_path: Path):
         return None
 
 
-def fetch_holdings_fundf10(code: str, top: int):
-    """東方財富 fundf10 持股明細。回傳 [(symbol, name, weight_pct)]，最多 top 筆。
+def parse_fundf10_holdings(raw: str, top: int):
+    """解析 fundf10 持股明細 HTML。回傳 [(symbol, name, weight_pct)] 同 as_of 日期。
 
     只解析第一個 boxitem（最新一期季報）的主持股表；
     佔淨值比例欄必須是合法百分數（隔開另一張「持倉市值明細」表的雜行）。
     """
-    url = FUND_URL.format(code=code, rt=int(time.time() * 1000))
-    req = urllib.request.Request(url, headers={
-        "User-Agent": UA,
-        "Referer": f"https://fundf10.eastmoney.com/ccmx_{code}.html",
-    })
-    with urllib.request.urlopen(req, timeout=20) as resp:
-        raw = resp.read().decode("utf-8", errors="replace")
-    # 取第一個 boxitem 區塊（最新一期）
     blocks = raw.split("<div class='boxitem")
     if len(blocks) < 2:
-        raise RuntimeError(f"{code} fundf10 無持股區塊")
+        raise RuntimeError("fundf10 無持股區塊")
     block = blocks[1]
     tables = block.split("<table")
     if len(tables) < 2:
-        raise RuntimeError(f"{code} fundf10 無持股表")
+        raise RuntimeError("fundf10 無持股表")
     table = "<table" + tables[1]
     out = []
     seen = set()
@@ -106,7 +99,20 @@ def fetch_holdings_fundf10(code: str, top: int):
         if len(out) >= top:
             break
     if not out:
-        raise RuntimeError(f"{code} fundf10 解析後 0 筆持股")
+        raise RuntimeError("fundf10 解析後 0 筆持股")
+    return out, as_of
+
+
+def fetch_holdings_fundf10(code: str, top: int):
+    """東方財富 fundf10 持股明細（網絡抓取＋解析）。"""
+    url = FUND_URL.format(code=code, rt=int(time.time() * 1000))
+    req = urllib.request.Request(url, headers={
+        "User-Agent": UA,
+        "Referer": f"https://fundf10.eastmoney.com/ccmx_{code}.html",
+    })
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        raw = resp.read().decode("utf-8", errors="replace")
+    out, as_of = parse_fundf10_holdings(raw, top)
     return out, as_of
 
 
@@ -124,13 +130,16 @@ def main():
     csv_path = outdir / "momentum_universe.csv"
     map_path = outdir / "etf_sector_map.json"
     if not args.force and args.if_stale_days > 0:
-        # 兩檔都要新先跳過；任何一檔缺失/陳舊就重建。
-        # 年齡用 map 入面嘅 built_at 計（唔用 mtime：CI checkout 會重置 mtime）
-        age = map_age_days(map_path)
-        if csv_path.exists() and age is not None and age <= args.if_stale_days:
-            log(f"股票池 built_at 僅 {age} 日，跳過重建")
+        # 三份產物都要新先跳過；任何一份缺失/陳舊就重建。
+        # 年齡用檔案入面嘅 built_at 計（唔用 mtime：CI checkout 會重置 mtime）
+        age_map = map_age_days(map_path)
+        age_hold = map_age_days(outdir / "etf_holdings.json")
+        if (csv_path.exists()
+                and age_map is not None and age_map <= args.if_stale_days
+                and age_hold is not None and age_hold <= args.if_stale_days):
+            log(f"股票池 built_at 僅 {age_map} 日，跳過重建")
             return 0
-        if not csv_path.exists() or age is None:
+        if not csv_path.exists() or age_map is None or age_hold is None:
             log("股票池檔案缺失或 built_at 不可讀，重建")
 
     cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
@@ -138,6 +147,7 @@ def main():
 
     pool = {}          # symbol -> {name, sector, sectors, etfs, weight}
     etf_stats = []
+    etf_holdings = {}  # etf code -> {name, sector, holdings:[{sym,name,weight}]}
     for etf in cfg.get("etfs", []):
         sector = etf.get("sector", "")
         code = str(etf.get("code", ""))
@@ -170,6 +180,10 @@ def main():
         log(f"{code} {name}：{len(holdings)} 筆（截至 {as_of or 'unknown'}）")
         etf_stats.append({"code": code, "name": name, "count": len(holdings),
                           "as_of": as_of, "sector": sector})
+        etf_holdings[code] = {
+            "name": name, "sector": sector, "as_of": as_of,
+            "holdings": [{"sym": s, "name": n, "weight": w} for s, n, w in holdings],
+        }
         for sym, stock_name, weight in holdings:
             entry = pool.setdefault(sym, {"name": stock_name, "sector": sector,
                                           "sectors": [], "etfs": [], "weight": 0.0})
@@ -197,6 +211,11 @@ def main():
                                     "benchmark": cfg.get("benchmark", "2800.HK"),
                                     "stocks": sector_map},
                                    ensure_ascii=False, indent=1), encoding="utf-8")
+    holdings_path = outdir / "etf_holdings.json"
+    holdings_path.write_text(json.dumps({"built_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                                         "benchmark": cfg.get("benchmark", "2800.HK"),
+                                         "etfs": etf_holdings},
+                                        ensure_ascii=False, indent=1), encoding="utf-8")
     multi = sum(1 for v in pool.values() if len(v["sectors"]) > 1)
     ok_n = sum(1 for s in etf_stats if s.get("count"))
     fail_n = sum(1 for s in etf_stats if s.get("error") or s.get("skipped"))
