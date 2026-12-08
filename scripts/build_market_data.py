@@ -1,91 +1,89 @@
 #!/usr/bin/env python3
-"""
-US Sector Rotation - Market Data Builder
-抓取 OHLCV → 計算相對強弱與量價信號 → 輸出 data/live_input.json
-
-【本版修正】
-1. 來源降級鏈：Nasdaq → Yahoo → Stooq（舊版只吃 Nasdaq，IBIT/HDRO/FIVG 這類
-   「HTTP 200 但 rows=0」的標的會被靜默丟掉，簡報上完全看不見）。
-2. 時間預算：per-source 短 timeout + 全域 global_budget_seconds，
-   不會再出現 47 檔 × 30s × 3 次重試撞爆 job timeout 的情況。
-3. 日期對齊閘：每個標的最後一根 K 的日期必須等於 report_date，否則排除並記入
-   data_quality（舊版直接拿各標的 closes[-1] 對 SPY closes[-1]，停牌/延遲一天
-   就會算錯一整天）。
-4. 缺檔可見化：payload 新增 data_quality，簡報與 GitHub 行動頁都會顯示。
-5. 保留 _day_rel/_rel5/_rel20 到 JSON：舊版 clean_rows 把它們洗掉，但
-   render_brief.py 又重算一次 narrative，第二次算時這些欄位全是 0，
-   資金流向判定整段失效 → 同一天出現兩個互相矛盾的結論。
-6. 欄位拆開：漲幅=相對 SPY 單日超額、絕對=標的本身單日漲跌、5日/20日=數字，
-   狀態詞移到 短期/中期（舊版把狀態詞改名成「5日」「20日」，表頭卻像數字欄）。
-7. 移除死代碼 fetch_history / core_breadth_summary（廣度判定統一在
-   generate_narrative，且讀 thresholds.yaml 的 breadth 設定）。
-8. 相關性過濾真正可跑：history_days 提升到 90（舊版只抓 40 根、程式碼要求 61 根，
-   那段過濾从未执行，SOXX/SMH 這種高共線標的一直並列出現）。
-9. streak 門檻單一來源：thresholds.streak.min_days_for_output，模板標題動態顯示。
-10. stale 閘門：report_date 距今超過 report.max_report_age_days 時以非零退出碼中止
-    （休市日照樣跑、生出一份「看起來像今天」的簡報）。
-"""
-from __future__ import annotations
-
 import argparse
 import datetime as dt
 import json
-import sys
+import re
+import statistics
 import time
 from pathlib import Path
-from typing import Any
 
-import yaml
+import akshare as ak
+import requests
+import yfinance as yf
+from bs4 import BeautifulSoup
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+BENCHMARK = "2800.HK"
 
-from providers import FetchBudget, fetch_all, log  # noqa: E402
-from volume_analyzer import analyze_volume  # noqa: E402
+CORE_SECTORS = [
+    {"name": "科技", "display": "0700等", "symbols": ["0700.HK", "9988.HK", "3690.HK", "9618.HK"]},
+    {"name": "保險", "display": "2318等", "symbols": ["2318.HK", "1299.HK", "2628.HK", "0966.HK"]},
+    {"name": "券商", "display": "6030等", "symbols": ["6030.HK", "6886.HK", "6066.HK", "2611.HK"]},
+    {"name": "內銀", "display": "0939等", "symbols": ["0939.HK", "1398.HK", "3988.HK", "1288.HK"]},
+    {"name": "地產", "display": "0016等", "symbols": ["0016.HK", "1113.HK", "0688.HK", "0012.HK"]},
+    {"name": "公用", "display": "0002等", "symbols": ["0002.HK", "0006.HK", "0836.HK", "2638.HK"]},
+    {"name": "電訊", "display": "0941等", "symbols": ["0941.HK", "0728.HK", "0762.HK", "0682.HK"]},
+    {"name": "能源", "display": "0883等", "symbols": ["0883.HK", "0857.HK", "0386.HK", "1898.HK"]},
+    {"name": "醫藥", "display": "1093等", "symbols": ["1093.HK", "1177.HK", "2269.HK", "2359.HK"]},
+    {"name": "消費", "display": "2319等", "symbols": ["2319.HK", "2313.HK", "0322.HK", "0151.HK"]},
+    {"name": "汽車", "display": "1211等", "symbols": ["1211.HK", "0175.HK", "9868.HK", "2333.HK"]},
+]
 
-CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
+THEME_SECTORS = [
+    {"name": "平台互聯網", "display": "9988等", "symbols": ["9988.HK", "3690.HK", "0700.HK", "9618.HK"]},
+    {"name": "AI概念", "display": "9888等", "symbols": ["9888.HK", "0700.HK", "1810.HK", "9999.HK"]},
+    {"name": "晶片", "display": "0981等", "symbols": ["0981.HK", "1347.HK", "1385.HK", "0522.HK"]},
+    {"name": "光學", "display": "2382等", "symbols": ["2382.HK", "2018.HK", "1478.HK", "0285.HK"]},
+    {"name": "CXO", "display": "2359等", "symbols": ["2359.HK", "2269.HK", "3759.HK", "3347.HK"]},
+    {"name": "光伏", "display": "0968等", "symbols": ["0968.HK", "3800.HK", "1108.HK", "3868.HK"]},
+    {"name": "黃金", "display": "2899等", "symbols": ["2899.HK", "1818.HK", "1787.HK", "3933.HK"]},
+    {"name": "航運", "display": "1919等", "symbols": ["1919.HK", "0316.HK", "1308.HK", "1138.HK"]},
+    {"name": "物管", "display": "1209等", "symbols": ["1209.HK", "6098.HK", "6626.HK", "1995.HK"]},
+    {"name": "中概電商", "display": "9618等", "symbols": ["9618.HK", "9988.HK", "1024.HK", "9878.HK"]},
+    {"name": "博彩", "display": "1928等", "symbols": ["1928.HK", "1128.HK", "0027.HK", "0880.HK"]},
+    {"name": "機器人", "display": "1810等", "symbols": ["1810.HK", "2015.HK", "1211.HK", "0700.HK"]},
+    {"name": "創新藥", "display": "2269等", "symbols": ["2269.HK", "1801.HK", "9688.HK", "9995.HK"]},
+    {"name": "內房", "display": "0688等", "symbols": ["0688.HK", "1109.HK", "0960.HK", "2007.HK"]},
+]
+
+SYMBOLS = sorted(
+    {BENCHMARK}
+    | {s for x in CORE_SECTORS for s in x["symbols"]}
+    | {s for x in THEME_SECTORS for s in x["symbols"]}
+)
+
+UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+HKEX_SOUTHBOUND_URL = "https://www.hkexnews.hk/sdw/search/mutualmarket.aspx?t=hk"
+EASTMONEY_WEB_API = "https://datacenter-web.eastmoney.com/web/api/data/v1/get"
 
 
-def load_config() -> dict[str, Any]:
-    cfg: dict[str, Any] = {}
-    for name in ("assets.yaml", "thresholds.yaml", "sectors.yaml"):
-        with (CONFIG_DIR / name).open("r", encoding="utf-8") as f:
-            cfg[name.split(".")[0]] = yaml.safe_load(f)
-    return cfg
+def fetch_histories(symbols: list[str], period: str = "6mo", interval: str = "1d"):
+    frames = yf.download(
+        symbols,
+        period=period,
+        interval=interval,
+        progress=False,
+        auto_adjust=False,
+        threads=False,
+        group_by="ticker",
+    )
+    history_map = {}
+    if getattr(frames, "empty", True):
+        raise RuntimeError("yfinance 未返回任何數據")
 
-
-CFG = load_config()
-THRESH = CFG["thresholds"]
-SECTORS_CFG = CFG["sectors"]
-ASSETS_CFG = CFG["assets"]
-
-CORE_SECTORS = SECTORS_CFG["core_sectors"]
-THEME_SECTORS = SECTORS_CFG["theme_sectors"]
-MACRO_ASSETS = ASSETS_CFG["macro_assets"]
-ASSETCLASS = ASSETS_CFG["asset_class"]
-
-ALL_SYMBOLS = sorted(ASSETCLASS.keys())
-SYMBOL_CATEGORY = {
-    s["symbol"]: s.get("category", "unknown")
-    for s in CORE_SECTORS + THEME_SECTORS
-}
-
-API_CFG = THRESH["api"]
-SRC_CFG = THRESH["sources"]
-ST_CFG = THRESH["short_term"]
-MT_CFG = THRESH["mid_term"]
-STREAK_CFG = THRESH["streak"]
-CORR_CFG = THRESH["correlation_filter"]
-VOL_CFG = THRESH.get("volume_analysis", {})
-REPORT_CFG = THRESH["report"]
-
-
-def required_bars() -> int:
-    """所有計算所需的最少交易日數（20 日相對需要 21 根）。"""
-    need = 21
-    need = max(need, int(CORR_CFG.get("window_days", 60)) + 1)
-    need = max(need, int(VOL_CFG.get("obv_window", 20)) + 5)
-    need = max(need, int(VOL_CFG.get("volume_ma_window", 20)) + 1)
-    return need
+    for symbol in symbols:
+        if symbol not in frames.columns.get_level_values(0):
+            raise RuntimeError(f"{symbol} 無返回數據")
+        if (symbol, "Adj Close") in frames.columns:
+            series = frames[(symbol, "Adj Close")]
+        else:
+            series = frames[(symbol, "Close")]
+        series = series.dropna()
+        history = [(idx.date().isoformat(), float(value)) for idx, value in series.items()]
+        if len(history) < 25:
+            raise ValueError(f"{symbol} 歷史數據不足: {len(history)}")
+        history_map[symbol] = history
+        time.sleep(0.02)
+    return history_map
 
 
 def pct(new: float, old: float) -> float:
@@ -96,406 +94,534 @@ def fmt_pct(value: float) -> str:
     return f"{value * 100:+.1f}%"
 
 
-# ──────────────────────────────────────────────
-# 狀態判定
-# ──────────────────────────────────────────────
 def short_status(day_rel: float, rel5: float) -> str:
-    if day_rel >= ST_CFG["turn_strong"]["day_rel_min"] and rel5 >= ST_CFG["turn_strong"]["rel5_min"]:
+    if day_rel >= 0.01 and rel5 >= 0.02:
         return "轉強"
-    if day_rel >= ST_CFG["rotate_in"]["day_rel_min"] and rel5 >= ST_CFG["rotate_in"]["rel5_min"]:
+    if day_rel >= 0.003 and rel5 >= 0:
         return "輪入"
-    if day_rel <= ST_CFG["fade"]["day_rel_max"] and rel5 >= ST_CFG["fade"]["rel5_min"]:
+    if day_rel < 0 and rel5 >= 0.02:
         return "鈍化"
-    if rel5 <= ST_CFG["turn_weak"]["rel5_max"] and day_rel <= ST_CFG["turn_weak"]["day_rel_max"]:
+    if rel5 <= -0.02 and day_rel < -0.003:
         return "轉弱"
     return "整理"
 
 
 def mid_status(rel20: float) -> str:
-    """
-    注意：舊版這裡有個真實存在的 bug ——
-        if rel20 > -MT_CFG["neutral_max"]: return "中性"
-        if rel20 > MT_CFG["weak_max"]:     return "偏弱"
-    neutral_max=0.015 → 第一個條件其實是 rel20 > -0.015，
-    於是 rel20=-0.02 直接跳到 weak_max=-0.015 比較、也 false → 被判成「弱勢」。
-    結果：偏弱這一檔永遠不會出現，-1.5%~-5% 的板塊全被標成弱勢
-    （11-25 那份簡報 QQQ 20日 -2%、GLD -4% 都被印成「弱勢」而不是「偏弱」）。
-    改用明確的上下界，並在 thresholds.yaml 補 neutral_min。
-    """
-    if rel20 >= MT_CFG["strong_min"]:
+    if rel20 >= 0.05:
         return "強勢"
-    if rel20 >= MT_CFG["improve_min"]:
+    if rel20 >= 0.015:
         return "改善"
-    neutral_min = MT_CFG.get("neutral_min", -MT_CFG["neutral_max"])
-    if rel20 > neutral_min:
+    if rel20 > -0.015:
         return "中性"
-    if rel20 > MT_CFG["weak_max"]:
+    if rel20 > -0.05:
         return "偏弱"
     return "弱勢"
 
 
 def action_status(short: str, mid: str) -> str:
-    return THRESH["action_rules"].get(short, {}).get(mid, "觀察")
+    if mid == "強勢":
+        if short == "鈍化":
+            return "等回調"
+        if short == "整理":
+            return "不追高"
+        return "可留意"
+    if mid == "改善":
+        return "可留意" if short in {"轉強", "輪入"} else "觀察"
+    if mid == "中性":
+        return "暫觀察" if short == "轉弱" else "觀察"
+    return "暫回避" if short == "轉弱" else "遠觀"
 
 
-# ──────────────────────────────────────────────
-# 計算
-# ──────────────────────────────────────────────
-def _metrics(closes: list[float], spy_day: float, spy_5: float, spy_20: float) -> dict[str, float]:
-    raw_day = pct(closes[-1], closes[-2])
-    return {
-        "raw_day": raw_day,                      # 標的本身單日漲跌（絕對口徑）
-        "day_rel": raw_day - spy_day,            # 相對 SPY 單日超額
-        "rel5": pct(closes[-1], closes[-6]) - spy_5,
-        "rel20": pct(closes[-1], closes[-21]) - spy_20,
-    }
+def sort_by_daily(rows: list[dict]) -> list[dict]:
+    return sorted(rows, key=lambda x: float(str(x["當日"]).replace("%", "")), reverse=True)
 
 
-def build_relative_row(label_key: str, label: str, symbol: str, history_map: dict,
-                       spy_day: float, spy_5: float, spy_20: float) -> dict:
-    closes = [c for _, c in history_map[symbol]]
-    m = _metrics(closes, spy_day, spy_5, spy_20)
-    short = short_status(m["day_rel"], m["rel5"])
-    mid = mid_status(m["rel20"])
-    return {
-        label_key: label,
-        "代碼": symbol,
-        "漲幅": fmt_pct(m["day_rel"]),
-        "絕對": fmt_pct(m["raw_day"]),
-        "5日": fmt_pct(m["rel5"]),
-        "20日": fmt_pct(m["rel20"]),
-        "短期": short,
-        "中期": mid,
-        "動作": action_status(short, mid),
-        "_day_rel": m["day_rel"],
-        "_rel5": m["rel5"],
-        "_rel20": m["rel20"],
-        "_raw_day": m["raw_day"],
-        "_category": SYMBOL_CATEGORY.get(symbol, "unknown"),
-    }
-
-
-def build_macro_row(group: str, symbols: list[str], display: str, history_map: dict,
-                    spy_day: float, spy_5: float, spy_20: float,
-                    weights: list[float] | None = None) -> dict:
-    """大類資產：相對 SPY（多標的加權，權重在可用標的間重新歸一化）。"""
-    pairs = list(zip(symbols, weights or [1.0] * len(symbols)))
-    valid = [(s, w) for s, w in pairs if s in history_map]
-    if not valid:
-        raise ValueError(f"Macro group '{group}' 沒有可用的 symbol 數據")
-
-    total_w = sum(w for _, w in valid)
-    acc = {"raw_day": 0.0, "day_rel": 0.0, "rel5": 0.0, "rel20": 0.0}
-    for sym, w in valid:
-        closes = [c for _, c in history_map[sym]]
-        m = _metrics(closes, spy_day, spy_5, spy_20)
-        k = w / total_w
-        for key in acc:
-            acc[key] += m[key] * k
-
-    short = short_status(acc["day_rel"], acc["rel5"])
-    mid = mid_status(acc["rel20"])
-    is_baseline = group == "美股大盤"     # SPY 對自己永遠是 0，那幾欄是結構性零值
-    return {
-        "資產": group,
-        "代表": display,
-        "漲幅": fmt_pct(acc["day_rel"]),
-        "絕對": fmt_pct(acc["raw_day"]),
-        "5日": fmt_pct(acc["rel5"]),
-        "20日": fmt_pct(acc["rel20"]),
-        "短期": "基準" if is_baseline else short,
-        "中期": "基準" if is_baseline else mid,
-        "動作": "＝基準" if is_baseline else action_status(short, mid),
-        "_day_rel": acc["day_rel"],
-        "_rel5": acc["rel5"],
-        "_rel20": acc["rel20"],
-        "_raw_day": acc["raw_day"],
-    }
-
-
-def streak_vs_spy(symbol_hist: list[tuple[str, float]], spy_hist: list[tuple[str, float]]) -> int:
-    """連續跑贏 SPY 的天數（只比雙方都有資料的交易日）。"""
-    sym = {d: c for d, c in symbol_hist}
-    spy = {d: c for d, c in spy_hist}
-    common = sorted(set(sym) & set(spy), reverse=True)
-    if len(common) < 2:
-        return 0
+def streak_vs_benchmark(group_closes: list[list[float]], bench_hist) -> int:
+    bench = [c for _, c in bench_hist]
+    n = min([len(bench)] + [len(closes) for closes in group_closes])
     streak = 0
-    for i in range(len(common) - 1):
-        d0, d1 = common[i], common[i + 1]
-        if pct(sym[d0], sym[d1]) > pct(spy[d0], spy[d1]):
+    for i in range(1, n):
+        sym_ret = statistics.mean(pct(closes[-i], closes[-i - 1]) for closes in group_closes)
+        bench_ret = pct(bench[-i], bench[-i - 1])
+        if sym_ret > bench_ret:
             streak += 1
         else:
             break
     return streak
 
 
-def filter_correlated_themes(theme_rows: list[dict], history_map: dict) -> tuple[list[dict], list[str]]:
-    """主題板塊滾動相關性去重：> threshold 只留 20 日動能較強者。"""
-    if not CORR_CFG.get("enabled") or len(theme_rows) < 2:
-        return theme_rows, []
-    window = int(CORR_CFG.get("window_days", 60))
-    spy_hist = history_map.get("SPY", [])
-    if len(spy_hist) <= window:
-        log(f"SPY 歷史 {len(spy_hist)} 根 <= 相關性窗口 {window}，跳過相關性過濾", "WARN")
-        return theme_rows, []
+def summarize(names: list[str]) -> str:
+    return "、".join(names[:2]) if names else ""
 
-    spy_dates = [d for d, _ in spy_hist[-window:]]
-    rets_map: dict[str, list[float]] = {}
-    for r in theme_rows:
-        sym = r["代碼"]
-        close_map = {d: c for d, c in history_map.get(sym, [])}
-        aligned = [close_map[d] for d in spy_dates if d in close_map]
-        if len(aligned) < max(30, window // 2):
+
+def parse_pct_str(value: str) -> float:
+    return float(str(value).replace('%', ''))
+
+
+def core_breadth_summary(core_rows: list[dict]) -> str:
+    ups = sum(parse_pct_str(row["當日"]) > 0 for row in core_rows)
+    downs = sum(parse_pct_str(row["當日"]) < 0 for row in core_rows)
+    total = len(core_rows)
+    if ups >= 8:
+        verdict = "核心板塊擴散"
+    elif downs >= 6:
+        verdict = "核心板塊收斂"
+    else:
+        verdict = "核心板塊分化"
+    return f"{verdict}（{ups}升/{downs}跌/{total}個）"
+
+
+def closes_for(history_map: dict, symbol: str):
+    return [c for _, c in history_map[symbol]]
+
+
+def average_return(history_map: dict, symbols: list[str], lookback: int) -> float:
+    vals = []
+    for symbol in symbols:
+        closes = closes_for(history_map, symbol)
+        vals.append(pct(closes[-1], closes[-(lookback + 1)]))
+    return statistics.mean(vals)
+
+
+def build_relative_row(label_key: str, item: dict, history_map: dict, bench_day: float, bench_5: float, bench_20: float):
+    day_avg = average_return(history_map, item["symbols"], 1)
+    rel5_avg = average_return(history_map, item["symbols"], 5)
+    rel20_avg = average_return(history_map, item["symbols"], 20)
+    day = day_avg - bench_day
+    rel5 = rel5_avg - bench_5
+    rel20 = rel20_avg - bench_20
+    short = short_status(day, rel5)
+    mid = mid_status(rel20)
+    return {
+        label_key: item["name"],
+        "代碼": item["display"],
+        "當日": fmt_pct(day),
+        "短期": short,
+        "中期": mid,
+        "動作": action_status(short, mid),
+        # 以下底線欄位不印在文字簡報，供 HTML 報告（rotation-html）與除錯使用
+        "_day_rel": round(day, 6),
+        "_rel5": round(rel5, 6),
+        "_rel20": round(rel20, 6),
+        "_raw_day": round(day_avg, 6),
+    }
+
+
+def read_json_cache(path: Path):
+    if not path.exists():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        print(f"WARNING: 讀取快取失敗 {path}: {exc}")
+        return None
+
+
+
+def write_json_cache(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+
+def normalize_southbound_rows(df, limit: int = 25) -> list[dict]:
+    cleaned = []
+    for row in df.tail(limit).to_dict("records"):
+        cleaned.append(
+            {
+                "日期": str(row.get("日期", "")).split(" ")[0],
+                "淨買額": float(row.get("当日成交净买额") or 0.0),
+            }
+        )
+    cleaned.sort(key=lambda x: x["日期"])
+    return cleaned
+
+
+
+def fetch_southbound_flow_rows(limit: int = 25, retries: int = 3, cache_path: str = "data/cache_southbound_flow.json") -> list[dict]:
+    cache_file = Path(cache_path)
+    last_error = None
+    for attempt in range(1, retries + 1):
+        try:
+            df = ak.stock_hsgt_hist_em(symbol="南向资金")
+            if df is None or df.empty:
+                raise RuntimeError("akshare 未返回南向資金歷史數據")
+            cleaned = normalize_southbound_rows(df, limit=limit)
+            if not cleaned:
+                raise RuntimeError("南向資金歷史數據清洗後為空")
+            write_json_cache(
+                cache_file,
+                {
+                    "fetched_at": dt.datetime.utcnow().isoformat(timespec="seconds") + "Z",
+                    "rows": cleaned,
+                },
+            )
+            if attempt > 1:
+                print(f"WARNING: 南向資金第 {attempt} 次嘗試成功")
+            return cleaned
+        except Exception as exc:
+            last_error = exc
+            print(f"WARNING: 南向資金抓取失敗（第 {attempt}/{retries} 次）: {exc}")
+            if attempt < retries:
+                time.sleep(2 ** (attempt - 1))
+
+    cached = read_json_cache(cache_file)
+    cached_rows = cached.get("rows", []) if isinstance(cached, dict) else []
+    if cached_rows:
+        print(
+            "WARNING: 南向資金改用快取資料"
+            f"（{cache_file}，共 {len(cached_rows)} 筆，最後抓取 {cached.get('fetched_at', 'unknown')}）"
+        )
+        return cached_rows[-limit:]
+
+    print(f"WARNING: 南向資金實時與快取均不可用，將略過此欄位: {last_error}")
+    return []
+
+
+
+def summarize_southbound_flow(rows: list[dict]) -> dict:
+    if not rows:
+        return {
+            "report_date": "",
+            "rows": [
+                {"區間": "當日", "金額": "N/A", "方向": "獲取失敗"},
+                {"區間": "3日累計", "金額": "N/A", "方向": "獲取失敗"},
+                {"區間": "20日累計", "金額": "N/A", "方向": "獲取失敗"},
+                {"區間": "連續淨流入", "金額": "N/A", "方向": "未知"},
+            ],
+        }
+
+    def make_row(label: str, values: list[float]) -> dict:
+        if not values:
+            return {"區間": label, "金額": "N/A", "方向": "數據不足"}
+        total = sum(values)
+        direction = "淨流入" if total > 0 else ("淨流出" if total < 0 else "持平")
+        return {"區間": label, "金額": f"{total:+.1f}億", "方向": direction}
+
+    latest_date = rows[-1]["日期"]
+    latest = [row["淨買額"] for row in rows]
+    inflow_streak = 0
+    for value in reversed(latest):
+        if value > 0:
+            inflow_streak += 1
+        else:
+            break
+    return {
+        "report_date": latest_date,
+        "rows": [
+            make_row("當日", latest[-1:]),
+            make_row("3日累計", latest[-3:]),
+            make_row("20日累計", latest[-20:]),
+            {"區間": "連續淨流入", "金額": f"{inflow_streak}日" if latest else "N/A", "方向": "連續" if inflow_streak > 0 else "中斷"},
+        ],
+    }
+
+
+def format_hk_amount(value: float, signed: bool = True) -> str:
+    sign = "+" if signed and value > 0 else ("-" if signed and value < 0 else "")
+    amount = abs(value)
+    if amount >= 1e8:
+        return f"{sign}{amount / 1e8:.1f}億"
+    if amount >= 1e7:
+        return f"{sign}{amount / 1e7:.1f}千萬"
+    if amount >= 1e6:
+        return f"{sign}{amount / 1e6:.1f}百萬"
+    if amount >= 1e4:
+        return f"{sign}{amount / 1e4:.1f}萬"
+    return f"{sign}{amount:.0f}"
+
+
+def normalize_stock_code(value: object) -> str:
+    text = str(value).strip()
+    digits = re.sub(r"\D", "", text)
+    if digits:
+        return digits.zfill(5)
+    return text
+
+
+def format_pct_points(value: float) -> str:
+    return f"{value * 100:+.2f}%"
+
+
+def format_percent(value: float) -> str:
+    return f"{value:.2f}%"
+
+
+def marketcap_change_ratio(change_value: float, current_value: float) -> str:
+    previous_value = current_value - change_value
+    if previous_value <= 0:
+        return "-"
+    return format_percent(change_value / previous_value * 100.0)
+
+
+def parse_percent_text(value: object) -> float:
+    text = str(value).strip().replace('%', '')
+    if not text or text == '-':
+        return float('-inf')
+    try:
+        return float(text)
+    except ValueError:
+        return float('-inf')
+
+
+def hold_ratio_passes_minimum(value: object, minimum: float = 10.0) -> bool:
+    return parse_percent_text(value) >= minimum
+
+
+def _eastmoney_get(params: dict) -> dict:
+    resp = requests.get(
+        EASTMONEY_WEB_API,
+        params=params,
+        headers={
+            "User-Agent": UA,
+            "Referer": "https://data.eastmoney.com/hsgtV2/hsgtDetail/ggzj.html",
+        },
+        timeout=60,
+    )
+    resp.raise_for_status()
+    payload = resp.json()
+    if not payload.get("success"):
+        raise RuntimeError(payload.get("message") or "Eastmoney API failed")
+    return payload
+
+
+def fetch_hkex_southbound_snapshot(limit: int = 5) -> dict:
+    resp = requests.get(HKEX_SOUTHBOUND_URL, headers={"User-Agent": UA}, timeout=90)
+    resp.raise_for_status()
+    report_date_match = re.search(r'name="txtShareholdingDate"[^>]*value="([^"]+)"', resp.text)
+    report_date = report_date_match.group(1) if report_date_match else ""
+
+    soup = BeautifulSoup(resp.text, "html.parser")
+    table = soup.find("table", id="mutualmarket-result")
+    if table is None:
+        raise RuntimeError("HKEX 南向頁面缺少 mutualmarket-result 表格")
+
+    body = table.find("tbody") or table
+    rows = []
+    for tr in body.find_all("tr"):
+        cells = tr.find_all("td")
+        if len(cells) < 4:
             continue
-        rets_map[sym] = [pct(aligned[i], aligned[i - 1]) for i in range(1, len(aligned))]
 
-    threshold = float(CORR_CFG.get("threshold", 0.95))
-    keep_stronger = bool(CORR_CFG.get("keep_stronger", True))
-    removed: list[str] = []
-    syms = list(rets_map)
-    for i in range(len(syms)):
-        for j in range(i + 1, len(syms)):
-            a, b = syms[i], syms[j]
-            ra, rb = rets_map[a][-window:], rets_map[b][-window:]
-            n = min(len(ra), len(rb))
-            if n < 20:
-                continue
-            ma, mb = sum(ra) / n, sum(rb) / n
-            num = sum((ra[k] - ma) * (rb[k] - mb) for k in range(n))
-            den = (sum((x - ma) ** 2 for x in ra) * sum((x - mb) ** 2 for x in rb)) ** 0.5
-            if den <= 0:
-                continue
-            corr = num / den
-            if corr > threshold:
-                row_a = next(r for r in theme_rows if r["代碼"] == a)
-                row_b = next(r for r in theme_rows if r["代碼"] == b)
-                loser = a if row_a["_rel20"] < row_b["_rel20"] else b
-                if not keep_stronger:
-                    continue
-                if loser not in removed:
-                    removed.append(loser)
-                    log(f"相關性過濾：{a}-{b} corr={corr:.3f} > {threshold}，移除 {loser}")
-    if not removed:
-        return theme_rows, []
+        values = []
+        for td in cells[:4]:
+            mobile_body = td.find(class_="mobile-list-body")
+            text = mobile_body.get_text(" ", strip=True) if mobile_body else td.get_text(" ", strip=True)
+            values.append(text)
 
-    # 安全網：相關性去重不能把同一個「子題材」清空。
-    # 例：SOXX 與 SMH 相關性 0.99，兩者都被砍 → 簡報裡「半導體」整個消失。
-    # 分組鍵優先用 sectors.yaml 的 dedup_group，沒有則退回 category。
-    by_symbol = {r["代碼"]: r for r in theme_rows}
-    groups: dict[str, list[str]] = {}
-    for item in THEME_SECTORS:
-        if item["symbol"] not in by_symbol:
+        code, name, shares, pct = values
+        if not code or not name:
             continue
-        key = item.get("dedup_group") or item.get("category", "unknown")
-        groups.setdefault(key, []).append(item["symbol"])
-    restored: list[str] = []
-    for key, syms in groups.items():
-        survivors = [s for s in syms if s not in removed]
-        if not survivors and syms:
-            best = max(syms, key=lambda s: by_symbol[s]["_rel20"])
-            removed.remove(best)
-            restored.append(f"{best}[{key}]")
-    if restored:
-        log(f"相關性安全網：為避免子题材消失，保留 {'、'.join(restored)}")
+        rows.append(
+            {
+                "代碼": normalize_stock_code(code),
+                "股份": str(name).strip(),
+                "HKEX持股": str(shares).strip(),
+                "持股佔比": str(pct).strip(),
+            }
+        )
+        if len(rows) >= limit:
+            break
 
-    return [r for r in theme_rows if r["代碼"] not in removed], removed
+    if not rows:
+        raise RuntimeError("HKEX 南向頁面可打開，但未解析到任何持股行")
+    return {"report_date": report_date, "sample_rows": rows}
 
 
-# ──────────────────────────────────────────────
-# 主流程
-# ──────────────────────────────────────────────
-def main() -> int:
+def empty_southbound_stock_leaders(report_date: str = "") -> dict:
+    return {
+        "latest_date": report_date,
+        "day_top5": [],
+        "five_day_top5": [],
+        "source_note": "",
+    }
+
+
+def _latest_eastmoney_southbound_date() -> str:
+    payload = _eastmoney_get(
+        {
+            "reportName": "RPT_MUTUAL_TRADEDATE",
+            "columns": "ALL",
+            "pageNumber": "1",
+            "pageSize": "5",
+            "sortColumns": "HOLD_DATE",
+            "sortTypes": "-1",
+            "source": "WEB",
+            "client": "WEB",
+            "filter": '(MUTUAL_TYPE="S")',
+        }
+    )
+    rows = (payload.get("result") or {}).get("data") or []
+    if not rows:
+        raise RuntimeError("Eastmoney 無法返回南向交易日期")
+    return str(rows[0].get("HOLD_DATE", "")).split(" ")[0]
+
+
+def _eastmoney_southbound_rows(trade_date: str, sort_field: str, ratio_field_name: str, limit: int = 5, fetch_size: int = 200) -> list[dict]:
+    payload = _eastmoney_get(
+        {
+            "reportName": "RPT_MUTUAL_STOCK_HOLDRANKS",
+            "columns": "ALL",
+            "source": "WEB",
+            "client": "WEB",
+            "filter": f'(INTERVAL_TYPE="1")(RN=1)(TRADE_DATE=\'{trade_date}\')',
+            "pageNumber": "1",
+            "pageSize": str(fetch_size),
+            "sortColumns": sort_field,
+            "sortTypes": "-1",
+        }
+    )
+    rows = (payload.get("result") or {}).get("data") or []
+    out = []
+    for record in rows:
+        hold_ratio = record.get("HOLD_SHARES_RATIO")
+        current_market_cap = float(record.get("HOLD_MARKET_CAP") or 0.0)
+        day_change = float(record.get("HOLD_MARKETCAP_CHG1") or 0.0)
+        five_day_change = float(record.get("HOLD_MARKETCAP_CHG5") or 0.0)
+        ratio_text = marketcap_change_ratio(day_change, current_market_cap) if ratio_field_name == "1日增持比%" else marketcap_change_ratio(five_day_change, current_market_cap)
+        sort_change_value = day_change if ratio_field_name == "1日增持比%" else five_day_change
+        if sort_change_value <= 0:
+            continue
+        hold_ratio_text = f"{float(hold_ratio):.2f}%" if hold_ratio is not None else "-"
+        if not hold_ratio_passes_minimum(hold_ratio_text, 10.0):
+            continue
+        out.append(
+            {
+                "代碼": normalize_stock_code(record.get("SECURITY_CODE", "")),
+                "股份": str(record.get("SECURITY_NAME", "")),
+                "1日變化": format_hk_amount(day_change),
+                "5日變化": format_hk_amount(five_day_change),
+                "持股佔比%": hold_ratio_text,
+                "1日增持比%": marketcap_change_ratio(day_change, current_market_cap),
+                "5日增持比%": marketcap_change_ratio(five_day_change, current_market_cap),
+                "持股市值": format_hk_amount(current_market_cap, signed=False),
+                "_sort_ratio": parse_percent_text(ratio_text),
+            }
+        )
+    out.sort(key=lambda item: item.get("_sort_ratio", float('-inf')), reverse=True)
+    out = out[:limit]
+    for item in out:
+        item.pop("_sort_ratio", None)
+    if not out:
+        raise RuntimeError(f"Eastmoney 南向排行返回空資料: {sort_field}")
+    return out
+
+
+def build_southbound_stock_leaders(report_date: str, retries: int = 3, cache_path: str = "data/cache_southbound_stock_leaders.json") -> dict:
+    cache_file = Path(cache_path)
+    last_error = None
+
+    for attempt in range(1, retries + 1):
+        try:
+            hkex_snapshot = fetch_hkex_southbound_snapshot(limit=5)
+            trade_date = _latest_eastmoney_southbound_date()
+            day_top5 = _eastmoney_southbound_rows(trade_date, "HOLD_MARKETCAP_CHG1", "1日增持比%")
+            five_day_top5 = _eastmoney_southbound_rows(trade_date, "HOLD_MARKETCAP_CHG5", "5日增持比%")
+
+            payload = {
+                "latest_date": hkex_snapshot.get("report_date") or trade_date,
+                "day_top5": day_top5,
+                "five_day_top5": five_day_top5,
+                "source_note": "HKEX 主源快照 + Eastmoney fallback 排行欄位",
+            }
+            write_json_cache(
+                cache_file,
+                {
+                    "fetched_at": dt.datetime.utcnow().isoformat(timespec="seconds") + "Z",
+                    "payload": payload,
+                },
+            )
+            if attempt > 1:
+                print(f"WARNING: 南向持股統計（HKEX + 東財 fallback）第 {attempt} 次嘗試成功")
+            return payload
+        except Exception as exc:
+            last_error = exc
+            print(f"WARNING: 南向持股統計抓取失敗（HKEX 主源 / 東財 fallback，第 {attempt}/{retries} 次）: {exc}")
+            if attempt < retries:
+                time.sleep(2 ** (attempt - 1))
+
+    cached = read_json_cache(cache_file)
+    cached_payload = cached.get("payload") if isinstance(cached, dict) else None
+    if isinstance(cached_payload, dict):
+        print(
+            "WARNING: 南向持股統計改用快取資料（原策略：HKEX 主源 + 東財 fallback）"
+            f"（{cache_file}，最後抓取 {cached.get('fetched_at', 'unknown')}）"
+        )
+        return cached_payload
+
+    print(f"WARNING: 南向持股統計實時與快取均不可用，將略過此欄位: {last_error}")
+    return empty_southbound_stock_leaders(report_date)
+
+
+def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--output", required=True, help="輸出 JSON 路徑")
-    ap.add_argument("--cache-dir", default=None,
-                    help="抓取快取目錄（本地重複渲染用；CI 不帶就不快取）")
-    ap.add_argument("--allow-stale", action="store_true",
-                    help="即使 report_date 距今過久也照常輸出（預設會以非零退出碼中止）")
+    ap.add_argument("--output", required=True)
     args = ap.parse_args()
 
-    need = required_bars()
-    history_days = max(int(API_CFG["history_days"]), need)
-    fromdate = (dt.date.today() - dt.timedelta(days=int(API_CFG["from_date_offset_days"]))).isoformat()
-    budget = FetchBudget(float(SRC_CFG.get("global_budget_seconds", 360)))
-    cache_dir = Path(args.cache_dir) if args.cache_dir else None
+    history_map = fetch_histories(SYMBOLS)
+    south_rows = fetch_southbound_flow_rows()
+    southbound_flow = summarize_southbound_flow(south_rows)
+    southbound_stock_leaders = build_southbound_stock_leaders(southbound_flow["report_date"])
 
-    log(f"抓取 {len(ALL_SYMBOLS)} 個標的（每檔至少 {need} 根，history_days={history_days}，"
-        f"全域預算 {budget.total:.0f}s，來源鏈 {SRC_CFG.get('order')}）")
+    bench_hist = history_map[BENCHMARK]
+    bench_closes = closes_for(history_map, BENCHMARK)
+    report_date = southbound_flow["report_date"] or bench_hist[-1][0]
+    bench_day = pct(bench_closes[-1], bench_closes[-2])
+    bench_5 = pct(bench_closes[-1], bench_closes[-6])
+    bench_20 = pct(bench_closes[-1], bench_closes[-21])
 
-    # sources.known_unavailable：三個來源都確定沒有這個標的（HDRO/FIVG 之類）。
-    # 直接跳過抓取，別再讓它燒掉 stooq 的 timeout 時間，也不與「當日抓取失敗」混在同一個警示裡。
-    uncovered = [s for s in SRC_CFG.get("known_unavailable", []) if s in ASSETCLASS]
-    to_fetch = [s for s in ALL_SYMBOLS if s not in uncovered]
-    fetch_errors: dict[str, str] = {
-        s: "來源無此標的（已標記於 sources.known_unavailable，本次跳過抓取）" for s in uncovered
-    }
-    if uncovered:
-        log(f"跳過已知無資料標的 {len(uncovered)} 檔：{', '.join(uncovered)}"
-            "（要恢复請從 sources.known_unavailable 移除，或換標的）", "WARN")
-
-    results = fetch_all(to_fetch, ASSETCLASS, SRC_CFG,
-                        days=history_days, fromdate=fromdate, budget=budget,
-                        cache_dir=cache_dir)
-
-    # 基準日先取 SPY；SPY 抓不到就整個中止（沒有基準，所有相對數字段都是錯的）
-    spy_rows = results.get("SPY", ([], "none"))[0]
-    if not spy_rows:
-        log("SPY 數據抓取失敗，無法計算基準 —— 中止", "ERROR")
-        return 2
-    baseline_date = spy_rows[-1]["date"]
-    max_gap = int(SRC_CFG.get("cross_source_max_date_gap_days", 5))
-
-    history_map: dict[str, list[tuple[str, float]]] = {}
-    volume_signals: dict[str, dict] = {}
-    source_used: dict[str, str] = {}
-    dropped_by_alignment: list[str] = []
-    cross_source_aligned: list[str] = []
-
-    for sym in to_fetch:
-        rows, src = results.get(sym, ([], "none"))
-        source_used[sym] = src
-        if not rows:
-            fetch_errors[sym] = "所有來源皆失敗或無此標的"
-            continue
-        if len(rows) < need:
-            fetch_errors[sym] = f"僅 {len(rows)} 根（需 {need}）"
-            continue
-        # 跨來源時基準日可能不同（例：Nasdaq 的 SPY 停在 11-25、Yahoo 的 IBIT 到 11-27）
-        # → 先把較新的來源截到基準日，而不是直接丟檔
-        if rows[-1]["date"] > baseline_date:
-            rows = [r for r in rows if r["date"] <= baseline_date]
-            cross_source_aligned.append(sym)
-            if not rows or len(rows) < need:
-                fetch_errors[sym] = f"截到基準日 {baseline_date} 後不足 {need} 根"
-                continue
-        if rows[-1]["date"] != baseline_date:
-            gap = (dt.date.fromisoformat(baseline_date) - dt.date.fromisoformat(rows[-1]["date"])).days
-            log(f"{sym} 最後交易日 {rows[-1]['date']} 落後基準 {baseline_date} 達 {gap} 天 → 排除", "WARN")
-            dropped_by_alignment.append(sym)
-            fetch_errors[sym] = f"最後交易日 {rows[-1]['date']} 落後基準 {gap} 天（> {max_gap} 容忍）"
-            continue
-        history_map[sym] = [(d["date"], d["close"]) for d in rows]
-        volume_signals[sym] = analyze_volume(rows, VOL_CFG)
-
-    if cross_source_aligned:
-        log(f"跨來源基準日對齊（已截到 {baseline_date}）：{', '.join(cross_source_aligned)}")
-
-    report_date = baseline_date
-    spy_hist = history_map["SPY"]
-    spy_closes = [c for _, c in spy_hist]
-    spy_day = pct(spy_closes[-1], spy_closes[-2])
-    spy_5 = pct(spy_closes[-1], spy_closes[-6])
-    spy_20 = pct(spy_closes[-1], spy_closes[-21])
-    log(f"report_date={report_date}  SPY 單日={spy_day:+.4f} 5日={spy_5:+.4f} 20日={spy_20:+.4f}")
-
-    valid = set(history_map)
-
-    core_rows = [build_relative_row("板塊", i["name"], i["symbol"], history_map, spy_day, spy_5, spy_20)
-                 for i in CORE_SECTORS if i["symbol"] in valid]
-    theme_raw = [build_relative_row("主題板塊", i["name"], i["symbol"], history_map, spy_day, spy_5, spy_20)
-                 for i in THEME_SECTORS if i["symbol"] in valid]
-    theme_rows, corr_removed = filter_correlated_themes(theme_raw, history_map)
-
-    macro_rows = []
-    for item in MACRO_ASSETS:
-        if not any(s in valid for s in item["symbols"]):
-            log(f"大類資產群 '{item['group']}' 全部標的不可用，跳過", "WARN")
-            continue
-        macro_rows.append(build_macro_row(item["group"], item["symbols"], item["display"],
-                                          history_map, spy_day, spy_5, spy_20,
-                                          item.get("weights")))
-
-    min_streak = int(STREAK_CFG["min_days_for_output"])
+    core_rows = sort_by_daily([
+        build_relative_row("板塊", item, history_map, bench_day, bench_5, bench_20)
+        for item in CORE_SECTORS
+    ])
+    theme_rows = sort_by_daily([
+        build_relative_row("主題板塊", item, history_map, bench_day, bench_5, bench_20)
+        for item in THEME_SECTORS
+    ])
     streaks = []
     for item in CORE_SECTORS + THEME_SECTORS:
-        if item["symbol"] not in valid:
-            continue
-        s = streak_vs_spy(history_map[item["symbol"]], spy_hist)
-        if s >= min_streak:
-            streaks.append({"板塊": item["name"], "連續上漲天數": s})
+        streaks.append({
+            "板塊": item["name"],
+            "連續上漲天數": streak_vs_benchmark([closes_for(history_map, symbol) for symbol in item["symbols"]], bench_hist),
+        })
     streaks.sort(key=lambda x: x["連續上漲天數"], reverse=True)
 
-    # ── 資料品質 ──
-    expected_groups = {m["group"] for m in MACRO_ASSETS}
-    missing_groups = sorted(expected_groups - {m["資產"] for m in macro_rows})
-    critical = list(SRC_CFG.get("critical_symbols", []))
-    critical_missing = [s for s in critical if s not in history_map]
-    if critical_missing:
-        log(f"關鍵標的缺檔：{critical_missing} —— 資金流向/大環境判定會失去這些輸入，"
-            "相關結論請視為不可靠", "ERROR")
-    age_days = (dt.date.today() - dt.date.fromisoformat(report_date)).days
-    stale_limit = int(REPORT_CFG.get("max_report_age_days", 4))
-    data_quality = {
-        "report_date": report_date,
-        "report_date_age_days": age_days,
-        "is_stale": age_days > stale_limit,
-        "stale_limit_days": stale_limit,
-        "expected_symbols": len(ALL_SYMBOLS),
-        "uncovered_symbols": sorted(uncovered),
-        "usable_symbols": len(history_map),
-        "missing_symbols": sorted(s for s in fetch_errors if s not in uncovered),
-        "critical_symbols": critical,
-        "critical_missing": critical_missing,
-        "fetch_errors": fetch_errors,
-        "dropped_by_alignment": dropped_by_alignment,
-        "dropped_by_correlation": corr_removed,
-        "skipped_by_budget": [s for s, e in fetch_errors.items() if "所有來源皆失敗" in e
-                              and budget.exhausted()],
-        "cross_source_aligned": cross_source_aligned,
-        "missing_macro_groups": missing_groups,
-        "sources_used": source_used,
-        "elapsed_seconds": round(budget.elapsed(), 1),
-    }
+    breadth_note = core_breadth_summary(core_rows)
+    south_day = southbound_flow["rows"][0]
+    south_3d = southbound_flow["rows"][1]
+    south_20d = southbound_flow["rows"][2]
 
-    if data_quality["is_stale"]:
-        log(f"report_date {report_date} 距今 {age_days} 天 > {stale_limit} 天"
-            "（休市日或來源延遲）", "WARN")
-        if not args.allow_stale:
-            log("中止（可用 --allow-stale 強制輸出）", "ERROR")
-            return 3
-
-    # ── narrative（只算一次；保留內部欄位讓 render 端不會算出不同結果）──
-    from generate_narrative import generate_narrative
-    from render_brief import prepare_data
-
-    staged = {
-        "core_sectors": core_rows,
-        "theme_sectors": theme_rows,
-        "macro_assets": macro_rows,
-        "streaks": streaks,
-        "report_date": report_date,
-        "volume_signals": volume_signals,
-        "data_quality": data_quality,
-    }
-    staged = prepare_data(staged)
-    narrative = generate_narrative(staged, SECTORS_CFG)
+    headline = (
+        f"{core_rows[0]['板塊']}與{theme_rows[0]['主題板塊']}暫時領先，"
+        f"{breadth_note}，短線先看能否持續跑贏{BENCHMARK}。"
+    )
+    interpretation = (
+        f"核心板塊以{summarize([x['板塊'] for x in core_rows])}較強；"
+        f"主題方面由{summarize([x['主題板塊'] for x in theme_rows])}領先。"
+        f"北水方面當日{south_day['方向']} {south_day['金額']}、3日{south_3d['方向']} {south_3d['金額']}、20日{south_20d['方向']} {south_20d['金額']}；"
+        f"個股層面可同步觀察南向持股市值變化居前股票；操作上優先留意短中期同時改善、且當日仍跑贏{BENCHMARK}的組別。"
+    )
 
     payload = {
         "report_date": report_date,
-        "data_source": REPORT_CFG["data_source_template"],
-        "headline": narrative["headline"],
-        "macro_headline": narrative["macro_headline"],
-        "macro_assets": [dict(r) for r in staged["macro_assets"]],
-        "core_sectors": [dict(r) for r in staged["core_sectors"]],
-        "theme_sectors": [dict(r) for r in staged["theme_sectors"]],
+        "data_source": "Yahoo Finance Chart API + akshare（東方財富南向資金）+ HKEX 南向持股主源 / 東方財富 fallback 排行",
+        "headline": headline,
+        "southbound_flow": southbound_flow["rows"],
+        # 原始每日淨買額（億），供 HTML 報告畫圖；文字簡報不使用
+        "southbound_flow_rows": south_rows,
+        "southbound_stock_leaders": southbound_stock_leaders,
+        "core_sectors": core_rows,
+        "theme_sectors": theme_rows,
         "streaks": streaks,
-        "interpretation": narrative["interpretation"],
-        "volume_signals": volume_signals,
-        "data_quality": data_quality,
+        "interpretation": interpretation,
     }
 
-    out_path = Path(args.output)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    log(f"WROTE {out_path}")
-    log(f"REPORT_DATE={report_date}")
-    log(f"資料品質：可用 {data_quality['usable_symbols']}/{data_quality['expected_symbols']}；"
-        f"缺檔 {data_quality['missing_symbols'] or '無'}；"
-        f"相關性移除 {corr_removed or '無'}；對齊排除 {dropped_by_alignment or '無'}；"
-        f"耗時 {data_quality['elapsed_seconds']}s")
-    return 0
+    out = Path(args.output)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"WROTE {out}")
+    print(f"REPORT_DATE={report_date}")
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

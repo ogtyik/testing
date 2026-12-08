@@ -1,213 +1,193 @@
-# 美股板塊輪動簡報｜GitHub Actions 版
+# 港股板塊輪動簡報｜GitHub 自動執行模板
 
-每日由外部 cronjob 觸發 `workflow_dispatch`，在 GitHub Actions 抓行情、算相對強弱與量價信號、
-生文字版簡報，並推送到 Discord。排程刻意**不在** workflow 裡（`on:` 只有 `workflow_dispatch`），
-因為每日觸發由外部 cronjob 負責。
+這是一個可直接上傳到 GitHub 的最小可運行模板，用於：
 
-## 兩條 workflow
-
-| Workflow | 產出 | 觸發 |
-|---|---|---|
-| `run-brief.yml` | 文字版簡報 → Discord（下文各節） | 外部 cron |
-| `run-rotation-html.yml` | 單頁 HTML 輪動報告（板塊圖表＋股票排名＋K線） | 外部 cron / 手動 |
-
-### 板塊輪動 HTML（run-rotation-html.yml）
-
-`rotation-html/build_report.py` ＋ `template.html` 生成自包含單頁 HTML（白底水墨風）：
-
-- **總結區**：市場狀態定性（廣度→資金流向→市場標籤，移植自上游 narrative 邏輯：
-  普漲/普跌/資金離場/謹慎防禦/高低切/二八分化/防禦佔優/題材輪動/有序輪動）
-  ＋資金態度判定（HYG/TLT/IWM 交叉）＋操作基調與風險提示
-- **輪動區**：核心/主題板塊 20 日相對強弱對比圖，點任何一行展開該板塊 K 線
-  （**1 年 K 線，可切 3 個月**；明細表收折埋下拉，睇圖唔使上下移）
-- **週報區**：過去 5 個交易日滾動總結；`both` 模式下簡報＋週報同一檔案 tab 切換
-  （週六/週日休市出合一版最合理）
-- **強勢股動量排名**：類別 1–4 分組＋完整排名表＋股票 K 線（1年/3個月可選）。
-  股票表帶**板塊標籤＋板塊篩選**（來自 ETF 持倉映射）；類別4＝**貼近 200 日均線**
-  （SMA200 上方且距離 ≤ `MOMENTUM_CAT4_NEAR_MAX`%，預設 20，按貼近程度排序）
-
-**內置動量掃描引擎**（原 momentum-scanner repo 已融合，舊 repo 可退役）：
-
-- **股票池＝主題 ETF 前 10 大持倉去重**（`config/etf_universe.yaml` 邊啲 ETF；
-  `scripts/build_etf_universe.py` 由 stockanalysis.com 抓持倉，月更——池檔案舊過 25 日先重建）。
-  池檔案缺失/構建失敗時自動降級：共享池（`cybergpxsee/data-share`）→ Nasdaq Trader。
-  池産物：`data/universe/momentum_universe.csv`（掃描池）＋`etf_sector_map.json`（板塊映射→報告篩選）
-- 掃描 JSON 經 `--momentum` 帶入報告；`--sector-map` 帶入板塊映射
-- 掃描三層穩健性：
-  1. yfinance 批次下載（`yf.download`）
-  2. 失敗/被限流 → Yahoo v8 chart API 逐檔降級（帶瀏覽器 UA＋Referer）
-  3. 滾動 parquet 快取（`data/cache/yfinance`）：新鲜度按「最近交易日」判定（週末/假日跑唔會
-     全量重下載），寫入時與舊快取合併（唔會洗甩長歷史），數據舊但夠行數時只做增量更新
-
-模式（`workflow_dispatch` 輸入 `mode`）：`auto`（週六/日→both，平日→daily）/ `daily` / `weekly` / `both`。
-`skip_momentum=yes` 跳過掃描（除錯用；報告冇股票區）。
-
-需要嘅 vars / secrets（推 Pages 倉）：`vars.PAGES_REPO`、`secrets.PAGES_DEPLOY_PAT`
-（同 us-all-scanner 做法：本 repo 唔開 Pages，生成後把 `site/` 推到另一個 public 倉開 Pages）。
-`secrets.DISCORD_WEBHOOK_URL` 可選（推送總結＋**Pages 根地址**連結——index.html 自動跳最新合一版）。
-
-## 流程
-
-```
-build-data        抓 OHLCV（Yahoo → Nasdaq → Stooq 降級鏈）
-                  → data/live_input.json（含 data_quality）
-render-publish    render_brief.py → brief.txt
-                  ai_analysis.py  → brief-final.txt（AI 第二意見，失敗自動降級）
-                  post_to_discord.py → Discord
-notify-failure    前面任一 job 失敗 → 發一條「本輪沒有簡報」的提醒
-```
-
-## 快速開始
-
-```bash
-# 本機跑一次（.cache 会把抓到的日線存 60 天，重複渲染不再打網路）
-python3 scripts/build_market_data.py --output data/live_input.json --cache-dir .cache
-python3 scripts/render_brief.py --input data/live_input.json --output output/brief.txt
-python3 scripts/ai_analysis.py --data data/live_input.json \
-        --brief output/brief.txt --output output/brief-final.txt   # 沒金鑰會原樣輸出
-pip install -r requirements-dev.txt && python -m pytest -q          # 24 個測試，不打網路
-```
-
-需要的 Secrets：
-
-| Secret | 用途 | 沒設定的結果 |
-|---|---|---|
-| `DISCORD_WEBHOOK_URL` | 推送簡報 | 不推送，但在行動頁摘要標明「未推送」 |
-| `NVIDIA_API_KEY` | AI 第二意見 | 自動降級，只出規則引擎簡報 |
+- 在 GitHub Actions 自動生成手機版港股板塊輪動簡報
+- 在 GitHub Actions 生成**單頁互動 HTML 報告**（美股板塊輪動簡報同一套格式風格），
+  並推送到另一個開了 GitHub Pages 的倉庫（自訂域名 `hksector.geminix.ccwu.cc`）
+- 支援手動執行（`workflow_dispatch`；如需自動排程見下文「內建 GitHub Actions 行為」）
+- 生成固定寬度對齊的文字版簡報
+- 可上網抓取 Yahoo Finance + akshare（東方財富南向資金）+ HKEX / 東方財富南向持股資料後自動分析
+- 可選擇把結果發送到 Discord Webhook
+- 自動保存 `brief.txt` / `live_input.json` / HTML 報告為 GitHub Actions artifact
 
 ## 目錄
 
-```
-config/assets.yaml       大類資產群、symbol → assetclass 對映
-config/sectors.yaml      核心/主題板塊定義、category、dedup_group（相關性去重保底分組）
-config/thresholds.yaml   所有門檻、來源鏈與時間預算、資金流向判定門檻
-scripts/providers.py     來源降級鏈 + 併發抓取 + 熔斷 + 時間預算 + 快取
-scripts/volume_analyzer.py  量價/OBV 計算（純計算，不做網路）
-scripts/build_market_data.py  抓取 → 相對強弱 → 資料品質 → live_input.json
-scripts/generate_narrative.py 規則引擎文案（headline / macro_headline / interpretation）
-scripts/render_brief.py  Jinja2 渲染文字版簡報
-scripts/ai_analysis.py   NVIDIA NIM 獨立第二意見（任何失敗都降級）
-scripts/post_to_discord.py  Discord webhook（embed / plain / file）
-templates/brief.j2       版面
-tests/                   24 個離線測試，守著修過的 bug 不回來
-```
+- `.github/workflows/run-brief.yml`：文字版簡報工作流
+- `.github/workflows/run-rotation-html.yml`：HTML 報告工作流（生成＋推 Pages 倉）
+- `scripts/build_market_data.py`：抓取港股數據並生成 JSON
+- `scripts/render_brief.py`：根據 JSON 資料生成簡報
+- `scripts/post_to_discord.py`：可選的 Discord webhook 發送器（embed／純文字／檔案／失敗提醒）
+- `rotation-html/build_report.py`：HTML 報告產生器（讀 live_input.json＋補抓日K）
+- `rotation-html/template.html`：HTML 報告模板（深色終端風，與美股版同一套視覺）
+- `CNAME`：Pages 自訂域名（`hksector.geminix.ccwu.cc`），推送時連同 site/ 一起帶過去
+- `data/sample_input.json`：示例輸入資料
+- `output/`：輸出目錄（執行時生成）
+- `docs/status-glossary.md`：狀態詞庫規格
+- `docs/template.md`：最終固定模板
 
-## 欄位口徑（重要）
+## 港股板塊輪動 HTML（run-rotation-html.yml）
 
-**簡報上的表格固定六欄**：名稱 / 代碼 / 漲幅 / 5日 / 20日 / 動作。
-手機上約 37 個字元寬就會折行（實測：六欄 37 寬、九欄 60 寬會整段移位），所以不加欄位。
+`rotation-html/build_report.py` ＋ `template.html` 生成單頁 HTML（深色終端風，與美股版一致；
+圖表經 jsdelivr CDN 載入 ECharts，離線打開時表格與文字仍完全可讀，唯圖表缺席）：
 
-| 簡報欄位 | 意義 |
-|---|---|
-| 漲幅 | **相對 SPY** 的單日超額報酬（數字） |
-| 5日 | 短期狀態詞（轉強/輪入/鈍化/整理/轉弱） |
-| 20日 | 中期狀態詞（強勢/改善/中性/偏弱/弱勢） |
-| 動作 | 由短期×中期推導的觀察標籤 |
-| 連續性 | 連續**跑贏 SPY** 的天數，不是連續上漲 |
+- **總結區**：規則式市場定性（核心板塊廣度→擴散/收斂/分化＋北水方向→進攻/防守/輪動/中性印）
+  ＋一句話總結＋交易解讀＋關鍵數據卡（核心升跌、北水當日/3日/20日、最長連跑贏）
+- **輪動區**：核心/主題板塊 20 日相對強弱對比圖，點任何一行展開**該板塊 4 股籃子 vs 2800.HK（盈富）走勢**
+  （1 年 K 線窗，可切 3 個月；籃子＝等權、各股獨立歸一後平均，停牌日沿用最後收市價）
+- **北水區**：每日淨買額長條圖（近 20 個交易日）＋區間匯總表
+- **南向持股區**：1日/5日持股市值變化前五（持股佔比% ≥ 10% 門檻，按增持比排序）
+- **連續性**：板塊籃子連續跑贏盈富天數表
 
-`live_input.json` 裡每一列都還有這些**未列印**的欄位，AI 第二意見與除錯讀的是它們：
-`絕對`（本身單日漲跌）、`5日`/`20日` 的**數值**（相對 SPY 超額）、`短期`/`中期`（狀態詞）、
-`_day_rel`/`_rel5`/`_rel20`/`_raw_day`（原始小數）。
+數據口徑全部沿用原掃描器（`scripts/build_market_data.py` 的 `live_input.json`）：
+漲幅＝相對 2800.HK 超額；HTML 報告另外補抓日K歷史給圖表用。
+長假期導致最後交易日距今超過 5 日時，只在頁脚標示「數據可能過舊」，不會令 workflow 報紅。
 
-廣度（幾升幾跌）一律用「絕對」計數；結構（誰領漲）用「相對」。舊版把兩者混用，
-所以出現過「防禦避險」標題旁邊印「核心板塊擴散（9升/2跌）」的自相矛盾。
+### K 線來源降級鏈（補抓圖表數據用）
 
-## 資料來源與降級
+1. **yfinance**（主源，與掃描器同源；前復權 auto_adjust）
+2. **Yahoo v8 chart API**（帶瀏覽器 UA）
+3. **東方財富 push2his**（備用源，`fqt=1` 前復權，港股 secid=116.XXXXX）
 
-`config/thresholds.yaml → sources`：
+任何一環連不上都自動降級；全部連不上時 HTML 照常生成（表格＋北水摘要仍在，唯圖表/K區缺席），
+不會令 workflow 報紅。K線抓唔到不影響文字簡報。
 
-- `order: [yahoo, nasdaq, stooq]`。本機實測：Nasdaq 單檔常要 8–11 秒且偶發 read timeout，
-  Yahoo 帶瀏覽器 UA 約 1 秒。
-- **Yahoo 需要瀏覽器 `User-Agent`**：用預設 UA 打 `query1.finance.yahoo.com/v8/finance/chart/SPY`
-  會回 **404**，帶 UA 回 200 與 64 根日線。「Yahoo 連不好」很多时候是表頭問題，不是斷線。
-- **HTTP 200 但沒有這個標的**（Nasdaq 對 `IBIT` 就是 `rows=0`）視為「來源缺檔」，
-  立刻換下一個來源，不重試。
-- **429 / 5xx / 逾時是暫時性失敗**：同一個來源退避＋抖動後重試（讀 `Retry-After`），
-  並計入熔斷計數。舊版把 429 當成「無此標的」直接換來源，實測一次併發就讓
-  `BOTZ/CIBR/DBC/ARKG/ARKQ/ARKX/ASHR/FINX` **8 檔全軍覆沒**（同一批依序單抓卻全部成功）。
-- 第一輪失敗的標的會**依序補抓第二輪**（錯開 rate-limit 窗口）；修完兩次連跑都是 48/48。
-- 某來源連續 `circuit_breaker_errors` 次失敗 → 熔斷，後續標的直接用備援來源。
-- 全域 `global_budget_seconds`（預設 360s）：超過就用已抓到的資料出報，缺的寫進 `data_quality`。
-  舊版 30s timeout × 3 次重試 × 47 檔的最壞情況會把整個 job 拖爆。現在實際耗時 **8～9 秒**。
-- `max_workers` 預設 3：實測 4 個以上容易把 Yahoo 打到 429，反而更容易掉檔。
-- 跨來源時最後交易日可能不同（例如 Nasdaq 的 SPY 停在 11-25、Yahoo 的 IBIT 到 11-27）：
-  較新的來源會被截到基準日；落後基準超過 `cross_source_max_date_gap_days` 的標的會被排除。
+### 推送 GitHub Pages 倉
 
-`HDRO`（氫能）與 `FIVG`（5G通訊）已整個移除：Yahoo 404、Nasdaq rows=0、Stooq 無 CSV，
-三個來源都查無歷史資料，留著只會每天產生缺檔噪音。
-`sources.known_unavailable` 這個機制保留：之後再遇到這種標的，先列進去可省掉每天的重試，
-決定放棄時再從 `config/sectors.yaml` 與 `config/assets.yaml` 移除。
+- 本 repo **唔開** GitHub Pages：生成後把 `site/` force-push 到另一個 public 倉，喺嗰邊開 Pages
+- 需要嘅 vars / secrets（Repo → Settings → Secrets and variables → Actions）：
+  - `vars.PAGES_REPO`：Pages 倉，格式 `owner/repo`
+  - `secrets.PAGES_DEPLOY_PAT`：對該 Pages 倉有 push 權限的 PAT（classic 需 `repo` scope）
+  - `secrets.DISCORD_WEBHOOK_URL`（可選）：推送總結 embed＋Pages 根地址純文字鏈接
+- `site/index.html` 直接就是最新報告；`site/rotation/` 保留當日存檔
+- **CNAME 跟推送樹行走**：源倉根的 `CNAME`（`hksector.geminix.ccwu.cc`）每次推送都會複製進
+  `site/`，Pages 倉被 force-push 覆蓋都唔會沖走自訂域名； Pages 倉本身唔需要再設定域名
+- Pages 倉設定：Settings → Pages → Source 揀「Deploy from a branch」→ Branch 揀 `main` /`(root)`；
+  網域 DNS 把 CNAME 指向 `<owner>.github.io`
 
-## 資料品質看得見
-
-`live_input.json` 的 `data_quality` 區塊 + 簡報開頭的「🧾 本次資料狀況」+ 行動頁的
-「📦 資料品質」摘要，會列出：缺檔、日期對齊排除、相關性去重移除、大類群缺少、
-預算跳過、抓取耗時、各來源使用了幾檔。
-
-`report_date` 距今超過 `report.max_report_age_days`（預設 4 天）時，build 会以退出碼 3 中止，
-避免休市日照樣生一份「看起來像今天」的簡報。真的要在休市日出報就加 `--allow-stale`。
-
-## AI 第二意見（只要結論）
-
-`ai_analysis.py` 把純數據（不含規則引擎結論、不含 `_` 開頭內部欄位）送給 NVIDIA NIM
-（OpenAI 相容介面、streaming、thinking）。
-
-**輸出被硬性限制成四行結論**，因為數據表格就在下面，AI 不需要復述：
-
-```
-🤖 AI 獨立分析（第二意見）：
-- 市場定性：…
-- 資金態度：…
-- 強弱結論：…
-- 風險與觀察：…
-```
-
-| 參數 | 預設 | 說明 |
-|---|---|---|
-| `--max-lines` / `AI_MAX_LINES` | 4 | 最多幾行 |
-| `--max-line-chars` / `AI_MAX_LINE_CHARS` | 60 | 每行上限（含「- 標籤：」，兼顧手機寬度） |
-| `--max-total-chars` / `AI_MAX_TOTAL_CHARS` | 260 | 整段上限 |
-| `--max-tokens` | 4096 | 生成上限（舊版 16384 對四行結論是浪費） |
-
-四道後處理守門（模型不聽話時仍保證長度與內容合規）：丟掉自帶標題行 → 過濾引用了
-數據中沒有的指標（均線/大盤點位/殖利率/VIX 現值/新聞事件）→ 拿掉括號內列了兩個以上
-項目的「羅列」→ 合併被拆開的子條列、依句讀截斷並清除沒閉合的括號。
-實測：同一份 11-27 的 AI 輸出 **1086 字元 → 192 字元**，簡報總長 5523 → 3432。
-
-未設 `NVIDIA_API_KEY` / 沒裝 openai / 連線失敗 / 401/402/403/404 / 限流 / 過濾後太短
-→ 一律降級（退出碼 0，工作流不紅燈），行動頁會標明「AI 第二意見本次未啟用」。
-
-## Discord
-
-`post_to_discord.py`，預設 `--mode embed`：
-
-- 舊版 `MAX_EMBEDS=10` 會**靜默丟掉**排不進去的區塊（11-25 那份簡報切出 17 個 section，
-  太空/國防、元宇宙、水資源、連續性、交易解讀、風險提示全部不見）。
-  現在超過 10 個 embed 會自動分成多則訊息，永不靜默截斷。
-- 表格段落保留 ```text 圍欄，在 Discord 裡是等寬字體，才不會歪掉。
-- webhook 從環境變數 `DISCORD_WEBHOOK_URL` 讀取，不放在命令列（避免 secret 進程序參數）。
-- 另有 `--mode file`（上傳完整文字檔）與 `--fail-note`（失敗提醒）。
-
-## 排程（外部 cronjob）
-
-workflow 本身不加 `on.schedule`。外部排程呼叫的方式（用 GitHub App/ PAT 皆可）：
+### 本地測試
 
 ```bash
-curl -X POST \
-  -H "Authorization: Bearer $GITHUB_TOKEN" \
-  -H "Accept: application/vnd.github+json" \
-  https://api.github.com/repos/<owner>/<repo>/actions/workflows/run-brief.yml/dispatches \
-  -d '{"ref":"main"}'
+python -m pip install -r requirements.txt
+python scripts/build_market_data.py --output data/live_input.json   # 需能連外網數據源
+python rotation-html/build_report.py --input data/live_input.json --summary-out output/rotation-summary.txt
+# 本地連唔上行情源都唔緊要：HTML 照出（只用 live_input.json 的表格數據）
+# 除錯可加 --no-candles 跳過 K 線抓取
 ```
 
-建議在美股收盘後、隔日亞洲盤前觸發（UTC 01:00–01:30，即台北 09:00–09:30 左右），
-避開來源當日資料尚未收盤的時段。GitHub 自己的 schedule 在高峰時段會延遲甚至跳過，
-用外部 cron 打 dispatch 反而比較可控 —— 這也正是現在的做法。
+注意：repo 內附連的 `data/live_input.json` / `data/sample_input.json` 是舊格式示例
+（沒有 `_day_rel/_rel5/_rel20` 數值欄位與 `southbound_flow_rows`），直接拿去跑 HTML 報告時
+強弱圖與北水日圖會降級缺席（表格照常）；在 GitHub 上跑過 `build_market_data.py` 後生成的
+`live_input.json` 就齊欄位。
 
-## 已知限制
+## GitHub 上傳後怎麼用
 
-- 漲幅類數字全部是「相對 SPY」，不是絕對報酬；大盤整體漲跌要看「絕對」欄與廣度。
-- `VIXY` 是期貨 ETN，有展期損耗，只用它的變動方向，別用它的水準。
-- 相關性去重會移除高度共線的主題（例如 SOXX/SMH 相關性 0.99，留 20 日動能較強的一檔）；
-  `sectors.yaml` 的 `dedup_group` 保證同一子題材不會被全部移除。
-- 簡報與所有解讀僅反映相對表現與量價跡象，不構成投資建議。
+1. 新建一個 GitHub repo
+2. 把本 zip 內容解壓後全部上傳到 repo 根目錄
+3. 到 GitHub Repo → `Settings` → `Secrets and variables` → `Actions`
+4. 如需自動發 Discord，新增 secret：
+   - `DISCORD_WEBHOOK_URL`
+5. 如需推送到 Pages 倉，新增 `vars.PAGES_REPO` ＋ `secrets.PAGES_DEPLOY_PAT`（見上文）
+6. 到 `Actions` 頁面手動執行 `Run HK Brief`（文字版）或 `Run HK Rotation HTML`（HTML 版）
+
+## 內建 GitHub Actions 行為
+
+- 事件：兩條 workflow 都只有 `workflow_dispatch`（手動執行）
+- 執行流程（Run HK Brief）：
+  1. 安裝 `requirements.txt`
+  2. 從網上抓取 Yahoo Finance + akshare（東方財富南向資金）+ HKEX / 東方財富南向持股資料
+  3. 生成 `data/live_input.json`
+  4. 生成 `output/brief.txt`
+  5. 上傳 `hk-brief` artifact
+  6. 如有 `DISCORD_WEBHOOK_URL`，自動發送到 Discord
+
+> 如需自動排程：在 workflow 的 `on:` 加 `schedule: - cron: "10 7 * * 1-5"`（UTC 07:10 ＝ 港股 15:10，
+> 平日收市後），或用外部 cronjob 打 `workflow_dispatch` API（美股版做法）。GitHub 自己的 schedule
+> 喺高峰時段會延遲甚至跳過，外部 cron 反而比較可控。
+
+## 目前這個模板做了什麼
+
+目前模板會直接用 `scripts/build_market_data.py` 拉取 **Yahoo Finance Chart API + akshare（東方財富南向資金）+ HKEX 南向持股主源 / 東方財富 fallback 排行**，然後輸出：
+
+- **核心板塊**：每個板塊用「1隻龍頭 + 3隻同板塊股票」做平均，再相對 `2800.HK`（盈富基金）計算單日 / 5日 / 20日強弱
+- **主題板塊**：每個主題同樣用 4 股籃子平均，再相對 `2800.HK` 計算單日 / 5日 / 20日強弱
+- **北水資金流向**：顯示南向資金成交淨買額的 **當日 / 3日累計 / 20日累計 + 連續淨流入天數**
+- **南向持股市值變化前五**：先抓取南向持股市值變化為正、且 **持股佔比% ≥ 10%** 的股票，再按 **1日 / 5日 增持比%** 由高到低排序，顯示前五名；表內只保留 **持股佔比%** 與 **增持比%**
+- **核心板塊擴散 / 收斂 / 分化**：只用核心板塊漲跌家數判斷，並寫入一句話總結
+- **手機版 code block**：只有表格內容使用 code block，保留短欄位方便手機閱讀
+
+## 當前覆蓋範圍
+
+### 核心板塊（11個；每個為4股籃子）
+- 科技 `0700 / 9988 / 3690 / 9618`
+- 保險 `2318 / 1299 / 2628 / 0966`
+- 券商 `6030 / 6886 / 6066 / 2611`
+- 內銀 `0939 / 1398 / 3988 / 1288`
+- 地產 `0016 / 1113 / 0688 / 0012`
+- 公用 `0002 / 0006 / 0836 / 2638`
+- 電訊 `0941 / 0728 / 0762 / 0682`
+- 能源 `0883 / 0857 / 0386 / 1898`
+- 醫藥 `1093 / 1177 / 2269 / 2359`
+- 消費 `2319 / 2313 / 0322 / 0151`
+- 汽車 `1211 / 0175 / 9868 / 2333`
+
+### 主題板塊（14個；每個為4股籃子）
+- 平台互聯網 `9988 / 3690 / 0700 / 9618`
+- AI概念 `9888 / 0700 / 1810 / 9999`
+- 晶片 `0981 / 1347 / 1385 / 0522`
+- 光學 `2382 / 2018 / 1478 / 0285`
+- CXO `2359 / 2269 / 3759 / 3347`
+- 光伏 `0968 / 3800 / 1108 / 3868`
+- 黃金 `2899 / 1818 / 1787 / 3933`
+- 航運 `1919 / 0316 / 1308 / 1138`
+- 物管 `1209 / 6098 / 6626 / 1995`
+- 中概電商 `9618 / 9988 / 1024 / 9878`
+- 博彩 `1928 / 1128 / 0027 / 0880`
+- 機器人 `1810 / 2015 / 1211 / 0700`
+- 創新藥 `2269 / 1801 / 9688 / 9995`
+- 內房 `0688 / 1109 / 0960 / 2007`
+
+### 北水資金流向
+- 使用 `akshare.stock_hsgt_hist_em(symbol="南向资金")`
+- 底層口徑來自 **東方財富南向資金歷史淨買額**
+- 輸出四行：`當日 / 3日累計 / 20日累計 / 連續淨流入`
+- 金額單位按模板顯示為 `億`
+- 方向只顯示：`淨流入 / 淨流出 / 持平 / 連續 / 中斷`
+
+### 南向持股市值變化前五
+- **主源：HKEX** `https://www.hkexnews.hk/sdw/search/mutualmarket.aspx?t=hk`
+- 用 HKEX 南向頁確認最新可用持股日期 / 主源快照是否正常
+- **fallback：東方財富 web/api** `RPT_MUTUAL_TRADEDATE` + `RPT_MUTUAL_STOCK_HOLDRANKS`
+- 以 `RPT_MUTUAL_TRADEDATE (MUTUAL_TYPE="S")` 取得最新南向日期
+- 以 `RPT_MUTUAL_STOCK_HOLDRANKS` 讀取全市場港股 **持股市值 / 1日市值變化 / 5日市值變化 / 持股佔比**
+- 先抓較大範圍樣本（東財排序欄位仍用 `HOLD_MARKETCAP_CHG1` / `HOLD_MARKETCAP_CHG5`），再在本地過濾 **持股佔比% < 10%**，並按 **1日增持比% / 5日增持比%** 由高到低重排，取前五名
+- 注意：5日榜不是把 `INTERVAL_TYPE` 改成 `5`，而是固定 `INTERVAL_TYPE="1"` 再改排序欄位
+- 輸出：
+  - **1日** 持股市值變化前五（按 **1日增持比%** 排序）
+  - **5日** 持股市值變化前五（按 **5日增持比%** 排序）
+- 額外附上：
+  - 最新 **持股佔比%**（東方財富欄位 `HOLD_SHARES_RATIO`）
+  - **1日增持比% / 5日增持比%**，以「區間持股市值變化 ÷ 區間前持股市值」近似計算
+- 上榜門檻：**持股佔比% 必須 ≥ 10%**
+- 即：
+  - `1日增持比% = HOLD_MARKETCAP_CHG1 / (HOLD_MARKET_CAP - HOLD_MARKETCAP_CHG1)`
+  - `5日增持比% = HOLD_MARKETCAP_CHG5 / (HOLD_MARKET_CAP - HOLD_MARKETCAP_CHG5)`
+- 注意：此部分是 **全市場南向持股統計口徑**，不是「活躍股買入/賣出流入比」；HKEX 主要負責主源校驗與快照，排行榜欄位由東方財富 fallback 補齊
+
+## 本地測試
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python scripts/build_market_data.py --output data/live_input.json
+python scripts/render_brief.py --input data/live_input.json --output output/brief.txt
+```
+
+## Discord 發送說明
+
+如果 workflow 內檢測到 `DISCORD_WEBHOOK_URL`，就會把 `output/brief.txt` 發到 Discord。
+
+## 風險提示固定文案
+
+本簡報只反映板塊相對表現與資金輪動跡象，不構成投資建議。

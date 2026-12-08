@@ -122,7 +122,7 @@ def build_embeds(text: str) -> list[dict]:
                 "title": f"{base_title}{suffix}"[:EMBED_TITLE_LIMIT],
                 "description": (piece or "（此段無文字）")[:EMBED_DESC_LIMIT],
                 "color": colors[i % len(colors)],
-                "footer": {"text": "美股板塊輪動簡報 · 僅供參考 · 不構成投資建議"},
+                "footer": {"text": "港股板塊輪動簡報 · 僅供參考 · 不構成投資建議"},
                 "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             })
     return embeds
@@ -339,6 +339,9 @@ def main() -> int:
         if not webhook:
             log("[ERROR] 沒有 webhook")
             return 1
+        if args.thread_id:
+            sep = "&" if "?" in webhook else "?"
+            webhook = f"{webhook}{sep}thread_id={args.thread_id}"
         post(webhook, {"content": args.text[:DISCORD_LIMIT]}, "text msg")
         return 0
 
@@ -350,7 +353,7 @@ def main() -> int:
             log("[ERROR] 沒有 webhook")
             return 1
         post(webhook, {"embeds": [{
-            "title": "⚠️ 板塊輪動簡報生成失敗",
+            "title": "⚠️ 港股板塊輪動簡報生成失敗",
             "description": args.fail_note[:EMBED_DESC_LIMIT],
             "color": 0xE74C3C,
             "footer": {"text": "請查看 GitHub Actions 的失敗步驟"},
