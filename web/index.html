@@ -294,6 +294,10 @@
 <script>
 "use strict";
 const SC_LABEL = {fake_breakout:"假突破/破底翻", pullback:"回調買賣點", vcp:"VCP/杯柄", head_shoulder:"雙頂雙底回調", momentum:"動量回調買點", bottom_base:"底部橫盤/歷史低點base"};
+/* 2026-12-08 波浪 stage 中文顯示：data 層保留英文值（供程式/回放用），只在畫面層翻譯 */
+const WAVE_CN = {wave3_advance:"三浪主升", wave5_late:"五浪尾聲", abc_corrective:"ABC調整", impulse_old:"浪已走完", unconfirmed:"未確認"};
+const waveCN = s => WAVE_CN[s] || s;
+const waveCNR = s => s ? `${waveCN(s)}(${s})` : "";
 const SC_ORDER = ["fake_breakout","pullback","vcp","head_shoulder","momentum","bottom_base"];
 // 底部橫盤四個信號狀態（2026-12-05 使用者要求：狀態勾選篩選要固定出現，
 // 即使本次 0 筆也要可勾；順序＝掃描器信號優先序 ①破底翻→③剛突破→②中軸→④觀測中）
@@ -632,8 +636,8 @@ function renderHero(h){
     const dt0=h.detail||{};
     if(dt0.wave_stage){
       sw.hidden=false;
-      sw.textContent=`波浪·${dt0.wave_stage5||dt0.wave_stage}${dt0.wave_agreed?"✓":"✗"}${dt0.wave_alert?`·${dt0.wave_alert}`:""}`;
-      sw.title=`5%閾值：${dt0.wave_stage5||dt0.wave_stage}／10%閾值：${dt0.wave_stage10||dt0.wave_stage}${dt0.wave_agreed?"（雙計數一致）":"（雙計數不一致）"}`;
+      sw.textContent=`波浪·${waveCN(dt0.wave_stage5||dt0.wave_stage)}${dt0.wave_agreed?"✓":"✗"}${dt0.wave_alert?`·${dt0.wave_alert}`:""}`;
+      sw.title=`5%閾值：${waveCNR(dt0.wave_stage5||dt0.wave_stage)}／10%閾值：${waveCNR(dt0.wave_stage10||dt0.wave_stage)}${dt0.wave_agreed?"（雙計數一致）":"（雙計數不一致）"}`;
       sw.className="wavebadge "+(dt0.wave_alert==="浪完成警戒"?"warn":dt0.wave_alert?"watch":"");
     }else{ sw.hidden=true; }
   }
@@ -953,7 +957,7 @@ function renderDetail(h,volStats){
   if(det.handle_depth_pct!=null)kv.push(["柄深",det.handle_depth_pct+"%"]);
   if(det.intraday_30m_status)kv.push(["30m確認",det.intraday_30m_status+(det.intraday_30m_signal_time?" @ "+det.intraday_30m_signal_time:"")]);
   if(det.risk_flags)kv.push(["風險旗標",det.risk_flags]);
-  if(det.wave_stage)kv.push(["波浪",`5%：${det.wave_stage5||det.wave_stage}／10%：${det.wave_stage10||det.wave_stage}${det.wave_agreed?"（一致）":"（不一致）"}${det.wave_alert?`｜${det.wave_alert}`:""}`]);
+  if(det.wave_stage)kv.push(["波浪",`5%：${waveCN(det.wave_stage5||det.wave_stage)}／10%：${waveCN(det.wave_stage10||det.wave_stage)}${det.wave_agreed?"（一致）":"（不一致）"}${det.wave_alert?`｜${det.wave_alert}`:""}`]);
   if(h.momentum){
     const m=h.momentum;
     kv.push(["動量排名",`${m.rank_pct??""}${m.momentum_category?"（"+m.momentum_category+"）":""}`]);
