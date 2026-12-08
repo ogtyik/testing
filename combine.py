@@ -457,6 +457,16 @@ def main():
             else:
                 shutil.copy2(src, dst)
 
+    # CNAME → site/：GitHub Pages 自訂域名靠倉庫根目錄的 CNAME 檔。
+    # deploy_pages.sh 是把 site/ 以 orphan 提交強推去 public 倉，倉裡其他檔案
+    # （包含 GitHub 設域名時自動 commit 的 CNAME）每次都會被推掉、域名失效；
+    # 把 CNAME 收進 site/ 一起推，域名就不會再消失（2026-12-08）。
+    cname_src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "CNAME")
+    if os.path.isfile(cname_src):
+        shutil.copy2(cname_src, os.path.join(args.out_dir, "CNAME"))
+    else:
+        print("warn: 倉庫根目錄沒有 CNAME 檔，跳過（Pages 自訂域名會失效）", file=sys.stderr)
+
     write_board_launcher(args.out_dir)
     standalone = _flag(args.standalone)
     sa_bytes = 0
