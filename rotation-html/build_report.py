@@ -869,23 +869,35 @@ def main():
     main_rows = merge_main_rows(etf_rows, core_rows, theme_rows)
 
     # ── ETF 自身陰陽燭（A股 ETF 代碼；東方財富→Yahoo .SS/.SZ）──
+    # 兩遍：第一遍東方財富先（fqt=1 前復權），錯開 0.3s 減 rate-limit；
+    # 第二遍對漏網嘅代碼換 Yahoo 先再試一次（CI 實測有半數代碼第一遍被源拒）
     etf_candles = {}
+    etf_missing = []
     if etf_rows and not args.no_candles and _hk_fetch_etf_rows:
-        for r in etf_rows:
-            code = r["etf_code"]
-            rows, src = _hk_fetch_etf_rows(code, use_cache=use_cache)
-            if len(rows) < 30:
-                continue
+        def _mk_candle(rows, r):
             tail = rows[-CANDLE_BARS:]
             sma = sma_series([x["close"] for x in rows])[-CANDLE_BARS:]
-            etf_candles[code] = {
-                "name": r.get("etf_name") or code,
+            etf_candles[r["etf_code"]] = {
+                "name": r.get("etf_name") or r["etf_code"],
                 "dates": [x["date"][5:] for x in tail],
                 "ohlc": [[x["open"], x["close"], x["low"], x["high"]] for x in tail],
                 "vols": [x["volume"] for x in tail],
                 "SMA250": [None if v is None else round(v, 2) for v in sma],
             }
-        log(f"ETF 陰陽燭：{len(etf_candles)}/{len(etf_rows)} 檔")
+
+        for pass_no, prefer in ((1, "eastmoney"), (2, "yahoo")):
+            for r in etf_rows:
+                code = r["etf_code"]
+                if code in etf_candles:
+                    continue
+                time.sleep(0.3 if pass_no == 1 else 0.8)
+                rows, src = _hk_fetch_etf_rows(code, use_cache=use_cache, prefer=prefer)
+                if len(rows) < 30:
+                    continue
+                _mk_candle(rows, r)
+        etf_missing = [r["etf_code"] for r in etf_rows if r["etf_code"] not in etf_candles]
+        log(f"ETF 陰陽燭：{len(etf_candles)}/{len(etf_rows)} 檔"
+            + (f"（缺：{etf_missing}，該啲板塊退回 basket 折線）" if etf_missing else ""))
 
     # ── 2800 對比線（正規化基准，供勾選疊加）──
     bench = [{"date": r["date"], "close": round(r["close"], 2)}
