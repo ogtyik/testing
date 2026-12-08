@@ -24,7 +24,7 @@ trend_filter:
   #       只是拿不到趨勢加分，並在前端畫 SMA200 虛線＋標示距離（detail.below_report_ma）。
   # 環境變量: HERMES_VCP_TREND_MA_PERIOD / HERMES_VCP_REPORT_MA_PERIOD
   trend_ma_period: 150
-  report_ma_period: 200
+  report_ma_period: 250   # 【港調】美股版 200：港版 detail/marks 報距離的長天期均線用 250 日線
   trend_ma_hard: false
   min_price_to_year_high_pct_below_ma: 0.55
 
@@ -48,6 +48,15 @@ gap_above:
 
 # ---------- VCP 形態核心參數 ----------
 vcp:
+  # ---------- 2026-12-08 自美股版移植 Playbook 層 ----------
+  playbook_enabled: true
+  playbook_max_stop_pct: 4.0        # 停損寬度上限 %
+  playbook_max_chase_pct: 3.0       # 追高上限 %
+  playbook_stop_reject_mult: 1.5    # 停損 > cap×1.5（=6%）→ REJECTED
+  playbook_chase_reject_mult: 2.0   # 追高 > cap×2（=6%）→ REJECTED
+  stage2_min_count_7: 5             # Stage-2 模板 7 條件過線；條件 8 RS 由 combine 補成 n/8
+  position_equity: 80000            # 部位計算用 Equity
+  position_risk_pct: 0.5            # Risk %：shares = equity×risk% / (price×stop_width%)
   # 尋找價格高點的回看天數
   price_high_lookback: 120
   # 收縮形態分析的回看天數
@@ -122,7 +131,6 @@ vcp:
   #   关掉本開關會退回原倉的「只要小一點點就算」規則。
   require_disjoint_contractions: true
   require_decreasing_contractions: true
-  contraction_decrease_mode: strict   # 2026-12-07 使用者決定#1：strict＝只要每段收縮比前一段小（cur<prev）、不要求幅度；margin＝舊口徑（factor/min_pp 進條件）；預設 strict
   # 環境變量: HERMES_VCP_CONTRACTION_DECREASE_FACTOR / HERMES_VCP_CONTRACTION_MIN_DECREASE_PP
   contraction_decrease_factor: 0.80
   contraction_min_decrease_pp: 2.0
@@ -194,12 +202,10 @@ vcp:
   #   排掉：PPLI C2 用 10-30 的 34.79（比 C1 低點 38.07 還低，腿從前一段下面長出來）、
   #         CASY C2 用 9-23 的 574.55（跨過 C1 整段、沿用更早更低的腿）。
   require_upleg_from_prev_contraction: true
-  # 規則 8（require_low_floor，2026-12-06 使用者調整）：每次收縮的底部不得低於前一次收縮的
-  #   底部（等高可）。舊版要求「swing high 逐段抬高」（SEIC/EXPE/CVE 那類 high 走低一律擋）——
-  #   與 highs_converging 收斂加分（+8）互斥：production 開著時加分恆不觸發（魔搭複核 M2）。
-  #   改後 high 可自由收斂下降（經典 VCP tightening），底部不得創新低；規則 6
-  #   （require_rising_contraction_lows，嚴格高於）比本規則強——關掉規則 6 時本規則仍是安全網。
-  require_low_floor: true
+  # 規則 8（require_rising_contraction_highs）：收縮「之後到的位置」（該段 swing high）要逐段抬高。
+  #   深度遞減＋低點抬升仍允許 high 一路走低（那是收在下降趨勢裡），這種「後段比前段低」的結構
+  #   使用者明確不接受：SEIC 110.00 < 112.15、EXPE 301.21 < 340.83、CVE 33.79 < 34.10 一律擋掉。
+  require_rising_contraction_highs: true
   # ---------- 第七輪新增（2026-12-02 使用者對 PPLI／CASY 的上漲段定義）----------
   # 規則 3c：回調段（收縮）不得跌破它所屬上漲腿的低點。回調是從該腿上盤高點往下算的一段，
   #   連腿的起點都跌破就不是回調、而是原結構被破壞（PPLI 的 C2 原本用 10-30 的 34.79 當腿低）。
@@ -300,18 +306,6 @@ vcp:
 
   # 最後低點最小成交額（可配置，預設 1000 萬）
   last_low_min_dollar_volume: 10000000
-
-  # ---------- 2026-12-07 Playbook 層（使用者：Phase 1-5 全做，參考外部 Rule Matrix 掃描器）----------
-  # 裁決 ACTIONABLE/WATCH/REJECTED＋交易品質閘＋Stage-2 模板＋VCP n/5 清單＋AVWAP＋部位 shares。
-  # 只在 production 掛（rules['playbook']）；RULES_LEGACY／做空鏡像路徑不掛（parity 不變）。
-  playbook_enabled: true
-  playbook_max_stop_pct: 4.0        # 停損寬度上限 %（使用者指定 4%；外部掃描器用 2.5%）
-  playbook_max_chase_pct: 3.0       # 追高上限 %（照抄外部 <+3.0%）
-  playbook_stop_reject_mult: 1.5    # 停損 > cap×1.5（=6%）→ REJECTED（硬失敗帶）
-  playbook_chase_reject_mult: 2.0   # 追高 > cap×2（=6%）→ REJECTED
-  stage2_min_count_7: 5             # Stage-2 模板（scanner 7 條件口徑）過線；條件 8 RS 由 combine 補成 n/8
-  position_equity: 80000            # 部位計算用 Equity（照抄外部截圖設定）
-  position_risk_pct: 0.5            # Risk %（0.5R）：shares = equity×risk% / (price×stop_width%)
 
 # ---------- 近突破 / 突破窗口 ----------
 near_pivot:

@@ -3,9 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>美股形態掃描總覽</title>
+<title>港股形態掃描總覽</title>
 <script src="./assets/echarts.min.js"></script>
 <style>
+
   :root{
     --bg:#0a0c10; --panel:#10141b; --panel2:#161c26; --line:#1e2530;
     --text:#e8edf4; --muted:#79828e; --accent:#f5a623;
@@ -51,7 +52,12 @@
   .grp>label.scg-vcp:has(input:checked){color:#e8c46b}
   .grp>label.scg-head_shoulder:has(input:checked){color:#b39ddb}
   .grp>label.scg-momentum:has(input:checked){color:#5ad18a}
-  .grp>label.scg-bottom_base:has(input:checked){color:#f5a623}
+  /* 2026-12-07 複核#1：换 CSS 时丢掉的港股标签样式（可卖空/板块标签）——从原档恢复 */
+  .board-tag{font-size:10px;padding:0 5px;border-radius:3px;border:1px solid var(--line);color:var(--muted);margin-left:6px;white-space:nowrap}
+  .ns-tag{font-size:10px;padding:0 5px;border-radius:3px;border:1px solid var(--line);margin-left:6px;white-space:nowrap}
+  .ns-tag.no{color:#fff;background:#5b1f28;border-color:#7d2b36}
+  .ns-tag.ok{color:var(--muted)}
+  .ns-tag.unk{color:var(--muted);border-style:dashed}
   .minibtn{padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);
            color:var(--muted);cursor:pointer;font-size:11px;white-space:nowrap}
   .minibtn:hover{color:var(--text);border-color:var(--accent)}
@@ -146,7 +152,7 @@
   .vd-WATCH i{background:#e8c46b}
   .vd-REJECTED{color:#e08585;background:rgba(160,64,64,.13);border:1px solid rgba(160,64,64,.45)}
   .vd-REJECTED i{background:#e08585}
-  /* 2026-12-08 波浪徽章（hero 常駐）：預設灰／調整觀察琥珀／浪完成警戒紅 */
+  /* 2026-12-08 自美股版移植：波浪徽章（hero 常駐）：預設灰／調整觀察琥珀／浪完成警戒紅 */
   .wavebadge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;
              font-size:10.5px;font-weight:700;background:var(--panel2);border:1px solid var(--line);color:var(--muted);cursor:default}
   .wavebadge.watch{color:#e8c46b;border-color:#b98d2f;background:#3a2f14}
@@ -170,9 +176,10 @@
   }</style>
 </head>
 
+
 <body>
 <header>
-  <h1>美股形態掃描總覽</h1>
+  <h1>港股形態掃描總覽</h1>
   <span class="badge">數據日期 <b id="mAsOf">–</b></span>
   <span class="badge">命中 <b id="mHits">–</b></span>
   <span class="badge">產出 <b id="mGen">–</b></span>
@@ -181,14 +188,16 @@
 </header>
 
 <div class="wrap">
-  <!-- row 1：掃描器／形態狀態＋方向 -->
+  <!-- row 1：掃描器／形態狀態＋方向＋全選全取消 -->
   <div class="cmd">
     <div id="filterGroups"></div>
     <div class="chks" id="dirChks"></div>
     <button id="scAllBtn" class="minibtn" title="勾選全部引擎及其形態狀態">全選</button>
     <button id="scNoneBtn" class="minibtn" title="取消勾選全部引擎">全取消</button>
+    <label class="minibtn" title="勾選後做空信號只顯示 HKEX 可賣空名單"><input type="checkbox" id="shortOnly"> 做空僅限可賣空</label>
+    <span id="shortCnt" style="font-size:11px;color:var(--muted)"></span>
   </div>
-  <!-- row 2：圖層開關（使用者指定放掃描器選項下一行）＋均線／量能 -->
+  <!-- row 2：圖層開關（掃描器選項下一行）＋均線／量能 -->
   <div class="cmd">
     <div class="layers" id="layerBox">
       <span class="lt">圖層</span>
@@ -205,12 +214,12 @@
     </div>
     <div class="layers">
       <span class="lt">均線／量能</span>
-      <label><input type="checkbox" id="showMA" checked> MA200</label>
+      <label><input type="checkbox" id="showMA" checked> MA250</label>
       <label><input type="checkbox" id="showVolMA" checked> 20日均量線</label>
       <label><input type="checkbox" id="showVolBox" checked> 箱體量能著色</label>
     </div>
   </div>
-  <!-- row 3：其他過濾（摺疊；ID 全部保留給原 JS） -->
+  <!-- row 3：其他過濾（摺疊；ID 全部保留給原 JS；含底部橫盤底部時長 minBaseDur，2026-12-07 加） -->
   <details class="more">
     <summary>其他過濾（流動性分帶／近 N 日信號／最低分數／收縮次數／底部時長／動量排名／共振次數）</summary>
     <div class="morGrid">
@@ -249,7 +258,7 @@
 
   <div class="mainrow">
   <aside class="symrail panel" id="symRail" title="watchlist：只顯示代碼；點代碼切圖，下方命中清單同步"></aside>
-  <!-- 英雄圖卡：大 symbol＋裁決徽章＋窗口＋圖＋關鍵位＋共振一行 -->
+  <!-- 英雄圖卡：大 symbol＋窗口＋圖＋關鍵位＋共振一行 -->
   <section class="hero panel">
     <div class="herotop">
       <span class="bigsym" id="selSym">–</span>
@@ -274,7 +283,7 @@
   </section>
   </div>
 
-  <!-- 命中清單 -->
+  <!-- 命中清單（約 3 行、內部滾動） -->
   <section class="panel tblcard">
     <div class="tblhd"><h3>命中清單</h3><span class="muted">點列切圖；陽燭橘黃、陰燭灰</span></div>
     <div class="tblscroll">
@@ -283,7 +292,7 @@
           <th data-k="rank">#</th><th data-k="symbol">代碼</th><th data-k="pattern">形態</th>
           <th data-k="direction">方向</th><th data-k="band">帶</th><th data-k="score">分數</th>
           <th data-k="sigdate">信號日</th><th data-k="days">距今</th>
-          <th data-k="adv">日均額M</th><th data-k="mom">動量</th><th data-k="extra">關鍵位</th>
+          <th data-k="adv">日均額</th><th data-k="mom">動量</th><th data-k="extra">關鍵位</th>
         </tr></thead>
         <tbody id="tbody"></tbody>
       </table>
@@ -294,13 +303,12 @@
 <script>
 "use strict";
 const SC_LABEL = {fake_breakout:"假突破/破底翻", pullback:"回調買賣點", vcp:"VCP/杯柄", head_shoulder:"雙頂雙底回調", momentum:"動量回調買點", bottom_base:"底部橫盤/歷史低點base"};
-/* 2026-12-08 波浪 stage 中文顯示：data 層保留英文值（供程式/回放用），只在畫面層翻譯 */
+/* 2026-12-08 自美股版移植：波浪 stage 中文顯示（data 層保留英文值，只在畫面層翻譯） */
 const WAVE_CN = {wave3_advance:"三浪主升", wave5_late:"五浪尾聲", abc_corrective:"ABC調整", impulse_old:"浪已走完", unconfirmed:"未確認"};
 const waveCN = s => WAVE_CN[s] || s;
 const waveCNR = s => s ? `${waveCN(s)}(${s})` : "";
 const SC_ORDER = ["fake_breakout","pullback","vcp","head_shoulder","momentum","bottom_base"];
-// 底部橫盤四個信號狀態（2026-12-05 使用者要求：狀態勾選篩選要固定出現，
-// 即使本次 0 筆也要可勾；順序＝掃描器信號優先序 ①破底翻→③剛突破→②中軸→④觀測中）
+// 底部橫盤四個信號狀態（2026-12-07 自美股版移植：狀態勾選篩選要固定出現，即使本次 0 筆也要可勾）
 const BB_PATTERNS = ["底部橫盤·破底翻當日","底部橫盤·剛突破盤整區","底部橫盤·中軸突破","底部橫盤·觀測中待突破"];
 const COLORS = {support:"#2e9e6b",resist:"#e05252",fib:"#e8a33d",stop:"#9aa0a6",
                 target:"#8e7cc3",structure:"#4aa3df",trigger:"#f2c14e",note:"#7f8c8d"};
@@ -310,6 +318,53 @@ let DATA=null, klineCache={}, filtered=[], sortK="sigdate", sortDesc=true,
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function sigDate(h){return h.trigger_date||h.pullback_date||h.confirm_date||h.event_date||"";}
+// 港股代碼正規化：0700.HK → 00700；已是 5 位的原樣保留
+function normCode(sym){
+  const s=String(sym||"");
+  const m=s.match(/^(\d{4})\.HK$/i);
+  if(m)return m[1].padStart(5,"0");
+  if(/^\d{5}$/.test(s))return s;
+  return s;
+}
+// 主欄顯示 5 位代碼，旁邊小字顯示原始 0700.HK（兩者相同時不重複顯示）
+function dispCode(sym){
+  const n=normCode(sym), s=String(sym||"");
+  return `<b>${esc(n)}</b>${n===s?"":`<span class="code-sym" style="font-size:11px;color:var(--muted);margin-left:6px">${esc(s)}</span>`}`;
+}
+// 板塊/種類小 tag（主板不標，避免噪音）
+function boardKindTag(h){
+  const t=[]; if(h.board==="GEM")t.push("GEM"); if(h.kind==="ETP")t.push("ETP"); if(h.kind==="REIT")t.push("REIT");
+  if(!t.length)return "";
+  return `<span class="board-tag">${t.join("/")}</span>`;
+}
+// 港版：做空信號 ≠ 可以做空。HKEX 只有「可賣空股票」名單（Recognized Short Selling Eligible）
+// 允許經紀商借券賣空，名單外的標的形態再標準也下不出空單。short_eligible：true/false/null(查無)
+function shortTag(h){
+  if(h.direction!=="做空")return "";
+  if(h.short_eligible===true)return `<span class="ns-tag ok" title="在 HKEX 可賣空名單內">可賣空</span>`;
+  if(h.short_eligible===false)return `<span class="ns-tag no" title="不在 HKEX 可賣空名單：只能看形態，不能建空倉">不可賣空</span>`;
+  return `<span class="ns-tag unk" title="股票池名單查無此代號（新股／ETP／已除牌）">名單查無</span>`;
+}
+function shortSummary(){
+  const s=(DATA.meta&&DATA.meta.short_sell)||{};
+  const sh=DATA.hits.filter(h=>h.direction==="做空");
+  const no=sh.filter(h=>h.short_eligible===false).length, un=sh.filter(h=>h.short_eligible==null).length;
+  const el=sh.length-no-un;
+  $("#shortCnt").textContent=sh.length?`（${sh.length} 筆做空：可賣空 ${el}／不可 ${no}／查無 ${un}｜名單 ${s.flags_as_of||"未載入"}）`:"";
+}
+// 20 日均成交額：港幣中文單位，不出現 $ 或 美元
+function fmtAdv(v){
+  if(!v)return "";
+  if(v>=1e8)return (v/1e8).toFixed(2)+"億";
+  if(v>=1e4)return Math.round(v/1e4)+"萬";
+  return String(Math.round(v));
+}
+// 港幣價格保留 2–3 位小數
+function fmtPx(v){
+  if(v==null)return "";
+  const s3=v.toFixed(3);
+  return s3.endsWith("0")?v.toFixed(2):s3;
+}
 
 /* ---------------- boot ---------------- */
 // 單檔版（board-standalone.html）把 meta/summary/hits/klines 以 zlib+base64 內嵌在 window.__PACK__，
@@ -333,8 +388,8 @@ async function inflatePack(b64){
     boot();
   }catch(e){
     $("#empty").hidden=false;
-    $("#empty").textContent="讀取資料失敗："+e.message+
-      "（用 index.html 請搭配 python -m http.server 或 start_board.bat；單檔版請用 board-standalone.html）";
+    $("#empty").textContent="資料讀取失敗："+e.message+
+      "（file:// 雙擊請用單檔版 board-standalone.html；index.html 請搭配本地伺服器，如 python -m http.server）";
   }
 })();
 
@@ -356,7 +411,7 @@ function parseHash(){
   const hit=q.get("hit");
   if(hit&&DATA.hits.some(x=>x.id===hit))return hit;
   const sym=(q.get("sym")||raw).toUpperCase();
-  const h=DATA.hits.find(x=>x.symbol.toUpperCase()===sym);
+  const h=DATA.hits.find(x=>x.symbol.toUpperCase()===sym||normCode(x.symbol)===sym);   // 2026-12-07 複核#3：#sym=0700 也要能.match 0700.HK
   return h?h.id:null;
 }
 function applyHash(){
@@ -370,26 +425,27 @@ function buildFilters(){
   const bySC={};
   DATA.hits.forEach(h=>{(bySC[h.scanner]=bySC[h.scanner]||new Set()).add(h.pattern);});
   const box=$("#filterGroups");
-  // 六個引擎都要出現：某引擎 0 筆時（動量單本來稀有）仍要能看到它跑過、幾個命中，
-  // 否則看板上看起來像「只有五個掃描器」。
+  // 五個引擎都要出現：某引擎 0 筆時（動量單本來稀有）仍要能看到它跑過、幾個命中，
+  // 否則看板上看起來像「只有四個掃描器」。
   const shown=SC_ORDER.filter(s=>bySC[s]||(DATA.summary&&DATA.summary[s]));
   shown.forEach(s=>{
     const total=DATA.hits.filter(h=>h.scanner===s).length;
     const cnt=total||(DATA.summary&&DATA.summary[s]&&DATA.summary[s].ranked_hits)||0;
     const div=document.createElement("div");div.className="grp";
-    // bottom_base：四個信號狀態固定列出（本次沒命中也給勾選框）；其他引擎只列本次出現過的形態
     const pats=s==="bottom_base"?[...new Set([...BB_PATTERNS,...(bySC[s]||[])])]:[...(bySC[s]||[])];
     div.innerHTML=`<label class="scg-${s}"><input type="checkbox" data-sc="${s}" checked> ${SC_LABEL[s]}<span class="cnt">${cnt}</span></label>
       <div class="sub">${pats.map(p=>`<label><input type="checkbox" data-sc="${s}" data-pat="${esc(p)}" checked> ${esc(p)}<span class="cnt">${DATA.hits.filter(h=>h.scanner===s&&h.pattern===p).length}</span></label>`).join("")}${total?"":`<span class="cnt" style="opacity:.6">本次 0 筆（引擎已跑）</span>`}</div>`;
     box.appendChild(div);
   });
   $("#dirChks").innerHTML=["做多","做空"].map(d=>`<label><input type="checkbox" data-dir="${d}" ${d==="做多"?"checked":""}> ${d}</label>`).join("");  // 2026-12-07 使用者#5：做空預設不勾
-  $("#bandChks").innerHTML=["50m_plus","20m_to_50m"].map(b=>`<label><input type="checkbox" data-band="${b}" checked> ${b==="50m_plus"?"≥50M":"20–50M"}</label>`).join("");
+  $("#bandChks").innerHTML=["50m_plus","20m_to_50m","below_20m"].map(b=>`<label><input type="checkbox" data-band="${b}" checked> ${b==="50m_plus"?"≥5000萬港元":b==="20m_to_50m"?"2000–5000萬港元":b==="below_20m"?"<2000萬港元":b}</label>`).join("");
   box.addEventListener("change",applyFilter);
   $("#dirChks").addEventListener("change",applyFilter);
   // 2026-12-07 使用者#4：引擎全選／全取消
   $("#scAllBtn").addEventListener("click",()=>{document.querySelectorAll("#filterGroups input[type=checkbox]").forEach(c=>c.checked=true);applyFilter();});
   $("#scNoneBtn").addEventListener("click",()=>{document.querySelectorAll("#filterGroups input[type=checkbox]").forEach(c=>c.checked=false);applyFilter();});
+  $("#shortOnly").addEventListener("change",applyFilter);
+  shortSummary();
   $("#bandChks").addEventListener("change",applyFilter);
   $("#recencySel").addEventListener("change",applyFilter);
   $("#minScore").addEventListener("input",()=>{$("#minScoreLbl").textContent=$("#minScore").value;applyFilter();});
@@ -402,6 +458,7 @@ function buildFilters(){
     document.querySelectorAll("#filterGroups input[type=checkbox],#bandChks input[type=checkbox]").forEach(c=>c.checked=true);
     // 2026-12-07 使用者#5：重置回預設＝做空不勾
     document.querySelectorAll("#dirChks input[type=checkbox]").forEach(c=>{c.checked=c.dataset.dir==="做多";});
+    $("#shortOnly").checked=false;   // 這條預設關（預設要看得见全部做空信號，標記提醒而已）
     $("#recencySel").value="0";$("#minScore").value=0;$("#minScoreLbl").textContent=0;$("#searchBox").value="";
     $("#minContr").value="0";$("#minConf").value="0";$("#minRank").value="0";$("#minBaseDur").value="0";
     applyFilter();
@@ -419,9 +476,10 @@ function currentFilters(){
   });
   document.querySelectorAll("[data-dir]:checked").forEach(c=>dirs.add(c.dataset.dir));
   document.querySelectorAll("[data-band]:checked").forEach(c=>bands.add(c.dataset.band));
-  return {scs,dirs,bands,recency:+$("#recencySel").value,minScore:+$("#minScore").value,
+  return {scs,dirs,bands,shortOnly:!!($("#shortOnly")&&$("#shortOnly").checked),
+          recency:+$("#recencySel").value,minScore:+$("#minScore").value,
           minContr:+$("#minContr").value,minConf:+$("#minConf").value,minRank:+$("#minRank").value,
-          minBaseDur:+$("#minBaseDur").value,
+          minBaseDur:+($("#minBaseDur")?$("#minBaseDur").value:0),
           q:$("#searchBox").value.trim().toUpperCase()};
 }
 function applyFilter(){render();}
@@ -437,7 +495,7 @@ function bindTableSort(){
 function sortVal(h,k){
   switch(k){
     case "rank":return h.rank||0;
-    case "symbol":return h.symbol;
+    case "symbol":return normCode(h.symbol);
     case "pattern":return h.pattern||"";
     case "direction":return h.direction||"";
     case "band":return h.band||"";
@@ -474,6 +532,7 @@ function render(){
     if(!g||!g.on)return false;
     if(g.pat[h.pattern]===false)return false;
     if(h.direction&&!f.dirs.has(h.direction))return false;
+    if(f.shortOnly&&h.direction==="做空"&&h.short_eligible!==true)return false;
     if(h.band&&!f.bands.has(h.band))return false;
     if(f.recency&&!(h.days_since!=null&&h.days_since<=f.recency))return false;
     if((h.score||0)<f.minScore)return false;
@@ -482,9 +541,8 @@ function render(){
       if(n==null){if(h.scanner==="vcp")return false;}
       else if(n<f.minContr)return false;
     }
-    // 2026-12-05 底部橫盤底部時長：只對 bottom_base 生效（掃描器已算 months＝bars/21）
-    if(f.minBaseDur&&h.scanner==="bottom_base"){
-      const m=h.detail&&h.detail.base&&h.detail.base.months;
+    if(f.minBaseDur&&h.scanner==="bottom_base"){   // 2026-12-07 底部時長過濾（detail.base.months）
+      const m=h.detail&&h.detail.base?h.detail.base.months:null;
       if(m==null||m<f.minBaseDur)return false;
     }
     if(f.minConf){
@@ -494,9 +552,13 @@ function render(){
     }
     if(f.minRank){
       const r=h.momentum&&h.momentum.rank_pct;
-      if(r==null||r<f.minRank)return false;   // 沒抓基準（SPY）時排名是 null，一併排除
+      if(r==null||r<f.minRank)return false;   // 沒抓基準（2800）時排名是 null，一併排除
     }
-    if(f.q&&!h.symbol.includes(f.q))return false;
+    if(f.q){
+      const q=f.q, sym=String(h.symbol||"").toUpperCase(), name=String(h.name||"").toUpperCase(),
+            n5=normCode(sym), n4=sym.replace(/\.HK$/i,"");
+      if(sym!==q&&n5!==q&&n4!==q&&!name.includes(q))return false;
+    }
     return true;
   });
   const hint=[];
@@ -504,6 +566,7 @@ function render(){
   if(f.minBaseDur)hint.push(`底部時長≥${f.minBaseDur>=12?"1 年":f.minBaseDur+" 個月"}`);
   if(f.minConf)hint.push(`共振≥${f.minConf} 種`);
   if(f.minRank)hint.push(`動量排名≥${f.minRank}`);
+  if(f.shortOnly)hint.push("做空僅限可賣空名單");
   $("#numHint").textContent=hint.length?"已套用："+hint.join("，")+"（剩 "+filtered.length+" 筆）":"";
   filtered.sort((a,b)=>{
     const va=sortVal(a,sortK),vb=sortVal(b,sortK);
@@ -512,16 +575,17 @@ function render(){
   });
   const tb=$("#tbody");
   tb.innerHTML=filtered.map(h=>`<tr data-id="${esc(h.id)}" ${h.id===selHitId?'class="sel"':""}>
-    <td>${h.rank??""}</td><td><b>${esc(h.symbol)}</b></td>
-    <td>${esc(h.pattern)}${h.verdict?`<span class="vd vd-${h.verdict}" title="${esc(h.audit_note||"")}">${h.verdict}</span>`:""}<div class="sc-tag">${SC_LABEL[h.scanner]||h.scanner}</div></td>
-    <td class="${h.direction==="做多"?"dir-l":"dir-s"}">${esc(h.direction)}</td>
-    <td>${h.band==="50m_plus"?"≥50M":h.band==="20m_to_50m"?"20-50M":""}</td>
+    <td>${h.rank??""}</td><td>${dispCode(h.symbol)}${boardKindTag(h)}${h.name?'<div class="sub-name" style="font-size:11px;color:var(--muted);margin-top:2px">'+esc(h.name)+'</div>':''}</td>
+    <td>${esc(h.pattern)}<div class="sc-tag">${SC_LABEL[h.scanner]||h.scanner}</div></td>
+    <td class="${h.direction==="做多"?"dir-l":"dir-s"}">${esc(h.direction)}${shortTag(h)}</td>
+    <td>${h.band==="50m_plus"?"≥5000萬港元":h.band==="20m_to_50m"?"2000–5000萬港元":h.band==="below_20m"?"<2000萬港元":""}</td>
     <td class="score">${h.score??""}</td>
     <td>${(sigDate(h)||"").slice(0,10)}</td><td>${h.days_since??"–"}</td>
-    <td>${h.avg_20d_dollar_volume?(h.avg_20d_dollar_volume/1e6).toFixed(0):""}</td>
+    <td>${fmtAdv(h.avg_20d_dollar_volume)}</td>
     <td>${h.momentum&&h.momentum.rank_pct!=null?`<span title="20R ${h.momentum.r20}／60R ${h.momentum.r60}／120R ${h.momentum.r120}">${h.momentum.rank_pct}${h.momentum.momentum_category?`·${h.momentum.momentum_category}`:""}</span>`:"–"}</td>
     <td style="color:var(--muted)">${esc(keyLevel(h))}</td></tr>`).join("");
   $("#empty").hidden=filtered.length>0;
+  $("#mHits").textContent=filtered.length;   // 2026-12-07 複核#2：命中徽章原本没人写，永远留 "–"
   tb.querySelectorAll("tr").forEach(tr=>tr.addEventListener("click",()=>selectHit(tr.dataset.id)));
   buildRail();   // 2026-12-07 使用者#2：圖左窄 watchlist 欄（只顯示代碼）
   if(selSymbol) drawForSymbol(selSymbol); // refresh chart selection state
@@ -601,9 +665,11 @@ function selectHit(id){
     try{ history.replaceState(null,"","#"+want); }catch(_e){ /* 不影響功能 */ }
   }
   document.querySelectorAll("#tbody tr").forEach(tr=>tr.classList.toggle("sel",tr.dataset.id===id));
-  // 2026-12-07 使用者#2：選中代碼時表格同步（高亮＋滾到該列，不離屏）
-  const trNow=document.querySelector('#tbody tr[data-id="'+id+'"]');
-  if(trNow)trNow.scrollIntoView({block:"nearest"});
+  // 2026-12-07 使用者#2：選中代碼時表格同步（高亮＋滾到該列，不離屏）；dataset 比對 avoids selector escaping
+  document.querySelectorAll("#tbody tr").forEach(tr=>{
+    tr.classList.toggle("sel",tr.dataset.id===id);
+    if(tr.dataset.id===id)tr.scrollIntoView({block:"nearest"});
+  });
   document.querySelectorAll("#symRail button").forEach(b=>b.classList.toggle("on",b.dataset.sym===(DATA.hits.find(x=>x.id===id)||{}).symbol));
   drawForSymbol(h.symbol);
 }
@@ -623,14 +689,14 @@ async function getKline(sym){
 }
 function symbolHits(sym){return DATA.hits.filter(h=>h.symbol===sym);}
 
-/* 2026-12-07 新版面：英雄卡頭部（大 symbol＋裁決徽章＋關鍵位一排） */
+/* 2026-12-07 新版面：英雄卡頭部（大 symbol＋關鍵位一排＋共振一行；明細 block 已隐藏省空間） */
 function renderHero(h){
   if(!h)return;
   const d=h.detail||{}, l=h.levels||{};
   $("#selSym").textContent=h.symbol||"–";
   $("#selPat").textContent=`${SC_LABEL[h.scanner]||h.scanner}｜${h.pattern||""}｜${h.direction||""}｜分數 ${h.score??""}`;
   $("#selChip").innerHTML=h.verdict?`<span class="vd vd-${h.verdict}" title="${esc(h.audit_note||"")}">${h.verdict}</span>`:"";
-  // 2026-12-08 波浪徽章（hero 常駐可見）：stage＋雙計數一致旗＋警戒
+  // 2026-12-08 自美股版移植：波浪徽章（hero 常駐可見）：stage＋雙計數一致旗＋警戒
   const sw=$("#selWave");
   if(sw){
     const dt0=h.detail||{};
@@ -650,8 +716,7 @@ function renderHero(h){
   if(d.vcp_check_count!=null)lv.push(["VCP 清單",d.vcp_check_count+"/5"]);
   if(h.momentum&&h.momentum.rank_pct!=null)lv.push(["動量",h.momentum.rank_pct]);
   $("#selLvls").innerHTML=lv.map(([k,v])=>`<span>${k} <b>${v}</b></span>`).join("");
-  // 2026-12-07 使用者#3：明細block不顯示；只留「觸發條件共振 X/Y」一行（pullback 共振池＝上升趨勢線/0.618/平台上沿/籌碼箱/前高 5 個有效層級；
-  //   chip_mid/chip_top 同箱體只計一次；無共振資料的掃描器改顯示裁決）
+  // 2026-12-07 使用者#3：只留「觸發條件共振 X/Y」一行（回調共振池＝上升趨勢線/0.618/平台上沿/籌碼箱/前高 5 個有效層級）
   const rl=$("#resLine");
   if(rl){
     let txt="",tip="";
@@ -676,7 +741,7 @@ async function drawForSymbol(sym){
   const nBars=+$("#windowSel").value;
   const start=Math.max(0,kl.dates.length-nBars);
   const dates=kl.dates.slice(start), o=kl.o.slice(start), h_=kl.h.slice(start),
-        l=kl.l.slice(start), c=kl.c.slice(start), v=kl.v.slice(start), ma=kl.ma200.slice(start);
+        l=kl.l.slice(start), c=kl.c.slice(start), v=kl.v.slice(start), ma=(kl.ma250||kl.ma200||[]).slice(start);
   const dateSet=new Set(dates);
   const volStats=boxVolumeStats(kl,hit);
   const opt={
@@ -700,6 +765,60 @@ async function drawForSymbol(sym){
   renderDetail(hit,volStats);
   renderLegend();
 }
+/* 2026-12-08 自美股版移植：波浪層 JS（zigzag＋五浪匹配＋1-5/A-B-C 編號；與 core/wave_lib.py 同口徑） */
+function zigzagJs(h,l,c,pct){
+  pct=pct||0.05;
+  const piv=[[0,h[0],"H"]];let dirn=1,ei=0,ep=h[0];
+  for(let i=1;i<h.length;i++){
+    if(dirn===1){
+      if(h[i]>ep){ei=i;ep=h[i];}
+      else if(c[i]<ep*(1-pct)){piv.push([ei,ep,"H"]);dirn=-1;ei=i;ep=l[i];}
+    }else{
+      if(l[i]<ep){ei=i;ep=l[i];}
+      else if(c[i]>ep*(1+pct)){piv.push([ei,ep,"L"]);dirn=1;ei=i;ep=h[i];}
+    }
+  }
+  piv.push([ei,ep,dirn===1?"H":"L"]);
+  return piv;
+}
+/* 浪級編號：從最新往前找第一組符合鐵律的五浪（L,H,L,H,L,H；波2不破波1起點、波4不疊波1、波3非最短），
+   標 1-5；impulse 之後若滿足 ABC（B 回撤 0.30–0.86×A、C≈A±25%）再標 A-B-C。
+   direction=short/做空 → 價格鏡像後比對（同後端）。回傳 {樞軸index: 標籤}。 */
+function matchImpulseJs(piv){
+  for(let end=piv.length;end>5;end--){
+    const w=piv.slice(end-6,end);
+    if(w.map(p=>p[2]).join(",")!=="L,H,L,H,L,H")continue;
+    const p0=w[0][1],p1=w[1][1],p2=w[2][1],p3=w[3][1],p4=w[4][1],p5=w[5][1];
+    const w1=p1-p0,w2=p1-p2,w3=p3-p2,w4=p3-p4,w5=p5-p4;
+    if(p2<=p0)continue;
+    if(p4<=p1)continue;
+    if(Math.min(w1,w2,w3,w4,w5)===w3)continue;
+    return {i1:w[1][0],i2:w[2][0],i3:w[3][0],i4:w[4][0],i5:w[5][0],p5:p5,after:w[5][0]};
+  }
+  return null;
+}
+function waveLabelsJs(h_,l,c,direction){
+  let H=h_,L=l,C=c;
+  const dir=String(direction||"").toLowerCase();
+  if(dir==="short"||direction==="做空"){H=h_.map(x=>-x);L=l.map(x=>-x);C=c.map(x=>-x);}
+  const piv=zigzagJs(H,L,C,0.05);
+  const out={};
+  const imp=matchImpulseJs(piv);
+  if(!imp)return out;
+  out[imp.i1]="1";out[imp.i2]="2";out[imp.i3]="3";out[imp.i4]="4";out[imp.i5]="5";
+  const seq=piv.filter(p=>p[0]>imp.after);
+  if(seq.length>=3){
+    const a1=seq[0][1],bHi=seq[1][1],cLo=seq[2][1];
+    if(imp.p5-a1>0){
+      const retr=(imp.p5-bHi)/(imp.p5-a1);
+      if(retr>=0.30&&retr<=0.86&&Math.abs(cLo-a1)/a1<=0.25){
+        out[seq[0][0]]="A";out[seq[1][0]]="B";out[seq[2][0]]="C";
+      }
+    }
+  }
+  return out;
+}
+
 function buildSeries(kl,ctx){
   const {start,dates,o,h_,l,c,v,ma,dateSet,hit,volStats}=ctx;
   const candle={name:"K",type:"candlestick",data:zip4(o,h_,l,c),itemStyle:{
@@ -708,7 +827,7 @@ function buildSeries(kl,ctx){
     data:v.map((x,i)=>({value:x,itemStyle:{color:c[i]>=o[i]?"#F5A623":"#8A9099",opacity:.7}}))};  // 量柱隨陰陽燭同色系
   const series=[candle,vol];
   if($("#showMA").checked&&ma.some(x=>x!=null)){
-    series.push({name:"MA200",type:"line",data:ma,showSymbol:false,lineStyle:{color:"#c9a227",width:1.2},emphasis:{disabled:true}});
+    series.push({name:"MA250",type:"line",data:ma,showSymbol:false,lineStyle:{color:"#c9a227",width:1.2},emphasis:{disabled:true}});
   }
   if($("#showVolMA").checked){
     const vma=windowMA(kl.v,20).slice(start);
@@ -749,9 +868,7 @@ function buildSeries(kl,ctx){
         {xAxis:x2}]);
     });
   }
-  // 2026-12-08 波浪樞軸層：zigzag(5%) 樞軸 → H/L 三角標記；
-  // 標籤從「價格」改成「浪級數」1-5／A-B-C（使用者要求好辨識哪個是哪個浪）。
-  // 只有最近一組完整五浪結構（＋符合條件的 ABC）會編號，其餘樞軸只留三角不標字。
+  // 2026-12-08 自美股版移植：波浪樞軸層（zigzag 5% 三角標記；標籤＝浪級數 1-5／A-B-C）
   if(L["wave"]){
     const wpiv=zigzagJs(h_,l,c,0.05);
     const wlab=waveLabelsJs(h_,l,c,hit&&hit.direction);
@@ -770,59 +887,6 @@ function buildSeries(kl,ctx){
     waveSeries("wave-L",wL,180,"#2e9e6b");
   }
   return series;
-}
-function zigzagJs(h,l,c,pct){
-  pct=pct||0.05;
-  const piv=[[0,h[0],"H"]];let dirn=1,ei=0,ep=h[0];
-  for(let i=1;i<h.length;i++){
-    if(dirn===1){
-      if(h[i]>ep){ei=i;ep=h[i];}
-      else if(c[i]<ep*(1-pct)){piv.push([ei,ep,"H"]);dirn=-1;ei=i;ep=l[i];}
-    }else{
-      if(l[i]<ep){ei=i;ep=l[i];}
-      else if(c[i]>ep*(1+pct)){piv.push([ei,ep,"L"]);dirn=1;ei=i;ep=h[i];}
-    }
-  }
-  piv.push([ei,ep,dirn===1?"H":"L"]);
-  return piv;
-}
-/* 2026-12-08 浪級編號（與 core/wave_lib.py 同口徑）：
-   從最新往前找第一組符合鐵律的五浪（L,H,L,H,L,H；波2不破波1起點、波4不疊波1、波3非最短），
-   標 1-5；impulse 之後若滿足 ABC（B 回撤 0.30–0.86×A、C≈A±25%）再標 A-B-C。
-   direction=short/做空 → 價格鏡像後比對（同後端）。回傳 {樞軸index: 標籤}。 */
-function matchImpulseJs(piv){
-  for(let end=piv.length;end>5;end--){
-    const w=piv.slice(end-6,end);
-    if(w.map(p=>p[2]).join(",")!=="L,H,L,H,L,H")continue;
-    const p0=w[0][1],p1=w[1][1],p2=w[2][1],p3=w[3][1],p4=w[4][1],p5=w[5][1];
-    const w1=p1-p0,w2=p1-p2,w3=p3-p2,w4=p3-p4,w5=p5-p4;
-    if(p2<=p0)continue;            // 波2不破波1起點
-    if(p4<=p1)continue;            // 波4不疊波1
-    if(Math.min(w1,w2,w3,w4,w5)===w3)continue;  // 波3非最短
-    return {i1:w[1][0],i2:w[2][0],i3:w[3][0],i4:w[4][0],i5:w[5][0],p5:p5,after:w[5][0]};
-  }
-  return null;
-}
-function waveLabelsJs(h_,l,c,direction){
-  let H=h_,L=l,C=c;
-  const dir=String(direction||"").toLowerCase();
-  if(dir==="short"||direction==="做空"){H=h_.map(x=>-x);L=l.map(x=>-x);C=c.map(x=>-x);}
-  const piv=zigzagJs(H,L,C,0.05);
-  const out={};
-  const imp=matchImpulseJs(piv);
-  if(!imp)return out;
-  out[imp.i1]="1";out[imp.i2]="2";out[imp.i3]="3";out[imp.i4]="4";out[imp.i5]="5";
-  const seq=piv.filter(p=>p[0]>imp.after);
-  if(seq.length>=3){
-    const a1=seq[0][1],bHi=seq[1][1],cLo=seq[2][1];
-    if(imp.p5-a1>0){
-      const retr=(imp.p5-bHi)/(imp.p5-a1);
-      if(retr>=0.30&&retr<=0.86&&Math.abs(cLo-a1)/a1<=0.25){
-        out[seq[0][0]]="A";out[seq[1][0]]="B";out[seq[2][0]]="C";
-      }
-    }
-  }
-  return out;
 }
 function windowMA(arr,n){
   const out=new Array(arr.length).fill(null);let s=0;
@@ -972,17 +1036,27 @@ function renderDetail(h,volStats){
   const kv=[];
   kv.push(["形態",`${SC_LABEL[h.scanner]}｜${h.pattern}`]);
   kv.push(["方向",h.direction]);
+  if(h.direction==="做空"){
+    kv.push(["HKEX 可賣空", h.short_eligible===true?"是（可建空倉）"
+            :h.short_eligible===false?"否（僅形態信號，借不到券）":"名單查無（新股／ETP／已除牌）"]);
+  }
+  if(h.board_lot)kv.push(["每手股數",h.board_lot+" 股"]);
   kv.push(["分數",h.score]);
-  if(h.band)kv.push(["分帶",h.band==="50m_plus"?"≥50M/日":"20–50M/日"]);
-  if(l.fib618!=null)kv.push(["0.618",l.fib618]);
-  if(l.stop!=null)kv.push(["止損參考",l.stop]);
-  if(Array.isArray(l.targets))l.targets.forEach((t,i)=>kv.push(["目標"+(i+1),t.price+(t.label?" ("+t.label+")":"")]));
-  if(l.zone_low!=null&&l.zone_high!=null)kv.push(["形態區間",l.zone_low+" – "+l.zone_high]);
-  if(l.chip_mid!=null)kv.push(["籌碼中軸",l.chip_mid]);
-  if(l.pivot!=null)kv.push(["樞紐點",l.pivot+(det.distance_to_pivot_pct!=null?`（距 ${det.distance_to_pivot_pct>0?"+":""}${det.distance_to_pivot_pct}%）`:"")]);
+    if(h.name_en)kv.push(["英文名",h.name_en]);
+if(h.band)kv.push(["分帶",h.band==="50m_plus"?"≥5000萬港元/日":h.band==="20m_to_50m"?"2000–5000萬港元/日":h.band==="below_20m"?"<2000萬港元/日":h.band]);
+  if(l.fib618!=null)kv.push(["0.618",fmtPx(l.fib618)]);
+  if(l.stop!=null)kv.push(["止損參考",fmtPx(l.stop)]);
+  if(Array.isArray(l.targets))l.targets.forEach((t,i)=>kv.push(["目標"+(i+1),fmtPx(t.price)+(t.label?" ("+t.label+")":"")]));
+  if(l.zone_low!=null&&l.zone_high!=null)kv.push(["形態區間",fmtPx(l.zone_low)+" – "+fmtPx(l.zone_high)]);
+  if(l.chip_mid!=null)kv.push(["籌碼中軸",fmtPx(l.chip_mid)]);
+  if(l.pivot!=null)kv.push(["樞紐點",fmtPx(l.pivot)+(det.distance_to_pivot_pct!=null?`（距 ${det.distance_to_pivot_pct>0?"+":""}${det.distance_to_pivot_pct}%）`:"")]);
   if(Array.isArray(det.contractions))kv.push(["收縮序列",det.contractions.join("% → ")+"%"]);
   if(det.contraction_count!=null)kv.push(["收縮次數",det.contraction_count]);
-  // 2026-12-07 playbook 層（裁決／交易品質閘／Stage-2／VCP 清單／AVWAP／部位）
+  if(det.cup_depth_pct!=null)kv.push(["杯深",det.cup_depth_pct+"%"]);
+  if(det.handle_depth_pct!=null)kv.push(["柄深",det.handle_depth_pct+"%"]);
+  if(det.intraday_30m_status)kv.push(["30m確認",det.intraday_30m_status+(det.intraday_30m_signal_time?" @ "+det.intraday_30m_signal_time:"")]);
+  if(det.risk_flags)kv.push(["風險旗標",det.risk_flags]);
+  // 2026-12-08 自美股版移植：playbook 層明細（裁決＋交易品質閘＋Stage-2 n/8＋AVWAP＋部位 shares）
   if(h.verdict){
     kv.push(["裁決",h.verdict+(h.audit_note?`｜${h.audit_note}`:"")]);
     if(det.stop_width_pct!=null)kv.push(["停損寬度",det.stop_width_pct+"%（結構停損＝末次收縮低點）"]);
@@ -995,20 +1069,16 @@ function renderDetail(h,volStats){
     if(det.base_high_avwap!=null)kv.push(["Base-High AVWAP",`${det.base_high_avwap}（${det.above_base_high_avwap?"站上":"未站上"}）`]);
     if(det.position_shares!=null)kv.push(["部位 shares",`${det.position_shares}（equity×risk% ÷ (價×停損%)）`]);
   }
-  if(det.cup_depth_pct!=null)kv.push(["杯深",det.cup_depth_pct+"%"]);
-  if(det.handle_depth_pct!=null)kv.push(["柄深",det.handle_depth_pct+"%"]);
-  if(det.intraday_30m_status)kv.push(["30m確認",det.intraday_30m_status+(det.intraday_30m_signal_time?" @ "+det.intraday_30m_signal_time:"")]);
-  if(det.risk_flags)kv.push(["風險旗標",det.risk_flags]);
   if(det.wave_stage)kv.push(["波浪",`5%：${waveCN(det.wave_stage5||det.wave_stage)}／10%：${waveCN(det.wave_stage10||det.wave_stage)}${det.wave_agreed?"（一致）":"（不一致）"}${det.wave_alert?`｜${det.wave_alert}`:""}`]);
   if(h.momentum){
     const m=h.momentum;
     kv.push(["動量排名",`${m.rank_pct??""}${m.momentum_category?"（"+m.momentum_category+"）":""}`]);
     if(m.r20!=null)kv.push(["20R/60R/120R",`${m.r20} / ${m.r60} / ${m.r120}`]);
-    if(m.rel120!=null)kv.push(["對 SPY 120 日超額",m.rel120+"%"]);
+    if(m.rel120!=null)kv.push(["對 2800 120 日超額",m.rel120+"%"]);
   }
   if(det.wave_no!=null)kv.push(["波段序（上限 "+(det.wave_max??"")+"）",`${det.wave_no}｜波段高 ${(det.wave_high??"")} @ ${det.wave_high_date??""}`]);
   if(det.retrace_ratio!=null)kv.push(["回調回撤比",`${det.retrace_ratio}（帶 ${(det.fib_band||[]).join("-")}）｜深度 ${det.pullback_depth_pct??""}%｜縮量 ${det.vol_ratio??""}×`]);
-  if(l.trigger!=null&&h.scanner==="momentum")kv.push(["觸發/止損/目標",`${l.trigger} / ${l.stop} / ${l.target}（風報 ${det.risk_reward??""}）`]);
+  if(l.trigger!=null&&h.scanner==="momentum")kv.push(["觸發/止損/目標",`${fmtPx(l.trigger)} / ${fmtPx(l.stop)} / ${fmtPx(l.target)}（風報 ${det.risk_reward??""}）`]);
   const vcpLabel = det.feature_label;
   const vs=(volStats||[]);
   const volTbl=vs.length?`<div class="sub2"><b>箱體／整理段量能</b>
