@@ -749,17 +749,21 @@ function buildSeries(kl,ctx){
         {xAxis:x2}]);
     });
   }
-  // 2026-12-08 波浪樞軸層（使用者反饋圖上看不到波浪層）：zigzag(5%) 樞軸 → H/L 三角標記
+  // 2026-12-08 波浪樞軸層：zigzag(5%) 樞軸 → H/L 三角標記；
+  // 標籤從「價格」改成「浪級數」1-5／A-B-C（使用者要求好辨識哪個是哪個浪）。
+  // 只有最近一組完整五浪結構（＋符合條件的 ABC）會編號，其餘樞軸只留三角不標字。
   if(L["wave"]){
     const wpiv=zigzagJs(h_,l,c,0.05);
-    const wH=wpiv.filter(p=>p[2]==="H").map(p=>[dates[p[0]],p[1]]);
-    const wL=wpiv.filter(p=>p[2]==="L").map(p=>[dates[p[0]],p[1]]);
+    const wlab=waveLabelsJs(h_,l,c,hit&&hit.direction);
+    const mkPt=p=>({value:[dates[p[0]],p[1]],wl:wlab[p[0]]||""});
+    const wH=wpiv.filter(p=>p[2]==="H").map(mkPt);
+    const wL=wpiv.filter(p=>p[2]==="L").map(mkPt);
     const waveSeries=(name,data,rot,col)=>{
       if(!data.length)return;
       series.push({name,type:"scatter",symbol:"triangle",symbolRotate:rot,symbolSize:8,silent:true,
         itemStyle:{color:col,opacity:.9},data,
         label:$("#showLabels").checked?{show:true,position:rot?"bottom":"top",
-              formatter:p=>Number(p.value[1]).toFixed(1),color:col,fontSize:9}:{show:false},
+              formatter:p=>p.data.wl||"",color:col,fontSize:11,fontWeight:"bold"}:{show:false},
         labelLayout:{hideOverlap:true},emphasis:{disabled:true}});
     };
     waveSeries("wave-H",wH,0,"#e05252");
@@ -781,6 +785,44 @@ function zigzagJs(h,l,c,pct){
   }
   piv.push([ei,ep,dirn===1?"H":"L"]);
   return piv;
+}
+/* 2026-12-08 浪級編號（與 core/wave_lib.py 同口徑）：
+   從最新往前找第一組符合鐵律的五浪（L,H,L,H,L,H；波2不破波1起點、波4不疊波1、波3非最短），
+   標 1-5；impulse 之後若滿足 ABC（B 回撤 0.30–0.86×A、C≈A±25%）再標 A-B-C。
+   direction=short/做空 → 價格鏡像後比對（同後端）。回傳 {樞軸index: 標籤}。 */
+function matchImpulseJs(piv){
+  for(let end=piv.length;end>5;end--){
+    const w=piv.slice(end-6,end);
+    if(w.map(p=>p[2]).join(",")!=="L,H,L,H,L,H")continue;
+    const p0=w[0][1],p1=w[1][1],p2=w[2][1],p3=w[3][1],p4=w[4][1],p5=w[5][1];
+    const w1=p1-p0,w2=p1-p2,w3=p3-p2,w4=p3-p4,w5=p5-p4;
+    if(p2<=p0)continue;            // 波2不破波1起點
+    if(p4<=p1)continue;            // 波4不疊波1
+    if(Math.min(w1,w2,w3,w4,w5)===w3)continue;  // 波3非最短
+    return {i1:w[1][0],i2:w[2][0],i3:w[3][0],i4:w[4][0],i5:w[5][0],p5:p5,after:w[5][0]};
+  }
+  return null;
+}
+function waveLabelsJs(h_,l,c,direction){
+  let H=h_,L=l,C=c;
+  const dir=String(direction||"").toLowerCase();
+  if(dir==="short"||direction==="做空"){H=h_.map(x=>-x);L=l.map(x=>-x);C=c.map(x=>-x);}
+  const piv=zigzagJs(H,L,C,0.05);
+  const out={};
+  const imp=matchImpulseJs(piv);
+  if(!imp)return out;
+  out[imp.i1]="1";out[imp.i2]="2";out[imp.i3]="3";out[imp.i4]="4";out[imp.i5]="5";
+  const seq=piv.filter(p=>p[0]>imp.after);
+  if(seq.length>=3){
+    const a1=seq[0][1],bHi=seq[1][1],cLo=seq[2][1];
+    if(imp.p5-a1>0){
+      const retr=(imp.p5-bHi)/(imp.p5-a1);
+      if(retr>=0.30&&retr<=0.86&&Math.abs(cLo-a1)/a1<=0.25){
+        out[seq[0][0]]="A";out[seq[1][0]]="B";out[seq[2][0]]="C";
+      }
+    }
+  }
+  return out;
 }
 function windowMA(arr,n){
   const out=new Array(arr.length).fill(null);let s=0;
