@@ -39,8 +39,10 @@ OUT_DIR = HERE / "output"
 try:
     sys.path.insert(0, str(HERE.parent / "scripts"))
     from hk_kline import fetch_all as _hk_fetch_all
+    from hk_kline import fetch_etf_rows as _hk_fetch_etf_rows
 except Exception:  # noqa: BLE001
     _hk_fetch_all = None
+    _hk_fetch_etf_rows = None
 
 BROWSER_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
               "(KHTML, like Gecko) Chrome/126.0 Safari/537.36")
@@ -653,6 +655,30 @@ def etf_sector_rows(etf_holdings, history_map, bench_day, bench_5, bench_20):
     return rows
 
 
+def merge_main_rows(etf_rows, core_rows, theme_rows):
+    """合併主表：先 ETF 板塊（去重），再用冇被 ETF 覆蓋的股票籃子補全。
+
+    去重口徑：籃子板塊名同 ETF 板塊名相同＝視為已覆蓋（科技/消費/汽車/創新藥等）；
+    概念級重疊（醫藥≈醫療健康、平台互聯網≈互聯網）唔自動合併，避免誤刪。
+    每行帶 chart 描述：ETF 行用 etf_candles 陰陽燭，籃子行用 basket 折線。
+    """
+    main = []
+    seen = set()
+    for r in etf_rows:
+        seen.add(r["sector"])
+        # 主表顯示用板塊名（唔帶 ETF· 前綴），chart 描述先標明係 ETF 陰陽燭
+        main.append({**r, "name": r["sector"], "kind": "etf",
+                     "chart": {"type": "etf", "code": r["etf_code"]}})
+    for group in (core_rows, theme_rows):
+        for r in group:
+            if r["name"] in seen:
+                continue
+            seen.add(r["name"])
+            main.append({**r, "kind": "basket", "etf_code": "", "etf_name": "",
+                         "chart": {"type": "basket", "key": r["name"]}})
+    return main
+
+
 def southbound_sanity_note(south_rows_raw):
     """北水數據 sanity check：筆數過少或單日淨買額偏離常態（>500億）時回傳提示。"""
     if not south_rows_raw:
@@ -831,12 +857,39 @@ def main():
     etf_rows = []
     if etf_holdings_raw:
         etf_rows = etf_sector_rows(etf_holdings_raw, history_map, bench_day, bench_5, bench_20)
-        etf_defs = [{"name": r["name"], "symbols": r["symbols"]} for r in etf_rows]
+        log(f"ETF 板塊 basket：{len(etf_rows)} 個板塊")
+        # basket 折線留做降級：ETF 陰陽燭抓唔到時（例如本地連唔到源）點擊退回 basket 圖
+        etf_defs = [{"name": "ETF·" + r["sector"], "symbols": r["symbols"]} for r in etf_rows]
         for key, cd_val in (build_basket_candles(etf_defs, history_map,
                                                  history_map.get(BENCHMARK)) or {}).items():
             cd_val["name"] = key
             candles[key] = cd_val
-        log(f"ETF 板塊 basket：{len(etf_rows)} 個板塊")
+
+    # ── 合併主表：ETF 板塊先行＋股票籃子補全缺口 ──
+    main_rows = merge_main_rows(etf_rows, core_rows, theme_rows)
+
+    # ── ETF 自身陰陽燭（A股 ETF 代碼；東方財富→Yahoo .SS/.SZ）──
+    etf_candles = {}
+    if etf_rows and not args.no_candles and _hk_fetch_etf_rows:
+        for r in etf_rows:
+            code = r["etf_code"]
+            rows, src = _hk_fetch_etf_rows(code, use_cache=use_cache)
+            if len(rows) < 30:
+                continue
+            tail = rows[-CANDLE_BARS:]
+            sma = sma_series([x["close"] for x in rows])[-CANDLE_BARS:]
+            etf_candles[code] = {
+                "name": r.get("etf_name") or code,
+                "dates": [x["date"][5:] for x in tail],
+                "ohlc": [[x["open"], x["close"], x["low"], x["high"]] for x in tail],
+                "vols": [x["volume"] for x in tail],
+                "SMA250": [None if v is None else round(v, 2) for v in sma],
+            }
+        log(f"ETF 陰陽燭：{len(etf_candles)}/{len(etf_rows)} 檔")
+
+    # ── 2800 對比線（正規化基准，供勾選疊加）──
+    bench = [{"date": r["date"], "close": round(r["close"], 2)}
+             for r in history_map.get(BENCHMARK, [])][-CANDLE_BARS:]
 
     # ── 北水 sanity check ──
     south_note = southbound_sanity_note(south_rows_raw)
@@ -895,7 +948,9 @@ def main():
         "candles": candles,
         "stock_candles": stock_candles,
         "momentum": momentum,
-        "etf_rows": etf_rows,
+        "main_rows": main_rows,
+        "etf_candles": etf_candles,
+        "bench": bench,
         "weekly": weekly_rows,
         "weekly_text": weekly_text,
         "weekly_mode": weekly_mode,

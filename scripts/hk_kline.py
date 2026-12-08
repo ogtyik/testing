@@ -160,6 +160,84 @@ def fetch_eastmoney(symbol):
     return rows
 
 
+def _etf_secid(code):
+    """A股 ETF 代碼 → 東方財富 secid（5 開頭＝滬市 market 1，其餘＝深市 market 0）。"""
+    digits = "".join(ch for ch in str(code) if ch.isdigit())
+    return ("1." if digits.startswith("5") else "0.") + digits
+
+
+def _etf_yahoo_symbol(code):
+    digits = "".join(ch for ch in str(code) if ch.isdigit())
+    return f"{digits}.{'SS' if digits.startswith('5') else 'SZ'}"
+
+
+def fetch_etf_kline(code):
+    """A股上市 ETF 日K（東方財富主源 → Yahoo .SS/.SZ 備源），fqt=1 前復權。"""
+    digits = "".join(ch for ch in str(code) if ch.isdigit())
+    try:
+        url = ("https://push2his.eastmoney.com/api/qt/stock/kline/get?"
+               + urllib.parse.urlencode({
+                   "secid": _etf_secid(digits),
+                   "fields1": "f1,f2,f3,f4,f5,f6",
+                   "fields2": "f51,f52,f53,f54,f55,f56,f57",
+                   "klt": "101", "fqt": "1",
+                   "beg": (dt.date.today() - dt.timedelta(days=RANGE_DAYS)).strftime("%Y%m%d"),
+                   "end": "20500101",
+               }))
+        raw = _http_get(url, {"User-Agent": BROWSER_UA,
+                              "Referer": "https://quote.eastmoney.com/"},
+                        timeout=15, max_retries=3, backoff=2.0,
+                        label=f"eastmoney-etf:{code}")
+        payload = json.loads(raw.decode("utf-8"))
+        klines = (payload or {}).get("data", {}).get("klines") or []
+        rows = []
+        for line in klines:
+            parts = str(line).split(",")
+            if len(parts) < 6:
+                continue
+            try:
+                rows.append({"date": parts[0], "open": float(parts[1]), "close": float(parts[2]),
+                             "high": float(parts[3]), "low": float(parts[4]),
+                             "volume": int(float(parts[5]))})
+            except (ValueError, IndexError):
+                continue
+        if rows:
+            rows.sort(key=lambda r: r["date"])
+            return rows, "eastmoney-etf"
+    except (SourceMiss, TransientMiss):
+        pass
+    except Exception as e:  # noqa: BLE001
+        log(f"eastmoney-etf:{code} 未預期錯誤 {e}", "WARN")
+    # 備源：Yahoo .SS/.SZ
+    ysym = _etf_yahoo_symbol(digits)
+    rows = fetch_yahoo(ysym)
+    return rows, "yahoo-etf"
+
+
+def fetch_etf_rows(code, use_cache=True, cache_ttl_days=0):
+    """帶快取嘅 ETF 日K抓取（快取檔 ETF{code}.json，同港股 K 線同目錄同格式）。"""
+    cache_file = CACHE_DIR / f"ETF{code}.json"
+    if use_cache and cache_file.exists():
+        try:
+            blob = json.loads(cache_file.read_text(encoding="utf-8"))
+            age = (dt.date.today() - dt.date.fromisoformat(blob["fetched_on"])).days
+            if age <= cache_ttl_days and blob.get("rows"):
+                return blob["rows"], "cache"
+        except (ValueError, KeyError, TypeError):
+            pass
+    try:
+        rows, src = fetch_etf_kline(code)
+    except Exception as e:  # noqa: BLE001
+        log(f"ETF K線抓取失敗 {code}：{e}", "WARN")
+        return [], "none"
+    if rows:
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        cache_file.write_text(json.dumps({"fetched_on": dt.date.today().isoformat(),
+                                          "source": src, "rows": rows},
+                                         ensure_ascii=False), encoding="utf-8")
+    return rows, src
+
+
 def fetch_yfinance(symbol):
     """yfinance 主源（與掃描器同源）。auto_adjust=True＝前復權。"""
     try:
