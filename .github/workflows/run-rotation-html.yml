@@ -98,7 +98,8 @@ jobs:
         run: |
           FLAGS=""
           if [ "${{ inputs.no_candles }}" = "yes" ]; then FLAGS="--no-candles"; fi
-          # 經 env 傳值，唔直接 ${{ }} 插值入 shell（減少 injection surface）
+          # 經 env 傳值，唔直接將 expression 插值入 shell（減少 injection surface）
+          # 注意：run 腳注释釋入面都唔好寫空的大括號expression，Actions 會連註釋一併解析而報錯
           if [ -n "$MOM_JSON" ] && [ -f "$MOM_JSON" ]; then
             FLAGS="$FLAGS --momentum $MOM_JSON"
             if [ -f data/universe/etf_sector_map.json ]; then
