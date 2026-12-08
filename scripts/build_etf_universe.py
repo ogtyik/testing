@@ -1,19 +1,17 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""
-ETF 持倉股票池生成器（月更）
+"""ETF 股票池構建器（月更）。
 
-攞每檔主題 ETF 嘅前 N 大持倉（預設 10），去重後做動量掃描股票池：
-  - data/universe/momentum_universe.csv  → 掃描器 --universe-file（掃描池）
-  - data/universe/etf_sector_map.json    → build_report --sector-map（股票表板塊標籤＋篩選）
+讀 config/etf_universe.json：
+- A股上市的港股通 ETF：由東方財富 fundf10 自動抓最新一期前 N 大持股（季報披露）
+- 港股本地 ETF：用 static_holdings 手動填（留空＝跳過）
 
-數據源：stockanalysis.com 嘅 ETF holdings 頁面（HTML 表格解析，實測可用）。
-非美股掛牌（例如 TYO:6861、SWX:ABBN 呢類帶交易所前綴嘅）會篩走。
+各 ETF 持股去重後輸出：
+- data/universe/momentum_universe.csv   symbol,name,sector（掃描池）
+- data/universe/etf_sector_map.json     symbol → {sector, sectors, etfs, weight}（報告篩選用）
 
-降級處理：
-  - 單一 ETF 失敗 → 跳過並記錄，其余照常
-  - 全部失敗 → 保留舊檔案，退出碼 1（CI 會降級用committed池／共享池）
-  - --if-stale-days N：现有池檔案嘅 generated_on 喺 N 日內就跳過重建（CI 月更判斷用）
+用法：
+  python scripts/build_etf_universe.py --if-stale-days 25   # 池檔案舊過 25 日先重建（CI 用）
+  python scripts/build_etf_universe.py --force              # 強制重建
 """
 from __future__ import annotations
 
@@ -28,132 +26,182 @@ import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent
-CONFIG_PATH = ROOT / "config" / "etf_universe.yaml"
-OUT_DIR = ROOT / "data" / "universe"
-
+REPO = HERE.parent
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-      "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
-US_SYMBOL_RE = re.compile(r"^[A-Z][A-Z\-\.]{0,9}$")
+      "(KHTML, like Gecko) Chrome/126.0 Safari/537.36")
+FUND_URL = ("https://fundf10.eastmoney.com/FundArchivesDatas.aspx"
+            "?type=jjcc&code={code}&topline=10&year=&month=&rt={rt}")
 
 
-def load_etf_config():
-    import yaml
-    with CONFIG_PATH.open(encoding="utf-8") as f:
-        cfg = yaml.safe_load(f) or {}
-    return cfg.get("etfs") or [], (cfg.get("settings") or {})
+def log(msg):
+    print(f"[universe] {msg}", file=sys.stderr)
 
 
-def fetch_html(url: str, timeout: int = 25) -> str:
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "text/html"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read().decode("utf-8", errors="replace")
+def normalize_symbol(code: str) -> str:
+    digits = re.sub(r"\D", "", str(code))
+    if len(digits) != 5:
+        # 港股通 ETF 持股應係 5 位港股代碼；6 位（A股）等唔合法代碼唔收
+        raise ValueError(f"唔合法港股代碼（須 5 位數字）：{code}")
+    return digits + ".HK"
 
 
-def parse_holdings(html: str, top_n: int):
-    """解析 holdings 表格 → [(symbol, name, weight)]，只留美股掛牌，取前 top_n。"""
-    tbl = re.search(r"<table.*?</table>", html, re.S)
-    if not tbl:
-        return []
+def map_age_days(map_path: Path):
+    """用 etf_sector_map.json 入面嘅 built_at 計年齡（日）。
+
+    唔可用 file mtime：CI 嘅 actions/checkout 會將所有檔案 mtime 重置為 checkout
+    嗰一刻，age 永遠≈0，--if-stale-days 會永遠跳過重建。built_at 先係可信來源。
+    讀唔到 built_at 回傳 None（視為陳舊）。
+    """
+    try:
+        data = json.loads(map_path.read_text(encoding="utf-8"))
+        built = dt.datetime.fromisoformat(str(data.get("built_at", "")).replace("Z", "+00:00"))
+        return (dt.datetime.now(dt.timezone.utc) - built).days
+    except (ValueError, OSError, TypeError):
+        return None
+
+
+def fetch_holdings_fundf10(code: str, top: int):
+    """東方財富 fundf10 持股明細。回傳 [(symbol, name, weight_pct)]，最多 top 筆。
+
+    只解析第一個 boxitem（最新一期季報）的主持股表；
+    佔淨值比例欄必須是合法百分數（隔開另一張「持倉市值明細」表的雜行）。
+    """
+    url = FUND_URL.format(code=code, rt=int(time.time() * 1000))
+    req = urllib.request.Request(url, headers={
+        "User-Agent": UA,
+        "Referer": f"https://fundf10.eastmoney.com/ccmx_{code}.html",
+    })
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        raw = resp.read().decode("utf-8", errors="replace")
+    # 取第一個 boxitem 區塊（最新一期）
+    blocks = raw.split("<div class='boxitem")
+    if len(blocks) < 2:
+        raise RuntimeError(f"{code} fundf10 無持股區塊")
+    block = blocks[1]
+    tables = block.split("<table")
+    if len(tables) < 2:
+        raise RuntimeError(f"{code} fundf10 無持股表")
+    table = "<table" + tables[1]
     out = []
-    for row in re.findall(r"<tr[^>]*>(.*?)</tr>", tbl.group(0), re.S):
-        cells = [re.sub(r"<[^>]+>", "", c).strip()
-                 for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", row, re.S)]
-        if len(cells) < 4:
+    seen = set()
+    date_m = re.search(r"截止至：<font class='px12'>([\d-]+)</font>", block)
+    as_of = date_m.group(1) if date_m else ""
+    for row_m in re.finditer(r"<tr>(.*?)</tr>", table, re.S):
+        row = row_m.group(1)
+        tds = [re.sub(r"<[^>]+>", "", td).strip()
+               for td in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)]
+        if len(tds) < 7:
             continue
-        no, symbol, name, weight_s = cells[0], cells[1], cells[2], cells[3]
-        if not no.isdigit():          # 跳過表頭
+        code_m = re.fullmatch(r"(\d{5})", tds[1])
+        if not code_m:
             continue
-        symbol = symbol.strip().upper()
-        if ":" in symbol or not US_SYMBOL_RE.match(symbol):
-            continue                  # 非美股掛牌（TYO:6861 等）
-        wm = re.search(r"([\d.]+)", weight_s)
-        weight = float(wm.group(1)) if wm else 0.0
-        out.append((symbol, name, weight))
-        if len(out) >= top_n:
+        weight_m = re.fullmatch(r"(\d+(?:\.\d+)?)%", tds[6])
+        if not weight_m:
+            continue
+        sym = normalize_symbol(tds[1])
+        if sym in seen:
+            continue
+        seen.add(sym)
+        out.append((sym, tds[2], float(weight_m.group(1))))
+        if len(out) >= top:
             break
-    return out
+    if not out:
+        raise RuntimeError(f"{code} fundf10 解析後 0 筆持股")
+    return out, as_of
 
 
 def main():
-    ap = argparse.ArgumentParser(description="ETF 持倉股票池生成器")
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", default=str(REPO / "config" / "etf_universe.json"))
+    ap.add_argument("--outdir", default=str(REPO / "data" / "universe"))
     ap.add_argument("--if-stale-days", type=int, default=0,
-                    help="现有池檔案喺呢只天數內就跳過重建（0= always rebuild）")
-    ap.add_argument("--top-n", type=int, default=0, help="覆蓋每檔 ETF 嘅前 N 大持倉")
+                    help="輸出檔案舊於此天數才重建（0＝always）")
+    ap.add_argument("--force", action="store_true")
+    ap.add_argument("--top", type=int, default=0, help="覆蓋 config 的 top_holdings")
     args = ap.parse_args()
 
-    etfs, settings = load_etf_config()
-    top_n = args.top_n or int(settings.get("top_n", 10))
-    csv_path = OUT_DIR / "momentum_universe.csv"
-    map_path = OUT_DIR / "etf_sector_map.json"
+    outdir = Path(args.outdir)
+    csv_path = outdir / "momentum_universe.csv"
+    map_path = outdir / "etf_sector_map.json"
+    if not args.force and args.if_stale_days > 0:
+        # 兩檔都要新先跳過；任何一檔缺失/陳舊就重建。
+        # 年齡用 map 入面嘅 built_at 計（唔用 mtime：CI checkout 會重置 mtime）
+        age = map_age_days(map_path)
+        if csv_path.exists() and age is not None and age <= args.if_stale_days:
+            log(f"股票池 built_at 僅 {age} 日，跳過重建")
+            return 0
+        if not csv_path.exists() or age is None:
+            log("股票池檔案缺失或 built_at 不可讀，重建")
 
-    # 月更判斷：池檔案未过期就跳過
-    if args.if_stale_days > 0 and csv_path.exists() and map_path.exists():
-        try:
-            blob = json.loads(map_path.read_text(encoding="utf-8"))
-            gen = dt.date.fromisoformat(blob.get("generated_on", "1970-01-01"))
-            age = (dt.date.today() - gen).days
-            if age <= args.if_stale_days:
-                print(f"[INFO] 池檔案只係 {age} 日前生成（≤{args.if_stale_days}），跳過重建")
-                return 0
-        except (ValueError, OSError, TypeError):
-            pass
+    cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    top = args.top or int(cfg.get("top_holdings", 10))
 
-    holdings = {}   # symbol -> {name, sector, etf, weight}
-    ok_etfs, fail_etfs = [], []
-    for item in etfs:
-        sym = str(item.get("symbol", "")).upper()
-        name = item.get("name", "")
-        if not sym:
-            continue
-        url = f"https://stockanalysis.com/etf/{sym}/holdings/"
-        try:
-            rows = parse_holdings(fetch_html(url), top_n)
-        except Exception as e:  # noqa: BLE001
-            print(f"[WARN] {sym}（{name}）持倉抓取失敗：{e}", file=sys.stderr)
-            fail_etfs.append(sym)
-            continue
-        if not rows:
-            print(f"[WARN] {sym}（{name}）解析到 0 個美股持倉", file=sys.stderr)
-            fail_etfs.append(sym)
-            continue
-        ok_etfs.append(sym)
-        for symbol, hname, weight in rows:
-            prev = holdings.get(symbol)
-            # 同一股票喺多檔 ETF：留權重最高嗰個（板塊歸屬最有代表性）
-            if prev is None or weight > prev["weight"]:
-                holdings[symbol] = {"name": hname, "sector": name,
-                                    "etf": sym, "weight": weight}
-        time.sleep(0.4)
+    pool = {}          # symbol -> {name, sector, sectors, etfs, weight}
+    etf_stats = []
+    for etf in cfg.get("etfs", []):
+        sector = etf.get("sector", "")
+        code = str(etf.get("code", ""))
+        name = etf.get("name", "")
+        market = (etf.get("market") or "SH").upper()
+        holdings = None
+        as_of = ""
+        if market == "HK":
+            static = etf.get("static_holdings") or []
+            if static:
+                try:
+                    holdings = [(normalize_symbol(h["code"]), h.get("name", ""),
+                                 float(h.get("weight", 0))) for h in static]
+                except (ValueError, KeyError, TypeError) as e:
+                    log(f"警告：{code} {name} static_holdings 格式錯誤，跳過：{e}")
+                    etf_stats.append({"code": code, "name": name, "count": 0, "error": str(e)})
+                    continue
+                as_of = etf.get("static_as_of", "static")
+            else:
+                log(f"跳過 {code} {name}：港股本地 ETF 冇 static_holdings")
+                etf_stats.append({"code": code, "name": name, "count": 0, "skipped": True})
+                continue
+        else:
+            try:
+                holdings, as_of = fetch_holdings_fundf10(code, top)
+            except Exception as e:  # noqa: BLE001
+                log(f"警告：{code} {name} 持股抓取失敗：{e}")
+                etf_stats.append({"code": code, "name": name, "count": 0, "error": str(e)})
+                continue
+        log(f"{code} {name}：{len(holdings)} 筆（截至 {as_of or 'unknown'}）")
+        etf_stats.append({"code": code, "name": name, "count": len(holdings),
+                          "as_of": as_of, "sector": sector})
+        for sym, stock_name, weight in holdings:
+            entry = pool.setdefault(sym, {"name": stock_name, "sector": sector,
+                                          "sectors": [], "etfs": [], "weight": 0.0})
+            if sector not in entry["sectors"]:
+                entry["sectors"].append(sector)
+            etf_label = f"{code}({name})" if market == "SH" else f"{code} HK({name})"
+            if etf_label not in entry["etfs"]:
+                entry["etfs"].append(etf_label)
+            entry["weight"] = max(entry["weight"], weight)
 
-    if not holdings:
-        print("[ERROR] 全部 ETF 失敗，保留舊池檔案", file=sys.stderr)
-        return 1
+    if not pool:
+        log("錯誤：股票池為空（所有 ETF 都失敗），保留舊檔案唔覆蓋")
+        return 2
 
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    # CSV：掃描器股票池
+    outdir.mkdir(parents=True, exist_ok=True)
     with csv_path.open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["Symbol", "name", "etf_symbol", "sector", "weight"])
-        for symbol in sorted(holdings):
-            h = holdings[symbol]
-            w.writerow([symbol, h["name"], h["etf"], h["sector"], h["weight"]])
-    # JSON：板塊映射（報告用）
-    map_blob = {
-        "generated_on": dt.date.today().isoformat(),
-        "etfs_ok": ok_etfs,
-        "etfs_failed": fail_etfs,
-        "stock_count": len(holdings),
-        "map": {s: {"sector": h["sector"], "etf": h["etf"],
-                    "name": h["name"], "weight": h["weight"]}
-                for s, h in holdings.items()},
-    }
-    map_path.write_text(json.dumps(map_blob, ensure_ascii=False, indent=1),
-                        encoding="utf-8")
-    print(f"[INFO] 池建成：{len(ok_etfs)}/{len(etfs)} 檔 ETF 成功，"
-          f"{len(holdings)} 隻去重股票 → {csv_path.name} + {map_path.name}")
-    if fail_etfs:
-        print(f"[WARN] 失敗 ETF：{', '.join(fail_etfs)}", file=sys.stderr)
+        w.writerow(["symbol", "name", "sector"])
+        for sym in sorted(pool):
+            w.writerow([sym, pool[sym]["name"], pool[sym]["sector"]])
+    sector_map = {sym: {"sector": v["sector"], "sectors": v["sectors"],
+                        "etfs": v["etfs"], "weight": v["weight"]}
+                  for sym, v in sorted(pool.items())}
+    map_path.write_text(json.dumps({"built_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                                    "benchmark": cfg.get("benchmark", "2800.HK"),
+                                    "stocks": sector_map},
+                                   ensure_ascii=False, indent=1), encoding="utf-8")
+    multi = sum(1 for v in pool.values() if len(v["sectors"]) > 1)
+    ok_n = sum(1 for s in etf_stats if s.get("count"))
+    fail_n = sum(1 for s in etf_stats if s.get("error") or s.get("skipped"))
+    log(f"完成：{len(pool)} 檔去重股票（{multi} 檔跨板塊）→ {csv_path.name} + {map_path.name}"
+        f"｜ETF {ok_n} 隻成功 / {fail_n} 隻失敗或跳過")
     return 0
 
 

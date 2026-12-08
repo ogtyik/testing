@@ -18,6 +18,11 @@
 - `scripts/build_market_data.py`：抓取港股數據並生成 JSON
 - `scripts/render_brief.py`：根據 JSON 資料生成簡報
 - `scripts/post_to_discord.py`：可選的 Discord webhook 發送器（embed／純文字／檔案／失敗提醒）
+- `scripts/hk_kline.py`：港股日K抓取降級鏈（共享模塊，掃描器用）
+- `scripts/build_etf_universe.py`：ETF 股票池構建器（月更，港股通ETF前10大持股去重）
+- `scripts/momentum_scanner.py`：動量排名掃描器（股票池→排名＋個股K線）
+- `config/etf_universe.json`：各板塊代表 ETF 配置（12 隻 A股港股通＋可選 HK 靜態條目）
+- `data/universe/`：股票池產物（已 commit，CI 構建失敗時做後備）
 - `rotation-html/build_report.py`：HTML 報告產生器（讀 live_input.json＋補抓日K）
 - `rotation-html/template.html`：HTML 報告模板（深色終端風，與美股版同一套視覺）
 - `CNAME`：Pages 自訂域名（`hksector.geminix.ccwu.cc`），推送時連同 site/ 一起帶過去
@@ -25,6 +30,7 @@
 - `output/`：輸出目錄（執行時生成）
 - `docs/status-glossary.md`：狀態詞庫規格
 - `docs/template.md`：最終固定模板
+- `docs/etf-universe.md`：港股通 ETF 股票池研究筆記（查證結果＋缺口分析）
 
 ## 港股板塊輪動 HTML（run-rotation-html.yml）
 
@@ -74,6 +80,27 @@ python rotation-html/build_report.py --input data/live_input.json --summary-out 
 # 本地連唔上行情源都唔緊要：HTML 照出（只用 live_input.json 的表格數據）
 # 除錯可加 --no-candles 跳過 K 線抓取
 ```
+
+## 進階功能（2026-12 新增）
+
+### 南向持股前五：點擊看圖
+
+「南向持股市值變化前五」兩張表的每一行都可以點擊，上方展開該股的 **K 線圖**
+（陰陽燭＋成交量＋SMA200，1年／3個月可切）。K 線抓取與板塊圖同一條降級鏈。
+
+### ETF 股票池＋動量排名（月更）
+
+港股本身嘅行業 ETF 冇美股咁全面，所以股票池改用 **A股上市嘅港股通 ETF**：
+各板塊揀一隻最具代表性的（12 隻，見 `config/etf_universe.json` 同 `docs/etf-universe.md`
+嘅研究筆記），`scripts/build_etf_universe.py` 月更抽取每隻 ETF 前 10 大持股、
+去重（約 78 檔）→ `scripts/momentum_scanner.py` 掃 K 線計動量排名 →
+HTML 新增「強勢股動量排名」區（超強勢／貼近200日線／完整排名三個 tab＋板塊篩選），
+點擊任何一行同樣展開該股 K 線。
+
+- 池檔案 `data/universe/` 已 commit 入 repo：CI 構建失敗時自動降級用 committed 池
+- 排名口徑：20R/60R/120R＝相對 2800.HK 超額報酬嘅池內百分位；總Rank = 0.5×20R+0.3×60R+0.2×120R
+- workflow 加咗 `skip_momentum` 開關（除錯用）；掃描失敗只係冇動量區，不報紅
+- 港股本地 ETF（3117 遊戲等）持股無法程序化核實，config 留咗靜態條目位置，想加就填 `static_holdings`
 
 注意：repo 內附連的 `data/live_input.json` / `data/sample_input.json` 是舊格式示例
 （沒有 `_day_rel/_rel5/_rel20` 數值欄位與 `southbound_flow_rows`），直接拿去跑 HTML 報告時

@@ -334,6 +334,16 @@ def parse_pct_str(value):
     return (float(m.group(0)) / 100.0) if m else None
 
 
+def sma_series(closes, window=200):
+    out, s = [], 0.0
+    for i, c in enumerate(closes):
+        s += c
+        if i >= window:
+            s -= closes[i - window]
+        out.append(s / window if i >= window - 1 else None)
+    return out
+
+
 def avg_ret(closes_by_sym, lookback):
     """籃子等權平均區間報酬（各股自己計，再平均）——與掃描器 average_return 同口徑。"""
     vals = []
@@ -489,6 +499,10 @@ def main():
     ap.add_argument("--summary-out", default=None, help="純文字摘要輸出路徑（Discord 用）")
     ap.add_argument("--no-cache", action="store_true")
     ap.add_argument("--no-candles", action="store_true", help="跳過 K 線抓取（除錯用，報告冇圖表區）")
+    ap.add_argument("--momentum", default=None,
+                    help="momentum_rank_output.json（momentum_scanner.py 產物），帶入動量排名區")
+    ap.add_argument("--sector-map", default=None,
+                    help="etf_sector_map.json（build_etf_universe.py 產物），股票表加板塊標籤")
     args = ap.parse_args()
 
     today = dt.date.today()
@@ -551,6 +565,61 @@ def main():
     candles = build_basket_candles(ALL_DEFS, history_map, history_map.get(BENCHMARK)) \
         if not args.no_candles else {}
 
+    # ── 南向持股前五個股 K 線（點擊看圖用）──
+    stock_candles = {}
+    leader_codes = []
+    for key in ("day_top5", "five_day_top5"):
+        for row in leaders.get(key) or []:
+            code = str(row.get("代碼", "")).strip()
+            if code.isdigit():
+                sym = code.zfill(5) + ".HK"
+                row["sym"] = sym
+                if sym not in leader_codes:
+                    leader_codes.append(sym)
+    if leader_codes and not args.no_candles:
+        log(f"抓取南向持股前五 {len(leader_codes)} 檔個股 K 線")
+        lres = fetch_all(leader_codes, use_cache=use_cache)
+        for sym in leader_codes:
+            rows = lres.get(sym, ([], "none"))[0]
+            if len(rows) < 30:
+                continue
+            tail = rows[-CANDLE_BARS:]
+            sma = sma_series([r["close"] for r in rows])[-CANDLE_BARS:]
+            stock_candles[sym] = {
+                "name": "",
+                "dates": [r["date"][5:] for r in tail],
+                "ohlc": [[r["open"], r["close"], r["low"], r["high"]] for r in tail],
+                "vols": [r["volume"] for r in tail],
+                "sma200": [None if v is None else round(v, 2) for v in sma],
+            }
+
+    # ── 動量排名區（momentum_scanner.py 產物，可選）──
+    momentum = None
+    if args.momentum and Path(args.momentum).exists():
+        try:
+            momentum = json.loads(Path(args.momentum).read_text(encoding="utf-8"))
+            log(f"動量排名：{momentum.get('valid_count', 0)} 檔有效"
+                f"（掃描日 {momentum.get('scan_date', '?')}）")
+        except (ValueError, OSError) as e:
+            log(f"momentum JSON 讀取失敗，跳過動量區：{e}", "WARN")
+            momentum = None
+    if momentum:
+        for sym, cd in (momentum.get("stock_candles") or {}).items():
+            stock_candles.setdefault(sym, cd)
+        # 板塊映射（etf_sector_map.json）：每檔股票帶多重板塊，篩選時跨板塊都匹配到
+        sector_map = {}
+        if args.sector_map and Path(args.sector_map).exists():
+            try:
+                sm_raw = json.loads(Path(args.sector_map).read_text(encoding="utf-8"))
+                sector_map = sm_raw.get("stocks") or {}
+            except (ValueError, OSError) as e:
+                log(f"sector-map 讀取失敗，動量區只用 CSV 單一板塊：{e}", "WARN")
+        for key in ("cat_strong", "cat_near_sma", "top_full"):
+            for row in momentum.get(key) or []:
+                info = sector_map.get(row.get("Symbol"), {})
+                row["sectors"] = info.get("sectors") or [row.get("sector", "")]
+        momentum = {k: v for k, v in momentum.items() if k != "stock_candles"}
+
     streaks = sorted(
         ({"name": s.get("板塊", ""), "days": int(s.get("連續上漲天數", 0) or 0)}
          for s in streaks_in if int(s.get("連續上漲天數", 0) or 0) > 0),
@@ -575,7 +644,10 @@ def main():
         "git_sha": os.environ.get("GITHUB_SHA") or "local",
         "basis": "前復權（yfinance 主源 / 東方財富 fqt=1 備源）",
         "inputs": {"live_input": {"path": str(args.input),
-                                   "sha256_16": hashlib.sha256(Path(args.input).read_bytes()).hexdigest()[:16]}},
+                                   "sha256_16": hashlib.sha256(Path(args.input).read_bytes()).hexdigest()[:16]},
+                   "momentum": ({"path": str(args.momentum),
+                                 "sha256_16": hashlib.sha256(Path(args.momentum).read_bytes()).hexdigest()[:16]}
+                                if momentum else None)},
         "sources_used": sources_used_counts,
         "data_source": inp.get("data_source", ""),
     }
@@ -598,6 +670,8 @@ def main():
         "stock_leaders": leaders,
         "streaks": streaks,
         "candles": candles,
+        "stock_candles": stock_candles,
+        "momentum": momentum,
         "manifest": manifest,
         "data_quality": {"usable": len(history_map), "expected": len(ALL_SYMBOLS),
                          "missing": missing, "sources": sources_used_counts,

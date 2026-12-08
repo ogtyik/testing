@@ -20,6 +20,11 @@ on:
         type: choice
         options: ["no", "yes"]
         default: "no"
+      skip_momentum:
+        description: "跳過動量掃描（快but冇股票排名區；除錯用）"
+        type: choice
+        options: ["no", "yes"]
+        default: "no"
 
 permissions:
   contents: read
@@ -65,10 +70,41 @@ jobs:
           python3 scripts/build_market_data.py \
             --output data/live_input.json
 
+      - name: Build ETF universe（月更股票池：港股通ETF前10大持股去重）
+        if: inputs.skip_momentum != 'yes'
+        run: |
+          # 池檔案舊過 25 日先重建；構建失敗降級用 committed 池（data/universe/ 已入 repo）
+          python3 scripts/build_etf_universe.py --if-stale-days 25 || \
+            echo "::warning::ETF 池構建失敗，降級用 committed 池"
+          ls -la data/universe/ || true
+
+      - name: Run momentum rank scan
+        if: inputs.skip_momentum != 'yes'
+        id: scan
+        continue-on-error: true   # 掃描失敗都繼續出報告（只冇動量區），唔使成個 run 報紅
+        run: |
+          mkdir -p output
+          python3 scripts/momentum_scanner.py \
+            --universe data/universe/momentum_universe.csv \
+            --output output/momentum_rank_output.json || \
+            echo "::warning::動量掃描失敗，本次報告不帶動量區"
+          if [ -f output/momentum_rank_output.json ]; then
+            echo "momentum_json=output/momentum_rank_output.json" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Generate HTML + summary
+        env:
+          MOM_JSON: ${{ steps.scan.outputs.momentum_json }}
         run: |
           FLAGS=""
           if [ "${{ inputs.no_candles }}" = "yes" ]; then FLAGS="--no-candles"; fi
+          # 經 env 傳值，唔直接 ${{ }} 插值入 shell（減少 injection surface）
+          if [ -n "$MOM_JSON" ] && [ -f "$MOM_JSON" ]; then
+            FLAGS="$FLAGS --momentum $MOM_JSON"
+            if [ -f data/universe/etf_sector_map.json ]; then
+              FLAGS="$FLAGS --sector-map data/universe/etf_sector_map.json"
+            fi
+          fi
           mkdir -p output
           python3 rotation-html/build_report.py \
             --input data/live_input.json \
@@ -107,6 +143,7 @@ jobs:
             ${{ steps.meta.outputs.html_file }}
             output/rotation-summary.txt
             output/rotation-manifest.json
+            output/momentum_rank_output.json
             data/live_input.json
           retention-days: 30
           if-no-files-found: error
