@@ -615,9 +615,10 @@ def load_momentum(path, sector_map=None):
 
 
 def momentum_candle_symbols(momentum):
-    """按優先次序揀股票 K 線標的：cat1 → cat2 → cat3 → 完整排名 → cat4，去重 capped。"""
+    """按優先次序揀股票 K 線標的：watchlist → cat1 → cat2 → cat3 → 完整排名 → cat4，去重 capped。
+    watchlist 排最前：佢係「突破前」觀察對象，watchlist 行click要見到圖，優先確保有 K 線。"""
     syms, seen = [], set()
-    for key in ("cat1", "cat2", "cat3", "top_full", "cat4"):
+    for key in ("watchlist", "cat1", "cat2", "cat3", "top_full", "cat4"):
         for r in momentum.get(key) or []:
             s = r.get("Symbol")
             if s and s not in seen:

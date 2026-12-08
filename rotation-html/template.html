@@ -383,7 +383,7 @@ footer .warn{color:var(--txt-2)}
       <tbody id="tbl-watch"></tbody>
     </table>
   </div>
-  <div class="hint">凍結口徑：C1 0≤距200日≤15 · C2 斜率>0 · C3 波動收縮比≤0.8 · C4 RS 20日超額比10日前改善；四條件满足≥3先入列，按 score 降冪、距離升冪排</div>
+  <div class="hint">凍結口徑：C1 0≤距200日≤15 · C2 斜率>0 · C3 波動收縮比≤0.8 · C4 RS 20日超額比10日前改善；四條件满足≥3先入列，按 score 降冪、距離升冪排。點擊任何一行，上方（動量排名區）展開該股票 K 線</div>
 </section>
 
 <footer>
@@ -841,8 +841,8 @@ if (DATA.weekly_mode && !DATA.both_mode){ applyView("weekly"); }
     if(!raw) return;
     momSym = sym;
     const cd = sliceBars(raw, momBars);
-    document.querySelectorAll("#tbl-mom tr.active").forEach(t=>t.classList.remove("active"));
-    document.querySelectorAll(`#tbl-mom tr[data-sym="${sym}"]`).forEach(t=>t.classList.add("active"));
+    document.querySelectorAll("#tbl-mom tr.active, #tbl-watch tr.active").forEach(t=>t.classList.remove("active"));
+    document.querySelectorAll(`#tbl-mom tr[data-sym="${sym}"], #tbl-watch tr[data-sym="${sym}"]`).forEach(t=>t.classList.add("active"));
     const panel = $("mom-kline-panel");
     panel.classList.add("show");
     $("mom-kline-name").textContent = sym;
@@ -880,7 +880,7 @@ if (DATA.weekly_mode && !DATA.both_mode){ applyView("weekly"); }
     const condTxt = [["near_sma200", "C1"], ["slope_up", "C2"],
                      ["vol_contract", "C3"], ["rs_inflect", "C4"]]
       .filter(([k]) => f[k]).map(([, v]) => v).join(" · ");
-    return `<tr>
+    return `<tr data-sym="${r.Symbol}" title="點擊看 ${r.Symbol} K 線">
       <td class="name">${r.Symbol}</td>
       <td class="num-up">${r.score}/4</td>
       <td>${r.sector || "—"}</td>
@@ -891,6 +891,8 @@ if (DATA.weekly_mode && !DATA.both_mode){ applyView("weekly"); }
       <td style="text-align:left"><span class="chip s-in">${condTxt || "—"}</span></td>
     </tr>`;
   }).join("");
+  $("tbl-watch").querySelectorAll("tr").forEach(tr =>
+    tr.addEventListener("click", () => { if (window.openMomKline) window.openMomKline(tr.dataset.sym); }));
 })();
 
 /* ============ 頁脚 ============ */
