@@ -1,0 +1,32 @@
+# ETF 持倉池配置：邊啲主題 ETF 嘅前 N 大持倉會用作動量掃描股票池
+# 呢個清單要同 build_report.py 的 THEME_SECTORS（展示層）保持同步。
+# 注意：LITE（光通信）同 MU（存儲概念）係個股唔係 ETF，冇「持倉」可言，
+#       所以唔喺呢度；佢哋會透過其他 ETF（例如 SOXX/SMH 對 MU）嘅持倉入池。
+etfs:
+  - {name: "人工智能", symbol: "BOTZ"}
+  - {name: "半導體", symbol: "SOXX"}
+  - {name: "半導體設備", symbol: "SMH"}
+  - {name: "軟件", symbol: "IGV"}
+  - {name: "雲計算", symbol: "SKYY"}
+  - {name: "網絡安全", symbol: "CIBR"}
+  - {name: "量子計算", symbol: "QTUM"}
+  - {name: "機器人自動化", symbol: "ROBO"}
+  - {name: "工業自動化", symbol: "ARKQ"}
+  - {name: "生物科技", symbol: "XBI"}
+  - {name: "基因組學", symbol: "ARKG"}
+  - {name: "金融科技", symbol: "FINX"}
+  - {name: "中概互聯網", symbol: "KWEB"}
+  - {name: "清潔能源", symbol: "ICLN"}
+  - {name: "太陽能", symbol: "TAN"}
+  - {name: "鋰電池", symbol: "LIT"}
+  - {name: "核電", symbol: "NLR"}
+  - {name: "關鍵礦產", symbol: "REMX"}
+  - {name: "數據中心", symbol: "SRVR"}
+  - {name: "太空概念", symbol: "ARKX"}
+  - {name: "宇航國防", symbol: "ITA"}
+  - {name: "元宇宙/VR", symbol: "METV"}
+  - {name: "水資源", symbol: "PHO"}
+
+settings:
+  top_n: 10          # 每檔 ETF 攞前幾大持倉
+  max_age_days: 25   # 池檔案舊過呢只天數就重建（月更口徑）
