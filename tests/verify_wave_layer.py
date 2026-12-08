@@ -62,5 +62,9 @@ hh2 = {"symbol": "T", "trigger_date": dates[-1]}
 CB.attach_wave(hh2, {"T": {"dates": dates[:40], "h": list(h[:40]), "l": list(l[:40]), "c": list(c[:40])}})
 chk("短 frame 不寫 wave 欄", "wave_stage" not in (hh2.get("detail") or {}), hh2)
 
+# 2026-12-08 複核 MINOR 修復：short 方向鏡像——下跌幀＋direction="short" 應還原出與上行幀 long 相同 stage5
+lay_s = wave_lib.wave_layer([-x for x in l], [-x for x in h], [-x for x in c], direction="short")
+chk("short 鏡像 stage5 與 long 上行幀一致", lay_s["stage5"] == lay["stage5"], (lay["stage5"], lay_s["stage5"]))
+
 print("FAILURES:", FAIL if FAIL else "none")
 sys.exit(1 if FAIL else 0)

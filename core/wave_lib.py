@@ -100,9 +100,17 @@ def _stage_at(piv, c, pct):
     return "impulse_old"
 
 
-def wave_layer(h, l, c):
+def wave_layer(h, l, c, direction="long"):
     """雙閾值（5%/10%）各跑一次；結論一致才採信 stage，否則 unconfirmed（agreed=False）。
-    回傳 dict(stage, agreed, alert, piv5, piv10)。"""
+    direction="short"：價格序列鏡像（高/低互換取負）後跑同一套五浪匹配——下跌 impulse 的
+    「浪完成」＝空單 move 成熟，語意與多頭對稱。2026-12-08 雲端複核 MINOR：原本 long-only
+    matching 會讓做空 hits 系統性 unconfirmed。
+    回傳 dict(stage, stage5, stage10, agreed, alert, piv5, piv10)。"""
+    if str(direction).lower() in ("short", "做空"):
+        mh = [-x for x in l]          # 鏡像後的「高」＝原低取負
+        ml = [-x for x in h]          # 鏡像後的「低」＝原高取負
+        mc = [-x for x in c]
+        h, l, c = mh, ml, mc
     piv5 = zigzag(h, l, c, 0.05)
     piv10 = zigzag(h, l, c, 0.10)
     s5 = _stage_at(piv5, c, 0.05)
@@ -115,4 +123,4 @@ def wave_layer(h, l, c):
         alert = "調整觀察"
     else:
         alert = ""
-    return dict(stage=stage, agreed=agreed, alert=alert, piv5=piv5, piv10=piv10)
+    return dict(stage=stage, stage5=s5, stage10=s10, agreed=agreed, alert=alert, piv5=piv5, piv10=piv10)

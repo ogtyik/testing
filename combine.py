@@ -138,7 +138,7 @@ def attach_wave(h: dict, klines: dict) -> None:
     dates = kl.get("dates") or []
     if not dates:
         return
-    sd = signal_date(h)
+    sd = str(signal_date(h) or "")[:10]   # 2026-12-08 複核 NIT：截到天，防 date 帶時間後綴差一根
     n = len(dates)
     if sd:
         for i in range(n - 1, -1, -1):
@@ -149,9 +149,11 @@ def attach_wave(h: dict, klines: dict) -> None:
         return
     try:
         from core import wave_lib
-        lay = wave_lib.wave_layer(kl["h"][:n], kl["l"][:n], kl["c"][:n])
+        lay = wave_lib.wave_layer(kl["h"][:n], kl["l"][:n], kl["c"][:n], h.get("direction"))
         det = h.setdefault("detail", {})
         det["wave_stage"] = lay["stage"]
+        det["wave_stage5"] = lay["stage5"]      # 2026-12-08：雙閾值各自 stage（看板顯示用，避免只剩 unconfirmed 看不到資訊）
+        det["wave_stage10"] = lay["stage10"]
         det["wave_agreed"] = bool(lay["agreed"])
         det["wave_alert"] = lay["alert"]
     except Exception:
@@ -454,16 +456,6 @@ def main():
                 shutil.copytree(src, dst)
             else:
                 shutil.copy2(src, dst)
-
-    # CNAME → site/：GitHub Pages 自訂域名靠倉庫根目錄的 CNAME 檔。
-    # deploy_pages.sh 是把 site/ 以 orphan 提交強推去 public 倉，倉裡其他檔案
-    # （包含 GitHub 設域名時自動 commit 的 CNAME）每次都會被推掉、域名失效；
-    # 把 CNAME 收進 site/ 一起推，域名就不會再消失（2026-12-08）。
-    cname_src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "CNAME")
-    if os.path.isfile(cname_src):
-        shutil.copy2(cname_src, os.path.join(args.out_dir, "CNAME"))
-    else:
-        print("warn: 倉庫根目錄沒有 CNAME 檔，跳過（Pages 自訂域名會失效）", file=sys.stderr)
 
     write_board_launcher(args.out_dir)
     standalone = _flag(args.standalone)

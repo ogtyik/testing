@@ -146,6 +146,11 @@
   .vd-WATCH i{background:#e8c46b}
   .vd-REJECTED{color:#e08585;background:rgba(160,64,64,.13);border:1px solid rgba(160,64,64,.45)}
   .vd-REJECTED i{background:#e08585}
+  /* 2026-12-08 波浪徽章（hero 常駐）：預設灰／調整觀察琥珀／浪完成警戒紅 */
+  .wavebadge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;
+             font-size:10.5px;font-weight:700;background:var(--panel2);border:1px solid var(--line);color:var(--muted);cursor:default}
+  .wavebadge.watch{color:#e8c46b;border-color:#b98d2f;background:#3a2f14}
+  .wavebadge.warn{color:#e08585;border-color:#a04040;background:#3a1717}
   .score{font-weight:700;color:var(--c-trigger)}
   #empty{padding:36px;text-align:center;color:var(--muted)}
   ::-webkit-scrollbar{width:9px;height:9px}
@@ -196,6 +201,7 @@
       <label><input type="checkbox" data-layer="stop"> 止損／目標線</label>
       <label><input type="checkbox" data-layer="trigger"> 突破／觸發</label>
       <label><input type="checkbox" data-layer="note"> 日期註記</label>
+      <label><input type="checkbox" data-layer="wave"> 波浪樞軸</label>
     </div>
     <div class="layers">
       <span class="lt">均線／量能</span>
@@ -249,6 +255,7 @@
       <span class="bigsym" id="selSym">–</span>
       <span class="patmeta" id="selPat"></span>
       <span id="selChip"></span>
+      <span id="selWave" class="wavebadge" hidden></span>
       <div class="spacer"></div>
       <span class="lt">窗口</span>
       <select id="windowSel">
@@ -619,6 +626,17 @@ function renderHero(h){
   $("#selSym").textContent=h.symbol||"–";
   $("#selPat").textContent=`${SC_LABEL[h.scanner]||h.scanner}｜${h.pattern||""}｜${h.direction||""}｜分數 ${h.score??""}`;
   $("#selChip").innerHTML=h.verdict?`<span class="vd vd-${h.verdict}" title="${esc(h.audit_note||"")}">${h.verdict}</span>`:"";
+  // 2026-12-08 波浪徽章（hero 常駐可見）：stage＋雙計數一致旗＋警戒
+  const sw=$("#selWave");
+  if(sw){
+    const dt0=h.detail||{};
+    if(dt0.wave_stage){
+      sw.hidden=false;
+      sw.textContent=`波浪·${dt0.wave_stage5||dt0.wave_stage}${dt0.wave_agreed?"✓":"✗"}${dt0.wave_alert?`·${dt0.wave_alert}`:""}`;
+      sw.title=`5%閾值：${dt0.wave_stage5||dt0.wave_stage}／10%閾值：${dt0.wave_stage10||dt0.wave_stage}${dt0.wave_agreed?"（雙計數一致）":"（雙計數不一致）"}`;
+      sw.className="wavebadge "+(dt0.wave_alert==="浪完成警戒"?"warn":dt0.wave_alert?"watch":"");
+    }else{ sw.hidden=true; }
+  }
   const lv=[];
   if(l.pivot!=null)lv.push(["pivot",l.pivot]);
   if(l.stop!=null)lv.push(["損",l.stop]);
@@ -727,7 +745,38 @@ function buildSeries(kl,ctx){
         {xAxis:x2}]);
     });
   }
+  // 2026-12-08 波浪樞軸層（使用者反饋圖上看不到波浪層）：zigzag(5%) 樞軸 → H/L 三角標記
+  if(L["wave"]){
+    const wpiv=zigzagJs(h_,l,c,0.05);
+    const wH=wpiv.filter(p=>p[2]==="H").map(p=>[dates[p[0]],p[1]]);
+    const wL=wpiv.filter(p=>p[2]==="L").map(p=>[dates[p[0]],p[1]]);
+    const waveSeries=(name,data,rot,col)=>{
+      if(!data.length)return;
+      series.push({name,type:"scatter",symbol:"triangle",symbolRotate:rot,symbolSize:8,silent:true,
+        itemStyle:{color:col,opacity:.9},data,
+        label:$("#showLabels").checked?{show:true,position:rot?"bottom":"top",
+              formatter:p=>Number(p.value[1]).toFixed(1),color:col,fontSize:9}:{show:false},
+        labelLayout:{hideOverlap:true},emphasis:{disabled:true}});
+    };
+    waveSeries("wave-H",wH,0,"#e05252");
+    waveSeries("wave-L",wL,180,"#2e9e6b");
+  }
   return series;
+}
+function zigzagJs(h,l,c,pct){
+  pct=pct||0.05;
+  const piv=[[0,h[0],"H"]];let dirn=1,ei=0,ep=h[0];
+  for(let i=1;i<h.length;i++){
+    if(dirn===1){
+      if(h[i]>ep){ei=i;ep=h[i];}
+      else if(c[i]<ep*(1-pct)){piv.push([ei,ep,"H"]);dirn=-1;ei=i;ep=l[i];}
+    }else{
+      if(l[i]<ep){ei=i;ep=l[i];}
+      else if(c[i]>ep*(1+pct)){piv.push([ei,ep,"L"]);dirn=1;ei=i;ep=h[i];}
+    }
+  }
+  piv.push([ei,ep,dirn===1?"H":"L"]);
+  return piv;
 }
 function windowMA(arr,n){
   const out=new Array(arr.length).fill(null);let s=0;
@@ -904,7 +953,7 @@ function renderDetail(h,volStats){
   if(det.handle_depth_pct!=null)kv.push(["柄深",det.handle_depth_pct+"%"]);
   if(det.intraday_30m_status)kv.push(["30m確認",det.intraday_30m_status+(det.intraday_30m_signal_time?" @ "+det.intraday_30m_signal_time:"")]);
   if(det.risk_flags)kv.push(["風險旗標",det.risk_flags]);
-  if(det.wave_stage)kv.push(["波浪",`${det.wave_stage}${det.wave_agreed?"（雙計數一致）":"（雙計數不一致→unconfirmed）"}${det.wave_alert?`｜${det.wave_alert}`:""}`]);
+  if(det.wave_stage)kv.push(["波浪",`5%：${det.wave_stage5||det.wave_stage}／10%：${det.wave_stage10||det.wave_stage}${det.wave_agreed?"（一致）":"（不一致）"}${det.wave_alert?`｜${det.wave_alert}`:""}`]);
   if(h.momentum){
     const m=h.momentum;
     kv.push(["動量排名",`${m.rank_pct??""}${m.momentum_category?"（"+m.momentum_category+"）":""}`]);
