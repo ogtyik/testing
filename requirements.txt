@@ -1,9 +1,5 @@
-# -*- coding: utf-8 -*-
-# hk-all-scanner（港股版）依賴：抓數走騰訊／東方財富 HTTP 介面（標準庫 urllib），
-# yfinance 只是最後一道備援，不裝也能跑。
-pandas>=2.0,<3.0
-numpy>=1.24,<2.3
-PyYAML>=6.0
-zhconv>=1.4.3          # 看板顯示層簡→繁（PyPI 最高只有 1.4.3；沒裝會退回內建對照表）
-# 只有要重新解析 HKEX《ListOfSecurities》xlsx 時才需要（股票池已有 csv 快取）
-openpyxl>=3.1,<4.0
+# 核心執行依賴（GitHub Actions 的 build / render 步驟只装這個檔案）
+# 依賴拆成三個檔案：CI 裝什麼就寫什麼，不會再出現
+# 「requirements.txt 列了 openai/pytest，但 workflow 只用 pip install -q pyyaml jinja2」的脫節。
+pyyaml>=6.0
+jinja2>=3.1
