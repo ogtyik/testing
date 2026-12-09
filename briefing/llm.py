@@ -80,7 +80,7 @@ def _providers() -> list[dict]:
 
 def _call_provider(p: dict, system_prompt: str, user_prompt: str,
                    model: str | None = None) -> LLMResult:
-    """单通道串流调用：3 次指数退避重试（2s → 6s）；空白正文视为可重试。"""
+    """单通道串流调用：3 次尝试、指数退避重试（wait 2s、4s）；空白正文视为可重试。"""
     from openai import OpenAI
 
     client = OpenAI(base_url=p["base_url"], api_key=p["key"],

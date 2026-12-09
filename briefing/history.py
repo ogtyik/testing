@@ -142,7 +142,7 @@ def hsioption_history(tail: int = 244) -> list[dict]:
 
 
 _PANEL_COLS = ("skew", "z_skew", "bull_share", "z_bull_share", "pcr_oi", "z_pcr_oi",
-               "iv", "z_iv", "sb_20", "z_sb_20", "score", "收盘")
+               "iv", "z_iv", "sb_20", "z_sb_20", "收盘")  # 面板冇 score 欄（v5.6 复核移除幽靈欄位）
 
 
 def panel_history() -> dict[str, dict]:
@@ -225,7 +225,8 @@ def warning_signals(data: dict | None = None) -> dict:
     if sb20_rt is not None and sb20_rt < -300 and bd and bd not in top:
         top.append(bd)
     row = pan.get(last) or {}
-    sk_rt = iv_skew_history()[-1] if iv_skew_history() else None
+    _sk_rt = iv_skew_history()
+    sk_rt = _sk_rt[-1] if _sk_rt else None
     state = {
         "as_of": last,
         "skew": row.get("skew"), "skew_z": row.get("z_skew"),

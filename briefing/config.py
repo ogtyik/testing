@@ -263,7 +263,8 @@ HSI_OVERLAY_PLOT_PX = int(os.environ.get("HSI_OVERLAY_PLOT_PX", "432"))
 # 不能内嵌 HTML/JS，也不预览 SVG —— 图片只能作为**附件**（PNG/JPG）发出去才会显示。
 # 做法：render.write_overlay_spec() 把叠加图同一份 option 落成 output/<日期>/chart_overlay.json，
 # 交给 scripts/render_chart_png.cjs（echarts SSR 出 SVG → @resvg/resvg-js 转 PNG），
-# main.py 再把 PNG 作为第一个附件交给 notify.send_discord。渲染失败就只发文字+md/html，不阻断。
+# main.py 把 PNG 交给 notify.send_discord（v5.5 起 PNG 係唯一附件，另帶 md/html 連接；
+# 渲染失敗就只發連接訊息，不阻斷）。
 CHART_PNG_ENABLED = os.environ.get("CHART_PNG_ENABLED", "1").strip().lower() not in ("0", "false", "no", "off")
 # 1100×2 倍＝2200px 宽，手机上放大看标签不糊；单张 PNG 约 150~250KB（Discord 附件上限远大于此）。
 CHART_PNG_WIDTH = int(os.environ.get("CHART_PNG_WIDTH", "1100"))

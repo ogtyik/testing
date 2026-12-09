@@ -586,15 +586,27 @@ def _fake_post(url, files=None, json=None, timeout=None):
 
 _orig_post = _notify.requests.post
 _notify.requests.post = _fake_post
+(_tmp / "chart_overlay.png").write_bytes(b"\x89PNG\r\n\x1a\nfake")
 try:
-    _ok = _notify.send_discord("https://discord.example/webhook", "## 1. 隔夜美股盤後分析\nA\n",
-                               [_tmp / "briefing.md", _tmp / "briefing.html"], date="2026-10-30")
+    _ok = _notify.send_discord("https://discord.example/webhook", "2026-10-30",
+                               _tmp / "chart_overlay.png",
+                               "https://owner.github.io/site/briefing/latest.md",
+                               "https://owner.github.io/site/briefing/latest.html")
 finally:
     _notify.requests.post = _orig_post
 _files = _sent.get("files") or {}
-check("Discord 发送两个附件", _ok and "files[0]" in _files and "files[1]" in _files)
-check("HTML 附件 MIME 正确", "files[1]" in _files and str(_files["files[1]"][2]).startswith("text/html"))
-check("md 附件已剥离推理链", "files[0]" in _files and b"<details>" not in _files["files[0]"][1])
+_pj = {}
+if "payload_json" in _files:
+    import json as _json_t
+    _pj = _json_t.loads(_files["payload_json"][1])
+else:
+    _pj = _sent.get("json") or {}
+check("v5.5：Discord 只發一個附件（牛熊證圖）",
+      _ok and "files[0]" in _files and "files[1]" not in _files)
+check("v5.5：附件係 png", "files[0]" in _files and str(_files["files[0]"][0]).endswith(".png"))
+check("v5.5：content 帶 md/html 連接", "latest.md" in _pj.get("content", "")
+      and "latest.html" in _pj.get("content", ""))
+check("v5.5：content 無 embed／其他文字", not _pj.get("embeds"))
 
 print("== v3.5.1：正文里的字段路径机械剔除 + 稀疏/新低断言复核 ==")
 _l9 = ("結論：熊證重貨帶 23,800-23,899（bear_heavy.band，986.3 張）距現貨 555 點上方；六日趨勢顯示"
@@ -989,9 +1001,9 @@ check("PNG 的 MIME 在附件表里（Discord 才把它显示成图片而不是�
 _main96 = (_ROOT96 / "main.py").read_text(encoding="utf-8")
 check("主流程先写 spec 再出图，失败也不阻断（try 包住）",
       "render.write_overlay_spec(" in _main96 and "chart_image.render_overlay_png(" in _main96)
-check("图片放附件第一位，md/html 跟在后面（消息里图最显眼）",
-      "files.insert(0, png_fp)" in _main96
-      and _main96.index("files.insert(0, png_fp)") > _main96.index('files = [out_dir / "briefing.md"]'))
+check("v5.5：主流程行 _site_links（連接制，唔再堆檔案附件）",
+      "_site_links(" in _main96 and 'files = [out_dir / "briefing.md"]' not in _main96
+      and "files.insert(0, png_fp)" not in _main96)
 
 print("\n== v4.3：三系統技術判斷（VCP／雙均線已退用）＋勝率/累積點記錄 ==")
 import datetime as _dt41  # noqa: E402

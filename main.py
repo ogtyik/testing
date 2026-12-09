@@ -7,7 +7,8 @@
     python main.py --collect-only                   # 只采集 + 落 data.json（不跑 LLM，本地调试/内地网络友好）
     python main.py --from-data output/2026-10-30/data.json   # 用已落盘快照重跑渲染/校验（真正的回测与 fixture）
 
-环境变量：NVIDIA_API_KEY（必填，GitHub Secrets 或 .env）；数据源开关见 briefing/config.py。
+环境变量：GROQ_API_KEY（主通道）／NVIDIA_API_KEY（备通道）（GitHub Secrets 或 .env）；
+全部失效时行 AI 罢工降级（简报照出、文字解读缺失，exit 0）；数据源开关见 briefing/config.py。
 """
 from __future__ import annotations
 
@@ -306,6 +307,27 @@ def check_output_modules(content: str, data: dict) -> None:
     if missing:
         data.setdefault("validation", {})["missing_modules"] = missing
         log.warning("输出校验：缺少模块 %s", "、".join(missing))
+
+
+def _site_links(date: str) -> tuple[str, str]:
+    """v5.5：Discord 訊息用嘅 md/html 訪問連接（用戶只要連接、唔要檔案附件）。
+
+    優先 Pages 站（workflow env `PAGES_REPO` → `https://<owner>.github.io/<repo>/briefing/latest.*`，
+    Prepare 步驟會連 `latest.md` 一齊推）；冇設 Pages 就退 GitHub raw
+    （`output/<date>/…` 喺本轮 commit 步驟之後 accessible）。兩者都冇就回空字串（訊息只留標題）。
+    """
+    pages = os.environ.get("PAGES_REPO", "").strip()
+    if "/" in pages:
+        owner, repo = pages.split("/", 1)
+        base = f"https://{owner.lower()}.github.io/{repo}/"
+        return base + "briefing/latest.md", base + "briefing/latest.html"
+    repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    if repo:
+        branch = os.environ.get("GITHUB_REF_NAME", "").strip() or "main"
+        raw = f"https://raw.githubusercontent.com/{repo}/{branch}/"
+        return (f"{raw}output/{date}/briefing.md",
+                f"{raw}output/{date}/briefing.html")
+    return "", ""
 
 
 def read_cli() -> argparse.Namespace:
@@ -694,22 +716,14 @@ def main() -> int:
     except Exception as e:  # noqa: BLE001
         log.warning("圖片附件生成異常（不阻斷發稿）：%s: %s", type(e).__name__, e)
 
-    # 4.5 Discord 推送（可选：配置了 DISCORD_WEBHOOK_URL 才发送）
+    # 4.5 Discord 推送（v5.5 用戶指定：只發牛熊證圖＋md/html 連接；
+    #     唔發 html 檔案、唔發 embed／其他文字內容）
     if config.DISCORD_WEBHOOK_URL and not args.no_discord:
         from briefing import notify
-        md_text = (out_dir / "briefing.md").read_text(encoding="utf-8")
-        # v3.2：按用户要求，Discord 同时附 briefing.md 与 briefing.html
-        # （notify 已支持多附件 + text/html MIME；单附件时 HTML 只能下载后打开，图表看不到排版）
-        files = [out_dir / "briefing.md"]
-        html_fp = out_dir / "briefing.html"
-        if html_fp.exists():
-            files.append(html_fp)
-        # v4.0：图片放第一个附件，Discord 会把图片显示在消息里（点开可看大图）
-        if png_fp is not None and png_fp.exists():
-            files.insert(0, png_fp)
-        ok = notify.send_discord(config.DISCORD_WEBHOOK_URL, md_text, files, date=today.isoformat(),
-                                 pred=(data.get("prediction_today") or None), data=data)
-        log.info("discord push: %s（附件 %d 個）", "ok" if ok else "skipped/failed", len(files))
+        md_url, html_url = _site_links(today.isoformat())
+        ok = notify.send_discord(config.DISCORD_WEBHOOK_URL, today.isoformat(),
+                                 png_fp, md_url, html_url)
+        log.info("discord push: %s（圖＋連接）", "ok" if ok else "skipped/failed")
     else:
         log.info("DISCORD_WEBHOOK_URL 未配置或 --no-discord，跳過 Discord 推送")
 

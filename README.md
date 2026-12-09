@@ -280,7 +280,7 @@ curl -X POST https://api.github.com/repos/OWNER/REPO/actions/workflows/daily-bri
 **先互證再用（已跑，全部通過）**：Wind 日線 vs 通達信日線 → 重疊 **699 日、OHLC 零差異**；Wind 30m 聚合出嘅日 OHLC vs 騰訊日線 → 重疊 **39 日、零差異**。呢兩步係 `scripts/load_wind_hsi.py --verify` 自動做嘅，任何新源都要過先准落回測。
 **口径紅線（做錯會靜悄悄污染統計）**：Wind 同通達信嘅分鐘時間戳＝**bar 結束時間**（09:35 表 09:30–09:35），Yahoo＝開始時間 → 載入時統一減返周期分鐘數（1m 嗰根標 09:30 嘅開市競價要挾返 09:30，唔准退成 09:29）；Wind 成交金額單位＝**港幣**（換成億港元先同日線一致）；Wind 係現貨、新浪嗰條係**期貨主連（2,534 根，2016-11 起，未做換月調整）**，兩者唔可以混做同一個策略嘅基准。
 
-新增兩個工具（`scripts/`，快取寫 `backtest_data/`，已加入 `.gitignore`）：
+新增兩個工具（`scripts/`，快取寫 `backtest_data/`；呢個目錄**冇**加入 `.gitignore`——`hkex_iv_weekly.json` 係有意入庫嘅種子，commit 時注意唔好挐埋大檔案）：
 
 | 工具 | 做咗乜 |
 |---|---|
@@ -753,7 +753,7 @@ python scripts/rerender_html.py --date 2026-12-08 --out /tmp/dark             # 
 
 ### 模塊精簡（prompt 重寫為 9 模組）
 - 取消 **ADR 盤前折價**、**權重板塊速覽**；`MODULE_TITLE_KEYS` 同步改 9 個。
-- 隔夜美股／宏觀／夜期／今日焦點／CCASS／期權／開盤預測／散戶反指：**只簡易總結、唔羅列**；
+- 九個模組（隔夜美股盤後／宏觀／夜期期指／南向資金／今日焦點／CCASS／牛熊證街貨／期權／開盤預測）：**只簡易總結、唔羅列**（散戶反指係附錄、唔係模組）；
   數據表注入停用（`_INJECT_KEYS` 清空；`inject_tables` 加 `key_map` 參數保留機制，空鍵＝不注入不進附錄）。
 - 散戶反指附錄只留統計總結（逐日記錄表移除，記錄仍存 `state["retail_signals"]`）。
 
@@ -784,7 +784,7 @@ python scripts/rerender_html.py --date 2026-12-08 --out /tmp/dark             # 
 
 ### 底部/頂部警示（用户回测结果做成指标）
 - `data/history/hsiopt_panel.csv`：用户多因子回测面板（2026-01-02→2026-12-08），含日频 skew／z 值／
-  牛证街货占比／持仓PCR／南向20日累计／score——**警示规则直接用面板 z 值，唔自己重算**：
+  牛证街货占比／持仓PCR／南向20日累计——**警示规则直接用面板 z 值，唔自己重算**（面板冇 score 栏；v5.6 复核已由 `_PANEL_COLS` 移除幽灵字段）：
   - 底部＝**`skew>2`（绝对阈值）**——用户 2026-12-09 指定「大于2比较少噪音」：回测分档 skew 2–3
     未来20日 +2.15%／胜率 67%（n=24）、>3 +4.56%／83%（n=6）；滚动 z 版（z>1 且牛证z<0，84%）
     在 2026H2「skew 持续盘高 1.5–2.5」时误触（H2 条件收益 -1.79%），故改绝对阈值；
@@ -818,6 +818,20 @@ python scripts/rerender_html.py --date 2026-12-08 --out /tmp/dark             # 
   唔受模型影响。HTML 徽章同 md 尾注改行 `render._llm_label()`：显示实际通道（groq · model／
   nvidia · model）或「AI 罷工（模型不可用，圖表/數據表不受影響）」；`--no-llm` 显示「程式運行」。
 - 部分失败仍不阻断发稿嘅旧行为保留（截断补全/追问/溯源只记 log 或标 banner）。
+
+### v5.5（2026-12-09 第四輪）：Discord 精簡格式＋Groq 通道接返 workflow
+- **Discord 訊息精簡（用戶指定）**：只發**牛熊證疊加圖**附件＋`md:`／`html:` 兩條連接；
+  **唔發** html 檔案、**唔發** embed／其他文字內容。`notify.send_discord()` 改行新簽名
+  `(webhook, date, png_fp, md_url, html_url)`；舊 embed 邏輯保留喺 `_build_embed`（測試仍用）。
+- **連接邊度嚟**：`main._site_links()` —— 優先 Pages 站（`PAGES_REPO` env →
+  `https://<owner>.github.io/<repo>/briefing/latest.md`／`latest.html`；Prepare 步驟而家會連
+  `latest.md` 一齊推）；冇 Pages 就退 GitHub raw `output/<date>/briefing.*`（commit 步驟後 accessible）。
+  已知時序限制：訊息喺 Pages push／commit 步**之前**發出，第一 click 可能扑空或見舊版，推送完成後連接先生效。
+- **workflow 移除「Post Pages link to Discord」步**：main.py 訊息已帶連接，避免一次 run 發兩條 Discord。
+- **Groq 通道接返 workflow**：run 130400028160 日誌實測 `LLM OK [nvidia/...]`——**groq 根本冇被嘗試**，
+  因為 job env 漏接 `GROQ_API_KEY`（v5.3 只改咗 config/llm，workflow 冇傳）。而家 job env 加返
+  `GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}`＋`PAGES_REPO: ${{ vars.PAGES_REPO }}`。
+  **用户須喺 GitHub Secrets 設 `GROQ_API_KEY`**，否則仍行 nvidia 備通道。
 
 ## 十五、免責聲明
 市场数据来自第三方公开接口，简报内容由大模型自动生成，仅供研究参考，**不构成任何投资建议**。

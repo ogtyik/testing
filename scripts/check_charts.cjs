@@ -1,7 +1,7 @@
-// scripts/check_charts.mjs —— 本地无浏览器验证图表：用 ECharts 的 SSR/SVG 模式把 briefing.html
+// scripts/check_charts.cjs —— 本地无浏览器验证图表：用 ECharts 的 SSR/SVG 模式把 briefing.html
 // 里每个图表跑一遍，报告 (1) 是否抛错 (2) 有没有把 formatter 当文字打印 (3) 画出了多少元素。
 // 前置：把 echarts.min.js 放到本目录上层的 _echarts/，或设置环境变量 ECHARTS_UMD 指向它。
-//   node scripts/check_charts.mjs <briefing.html>
+//   node scripts/check_charts.cjs <briefing.html>
 // 退出码：0 全部 OK；1 有图表抛错或出现函数字面量。
 const fs = require("fs");
 const path = require("path");
@@ -19,7 +19,7 @@ if (!umd) {
 const echarts = require(umd);
 
 const htmlPath = process.argv[2];
-if (!htmlPath) { console.error("用法: node scripts/check_charts.mjs <briefing.html>"); process.exit(2); }
+if (!htmlPath) { console.error("用法: node scripts/check_charts.cjs <briefing.html>"); process.exit(2); }
 const html = fs.readFileSync(htmlPath, "utf8");
 
 // 新版 init 形如： (function(){try{...ch.setOption({...});CHARTS.push(ch);}catch(...

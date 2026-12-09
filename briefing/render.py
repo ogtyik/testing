@@ -1313,7 +1313,7 @@ def _street_overlay_option(data: dict):
                         "itemStyle": {"color": "rgba(255,255,255,0.22)"},
                         "label": {"show": True, "position": "insideLeft",
                                   "formatter": "未補裂口", "fontSize": 9,
-                                  "color": "#0D1117"}},
+                                  "color": "#E6EDF3"}},
                        {"xAxis": rows[-1].get("date"), "yAxis": _zhi}])
 
     option: dict[str, Any] = {
@@ -1576,7 +1576,7 @@ def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
               else _empty_chart("chart_cbbc_year", "牛熊街貨歷史基線暫缺"))
     _oy, _ = _opt_year_option(data)
     js.append(_echarts_init("chart_opt_year", _oy) if _oy
-              else _empty_chart("chart_opt_year", "IV skew 歷史暫缺"))
+              else _empty_chart("chart_opt_year", "期權 PCR/IV 歷史暫缺"))
     _co, _ = _ccass_option(data)
     js.append(_echarts_init("chart_ccass", _co) if _co
               else _empty_chart("chart_ccass", "本期 CCASS 無差分（見正文說明）"))

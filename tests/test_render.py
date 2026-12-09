@@ -167,7 +167,7 @@ _sb20 = _hist51.southbound_20d({})
 check("南向20日累計可算", _sb20 is None or abs(_sb20) > 1)
 # 裂口白带：overlay option 的 markArea 应含「未補裂口」标签带（v5.0 快照数据）
 import gzip  # noqa: E402
-_snap = Path(__file__).resolve().parent.parent.parent / "_extracted" / "briefing" / "2026-12-08" / "data_full.json.gz"
+_snap = Path(__file__).resolve().parent / "fixtures" / "briefing_2026-12-08_data_full.json.gz"
 if _snap.exists():
     _d51 = json.loads(gzip.open(_snap, "rt", encoding="utf-8").read())
     _ov51, _note51 = render._street_overlay_option(_d51)

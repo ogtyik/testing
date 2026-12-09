@@ -1,15 +1,12 @@
 # -*- coding: utf-8 -*-
-"""港股盤前簡報 — Discord 推送（Embed 文字摘要 + briefing.md）
+"""港股盤前簡報 — Discord 推送（v5.5 精簡格式）。
 
-文字訊息包含四大欄位（自動從簡報正文提取）：
-  1. 開盤總判斷      → 開篇結論 / 「摘要」章節
-  2. 開盤預測總結    → 「11. 開盤預測總結」
-  3. 隔夜美股盤後分析 → 「1. 隔夜美股盤後分析」
-  4. 宏觀與資產      → 「2. 宏觀與資產」
-
-長度控制：Discord 單條消息 content ≤ 2000 字符、Embed 合計 ≤ 6000 字符；
-本模組只發送一條消息（一句 content + 單個 Embed 四欄位 + briefing.md 附件），
-每欄位截斷至 1000 字符，不發送構建日誌。
+send_discord()：訊息 content ＝ 標題行 ＋ md 連接 ＋ html 連接；附件 ＝ **Only** 恒指×牛熊證
+疊加圖（png）。唔發 html 檔案、唔發 embed／其他文字內容（用戶 2026-12-09 指定）。
+連接 URL 由 main._site_links() 組（Pages 站 briefing/latest.md／latest.html；冇 Pages 退
+GitHub raw output/<date>/…）。
+_build_embed() 保留做舊版 Embed 四欄位實作（回退／其他用途用），send_discord 唔再調佢；
+send_alert() 係失敗告警純文字通道，維持不變。
 """
 from __future__ import annotations
 
@@ -401,48 +398,43 @@ def send_alert(webhook_url: Optional[str], message: str) -> bool:
 
 def send_discord(
     webhook_url: Optional[str],
-    md_text: str,
-    files: list[Path],
     date: str = "",
-    pred: Optional[dict] = None,
-    data: Optional[dict] = None,
+    png_fp=None,
+    md_url: str = "",
+    html_url: str = "",
 ) -> bool:
-    """發送到 Discord：一句 content + 單個 Embed（结论 + 程序路径）+ md/html 附件。
-    失敗返回 False（不拋異常，不阻斷主流程）。
+    """發送到 Discord（v5.5，2026-12-09 用戶指定精簡格式）：
 
-    v4.8.4：多俾一個 `data`（本期採集快照）→ 期權／期貨持倉摘要由**程序**生成，
-    唔使靠正則喺模型正文度撈（模型寫得長、仲可能同程序口徑唔同）。
+    content ＝ 標題行 ＋ md 連接 ＋ html 連接；附件 ＝ ** Only 牛熊證疊加圖（png）**。
+    **唔發** html 檔案、**唔發** embed／其他文字內容（用戶：「只要牛熊證那張圖，md和html的連接，
+    但不需要發送html檔案和其他文字內容」）。舊版嘅 embed／多附件行為由 `_build_embed` 保留供
+    其他用途／回退，但 send_discord 不再使用佢。
+    失敗返回 False（不拋異常，不阻斷主流程）。
     """
     if not webhook_url:
         log.info("DISCORD_WEBHOOK_URL 未配置，跳過 Discord 推送")
         return False
-    title = f"📊 港股盤前簡報 {date}" if date else "📊 港股盤前簡報"
-    embeds = [_build_embed(md_text, date, pred, data)] if md_text.strip() else []
-    payload: dict = {
-        "username": "港股盤前簡報",
-        "content": (title + " ｜ 詳細內容見附件") if embeds else title,
-        "embeds": embeds,
-    }
+    lines = [f"📊 港股盤前簡報 {date}".rstrip()]
+    if md_url:
+        lines.append(f"md: {md_url}")
+    if html_url:
+        lines.append(f"html: {html_url}")
+    payload: dict = {"username": "港股盤前簡報", "content": "\n".join(lines)}
     try:
-        if files:
+        png = Path(png_fp) if png_fp else None
+        if png is not None and png.exists():
             multipart = {
                 "payload_json": (None, json.dumps(payload, ensure_ascii=False), "application/json"),
+                "files[0]": (png.name, png.read_bytes(), _mime_for(png)),
             }
-            for i, fp in enumerate(files):
-                if fp.exists():
-                    raw = fp.read_bytes()
-                    # 附件正文去掉推理鏈，避免 Discord 顯示 <details> 標籤原文
-                    if fp.suffix.lower() == ".md":
-                        raw = _strip_reasoning(raw.decode("utf-8", errors="replace")).encode("utf-8")
-                    multipart[f"files[{i}]"] = (fp.name, raw, _mime_for(fp))
             r = requests.post(webhook_url, files=multipart, timeout=30)
             if r.status_code in (200, 204):
-                log.info("Discord 推送成功（Embed+附件，%d 個文件）", len([f for f in files if f.exists()]))
+                log.info("Discord 推送成功（圖＋連接，1 個附件）")
                 return True
             log.warning("Discord multipart 失敗 HTTP %s: %s", r.status_code, r.text[:200])
         r = requests.post(webhook_url, json=payload, timeout=30)
         if r.status_code in (200, 204):
-            log.info("Discord 推送成功（純文本）")
+            log.info("Discord 推送成功（僅連接，冇圖）")
             return True
         log.warning("Discord 推送失敗 HTTP %s: %s", r.status_code, r.text[:200])
         return False

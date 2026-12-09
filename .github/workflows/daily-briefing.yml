@@ -45,6 +45,10 @@ jobs:
     env:
       TZ: Asia/Shanghai
       NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+      # v5.5：Groq 主通道 key 之前漏接（run 130400028160 実測 groq 根本冇被嘗試、直接行 nvidia）
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      # v5.5：main.py 用佢組 Discord 嘅 md/html 連接（Pages 站 latest.md / latest.html）
+      PAGES_REPO: ${{ vars.PAGES_REPO }}
       DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
     steps:
       - name: Checkout
@@ -133,6 +137,7 @@ jobs:
           mkdir -p "site/briefing/$DATE"
           cp "output/$DATE/briefing.html" site/index.html
           cp "output/$DATE/briefing.html" site/briefing/latest.html
+          if [ -f "output/$DATE/briefing.md" ]; then cp "output/$DATE/briefing.md" site/briefing/latest.md; fi
           for f in briefing.html briefing.md data.json health.json; do
             if [ -f "output/$DATE/$f" ]; then cp "output/$DATE/$f" "site/briefing/$DATE/$f"; fi
           done
@@ -192,20 +197,9 @@ jobs:
           echo "url=$URL" >> "$GITHUB_OUTPUT"
           echo "已推送 site/ → ${PAGES_REPO}（訪問地址：${URL}）" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Post Pages link to Discord
-        if: steps.pages.outputs.url != ''
-        env:
-          URL_IN: ${{ steps.pages.outputs.url }}
-          SITE_DATE: ${{ steps.site.outputs.site_date }}
-        run: |
-          # 覆核 P1-1：空檢查放腳本入面（step 級 if 引用 env 有靜默失效嘅失敗模式）；
-          # URL 經 env 傳入（唔直接插值進 run）。job 級 env 已有 DISCORD_WEBHOOK_URL，呢度唔再重複定義。
-          [ -z "$DISCORD_WEBHOOK_URL" ] && exit 0
-          URL="$URL_IN"
-          curl -s -o /dev/null -w "discord link http %{http_code}\n" -X POST \
-            -H "Content-Type: application/json" \
-            -d "{\"username\":\"港股盤前簡報\",\"content\":\"📊 港股盤前簡報 ${SITE_DATE} 網頁版（深色終端風，圖表＋全模塊）：${URL}\"}" \
-            "${DISCORD_WEBHOOK_URL}"
+      # v5.5：原本呢度有「Post Pages link to Discord」一步（推送後另發一條連接訊息）。
+      # 用戶要求 Discord 只有一條訊息（圖＋md/html 連接），main.py 嘅訊息已帶連接
+      # （PAGES_REPO env → Pages 站 latest.md/latest.html），呢步移除避免重複發訊。
 
       - name: Prune old outputs（控制仓库与 artifact 体积，不改变生成逻辑）
         # 产物约 200KB/天（briefing.md+html+data.json+reasoning）。output/ 会被提交回仓库，
