@@ -105,8 +105,8 @@ jobs:
 
       # ── v4.9：深色終端風網頁版 → 推送到另一個 GitHub Pages 倉（本 repo 唔開 Pages）──
       # 沿用 us-rotation-html 模式：vars.PAGES_REPO ＋ secrets.PAGES_DEPLOY_PAT。
-      # CNAME 跟推送樹行走：源倉根嘅 CNAME（hkbrief.geminix.ccwu.cc）每次複製進 site/，
-      # Pages 倉被 force-push 覆蓋都唔會沖走自訂域名；Pages 倉本身唔需要再設定域名。
+      # v5.4（2026-12-09 用戶要求暫時不用連接網域）：取消 CNAME 機制——倉根 CNAME 檔已刪、
+      # 唔再複製進 site/；訪問地址一律 github.io Pages URL。日後绑域名先恢复。
       - name: Prepare Pages site
         id: site
         env:
@@ -136,7 +136,6 @@ jobs:
           for f in briefing.html briefing.md data.json health.json; do
             if [ -f "output/$DATE/$f" ]; then cp "output/$DATE/$f" "site/briefing/$DATE/$f"; fi
           done
-          if [ -f CNAME ]; then cp CNAME site/CNAME; fi
           echo "site_date=$DATE" >> "$GITHUB_OUTPUT"
           echo "site 準備好：$DATE（index.html＝最新報告；briefing/$DATE/＝當日存檔；briefing/latest.html＝固定鏈接）" >> "$GITHUB_STEP_SUMMARY"
 
@@ -177,7 +176,9 @@ jobs:
           fi
           cp -R site/. "$WORK"/
           git -C "$WORK" -c user.name="hk-brief-ci" -c user.email="github-actions@users.noreply.github.com" add -A
-          # 覆核 P1-2：site_date 經 env 傳入腳本（唔用 ${{ }} 直接插值進 run，避免外部值注入命令）
+          # 覆核 P1-2：site_date 經 env 傳入腳本（唔用 expression 直接插值進 run，避免外部值注入命令）。
+          # v5.4 教訓：run 塊入面連 comment 都唔好寫空 expression——GitHub 會解析 run 入面嘅
+          # expression 語法，空嘅直接 startup failure「An expression was expected」。
           git -C "$WORK" -c user.name="hk-brief-ci" -c user.email="github-actions@users.noreply.github.com" \
             commit -q -m "hk brief ${SITE_DATE}｜$(date -u +%Y-%m-%dT%H:%M:%SZ)" || echo "no changes to commit"
           if ! git -C "$WORK" push "$REMOTE" "HEAD:${CLONE_BRANCH}" 2>/dev/null; then
@@ -185,13 +186,9 @@ jobs:
             git -C "$WORK" push -f "$REMOTE" "HEAD:${CLONE_BRANCH}"
           fi
           rm -rf "$TMPD"
-          # 優先用自訂域名（CNAME 跟推送樹行走）；冇 CNAME 先退回 github.io 地址
-          if [ -f CNAME ]; then
-            URL="https://$(tr -d '[:space:]' < CNAME)/"
-          else
-            OWNER_LC=$(echo "${PAGES_REPO%%/*}" | tr 'A-Z' 'a-z')
-            URL="https://${OWNER_LC}.github.io/${PAGES_REPO##*/}/"
-          fi
+          # v5.4：CNAME 機制取消 → 訪問地址一律 github.io Pages URL
+          OWNER_LC=$(echo "${PAGES_REPO%%/*}" | tr 'A-Z' 'a-z')
+          URL="https://${OWNER_LC}.github.io/${PAGES_REPO##*/}/"
           echo "url=$URL" >> "$GITHUB_OUTPUT"
           echo "已推送 site/ → ${PAGES_REPO}（訪問地址：${URL}）" >> "$GITHUB_STEP_SUMMARY"
 

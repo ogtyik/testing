@@ -682,11 +682,12 @@ python tests/run_all.py     # 4 个离线套件 / 共 318 项断言（解析、�
   （陽＝空心亮邊、陰＝淺灰實心）、dataZoom 滑块琥珀化；**系列語義色保留**（牛藍 `#2563EB`／
   熊紅 `#DC2626`／南向綠／琥珀——正文同圖例都引用咗佢哋，唔可以換）。Discord PNG
   （`write_overlay_spec`）行淺色路徑，**唔受影響**。
-- **倉根新增 `CNAME`**（`hkbrief.geminix.ccwu.cc`）；**CNAME 跟推送樹行走**：每次複製進 `site/CNAME`，
-  Pages 倉被 force-push 覆蓋都唔會沖走自訂域名（沿用 hk-rotation 模板嘅做法）。
+- **倉根 `CNAME`（v4.9 加、v5.4 取消）**：v5.4（2026-12-09 用戶要求「暫時不用連接網域」）已刪倉根
+  `CNAME` 檔、workflow 不再複製佢進 `site/`；網站一律行 `https://<owner>.github.io/<pages-repo>/`。
+  日後想绑自訂域名先恢复 CNAME 機制（倉根放返 CNAME 檔＋workflow 加返複製一步）。
 - **`.github/workflows/daily-briefing.yml` 加三步**：
   1. `Prepare Pages site`：`site/index.html`＝最新報告、`site/briefing/latest.html`＝固定鏈接、
-     `site/briefing/<date>/`＝當日存檔（html/md/data.json/health.json）、`site/CNAME`；
+     `site/briefing/<date>/`＝當日存檔（html/md/data.json/health.json）；
      日期口徑與 main.py 對齊（補跑日期優先，否則北京今天）。
   2. `Push site to Pages repo`：**append-only**——先 clone Pages 倉再 commit（保留歷史日期存檔），
      空倉先退化 init＋force-push；`continue-on-error`：網站推送失敗**唔拖埋** artifact／output commit／
@@ -701,13 +702,14 @@ python tests/run_all.py     # 4 个离线套件 / 共 318 项断言（解析、�
 
 1. 新建一個**空嘅 public 倉**（名自定，例如 `hk-brief-site`），唔好放內容（workflow 會推成個 tree 過去）。
 2. 該倉 Settings → Pages → Source＝「Deploy from a branch」→ Branch＝`main` / `(root)`。
-3. DNS：`hkbrief` 嘅 CNAME 記錄 → `<owner>.github.io`（網域 hkbrief.geminix.ccwu.cc 已連）。
+3. DNS 自訂域名：**暫停**（v5.4 取消，用戶暫時不用連接網域）。日後想绑先加 CNAME 記錄
+   `hkbrief` → `<owner>.github.io`，並恢复倉根 CNAME 檔＋workflow 複製步。
 4. **源倉**（本倉）Settings → Secrets and variables → Actions：
    - `vars.PAGES_REPO` ＝ `owner/hk-brief-site`（owner/repo 格式）
    - `secrets.PAGES_DEPLOY_PAT` ＝ 對該 Pages 倉有 push 權限嘅 PAT（classic 需 `repo` scope；
      fine-grained 就該倉 Contents: Read and write）
    - 未設置時 workflow 只跳過推送（HTML 照存 artifact 同 output/ commit），簡報本体不受影響。
-5. 手動 Run workflow 或外部定時器觸發後網站自動更新；`https://hkbrief.geminix.ccwu.cc/`＝最新報告。
+5. 手動 Run workflow 或外部定時器觸發後網站自動更新；`https://<owner>.github.io/<pages-repo>/`＝最新報告。
 
 ### 本地預覽（唔經網絡、不調 LLM）
 
