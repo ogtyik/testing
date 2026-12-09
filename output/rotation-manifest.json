@@ -1,0 +1,19 @@
+{
+ "generated_at": "2026-12-08T07:07:46+00:00",
+ "report_date": "2026-12-07",
+ "git_sha": "local",
+ "basis": "前復權（yfinance 主源）；降級源 chart API/Nasdaq/Stooq 為 raw 價",
+ "inputs": {
+  "momentum_json": {
+   "path": "D:\\AI working place\\Strata working place\\us sector rotation\\_extracted\\ci-47741480434\\momentum\\momentum_rank_output_patched.json",
+   "sha256_16": "8508088a881da0dc"
+  },
+  "sector_map": {
+   "path": "D:\\AI working place\\Strata working place\\us sector rotation\\dist\\us-sector-rotation\\data\\universe\\etf_sector_map.json",
+   "sha256_16": "af0f4d2eb0b9a843"
+  }
+ },
+ "sources_used": {
+  "cache": 48
+ }
+}
