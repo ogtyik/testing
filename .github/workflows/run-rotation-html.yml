@@ -87,6 +87,19 @@ jobs:
           python3 scripts/build_market_data.py \
             --output data/live_input.json
 
+      # 宽基步骤放喺动量扫描之前：动量池~200档请求易触发东方财富限流，
+      # 宽基只需~9档K线，先跑避开限流窗口（K线源：东方财富→yfinance 降级）
+      - name: Build broad ETF data（宽基ETF护盘雷达：份额×不复权收盘价→净申购信号）
+        continue-on-error: true   # 失败只冇护盘雷达区，不使整个 run 报红
+        run: |
+          mkdir -p output
+          python3 scripts/build_broad_etf.py --output output/broad_etf.json || \
+            echo "::warning::宽基ETF护盘数据构建失败，本次报告不带护盘雷达区"
+          if [ -f output/broad_etf.json ]; then
+            echo "broad_json=output/broad_etf.json" >> "$GITHUB_OUTPUT"
+          fi
+        id: broad
+
       - name: Build ETF universe（月更股票池：各板块ETF前10大持股去重）
         if: inputs.skip_momentum != 'yes'
         run: |
@@ -109,17 +122,6 @@ jobs:
           if [ -f output/momentum_rank_output.json ]; then
             echo "momentum_json=output/momentum_rank_output.json" >> "$GITHUB_OUTPUT"
           fi
-
-      - name: Build broad ETF data（宽基ETF护盘雷达：份额×不复权收盘价→净申购信号）
-        continue-on-error: true   # 失败只冇护盘雷达区，不使整个 run 报红
-        run: |
-          mkdir -p output
-          python3 scripts/build_broad_etf.py --output output/broad_etf.json || \
-            echo "::warning::宽基ETF护盘数据构建失败，本次报告不带护盘雷达区"
-          if [ -f output/broad_etf.json ]; then
-            echo "broad_json=output/broad_etf.json" >> "$GITHUB_OUTPUT"
-          fi
-        id: broad
 
       - name: Generate HTML + summary
         env:

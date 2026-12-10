@@ -5,6 +5,8 @@
 - 标的：510300/510310/510330（沪深300）、510050（上证50）、510500（中证500）、
   512100/560010（中证1000）、588000（科创50）
 - 净申购金额 = 份额变化 × 当日不复权收盘价（份额取自上交所官方接口，T 日晚间才可得）
+- K线三级降级：东方财富 push2his（fqt=0）→ yfinance（auto_adjust=False）→ 腾讯 fqkline；
+  workflow 将本步骤排喺动量扫描之前（动量池~200档请求易触发东方财富限流）
 - 清洗：份额环比 0.72~1.40 之外＝份额折算/记录异常（置空）；单只单日 |净申购|>400 亿＝异常（置空）
 - **护盘信号**：沪深300 当日跌超 1% 且 8 只合计净申购 ≥ +100 亿
   （回测：次日超额 +106bp、胜率 69%；5 日 +164bp、80%；有效期约 20 个交易日）
@@ -103,22 +105,124 @@ def _em_kline(secid, beg_date, fqt=0):
     return rows
 
 
+def _yf_kline(yahoo_symbol, beg_date):
+    """yfinance 備源（auto_adjust=False＝不復權收盤，同回測口徑一致）。"""
+    try:
+        import yfinance as yf
+    except ImportError:
+        raise RuntimeError("yfinance not installed")
+    import math
+    end = dt.date.today() + dt.timedelta(days=1)
+    df = yf.download(yahoo_symbol, start=beg_date.isoformat(), end=end.isoformat(),
+                     interval="1d", auto_adjust=False, progress=False, threads=False)
+    if df is None or len(df) == 0:
+        raise RuntimeError(f"yfinance {yahoo_symbol} 无数据")
+    rows = []
+    for i in range(len(df.index)):
+        try:
+            c = df["Close"].iloc[i]
+            if c is None or math.isnan(float(c)):
+                continue
+        except (TypeError, ValueError, KeyError):
+            continue
+        d = df.index[i]
+        dstr = d.strftime("%Y-%m-%d") if hasattr(d, "strftime") else str(d)[:10]
+
+        def num(key, fallback):
+            try:
+                v = df[key].iloc[i]
+                if v is None or math.isnan(float(v)):
+                    return fallback
+                return float(v)
+            except Exception:  # noqa: BLE001
+                return fallback
+
+        rows.append({"date": dstr,
+                     "open": round(num("Open", c), 4), "high": round(num("High", c), 4),
+                     "low": round(num("Low", c), 4), "close": round(float(c), 4),
+                     "volume": int(num("Volume", 0))})
+    if not rows:
+        raise RuntimeError(f"yfinance {yahoo_symbol} 解析后 0 根")
+    rows.sort(key=lambda r: r["date"])
+    return rows
+
+
+def _tencent_rows_from_payload(payload, key):
+    """騰訊 fqkline 回包解析（純函數，便於離線測試）。
+    行格式：[date, open, close, high, low, volume, ...]；key 可能是 day/qfqday/hfqday。
+    """
+    data = (payload.get("data") or {}).get(key) or {}
+    rows_raw = data.get("day") or data.get("qfqday") or data.get("hfqday") or []
+    rows = []
+    for r in rows_raw:
+        try:
+            rows.append({"date": str(r[0]), "open": float(r[1]), "close": float(r[2]),
+                         "high": float(r[3]), "low": float(r[4]),
+                         "volume": int(float(r[5]))})
+        except (ValueError, IndexError, TypeError):
+            continue
+    rows.sort(key=lambda r: r["date"])
+    return rows
+
+
+def _tencent_kline(code, beg_date):
+    """騰訊備源日K（不復權：fq 參數留空）。代碼帶滬/深前綴；指數同規則。"""
+    digits = "".join(ch for ch in str(code) if ch.isdigit())
+    prefix = "sh" if digits[0] in "569" else "sz"
+    symbol = f"{prefix}{digits}"
+    url = ("https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?"
+           + urllib.parse.urlencode({"param": f"{symbol},day,,,320,"}))
+    raw = _http_get(url, {"User-Agent": UA, "Referer": "https://gu.qq.com/"},
+                    timeout=20, retries=2)
+    payload = json.loads(raw.decode("utf-8"))
+    rows = _tencent_rows_from_payload(payload, symbol)
+    if not rows:
+        raise RuntimeError(f"tencent {symbol} 无数据")
+    rows = [r for r in rows if r["date"] >= beg_date.isoformat()]
+    if not rows:
+        raise RuntimeError(f"tencent {symbol} 窗口内无数据")
+    return rows
+
+
 def fetch_klines(codes, index_code, beg_date):
-    """不复权日K：主源东方财富；指数失败只降级（信号仍可按大额金额提示）。"""
+    """不复权日K三級降級：東方財富 → yfinance → 騰訊。
+    指数失败只降级（护盘信号的跌幅条件跳过，赎回侧信号仍有效）。
+    指数 secid/Yahoo 后缀规则：399 开头＝深市指数（0./SZ），其余（000xxx 等）＝沪市指数（1./SS）。
+    """
+    def _with_fallback(digits, secid, yahoo):
+        try:
+            return _em_kline(secid, beg_date, fqt=0)
+        except Exception as exc:  # noqa: BLE001
+            log(f"東方財富 K线失败 {digits}：{exc}，试 yfinance", "WARN")
+        try:
+            time.sleep(1.0)
+            return _yf_kline(yahoo, beg_date)
+        except Exception as exc:  # noqa: BLE001
+            log(f"yfinance 失败 {digits}：{exc}，试腾讯", "WARN")
+        time.sleep(0.5)
+        return _tencent_kline(digits, beg_date)
+
     out = {}
     for code in codes:
-        secid = ("1." if code[0] in "569" else "0.") + code
+        digits = "".join(ch for ch in str(code) if ch.isdigit())
+        secid = ("1." if digits[0] in "569" else "0.") + digits
+        yahoo = f"{digits}.{'SS' if digits[0] in '569' else 'SZ'}"
         try:
-            out[code] = _em_kline(secid, beg_date, fqt=0)
+            out[code] = _with_fallback(digits, secid, yahoo)
+            log(f"{code} K线就绪（{len(out[code])} 根）")
         except Exception as exc:  # noqa: BLE001
-            log(f"K线抓取失败 {code}：{exc}", "WARN")
+            log(f"K线抓取失败 {code}（三源都失败）：{exc}", "WARN")
         time.sleep(0.2)
     index_rows = []
+    idx_digits = "".join(ch for ch in str(index_code) if ch.isdigit())
+    idx_secid = ("0." if idx_digits.startswith("399") else "1.") + idx_digits
+    idx_yahoo = f"{idx_digits}.{'SZ' if idx_digits.startswith('399') else 'SS'}"
     try:
-        idx_secid = ("1." if index_code[0] in "569" else "0.") + index_code
-        index_rows = _em_kline(idx_secid, beg_date, fqt=0)
+        index_rows = _with_fallback(idx_digits, idx_secid, idx_yahoo)
+        log(f"指数 {index_code} K线就绪（{len(index_rows)} 根）")
     except Exception as exc:  # noqa: BLE001
-        log(f"指数 K线抓取失败 {index_code}：{exc}（护盘信号的跌幅条件降级）", "WARN")
+        log(f"指数 K线抓取失败 {index_code}（三源都失败）：{exc}"
+            "（护盘信号的跌幅条件降级）", "WARN")
     return out, index_rows
 
 

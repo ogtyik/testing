@@ -354,6 +354,23 @@ class TestBroadEtf(unittest.TestCase):
         sigs2 = be.detect_signals(flows2, [], {})
         self.assertEqual([s["type"] for s in sigs2], ["redeem"])
 
+    def test_tencent_rows_parsing(self):
+        be = self.be
+        payload = {"data": {"sh510300": {"day": [
+            ["2026-12-01", "3.00", "3.10", "3.12", "2.99", "1000000.00"],
+            ["2026-12-02", "3.10", "3.05", "3.11", "3.04", "900000"],
+            ["bad-row"],
+        ]}}}
+        rows = be._tencent_rows_from_payload(payload, "sh510300")
+        self.assertEqual(len(rows), 2)          # 坏行剔除
+        self.assertEqual(rows[0]["close"], 3.10)
+        self.assertEqual(rows[1]["volume"], 900000)
+        # qfqday 键都识（fallback）
+        payload2 = {"data": {"sh510300": {"qfqday": [["2026-12-01", "1", "2", "3", "0.5", "10"]]}}}
+        self.assertEqual(len(be._tencent_rows_from_payload(payload2, "sh510300")), 1)
+        # 空回包不炸
+        self.assertEqual(be._tencent_rows_from_payload({}, "sh510300"), [])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
