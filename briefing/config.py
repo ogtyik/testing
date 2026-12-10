@@ -30,7 +30,7 @@ try:
 except ImportError:
     pass
 
-# ---------- Groq API（v5.3，2026-12-09 用戶指定：Groq 主通道、NVIDIA NIM 備通道）----------
+# ---------- Groq API（v5.7，2026-12-09 用戶指定：NVIDIA 主通道、Groq 備通道＋精簡 prompt）----------
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 GROQ_BASE_URL = os.environ.get("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
 GROQ_MODEL = os.environ.get("GROQ_MODEL", "qwen/qwen3.8-27b")
@@ -39,6 +39,16 @@ GROQ_TOP_P = 0.85
 GROQ_MAX_TOKENS = 16384
 # Groq 上的 qwen 系列唔食 NVIDIA 嗰個 chat_template_kwargs.enable_thinking，唔好傳
 GROQ_ENABLE_THINKING = False
+# v5.7：Groq 免費層 ITPM=7000（run 130455500721 實測 413：Requested 127289 tokens）。
+# 呢個係 prompt 字符上限（1 字符≈1 token 保守口徑）；超限 llm 改用 slim prompt，
+# 連 slim 都超限就跳過 groq 通道。升級 tier 後可調高呢個值食返全量 prompt。
+GROQ_MAX_PROMPT_CHARS = int(os.environ.get("GROQ_MAX_PROMPT_CHARS", "7000"))
+
+# ---------- v5.8 模組 gate 閾值（用戶 2026-12-10：減「每日一樣 template」感）----------
+# CCASS：任一參與者增減幅 ≥ 此 % 才算顯著變動（否則模組 6 只出一行「無顯著變動」）
+CCASS_SIG_PCT = float(os.environ.get("CCASS_SIG_PCT", "0.5"))
+# 夜期：|基差 − 前日基差| ≥ 此點數才算顯著變化（否則併入模組 9 開盤預測）
+NIGHT_BASIS_SIG_PTS = float(os.environ.get("NIGHT_BASIS_SIG_PTS", "20"))
 
 # ---------- NVIDIA API ----------
 NVIDIA_API_KEY = os.environ.get("NVIDIA_API_KEY", "")
@@ -120,7 +130,11 @@ HK_CORE = {
 }
 # CCASS 重点监控股票（5 位代码）
 # v4.8.1（用戶 2026-11-25 指定）：CCASS 倉位變動主要睇呢五隻
-CCASS_WATCH = ["00700", "09988", "00941", "00005", "02800"]
+# v5.9（用戶 2026-12-10）：加 07300（一倍做空恒指）；改成 env 可扩（逗号分隔）
+CCASS_WATCH = [c.strip() for c in os.environ.get(
+    "CCASS_WATCH", "00700,09988,00941,00005,02800,07300").split(",") if c.strip()]
+# v5.9：席位異常閾值——單一席位當日增減佔總持股 ≥ 此 % 先入「異常席位變動」表
+CCASS_ANOM_PCT = float(os.environ.get("CCASS_ANOM_PCT", "0.05"))
 
 # ---------- 亚太/全球指数（yfinance 代码，备用源）----------
 GLOBAL_INDEX_YF = {

@@ -191,8 +191,9 @@ def save_state(state: dict, data: dict) -> None:
     # 2) CCASS 快照（v2 新增）：次日 ccass_diff 的对比基期
     #    v3.6：同一數據日的重复快照不再覆盖基期（否则差分永远等不到新数据日）
     cc = data.get("ccass") or {}
+    # v5.9：diff 实际用的基期快照（197 行会被今日快照覆盖；analyze 嘅新入席判定要靠呢份）
+    prev_cc = state.get("ccass_prev") or {}
     if cc.get("status") in ("ok", "partial") and cc.get("data"):
-        prev_cc = state.get("ccass_prev") or {}
         if not prev_cc.get("data") or prev_cc.get("date") != cc.get("date"):
             state["ccass_prev"] = cc
 
@@ -428,8 +429,53 @@ def main() -> int:
         if sig:
             log.info("retail crowd recorded: %s", {k: sig[k] for k in
                                                    ("target_date", "crowd", "bull_oi", "bear_oi", "south_latest")})
+        # v5.8 模組 gate（用戶 2026-12-10：減「每日一樣 template」感）
+        _gates: dict = {}
+        _mv = ((data.get("ccass_diff") or {}).get("moved") or {})
+        _mx = max([abs(p.get("delta_pct") or 0) for lst in _mv.values() if isinstance(lst, list)
+                   for p in lst if isinstance(p, dict)] or [0.0])
+        _gates["ccass_sig"] = _mx >= config.CCASS_SIG_PCT
+        _gates["ccass_max_pct"] = _mx
+        _bh = state.setdefault("basis_hist", [])
+        _b_now = (data.get("futures") or {}).get("basis")
+        _td = data.get("briefing_date") or ""
+        _prev_b = next((h.get("basis") for h in reversed(_bh)
+                        if h.get("date") and h.get("date") != _td
+                        and h.get("basis") is not None), None)
+        if _b_now is None or _prev_b is None:
+            _gates["night_sig"] = True  # 冇可比前日基差 → 唔合併、照出
+            _gates["night_basis_chg"] = None
+        else:
+            _gates["night_basis_chg"] = _b_now - _prev_b
+            _gates["night_sig"] = abs(_b_now - _prev_b) >= config.NIGHT_BASIS_SIG_PTS
+        _gates["retail_sig"] = bool(sig)
+        data["gates"] = _gates
+        _bh_e = next((h for h in _bh if h.get("date") == _td), None)
+        if _bh_e:
+            _bh_e["basis"] = _b_now
+        elif _b_now is not None:
+            _bh.append({"date": _td, "basis": _b_now})
+        # v5.9：CCASS 席位分析（分類／閾值異常／散户 vs 機構背離）＋席位歷史累積
+        from briefing import ccass as _ccass_mod
+        from briefing import history as _hist_mod
         try:
-            _rmd = "\n\n" + predict.retail_markdown(state)
+            data["ccass_analysis"] = _ccass_mod.analyze(
+                data.get("ccass") or {}, data.get("ccass_diff") or {},
+                prev_cc, _hist_mod.ccass_seat_history())
+        except Exception as e:  # noqa: BLE001
+            log.warning("CCASS 席位分析異常（不阻斷發稿）：%s", e)
+            data["ccass_analysis"] = {"status": "missing", "anomalies": [],
+                                      "divergence": {}, "categories": {},
+                                      "note": str(e)}
+        try:
+            _nseat = _hist_mod.append_ccass_seats(data, _td)
+            if _nseat:
+                log.info("CCASS 席位歷史累積：%d 行（%s）", _nseat, _td)
+        except Exception as e:  # noqa: BLE001
+            log.warning("CCASS 席位歷史寫入異常：%s", e)
+        try:
+            # v5.8：retail 附錄只在 signal firing 先出（用戶 2026-12-10）
+            _rmd = ("\n\n" + predict.retail_markdown(state)) if sig else ""
         except Exception as e:  # noqa: BLE001
             log.warning("散戶反指附錄生成失敗：%s", e)
             _rmd = ""
@@ -543,16 +589,21 @@ def main() -> int:
     else:
         # v5.3 用戶指定：模型死掉照出報告——圖表/表/數字全部程式生成，
         # 只有文字解讀嗰節顯示 AI 罷工；run 照樣 exit 0、Discord 照推。
+        _slim_up = prompt.build_slim_user_prompt(data)
         try:
-            result = llm.generate_briefing(prompt.SYSTEM_PROMPT, prompt.build_user_prompt(data))
+            result = llm.generate_briefing(prompt.SYSTEM_PROMPT, prompt.build_user_prompt(data),
+                                           slim_user_prompt=_slim_up)
             data["llm_meta"] = {"provider": result.provider, "model": result.model,
-                                "failed": False}
+                                "failed": False, "failover": list(result.failover)}
+            if result.failover:
+                log.info("info：主通道 %s 失敗 → 退備通道 %s 成功（報告不受影響）",
+                         "、".join(result.failover), result.provider)
         except (llm.LLMUnavailableError, llm.LLMConfigError) as e:
-            log.error("LLM 不可用 → AI 罷工 placeholder 正文：%s", e)
+            log.warning("warning：LLM 不可用 → AI 罷工 placeholder 正文（報告照出）：%s", e)
             result = llm.LLMResult(content=llm.strike_content(str(e)), reasoning="",
                                    finish_reason="strike")
             data["llm_meta"] = {"provider": "", "model": "", "failed": True,
-                                "note": str(e)}
+                                "failover": [], "note": str(e)}
             data.setdefault("validation", {}).setdefault("notes", []).append(
                 f"AI 罷工：模型不可用（{e}）→ 本期僅程式表/圖表，文字解讀缺失")
     content = result.content
@@ -577,7 +628,8 @@ def main() -> int:
                              "reversal_prob=…; osc_prob=…; base_low=…; base_high=…; prob=…; key_signal=…` 一行。"
                              if config.PREDICTION_LINE else
                              "**不要输出 `【預測】…` 这种用分号串起来的字段行**（用户 2026-11-20 已要求移除，程序不再解析）。"))
-                r2 = llm.generate_briefing(prompt.SYSTEM_PROMPT, _cont)
+                r2 = llm.generate_briefing(prompt.SYSTEM_PROMPT, _cont,
+                                           slim_user_prompt=_slim_up)
                 add = (r2.content or "").strip()
                 if add:
                     content = (content.rstrip() + "\n\n" + add).strip()
@@ -629,7 +681,8 @@ def main() -> int:
                                   "reversal_prob=x; osc_prob=x; base_low=数值; base_high=数值; "
                                   "prob=基準路徑概率; key_signal=字段名\n"
                                   "不要输出任何其他文字。\n\n参考你自己上一轮的结论：\n" + content[-2500:])
-                        r3 = llm.generate_briefing(prompt.SYSTEM_PROMPT, _ask)
+                        r3 = llm.generate_briefing(prompt.SYSTEM_PROMPT, _ask,
+                                                   slim_user_prompt=_slim_up)
                         pr2 = predict.extract_prediction((r3.content or ""), pr_date, ref_close)
                         if pr2:
                             predict.repair_prediction(pr2)
@@ -721,8 +774,23 @@ def main() -> int:
     if config.DISCORD_WEBHOOK_URL and not args.no_discord:
         from briefing import notify
         md_url, html_url = _site_links(today.isoformat())
+        # v5.8 headline：一行方向＋關鍵數字（用戶 2026-12-10：不開頁都抓到重點）
+        _ob = ((data.get("derived") or {}).get("open_bias") or {})
+        _ig = _ob.get("implied_gap_pts")
+        _cash = ((data.get("futures") or {}).get("hsi_cash") or {}).get("last")
+        _qp = ((data.get("futures") or {}).get("futures") or {}).get("pct")
+        _sb = ((data.get("southbound") or {}).get("latest") or {}).get("total")
+        _dir = ("偏高開傾向" if (_ig or 0) >= 30 else
+                "偏低開傾向" if (_ig or 0) <= -30 else "方向不明")
+        _head = _dir + (f"｜恒指昨收 {_cash:,.0f}" if _cash else "")
+        if _qp is not None:
+            _head += f"｜夜期 {_qp:+.2f}%"
+        if _ig is not None:
+            _head += f"｜implied gap {_ig:+.0f} 點"
+        if _sb is not None:
+            _head += f"｜南向 {_sb:+.1f} 億"
         ok = notify.send_discord(config.DISCORD_WEBHOOK_URL, today.isoformat(),
-                                 png_fp, md_url, html_url)
+                                 png_fp, md_url, html_url, headline=_head)
         log.info("discord push: %s（圖＋連接）", "ok" if ok else "skipped/failed")
     else:
         log.info("DISCORD_WEBHOOK_URL 未配置或 --no-discord，跳過 Discord 推送")

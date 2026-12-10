@@ -402,19 +402,22 @@ def send_discord(
     png_fp=None,
     md_url: str = "",
     html_url: str = "",
+    headline: str = "",
 ) -> bool:
-    """發送到 Discord（v5.5，2026-12-09 用戶指定精簡格式）：
+    """發送到 Discord（v5.5 精簡格式＋v5.8 headline）：
 
-    content ＝ 標題行 ＋ md 連接 ＋ html 連接；附件 ＝ ** Only 牛熊證疊加圖（png）**。
-    **唔發** html 檔案、**唔發** embed／其他文字內容（用戶：「只要牛熊證那張圖，md和html的連接，
-    但不需要發送html檔案和其他文字內容」）。舊版嘅 embed／多附件行為由 `_build_embed` 保留供
-    其他用途／回退，但 send_discord 不再使用佢。
+    content ＝ 標題行 ＋ headline（今日方向＋關鍵數字，用戶 2026-12-10）＋ md 連接 ＋ html 連接；
+    附件 ＝ **Only** 恒指×牛熊證疊加圖（png）。
+    **唔發** html 檔案、**唔發** embed／其他文字內容。舊版嘅 embed／多附件行為由 `_build_embed`
+    保留供其他用途／回退，但 send_discord 不再使用佢。
     失敗返回 False（不拋異常，不阻斷主流程）。
     """
     if not webhook_url:
         log.info("DISCORD_WEBHOOK_URL 未配置，跳過 Discord 推送")
         return False
     lines = [f"📊 港股盤前簡報 {date}".rstrip()]
+    if headline:
+        lines.append(headline)
     if md_url:
         lines.append(f"md: {md_url}")
     if html_url:

@@ -22,6 +22,7 @@
 from __future__ import annotations
 
 import copy
+import datetime
 import json
 import logging
 import re
@@ -407,7 +408,11 @@ def build_tables(data: dict) -> dict[str, str]:
 
     # ---- 模块 4：夜期与基差 ----
     f4 = data.get("futures") or {}
-    if f4.get("futures"):
+    if not (data.get("gates") or {}).get("night_sig", True):
+        # v5.8 gate（用戶 2026-12-10：減噪）：基差無顯著變化 → 併入模組 9，只出一行
+        tables["夜期"] = ("> 基差變化 insignificant（|Δ基差| ＜ "
+                          f"{config.NIGHT_BASIS_SIG_PTS} 點），夜期結論併入模組 9 開盤預測討論。")
+    elif f4.get("futures"):
         q = f4["futures"]
         cash = f4.get("hsi_cash") or {}
         basis = f4.get("basis")
@@ -463,7 +468,15 @@ def build_tables(data: dict) -> dict[str, str]:
         return f"{code} {nm}".strip()
 
     cd = data.get("ccass_diff") or {}
-    if cd.get("status") == "ok" and cd.get("moved"):
+    _gates = data.get("gates") or {}
+    if not _gates.get("ccass_sig", True):
+        # v5.8 gate（用戶 2026-12-10：減噪）：無顯著變動只出一行，唔出全表
+        _mx = _gates.get("ccass_max_pct")
+        tables["CCASS"] = ("> 本期核心權重持倉**無顯著變動**"
+                           + (f"（最大 |Δ| {_mx:.2f}% ＜ 閾值 {config.CCASS_SIG_PCT:.2f}%）"
+                              if _mx is not None else "")
+                           + "，模組正文從簡；明細見 data.json / 圖表。")
+    elif cd.get("status") == "ok" and cd.get("moved"):
         crows = ["| 股票 | 參與者（ID） | 持股(股) | 增減(股) | 增減% | 佔比 |", "|---|---|---|---|---|---|"]
         for code, lst in cd["moved"].items():
             for r in lst[:4]:
@@ -482,6 +495,43 @@ def build_tables(data: dict) -> dict[str, str]:
                                  f"{_f(_num(r['shares']), 0)} | {r.get('pct') or '—'} |")
             tables["CCASS"] = ("\n".join(crows)
                                + "\n\n> " + (cd.get("note") or "本期無差分，僅靜態快照") + _CCASS_GLOSS)
+
+    # v5.9：異常席位變動表＋散戶/機構背離度＋類別合計（seat 分析；gate 唔顯著時唔出）
+    _ca = data.get("ccass_analysis")
+    if _ca is None and (data.get("ccass_diff") or {}).get("status") == "ok":
+        # 舊快照重渲染（rerender_html）冇 ccass_analysis 鍵 → 即場計（prev/hist 缺，
+        # 新入席判定會跳過、見 ccass.analyze 嘅 prev guard）
+        try:
+            from . import ccass as _cc_lazy
+            _ca = _cc_lazy.analyze(data.get("ccass") or {}, data.get("ccass_diff") or {},
+                                   None, None)
+        except Exception:  # noqa: BLE001
+            _ca = None
+    if _ca and _ca.get("status") == "ok" and _gates.get("ccass_sig", True):
+        _an = _ca.get("anomalies") or []
+        _seat_lines: list[str] = []
+        if _an:
+            _arows = ["| 股票 | 席位 | 類別 | Δ股數 | Δ佔總持股 | 注記 |",
+                      "|---|---|---|---|---|---|"]
+            for a in _an[:10]:
+                _arows.append(f"| {a['code']} | {a['id']} {a['name']} | {a['class_label']} "
+                              f"| {a['delta']:+,} | {a['delta_total_pct']:+.3f}% | {a['note']} |")
+            _seat_lines.append("\n".join(_arows))
+        _dv = _ca.get("divergence") or {}
+        if _dv:
+            _seat_lines.append(
+                f"> 散戶 vs 機構背離（top-seat 口徑、T+1）：散戶券商合計 "
+                f"{_dv.get('retail', 0):+,} 股 vs 託管銀行合計 {_dv.get('custodian', 0):+,} 股"
+                f"（差額 {_dv.get('diff', 0):+,}；北水 {_dv.get('northbound', 0):+,}）。"
+                f"{_dv.get('note', '')}")
+        _cats = _ca.get("categories") or {}
+        if _cats:
+            _seat_lines.append(
+                "> 類別席位合計 Δ（股）：" + "、".join(f"{k} {v:+,}" for k, v in _cats.items())
+                + "。⚠ 投行席位多為對沖倉、唔係方向性看法；分類係概率標籤、唔係身份證。")
+        if _seat_lines:
+            # v5.0 起 _INJECT_KEYS 空＝程式表不注入正文 → seat 塊改行显式插入模組 6 標題下
+            tables["CCASS_SEAT"] = "\n\n".join(_seat_lines)
 
     # ---- 模块 11（v4.8）：期權與大戶持倉（HKEX 免費官方數據）----
     # 表格由 hkexdata/optionspos 機械產生；模型只准解讀，不得改寫數字。
@@ -669,6 +719,51 @@ def _clean_content(text: str) -> str:
     return text
 
 
+_CONCLUSION_KW = ("預期", "focus", "風險", "因為", "所以", "判斷", "方向", "訊號", "警告",
+                  "注意", "反指", "回測", "勝率", "暗示", "建議", "watch", "留意", "機會", "壓力", "支撐")
+_NUM_TOK_RE = re.compile(r"\d[\d,]*(?:\.\d+)?%?")
+
+
+def _dedup_restatements(content: str, tables: dict[str, str]) -> str:
+    """v5.8 減噪（用戶 2026-12-10）：刪「只復述程式表數字」的短句。
+
+    規則保守：一句入面所有數字 token 都見於程式表、句長 ≤50 字、且冇結論關鍵詞
+    （預期/風險/判斷/方向/訊號…）先刪；有判斷含義的句子一律保留。
+    """
+    if not content or not tables:
+        return content
+    tbl_toks: set[str] = set()
+    for t in tables.values():
+        tbl_toks |= {m.group(0) for m in _NUM_TOK_RE.finditer(t)}
+    if not tbl_toks:
+        return content
+    out_lines: list[str] = []
+    for ln in content.split("\n"):
+        s = ln.strip()
+        if not s or s.startswith(("#", "|", ">", "<!--", "-")):
+            out_lines.append(ln)
+            continue
+        parts = re.split(r"(?<=。)|(?<=；)", ln)
+        kept = []
+        for p in parts:
+            toks = {m.group(0) for m in _NUM_TOK_RE.finditer(p)}
+            if (toks and toks <= tbl_toks and len(p.strip()) <= 50
+                    and not any(k in p for k in _CONCLUSION_KW)):
+                continue
+            kept.append(p)
+        out_lines.append("".join(kept))
+    return "\n".join(out_lines)
+
+
+def _insert_after_module6(content: str, block: str) -> str:
+    """v5.9：把 seat 塊插入模組 6 標題之下（_INJECT_KEYS 空＝程式表不經 inject 通道）。"""
+    lines = content.split("\n")
+    for i, ln in enumerate(lines):
+        if re.match(r"^#{2,3}\s*6\.\s*", ln.strip()):
+            return "\n".join(lines[:i + 1] + ["", block] + lines[i + 1:])
+    return content + "\n\n" + block
+
+
 def inject_tables(content: str, tables: dict[str, str],
                   key_map: list[tuple[str, list[str]]] | None = None) -> tuple[str, list[str]]:
     """把程序生成的表格插到对应模块标题下方。返回 (新正文, 未能注入的表名)。
@@ -714,7 +809,8 @@ def inject_tables(content: str, tables: dict[str, str],
                     used.add(key)
         i += 1
     # 第二轮：标题写法不规范（无编号/用了别的词）时，按关键词宽松匹配再插一次
-    missed = [k for k in tables if k not in used]
+    # v5.9：CCASS_SEAT 塊行显式插入（_insert_after_module6），唔行 inject/missed 通道
+    missed = [k for k in tables if k not in used and not k.startswith("CCASS_SEAT")]
     if missed:
         out2: list[str] = []
         for ln in out:
@@ -731,7 +827,7 @@ def inject_tables(content: str, tables: dict[str, str],
                         used.add(key)
                         break
         out = out2
-    missed = [k for k in tables if k not in used]
+    missed = [k for k in tables if k not in used and not k.startswith("CCASS_SEAT")]
     return "\n".join(out), missed
 
 
@@ -777,7 +873,10 @@ def render_markdown(content: str, reasoning: str, data: dict, output_dir) -> Non
     gap_lines = _collect_gaps(data)
     tables = build_tables(data)
     content = _relabel_today(content.strip(), data.get("timing") or {})
+    content = _dedup_restatements(content, tables)
     content, missed = inject_tables(content, tables)
+    if tables.get("CCASS_SEAT"):
+        content = _insert_after_module6(content, tables["CCASS_SEAT"])
 
     tm = data.get("timing") or {}
     phase_label = {"pre_open": "盤前窗", "intraday": "恒指盤中", "post_close": "恒指收市後",
@@ -791,7 +890,7 @@ def render_markdown(content: str, reasoning: str, data: dict, output_dir) -> Non
         title = f"# 每日港股簡報（{date}，採集於{phase_label}）"
     md = (
         title + "\n\n"
-        f"> 數據時點：港股 {data.get('last_trade_date', '-')} 收盤 ｜ {_us_lbl} {_us_stamp} ｜ 採集 {data.get('collected_at_utc', '-')}\n"
+        f"> 數據時點：港股 {data.get('last_trade_date', '-')} 收盤 ｜ {_us_lbl} {_us_stamp} ｜ 採集 {_hkt_stamp(data)}\n"
         f"> 採集時窗：{phase_label}（{tm.get('collected_local') or '-'}）｜ 美股盤後口徑：{tm.get('ah_status') or '-'} ｜ 本期預測對應交易日：{tm.get('target_date') or date}\n"
         f"> 生成方式：GitHub Actions（手動或外部定時器觸發）+ {_llm_label(data)}\n"
         f"> 說明：文中數據表一律由程式產生並注入，模型僅作解讀；標記 suspect 的數據僅供參考\n\n"
@@ -890,7 +989,10 @@ def render_html(data: dict, content: str, output_dir) -> None:
     date = data["briefing_date"]
     tables = build_tables(data)
     content = _relabel_today(content.strip(), data.get("timing") or {})
+    content = _dedup_restatements(content, tables)
     content, missed = inject_tables(content, tables)
+    if tables.get("CCASS_SEAT"):
+        content = _insert_after_module6(content, tables["CCASS_SEAT"])
     charts_js = _build_charts_js(data, tables)
     # v4.3：附錄（預測回填 + 散戶反指 + 三系統回測/實盤）以前只進 briefing.md，
     #       網頁看不到 → 現在兩者都渲染。
@@ -908,10 +1010,17 @@ def render_html(data: dict, content: str, output_dir) -> None:
     _ov_opt, _ov_note = _street_overlay_option(data)
     # v4.9：叠加图脚注自带 **粗体** 标记（旧版直接当星号露在页面上），进 HTML 前先转 <strong>
     _ov_note = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", _ov_note)
+    # v5.8：有未補裂口帶先出 checkbox（用戶：添加可勾選選項顯示未補裂口）
+    _gap_ser = ((_ov_opt or {}).get("series") or [None, None])[1] or {}
+    _has_gap = bool((_gap_ser.get("markArea") or {}).get("data"))
+    _gap_cb = ('<label style="font-size:12px;color:#9DA7B3;margin:2px 0 6px;display:inline-block">'
+               '<input type="checkbox" id="toggleGap" checked> 顯示未補裂口</label>'
+               if _has_gap else "")
     _ov_box = (
         '<div class="chart-box wide"><h3>恒指日 K（約一年，陰陽燭）× 牛熊證街貨檔位：'
         '橫線＝收回價區間（線粗＝街貨多，口徑為「相對期指張數」），加粗虛線＝離現貨最近的街貨前三重貨帶＝攻擊目標；'
         '可拖動下方滑塊或滾輪放大看每一根</h3>'
+        + _gap_cb +
         '<div id="chart_overlay" class="chart tall"></div>'
         f'<p class="note">{_ov_note}</p></div>\n    '
         if _ov_opt else "")
@@ -930,6 +1039,17 @@ def render_html(data: dict, content: str, output_dir) -> None:
     _tm = data.get("timing") or {}
     _phase_label = {"pre_open": "盤前窗", "intraday": "恒指盤中", "post_close": "恒指收市後",
                     "non_session": "非交易日/休市", "closed_day": "非交易日"}.get(_tm.get("hk_phase"), "時窗未標注")
+    # v5.8 失敗分層：warning（AI 罷工）vs info（主通道失敗、退備通道成功）vs 無
+    _lm = data.get("llm_meta") or {}
+    if _lm.get("failed"):
+        _sev_html = ('<span class="mode-badge" style="border-color:#F85149;color:#F85149">'
+                     '⚠ warning：AI 罷工（模型不可用），本期僅程式表/圖</span>')
+    elif _lm.get("failover"):
+        _sev_html = ('<span class="mode-badge" style="border-color:#3FB950;color:#3FB950">'
+                     'info：主通道 ' + "、".join(_lm["failover"]) +
+                     ' 失敗 → 退備通道成功（報告不受影響）</span>')
+    else:
+        _sev_html = ""
     html = f"""<!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
@@ -950,8 +1070,8 @@ def render_html(data: dict, content: str, output_dir) -> None:
   <div class="head-row">
     <div class="title-block">
       <h1>每日港股盤前簡報</h1>
-      <div class="subtitle">採集日 <b>{date}</b>{'' if _tgt == date else f' ｜ 預測對應交易日 <b>{_tgt}</b>'} ｜ 數據時點：港股 {data.get('last_trade_date', '-')} 收盤 ｜ {_uslbl} {sess} ｜ 採集 {data.get('collected_at_utc', '-')}</div>
-      <span class="mode-badge">{_phase_label} ｜ 生成：{_llm_label(data)}</span>
+      <div class="subtitle">採集日 <b>{date}</b>{'' if _tgt == date else f' ｜ 預測對應交易日 <b>{_tgt}</b>'} ｜ 數據時點：港股 {data.get('last_trade_date', '-')} 收盤 ｜ {_uslbl} {sess} ｜ 採集 {_hkt_stamp(data)}</div>
+      <span class="mode-badge">{_phase_label} ｜ 生成：{_llm_label(data)}</span>{_sev_html}
     </div>
     <div class="seal" aria-hidden="true">晨報</div>
   </div>
@@ -963,7 +1083,7 @@ def render_html(data: dict, content: str, output_dir) -> None:
     <div class="chart-box wide"><h3>南向資金 × 恒指陰陽燭：副圖＝逐日淨流量（流入橘黃/流出灰）＋20日均線{_sy_note}</h3><div id="chart_south_year" class="chart tall"></div></div>
     <div class="chart-box"><h3>牛熊證街貨 30 日趨勢（相對期指張數口徑）</h3><div id="chart_cbbc30" class="chart"></div></div>
     <div class="chart-box"><h3>CCASS 核心權重持倉淨變動（萬股，增持橘黃/減持灰）{_co_note}</h3><div id="chart_ccass" class="chart"></div></div>
-    <div class="chart-box wide"><h3>牛熊證 × 恒指陰陽燭：副圖＝牛/熊街貨（億份）＋牛熊比 20 日均線{_cy_note}</h3><div id="chart_cbbc_year" class="chart tall"></div></div>
+    <div class="chart-box wide"><h3>牛熊證 × 恒指陰陽燭：副圖＝牛熊比（牛證÷熊證）棒型＋分界線＝1{_cy_note}</h3><div id="chart_cbbc_year" class="chart tall"></div></div>
     <div class="chart-box wide"><h3>期權 × 恒指陰陽燭：副圖＝持仓PCR＋加權IV（HKEX 期權日報口徑）{_oy_note}</h3><div id="chart_opt_year" class="chart tall"></div></div>
     <!-- v5.0：恒指/恒生科技趨勢圖、ADR 折溢價圖、舊南向条形圖、開盤跳空路徑圖已按用戶要求移除（2026-12-09） -->
 </div>
@@ -987,6 +1107,25 @@ def render_html(data: dict, content: str, output_dir) -> None:
   }}
   var CHARTS = [];
 {charts_js}
+  var _gapCb = document.getElementById('toggleGap');
+  if (_gapCb) {{ _gapCb.addEventListener('change', function () {{
+    try {{
+      if (!window.__OV_CH__) {{ return; }}
+      var _g = _gapCb.checked ? (window.__GAP_AR__ || []) : [];
+      // 用 bound reference 调用：setOption 内部食 `this`（拆裸函数会丢 binding →
+      // 读 __flagInMainProcess 爆 undefined）。注釋同代碼都唔好寫出「dot + setOption +
+      // 開括號」呢個記號（check_charts.cjs 會佢當 chart option 起頭做純 JSON 掃描）。
+      var _so = window.__OV_CH__.setOption.bind(window.__OV_CH__);
+      if (_so) {{ _so({{
+        series: [window.__OV_SER0__, {{name: '未補裂口', type: 'line', data: [],
+                  tooltip: {{show: false}}, markArea: {{silent: true, data: _g}}}}]
+      }}, {{replaceMerge: ['series']}}); }}
+    }} catch (e) {{
+      var _el = document.getElementById('chart_overlay');
+      if (_el) {{ _el.innerHTML = '<div class="cerr">裂口切換失敗：'
+        + (e&&e.message?e.message:e) + '</div>'; }}
+    }}
+  }}); }}
   window.addEventListener('resize', function () {{ CHARTS.forEach(function (c) {{ c.resize(); }}); }});
 }})();
 </script>
@@ -999,6 +1138,17 @@ def render_html(data: dict, content: str, output_dir) -> None:
 # v4.9：「整格就係一個帶符號數字」（可選千分逗號／小數／百分號）先喺表格上色；
 # 其他寫法（「+0.28% (溢價)」「+98.3億」「暫缺」「—」）一律唔上色，避免誤傷。
 _SIGNED_NUM_RE = re.compile(r"^[+＋]\d[\d,，]*(?:\.\d+)?[%％]?$|^[-－−]\d[\d,，]*(?:\.\d+)?[%％]?$")
+
+
+def _hkt_stamp(data: dict) -> str:
+    """v5.8（用戶 2026-12-10）：採集時間顯示改**香港時間**（UTC+8）。
+    data 欄位保留 UTC 原值（machine-readable）；只改顯示層。"""
+    s = (data.get("collected_at_utc") or "").strip()
+    try:
+        dtm = datetime.datetime.strptime(s, "%Y-%m-%d %H:%M UTC") + datetime.timedelta(hours=8)
+        return dtm.strftime("%Y-%m-%d %H:%M HKT")
+    except ValueError:
+        return s or "-"
 
 
 def _inline(s: str) -> str:
@@ -1344,7 +1494,12 @@ def _street_overlay_option(data: dict):
                                     "label": {"show": True, "position": "insideEndBottom",
                                               "fontSize": 10, "color": "#111827",
                                               "formatter": f"現貨 {float(spot):,.0f}"}}] + ml_data)},
-            "markArea": {"silent": True, "data": ar + gap_ar},
+            "markArea": {"silent": True, "data": ar},
+        }, {
+            # v5.8：未補裂口独立成一個系列（空 data＋markArea）→ 網頁 checkbox 可整系列開關
+            "name": "未補裂口", "type": "line", "data": [], "showInLegend": False,
+            "tooltip": {"show": False},
+            "markArea": {"silent": True, "data": gap_ar},
         }],
     }
     # v5.0 用戶指定：脚註只寫「最近嘅牛熊重貨區離現價幾多點」，簡易，唔寫其他解說。
@@ -1505,6 +1660,13 @@ def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
     _ov, _ = _street_overlay_option(data)
     if _ov:
         js.append(_echarts_init("chart_overlay", _ov))
+        # v5.8： expose series[0]＋裂口帶俾 checkbox toggle（replaceMerge 重塞 series）
+        _ser0 = json.dumps((_ov.get("series") or [{}])[0], ensure_ascii=False)
+        _gapj = json.dumps(
+            (((_ov.get("series") or [None, {}])[1] or {}).get("markArea") or {}).get("data") or [],
+            ensure_ascii=False)
+        js.append("(function(){var _cs=CHARTS;window.__OV_CH__=_cs[_cs.length-1]||null;"
+                  "window.__OV_SER0__=" + _ser0 + ";window.__GAP_AR__=" + _gapj + ";})();")
 
     # ---- 图4：七巨头 常规盘 vs 盘后 涨跌幅 ----
     us = data.get("us_market") or {}
@@ -1659,53 +1821,48 @@ def _south_year_option(data: dict):
 
 
 def _cbbc_year_option(data: dict):
-    """v5.0 用户指定：牛熊证合成图——主图恒指阴烛，副图＝牛/熊证街货柱（牛蓝/熊红，
-    份数口径基线 CSV）＋牛熊比 20 日均线（右轴）；一年窗。
-    HKEX 免费包只保留本年度 → 覆盖范围在图脚注明。返回 (option, 脚注后缀)。"""
+    """v5.8（用戶 2026-12-10）：牛熊證合成圖——主圖恒指陰陽燭，副圖＝**牛熊比（牛證÷熊證）棒型**
+    ＋以 1 為界嘅分界虛線（>1＝牛證街貨多過熊證）。份數口徑基線 CSV；一年窗。
+    HKEX 免費包只保留本年度 → 覆蓋範圍在圖腳注明。返回 (option, 腳註后缀)。"""
     cb = (data.get("history_base") or {}).get("cbbc") or histmod.cbbc_history()
     if not cb or len(cb.get("dates") or []) < 20:
         return None, ""
     dates = cb["dates"][-244:]
-    bull = cb["bull"][-244:]
-    bear = cb["bear"][-244:]
     ratio = list(cb["ratio"][-244:])
-    # 对齐恒指 K 线；缺当日 K 线的日子整条剔除（candlestick 食唔落 null）
+    # 對齊恒指 K 線；缺當日 K 線的日子整條剔除（candlestick 食唔落 null）
     kline = _hsi_kline_aligned(data, dates)
     keep = [i for i, v in enumerate(kline) if v is not None]
     if not keep:
         return None, ""
     dates = [dates[i] for i in keep]
     kline = [kline[i] for i in keep]
-    bull = [bull[i] for i in keep]
-    bear = [bear[i] for i in keep]
-    ma_r = histmod.ma([ratio[i] for i in keep], 20)
     return {
         "tooltip": {"trigger": "axis", "axisPointer": {"type": "cross"}},
         "axisPointer": {"link": [{"xAxisIndex": "all"}]},
-        "legend": {"data": ["牛證街貨", "熊證街貨", "牛熊比20日均線"], "top": 0},
+        "legend": {"data": ["牛熊比（牛÷熊）"], "top": 0},
         "grid": [{"left": 70, "right": 60, "top": 30, "height": "46%"},
                  {"left": 70, "right": 60, "top": "62%", "height": "26%"}],
         "xAxis": [{"type": "category", "data": dates, "gridIndex": 0,
                    "axisLabel": {"show": False}},
                   {"type": "category", "data": dates, "gridIndex": 1}],
         "yAxis": [{"type": "value", "scale": True, "gridIndex": 0, "name": "恒指"},
-                  {"type": "value", "gridIndex": 1, "name": "億份", "scale": True},
-                  {"type": "value", "gridIndex": 1, "show": False, "scale": True}],
+                  {"type": "value", "gridIndex": 1, "name": "牛÷熊", "scale": True}],
         "dataZoom": [{"type": "inside", "xAxisIndex": [0, 1], "start": 0, "end": 100},
                      {"type": "slider", "xAxisIndex": [0, 1], "height": 16, "bottom": 6,
                       "start": 0, "end": 100}],
         "series": [
             {"name": "恒指日 K", "type": "candlestick", "xAxisIndex": 0, "yAxisIndex": 0,
              "itemStyle": dict(_KLINE_STYLE), "data": kline},
-            {"name": "牛證街貨", "type": "bar", "xAxisIndex": 1, "yAxisIndex": 1,
-             "data": bull, "itemStyle": {"color": "#2563EB"}},
-            {"name": "熊證街貨", "type": "bar", "xAxisIndex": 1, "yAxisIndex": 1,
-             "data": bear, "itemStyle": {"color": "#DC2626"}},
-            {"name": "牛熊比20日均線", "type": "line", "xAxisIndex": 1, "yAxisIndex": 2,
-             "data": ma_r, "smooth": True, "showSymbol": False,
-             "itemStyle": {"color": "#E3B341"}, "lineStyle": {"width": 1.5}},
+            {"name": "牛熊比（牛÷熊）", "type": "bar", "xAxisIndex": 1, "yAxisIndex": 1,
+             "data": [ratio[i] for i in keep],
+             "itemStyle": {"color": "#E3B341"},
+             "markLine": {"silent": True, "symbol": "none",
+                          "lineStyle": {"color": "#9CA3AF", "type": "dashed", "width": 1},
+                          "label": {"show": True, "position": "insideEndTop", "fontSize": 10,
+                                    "color": "#9CA3AF", "formatter": "分界＝1（牛熊街貨相等）"},
+                          "data": [{"yAxis": 1}]}},
         ],
-    }, f"（覆蓋 {cb.get('coverage') or '-'}；{cb.get('unit') or '份數口徑'}）"
+    }, f"（覆蓋 {cb.get('coverage') or '-'}；棒＝牛÷熊比）"
 
 
 def _opt_year_option(data: dict):

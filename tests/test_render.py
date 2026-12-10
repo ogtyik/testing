@@ -171,9 +171,14 @@ _snap = Path(__file__).resolve().parent / "fixtures" / "briefing_2026-12-08_data
 if _snap.exists():
     _d51 = json.loads(gzip.open(_snap, "rt", encoding="utf-8").read())
     _ov51, _note51 = render._street_overlay_option(_d51)
-    _ar51 = (_ov51 or {}).get("series", [{}])[0].get("markArea", {}).get("data", [])
+    # v5.8：裂口帶搬咗去獨立系列（series[1]）→ 掃全部系列嘅 markArea
+    _ar51 = [a for s in ((_ov51 or {}).get("series") or [])
+             for a in ((s.get("markArea") or {}).get("data") or [])]
     check("裂口以横向白带标出（markArea 含未補裂口）",
           any("未補裂口" in str((a[0] or {}).get("label", {}).get("formatter", "")) for a in _ar51))
+    check("v5.8：裂口帶係獨立系列（checkbox 可開關）",
+          len((_ov51 or {}).get("series") or []) >= 2
+          and (_ov51 or {}).get("series")[1].get("name") == "未補裂口")
     _mp51 = ((_ov51 or {}).get("series", [{}])[0].get("markPoint") or {}).get("data") or []
     check("v5.2：警示 pins 已移出疊加圖", not _mp51)
     check("v5.2：疊加圖脚註收回單句（警示句搬去期權圖）", "底部/頂部警示標記" not in _note51)
@@ -191,7 +196,10 @@ from briefing import config as _cfg53, llm as _llm53, prompt as _pr53  # noqa: E
 _g, _n = _cfg53.GROQ_API_KEY, _cfg53.NVIDIA_API_KEY
 try:
     _cfg53.GROQ_API_KEY, _cfg53.NVIDIA_API_KEY = "g", "n"
-    check("通道順序 Groq→NVIDIA", [p["name"] for p in _llm53._providers()] == ["groq", "nvidia"])
+    check("通道順序 NVIDIA→groq（v5.7：nvidia 主、groq 備）",
+          [p["name"] for p in _llm53._providers()] == ["nvidia", "groq"])
+    check("groq 通道帶 max_chars 上限",
+          _llm53._providers()[1].get("max_chars") == _cfg53.GROQ_MAX_PROMPT_CHARS)
     _cfg53.GROQ_API_KEY = ""
     check("Groq 冇 key 跳過", [p["name"] for p in _llm53._providers()] == ["nvidia"])
     _cfg53.NVIDIA_API_KEY = ""
@@ -204,6 +212,42 @@ check("罷工正文含全部模組標題（表可以照樣注入）",
       len(_mods53) == 9 and all(f"## {m}" in _st for m in _mods53))
 check("罷工正文含罷工提示", "AI 罷工" in _st)
 check("LLMUnavailableError 係 RuntimeError", issubclass(_llm53.LLMUnavailableError, RuntimeError))
+_sl_src = globals().get("_d51") or {"briefing_date": "2026-12-08",
+                                    "timing": {"hk_phase": "pre_open"}}
+_sl = _pr53.build_slim_user_prompt(_sl_src)
+check("v5.7：slim prompt 長度 < 7000 chars（Groq 免費層上限）", len(_sl) < 7000)
+check("v5.7：slim prompt 帶日期＋idx digest", '"d":' in _sl and "spx" in _sl)
+
+print("== v5.9：CCASS 席位分類／異常表／背離度／席位歷史 ==")
+import tempfile  # noqa: E402
+from briefing import ccass as _cc59, history as _h59  # noqa: E402
+check("v5.9：分類表（北水/散戶/投行/other）",
+      _cc59.classify("A00003") == "northbound" and _cc59.classify("B01955") == "retail"
+      and _cc59.classify("B01451") == "ibank" and _cc59.classify("XXXXX") == "other")
+_diff59 = {"status": "ok", "prev_date": "d1", "cur_date": "d2", "moved": {"00700": [
+    {"participant": "FUTU", "id": "B01955", "shares": 100000000, "delta": 6000000,
+     "delta_pct": 6.4, "pct_of_total": "0.87%", "prev_shares": 94000000},
+    {"participant": "GS", "id": "B01451", "shares": 364000000, "delta": 30000000,
+     "delta_pct": 9.0, "pct_of_total": "4.00%", "prev_shares": 334000000}]}}
+_cur59 = {"status": "ok", "data": {"00700": {"top": [
+    {"participant": "FUTU", "id": "B01955", "shares": 100000000, "pct": 0.87},
+    {"participant": "GS", "id": "B01451", "shares": 364000000, "pct": 4.00},
+    {"participant": "HSBC", "id": "C00019", "shares": 2939000000, "pct": 32.32}]}}}
+_prev59 = {"status": "ok", "data": {"00700": {"top": [
+    {"participant": "FUTU", "id": "B01955", "shares": 94000000, "pct": 0.8}]}}}
+_an59 = _cc59.analyze(_cur59, _diff59, prev=_prev59, hist={})
+check("v5.9：異常表排除投行對沖席位",
+      all(a["id"] != "B01451" for a in _an59["anomalies"]))
+check("v5.9：閾值異常命中（散戶席位 Δ佔總持股 ≥0.05%）",
+      any(a["id"] == "B01955" for a in _an59["anomalies"]))
+check("v5.9：背離度＝散戶−託管（本期無託管席位 → 差額＝散戶）",
+      _an59["divergence"]["retail"] == 6000000 and _an59["divergence"]["diff"] == 6000000)
+check("v5.9：類別合計帶中文標籤", "散戶券商" in _an59["categories"])
+_h59.CCASS_SEAT_CSV = Path(tempfile.mkdtemp()) / "ccass_seats.csv"
+_n59 = _h59.append_ccass_seats({"ccass": _cur59}, "2026-12-10")
+_h59r = _h59.ccass_seat_history()
+check("v5.9：席位歷史累積＋讀回", _n59 == 3
+      and _h59r["00700"]["B01955"][0]["date"] == "2026-12-10")
 
 print()
 if FAILED:

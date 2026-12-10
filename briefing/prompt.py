@@ -31,6 +31,12 @@ MODULES_GUIDE = """請嚴格按照以下 9 個模組組織簡報（每個模組�
 **用戶 2026-12-09 要求：每個模組只寫簡易總結、唔好羅列**——數字看圖（圖表區），文字講結論；
 ADR 盤前折價、權重板塊速覽兩個模組已取消，唔好再寫。
 
+**v5.8 模組 gate（程式會俾 `gates`：ccass_sig／night_sig／retail_sig）**：
+- gates.ccass_sig=false → 模組 6 只寫一行「本期核心權重持倉無顯著變動」，唔寫正文段；
+- gates.night_sig=false → 模組 3 唔獨立成段：夜期基差結論併入模組 9 開盤預測總結（模組 3 標題下只留一行）；
+- gates.retail_sig=false → 唔寫散戶反指附錄（程式都唔會注入）。
+**正文唔准復述程式表/圖表已有嘅數字**（收盤、漲跌幅、流量、OI 等）——文字只講判斷同行動含義。
+
 引用數字時在括號內標註數據來源字段名，例如「南向淨流出 33.6 億（southbound.latest.total）」；
 標記為 suspect 的數據請勿直接引用，改為說明「該數據異常，僅供參考」。
 
@@ -64,6 +70,9 @@ timing.is_pre_open=false 時（夜期與現貨同為當日數據，差值只是�
 - `ccass_diff.status = ok`：邊隻股、邊個參與者（**带 ID**，例「中國結算 A00003 +23.2 萬股」）加／減倉與幅度；A00003/A00004＝中國結算經港股通滬/深兩條通道（**禁止寫成「北向」**），兩行同名要合併講；
 - `same_date`（快照取到但與上期同一數據日＝T+1 滯後）：寫「CCASS 快照已取到（數據日 ccass.date），但與上期同一日 → 本期無增減倉差分」；唔准由靜態占比推方向，**唔准講成「CCASS 未取到」**；
 - 源失敗：寫「本期 CCASS 未取到（原因照抄 ccass.note）」，唔好由靜態托管占比推方向，亦唔好把源失敗講成模組已移除。
+- v5.9 新表：「異常席位變動」（閾值＝|Δ佔總持股|≥0.05% 或首次進入 top-10；投行對沖席位已排除）同「散戶 vs 機構背離」（top-seat 口徑）；
+  引用席位變動時要帶類別標籤（北水／散戶券商／外資託管／投行(對沖)／中資券商／本地銀行／混合最大戶），
+  並註明投行席位多為對沖倉、唔係方向性看法；背離＝散戶券商合計流向−託管銀行合計流向，散戶流入＋機構流出＝派發背離。
 任何情況都唔准用靜態托管占比冒充持倉變動。
 
 ## 7. 牛熊證街貨分布分析
@@ -179,8 +188,84 @@ def build_user_prompt(data: dict[str, Any]) -> str:
                 "options_pos.analysis = 程式算好嘅期權/持倉解讀指標（IV 分位、4 週變化、IV−已實現波動、"
                 "參與者長短倉合計與淨差、市場 OI、持倉×價格象限）；verdicts 係兩項回測結論，必須引用。"
                 "請僅使用這些數據撰寫簡報，缺失數據標注暫缺。",
+        "gates": data.get("gates") or {},
         "data": _slim(data),
     }
     return MODULES_GUIDE + "\n\n===== 市場數據開始 =====\n" + json.dumps(
         payload, ensure_ascii=False, indent=1, default=str
     ) + "\n===== 市場數據結束 =====\n\n請現在撰寫港股盤前簡報。"
+
+
+def build_slim_user_prompt(data: dict[str, Any]) -> str:
+    """v5.7：精簡 prompt（Groq 備通道用；免費層 ITPM=7000 食唔落全量 ~200k chars）。
+
+    Curated digest：只留各模組「簡易總結」需要嘅關鍵數字，總長度 control 喺 7000 chars 以內
+    （llm 用 1 字符≈1 token 保守上限計）。全量表格仍然由程式生成注入（inject_tables），
+    唔受精簡影響；digest 入面冇嘅數字以程式表為準、唔准編造。
+    """
+    tm = data.get("timing") or {}
+    um = data.get("us_market") or {}
+    idx = um.get("indices") or {}
+
+    def _ix(k: str):
+        r = idx.get(k) or {}
+        return [r.get("close"), r.get("pct")]
+
+    mega = {}
+    mk = um.get("megacap") or {}
+    if isinstance(mk, dict):
+        for sym, r in list(mk.items())[:7]:
+            if isinstance(r, dict):
+                mega[sym] = [r.get("last"), r.get("pct"),
+                             (r.get("after_hours") or {}).get("price")]
+    uf = (data.get("us_futures") or {}).get("futures") or {}
+    fut = {}
+    if isinstance(uf, dict):
+        for k, r in list(uf.items())[:6]:
+            if isinstance(r, dict):
+                fut[k] = [r.get("last"), r.get("pct")]
+    ra = data.get("rates_assets") or {}
+    adr = [[r.get("name"), r.get("discount_pct")]
+           for r in ((data.get("adr") or {}).get("rows") or [])[:8]
+           if isinstance(r, dict)]
+    sb = [[h.get("date"), h.get("total")]
+          for h in ((data.get("southbound") or {}).get("history") or [])[-5:]
+          if isinstance(h, dict)]
+    cs = data.get("cbbc_street") or {}
+    op = (data.get("options_pos") or {}).get("analysis") or {}
+    der = data.get("derived") or {}
+    mv = (data.get("ccass_diff") or {}).get("moved") or {}
+    ccass = {}
+    if isinstance(mv, dict):
+        for code, lst in list(mv.items())[:5]:
+            if isinstance(lst, list) and lst and isinstance(lst[0], dict):
+                ccass[code] = [lst[0].get("delta"), lst[0].get("delta_pct")]
+    hsi = [[h.get("date"), h.get("close")]
+           for h in ((data.get("hsi_history") or {}).get("HSI") or [])[-5:]
+           if isinstance(h, dict)]
+    ob = der.get("open_bias") or {}
+    digest = {
+        "d": data.get("briefing_date"), "ltd": data.get("last_trade_date"),
+        "ph": tm.get("hk_phase"), "tgt": tm.get("target_date"), "ah": tm.get("ah_status"),
+        "idx": {"dji": _ix("dji"), "spx": _ix("spx"), "ixic": _ix("ixic")},
+        "mega": mega, "fut": fut,
+        "hsi_cash": ((data.get("futures") or {}).get("hsi_cash") or {}).get("last"),
+        "rates": {k: ra.get(k) for k in ("yields", "dxy", "vix", "commodities")},
+        "adr": adr, "sb5": sb,
+        "cbbc": {"ratio": cs.get("ratio"), "bull_heavy": cs.get("bull_heavy"),
+                 "bear_heavy": cs.get("bear_heavy"), "d": cs.get("date")},
+        "opt_verdicts": (op.get("verdicts") or [])[:2],
+        "der": {"range5": (der.get("box") or {}).get("avg_range_5d_pts"),
+                "range_last": (der.get("box") or {}).get("last_range_pts"),
+                "rev": der.get("reversal_risk_score"),
+                "osc": der.get("oscillation_score"),
+                "ob": {k: ob.get(k) for k in ("us_megacap_close_pct_mean", "es_pct",
+                                              "nq_pct", "a50_pct")}},
+        "ccass": ccass, "hsi5": hsi,
+        "gates": data.get("gates") or {},
+        "warn": ((data.get("validation") or {}).get("notes") or [])[:3],
+    }
+    guide = ("跟九模組結構（## 1. 隔夜美股盤後分析 … ## 9. 開盤預測總結），每模組只簡易總結、唔羅列；\n"
+             "表格一律由程式生成注入，你不得重製或重抄數字；缺失數據標注暫缺；唔准編造 digest 以外嘅數字；\n"
+             "反轉路徑判定必須引用 derived 線索；本訊息係精簡 digest（欄位縮寫），digest 冇嘅數字以程式表為準。\n")
+    return guide + json.dumps(digest, ensure_ascii=False, default=str)

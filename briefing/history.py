@@ -242,3 +242,61 @@ def warning_signals(data: dict | None = None) -> dict:
     }
     return {"bottom": bottom, "top": top, "state": state,
             "coverage": f"{dates[0]} → {last}" if dates else ""}
+
+
+# --------------------------------------------------------------------------
+# v5.9（2026-12-10 用戶 CCASS 研究）：席位日度累積（top-10 seats/股）
+# --------------------------------------------------------------------------
+CCASS_SEAT_CSV = HIST_DIR / "ccass_seats.csv"
+
+
+def append_ccass_seats(data: dict, date: str) -> int:
+    """把當日 CCASS top-10 席位落 `data/history/ccass_seats.csv`（同日重跑覆蓋）。
+
+    只存 top-10（源頁 200+ 席位、快照亦只留 top-10）→ 6 股 × ~10 席 ≈ 60 行/日，體積可控。
+    入場日期／建倉速度靠呢份累積計。回傳寫入行数。
+    """
+    snap = (data or {}).get("ccass") or {}
+    if snap.get("status") not in ("ok", "partial"):
+        return 0
+    rows = []
+    seen = set()
+    for code, c in (snap.get("data") or {}).items():
+        for r in (c.get("top") or []):
+            key = (date, code, r.get("id"))
+            if key in seen:
+                continue
+            seen.add(key)
+            rows.append([date, code, r.get("id"), r.get("participant"),
+                         r.get("shares"), r.get("pct")])
+    if not rows:
+        return 0
+    existing = []
+    if CCASS_SEAT_CSV.exists():
+        with open(CCASS_SEAT_CSV, encoding="utf-8-sig") as f:
+            existing = [r for r in csv.reader(f) if r and r[0] != date]
+    with open(CCASS_SEAT_CSV, "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["日期", "股票", "參與者ID", "名稱", "持股", "佔比%"])
+        w.writerows(sorted(existing, key=lambda r: (r[0], r[1], r[2])) + rows)
+    return len(rows)
+
+
+def ccass_seat_history() -> dict:
+    """{code: {pid: [{date, shares, pct}]}}，升序。供 ccass.analyze 計入場/建倉速度。"""
+    out: dict = {}
+    if not CCASS_SEAT_CSV.exists():
+        return out
+    with open(CCASS_SEAT_CSV, encoding="utf-8-sig") as f:
+        for r in csv.DictReader(f):
+            code = r.get("股票") or ""
+            pid = r.get("參與者ID") or ""
+            d = (r.get("日期") or "")[:10]
+            if not code or not pid or not d:
+                continue
+            out.setdefault(code, {}).setdefault(pid, []).append(
+                {"date": d, "shares": _f(r.get("持股")), "pct": _f(r.get("佔比%"))})
+    for code in out:
+        for pid in out[code]:
+            out[code][pid].sort(key=lambda h: h["date"])
+    return out

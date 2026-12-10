@@ -1,11 +1,11 @@
-﻿__pycache__/
+# v4.9：補返呢個檔（tests/test_offline.py 斷言 node_modules/ 喺 .gitignore；
+# 之前倉根本冇 .gitignore → 離線測試同 runner 上都 FileNotFoundError）
+node_modules/
+__pycache__/
 *.pyc
+.env
 .venv/
-venv/
-rotation-html/_cache/
-rotation-html/output/
-data/_cache/
-output/*
-!output/.gitkeep
+# Pages 推送嘅工作目錄（workflow 喺 runner 上即建即推，不入庫）
 site/
-.DS_Store
+# 探測腳本嘅臨時日誌
+probe-futures-sources.log

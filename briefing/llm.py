@@ -61,20 +61,27 @@ class LLMResult:
 
 
 def _providers() -> list[dict]:
-    """(通道名, base_url, model, key, 采样参数) 列表；冇 key 嘅通道跳过，顺序 Groq → NVIDIA。"""
+    """(通道名, base_url, model, key, 采样参数) 列表；冇 key 嘅通道跳过。
+
+    v5.7（用戶指定）：**NVIDIA 主、Groq 備**。Groq 免費層 ITPM=7000 食唔落全量 prompt
+    （~200k chars），所以 groq 通道帶 `max_chars` 上限——超限時 generate_briefing 會改用
+    `slim_user_prompt`（prompt.build_slim_user_prompt）；連 slim 都超限就跳過呢個通道。
+    """
     out = []
-    if config.GROQ_API_KEY:
-        out.append({"name": "groq", "base_url": config.GROQ_BASE_URL,
-                    "model": config.GROQ_MODEL, "key": config.GROQ_API_KEY,
-                    "temp": config.GROQ_TEMPERATURE, "top_p": config.GROQ_TOP_P,
-                    "max_tokens": config.GROQ_MAX_TOKENS,
-                    "thinking": config.GROQ_ENABLE_THINKING})
     if config.NVIDIA_API_KEY:
         out.append({"name": "nvidia", "base_url": config.NVIDIA_BASE_URL,
                     "model": config.NVIDIA_MODEL, "key": config.NVIDIA_API_KEY,
                     "temp": config.NVIDIA_TEMPERATURE, "top_p": config.NVIDIA_TOP_P,
                     "max_tokens": config.NVIDIA_MAX_TOKENS,
-                    "thinking": config.NVIDIA_ENABLE_THINKING})
+                    "thinking": config.NVIDIA_ENABLE_THINKING,
+                    "max_chars": None})  # 主通道：唔設上限（實測食到 127k tokens）
+    if config.GROQ_API_KEY:
+        out.append({"name": "groq", "base_url": config.GROQ_BASE_URL,
+                    "model": config.GROQ_MODEL, "key": config.GROQ_API_KEY,
+                    "temp": config.GROQ_TEMPERATURE, "top_p": config.GROQ_TOP_P,
+                    "max_tokens": config.GROQ_MAX_TOKENS,
+                    "thinking": config.GROQ_ENABLE_THINKING,
+                    "max_chars": config.GROQ_MAX_PROMPT_CHARS})  # 備通道：.free 層 ITPM 上限
     return out
 
 
@@ -137,20 +144,38 @@ def _call_provider(p: dict, system_prompt: str, user_prompt: str,
 
 
 def generate_briefing(system_prompt: str, user_prompt: str,
-                      model: str | None = None) -> LLMResult:
-    """按通道顺序生成简报：Groq 主 → NVIDIA 备；全死抛 LLMUnavailableError。"""
+                      model: str | None = None,
+                      slim_user_prompt: str | None = None) -> LLMResult:
+    """按通道順序生成简报：**NVIDIA 主 → Groq 備**；全死抛 LLMUnavailableError。
+
+    v5.7：通道帶 `max_chars` 上限時（groq 免費層 ITPM=7000），prompt 超限就改用
+    `slim_user_prompt`（精簡 digest）；連 slim 都超限或冇 slim 就跳過呢個通道。
+    """
     providers = _providers()
     if not providers:
         raise LLMConfigError(
-            "未配置任何 LLM key：請在 GitHub Secrets / .env 設定 GROQ_API_KEY（主通道）"
-            "或 NVIDIA_API_KEY（備通道）。"
+            "未配置任何 LLM key：請在 GitHub Secrets / .env 設定 NVIDIA_API_KEY（主通道）"
+            "或 GROQ_API_KEY（備通道）。"
         )
     last_err: Exception | None = None
+    failed: list[str] = []  # v5.8：成功前失敗嘅通道（info 分層用）
     for p in providers:
+        up = user_prompt
+        lim = p.get("max_chars")
+        if lim and len(up) > lim:
+            up = slim_user_prompt or ""
+            if not up or len(up) > lim:
+                log.warning("provider %s：prompt %d chars 超上限 %d 且冇可用 slim 版 → 跳過呢個通道",
+                            p["name"], len(user_prompt), lim)
+                continue
+            log.info("provider %s：改用 slim prompt（%d chars）", p["name"], len(up))
         try:
-            return _call_provider(p, system_prompt, user_prompt, model)
+            res = _call_provider(p, system_prompt, up, model)
+            res.failover = failed
+            return res
         except Exception as e:  # noqa: BLE001
             last_err = e
+            failed.append(p["name"])
             log.warning("LLM provider %s 整通道失敗：%s: %s", p["name"],
                         type(e).__name__, e)
     raise LLMUnavailableError(
