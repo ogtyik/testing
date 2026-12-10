@@ -998,6 +998,8 @@ def render_html(data: dict, content: str, output_dir) -> None:
     _rev = (data.get("prediction_review") or {}).get("markdown")
     if _rev:
         _apx.append(_rev)
+    if data.get("flow_appendix"):
+        _apx.append(data["flow_appendix"])
     if data.get("systems_appendix"):
         _apx.append(data["systems_appendix"])
     if data.get("intraday_appendix"):

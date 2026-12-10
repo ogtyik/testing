@@ -1410,6 +1410,188 @@ def _ccass_session():
         return s, False
 
 
+# v5.17（用戶 2026-12-10 源清單）：HKEX Daily Market Report（dqe）逐股期权汇总。
+# 純文字排版（<pre>），固定欄位切：HKATS code／name／(5位代碼)／volume T C P／OI T C P／IV%。
+# 實測 2026-12-09 份 11.5MB、runner/本機都抓得到。OI 跳升＝對沖倉位的直接證據。
+_DQE_URL = "https://www.hkex.com.hk/eng/stat/dmstat/dayrpt/dqe{YYMMDD}.htm"
+_DQE_ROW_RE = re.compile(
+    r"^([A-Z0-9]{2,4})\s+(.+?)\s+\((\d{5})\)\s+"
+    r"([\d,]+)\s+([\d,]+)\s+([\d,]+)\s+([\d,]+)\s+([\d,]+)\s+([\d,]+)\s+(\d+)\s*$")
+
+
+def collect_dqe_opt_oi(date_str: str) -> dict:
+    """逐股期权汇总（volume/OI T・C・P＋IV%）。回傳 {status, rows:[...], date}。
+    同日重跑覆蓋 CSV；抓唔到就 missing（不阻斷簡報）。"""
+    if not getattr(config, "DQE_ON", True):
+        return {"status": "off", "note": "DQE_ON=0 → 本模組已關閉"}
+    y, m, d = date_str.split("-")
+    url = _DQE_URL.format(YYMMDD=f"{y[2:]}{m}{d}")
+    try:
+        r = requests.get(url, headers={"User-Agent": _CCASS_UA}, timeout=180)
+        if r.status_code != 200:
+            return {"status": "missing", "note": f"dqe HTTP {r.status_code}", "rows": []}
+        rows = []
+        for ln in r.text.splitlines():
+            mm = _DQE_ROW_RE.match(ln.strip())
+            if not mm:
+                continue
+            rows.append({
+                "hkats": mm.group(1), "name": mm.group(2).strip(), "code": mm.group(3),
+                "vol_t": int(mm.group(4).replace(",", "")),
+                "vol_c": int(mm.group(5).replace(",", "")),
+                "vol_p": int(mm.group(6).replace(",", "")),
+                "oi_t": int(mm.group(7).replace(",", "")),
+                "oi_c": int(mm.group(8).replace(",", "")),
+                "oi_p": int(mm.group(9).replace(",", "")),
+                "iv": int(mm.group(10)),
+            })
+        if not rows:
+            return {"status": "missing", "note": "dqe 解析到 0 行（頁結構改？）", "rows": [],
+                    "date": date_str}
+        from . import history as _hist_dqe
+        _hist_dqe.append_dqe_opt_oi(rows, date_str)
+        return {"status": "ok", "rows": rows, "date": date_str, "n": len(rows)}
+    except Exception as e:  # noqa: BLE001
+        log.warning("dqe 抓取失敗：%s: %s", type(e).__name__, e)
+        return {"status": "missing", "note": f"dqe 抓取失敗（{type(e).__name__}）", "rows": []}
+
+
+# --------------------------------------------------------------------------
+# v5.18（用戶《港股機構資金流：四大日頻數據源實戰手冊》2026-12-09 實測版）：
+#   沽空（Daily Quotations d{YYMMDD}e.htm 內嘅逐股沽空表）＋期貨期權日報 OI
+# --------------------------------------------------------------------------
+_SHORT_SEC = "SHORT SELLING TURNOVER - DAILY REPORT"
+_SHORT_SEC_ADJ = "PREVIOUS DAY'S ADJUSTED SHORT SELLING TURNOVER"
+# 固定寬度純文字：CODE(右對齊) NAME(內部單空格) 之後四欄 comma 數字、欄間多空格。
+# 手冊坑一：&nbsp; 還原單空格先切；坑二：段名出現兩次（目錄＋正文）→ rfind 取正文。
+_SHORT_ROW_RE = re.compile(
+    r"^\s*(\d+)\s+(.+?)\s{2,}([\d,]+)\s+([\d,]+)\s+([\d,]+)\s+([\d,]+)\s*$")
+
+
+def _parse_short_section(text: str, section: str, stop_at: str = "") -> list[dict]:
+    """定位沽空段（rfind 取正文嗰次）、還原 escape、按固定欄位切。回傳 rows。"""
+    idx = text.rfind(section)
+    if idx < 0:
+        return []
+    end = text.find(stop_at, idx + len(section)) if stop_at else len(text)
+    if end < 0:
+        end = len(text)
+    rows = []
+    for ln in text[idx:end].splitlines():
+        ln = ln.replace("&nbsp;", " ").replace("&amp;", "&")
+        mm = _SHORT_ROW_RE.match(ln)
+        if not mm:
+            continue
+        sh, amt, tsh, tamt = (int(mm.group(i).replace(",", "")) for i in range(3, 7))
+        rows.append({"code": mm.group(1).zfill(5), "name": mm.group(2).strip(),
+                     "short_sh": sh, "short_amt": amt, "total_sh": tsh, "total_amt": tamt,
+                     "ratio": round(amt / tamt * 100, 2) if tamt else None})
+    return rows
+
+
+def collect_short_selling(date_str: str) -> dict:
+    """逐股沽空（当日表＝初報；前日調整表＝終值，兩個都抓）。
+    手冊坑三：兩段都要——回測用後者、當日判斷用前者。"""
+    if not getattr(config, "SHORT_ON", True):
+        return {"status": "off", "note": "SHORT_ON=0 → 本模組已關閉"}
+    y, m, d = date_str.split("-")
+    url = f"https://www.hkex.com.hk/eng/stat/smstat/dayquot/d{y[2:]}{m}{d}e.htm"
+    text = ""
+    for _try in range(2):  # 手冊：21MB 偶爾 timeout → 90s＋重試
+        try:
+            r = requests.get(url, headers={"User-Agent": _CCASS_UA}, timeout=90)
+            if r.status_code == 200:
+                text = r.text
+                break
+            log.warning("dayquot HTTP %s（第 %d 次）", r.status_code, _try + 1)
+        except Exception as e:  # noqa: BLE001
+            log.warning("dayquot 第 %d 次失敗：%s", _try + 1, type(e).__name__)
+        time.sleep(3)
+    if not text:
+        return {"status": "missing", "note": "dayquot 抓取失敗", "rows": []}
+    rows = _parse_short_section(text, _SHORT_SEC, stop_at=_SHORT_SEC_ADJ)
+    adj = {r["code"]: r for r in _parse_short_section(text, _SHORT_SEC_ADJ)}
+    if not rows:
+        return {"status": "missing", "note": "沽空段解析到 0 行（頁結構改？）", "rows": []}
+    for r in rows:
+        a = adj.get(r["code"])
+        r["ratio_adj"] = a["ratio"] if a else None
+    s_amt = sum(r["short_amt"] for r in rows)
+    t_amt = sum(r["total_amt"] for r in rows)
+    mkt = round(s_amt / t_amt * 100, 2) if t_amt else None
+    from . import history as _hist_ss
+    _hist_ss.append_short_selling(rows, date_str)
+    watch = {c: next((r for r in rows if r["code"] == c), None)
+             for c in config.CCASS_WATCH}
+    watch = {k: v for k, v in watch.items() if v}
+    return {"status": "ok", "date": date_str, "n": len(rows),
+            "market_ratio": mkt, "market_short_amt": s_amt, "market_total_amt": t_amt,
+            "watch": watch, "rows": rows}
+
+
+# 期貨期權日報（獨立檔案，唔係 dqe）：{prefix}{YYMMDD}.htm
+_FUT_SERIES = (("hsif", "恒指期貨"), ("hhif", "國指期貨"), ("mhif", "小型恒指期貨"),
+               ("hsio", "恒指期權"))
+_FUT_URL = "https://www.hkex.com.hk/eng/stat/dmstat/dayrpt/{prefix}{y}{m}{d}.htm"
+
+
+def _parse_fut_oi(text: str) -> dict:
+    """三段 pipe 排版：第三段尾部＝Volume／OpenInterest／Change in OI。
+    逐合約加總 → total OI＋日變化（手冊：全合約合計）。"""
+    total_oi, chg_oi, n = 0, 0, 0
+    for ln in text.splitlines():
+        if "|" not in ln:
+            continue
+        parts = ln.split("|")
+        if len(parts) < 3:
+            continue
+        toks = parts[2].split()
+        if len(toks) < 2:
+            continue
+        oi_s, chg_s = toks[-2], toks[-1]
+        if not re.match(r"^[\d,]+$", oi_s):
+            continue
+        if not re.match(r"^[+-]?[\d,]+$", chg_s):
+            continue
+        sign = -1 if chg_s.startswith("-") else 1
+        total_oi += int(oi_s.replace(",", ""))
+        chg_oi += sign * int(chg_s.replace(",", "").lstrip("+-"))
+        n += 1
+    return {"total_oi": total_oi, "chg_oi": chg_oi, "contracts": n}
+
+
+def collect_futures_oi_daily(date_str: str) -> dict:
+    """恒指/國指/小型恒指期貨＋恒指期權日報 OI（機構對沖倉位溫度計）。
+    手冊：檔係秒級、失敗直接跳過影響有限。"""
+    if not getattr(config, "FUTOI_ON", True):
+        return {"status": "off", "note": "FUTOI_ON=0 → 本模組已關閉"}
+    y, m, d = date_str.split("-")
+    out = {}
+    for prefix, label in _FUT_SERIES:
+        url = _FUT_URL.format(prefix=prefix, y=y[2:], m=m, d=d)
+        try:
+            r = requests.get(url, headers={"User-Agent": _CCASS_UA}, timeout=60)
+            if r.status_code != 200:
+                out[prefix] = {"label": label, "status": "missing",
+                               "note": f"HTTP {r.status_code}"}
+                continue
+            parsed = _parse_fut_oi(r.text)
+            if not parsed["contracts"]:
+                out[prefix] = {"label": label, "status": "missing", "note": "解析到 0 合約"}
+                continue
+            parsed["label"] = label
+            parsed["status"] = "ok"
+            out[prefix] = parsed
+        except Exception as e:  # noqa: BLE001
+            log.warning("期貨日報 %s 失敗：%s", prefix, type(e).__name__)
+            out[prefix] = {"label": label, "status": "missing", "note": type(e).__name__}
+    ok = {k: v for k, v in out.items() if v.get("status") == "ok"}
+    if ok:
+        from . import history as _hist_foi
+        _hist_foi.append_futures_oi_daily(out, date_str)
+    return {"status": "ok" if ok else "missing", "date": date_str, "series": out}
+
+
 def collect_ccass(date_str: str, prev: Optional[dict] = None) -> dict:
     """模块8：CCASS 核心权重持仓（精简版）。
 
@@ -1462,13 +1644,13 @@ def collect_ccass(date_str: str, prev: Optional[dict] = None) -> dict:
         viewstate = vs.group(1)
         viewgen = vg.group(1)
         deadline = time.time() + 240  # v5.13：120→240s，俾 6 隻股各跑滿 2 次嘗試（诊断攔截 vs 慢）
-        for code in config.CCASS_WATCH:
-            if time.time() > deadline:
-                log.warning("CCASS deadline hit after %d stocks, return partial", ok_count)
-                break
-            # v5.14：改用用戶測試包實測有效嘅 payload（btnSearch=Search 必需；today 用表單頁
-            # server 當日；唔再送 originalShareholdingDate/txtSelPartID 呢啲未驗證欄位）
-            data = {
+        _ph = {**_CCASS_HEADERS,
+               "Content-Type": "application/x-www-form-urlencoded",
+               "Origin": base_url.rsplit("/sdw", 1)[0],
+               "Referer": base_url}
+
+        def _payload(code_: str, date_: str) -> dict:
+            return {
                 "__EVENTTARGET": "btnSearch",
                 "__EVENTARGUMENT": "",
                 "__VIEWSTATE": viewstate,
@@ -1476,35 +1658,90 @@ def collect_ccass(date_str: str, prev: Optional[dict] = None) -> dict:
                 "today": server_today or date_compact,
                 "sortBy": "shareholding",
                 "sortDirection": "desc",
-                "txtShareholdingDate": date_slash,
-                "txtStockCode": code,
+                "txtShareholdingDate": date_,
+                "txtStockCode": code_,
                 "txtStockName": "",
                 "txtParticipantID": "",
                 "txtParticipantName": "",
                 "btnSearch": "Search",
             }
-            _ph = {**_CCASS_HEADERS,
-                   "Content-Type": "application/x-www-form-urlencoded",
-                   "Origin": base_url.rsplit("/sdw", 1)[0],
-                   "Referer": base_url}
+
+        def _parse_rows(tbl_):
+            _rows = []
+            for tr in tbl_.find_all("tr")[1:]:
+                tds = [td.get_text(strip=True) for td in tr.find_all("td")]
+                if len(tds) >= 5:
+                    pid = re.sub(r"^Participant ID\s*:?\s*", "", tds[0])
+                    name = re.sub(r"^Name of CCASS Participant[^:]*:?\s*", "", tds[1])
+                    shares = re.sub(r"[^\d]", "", tds[3])
+                    pct_raw = re.sub(r"^% of the total[^:]*:?\s*", "", tds[4])
+                    pct = re.sub(r"[^\d.%-]", "", pct_raw)
+                    _rows.append({"participant": name, "id": pid,
+                                  "shares": shares, "pct": pct})
+            return _rows
+
+        def _query(code_: str, date_: str):
+            nonlocal viewstate, viewgen
+            _r = None
+            _tbl = None
+            try:
+                _r = s.post(base_url, data=_payload(code_, date_), headers=_ph, timeout=45)
+            except Exception as e:  # noqa: BLE001
+                log.warning("CCASS %s 搜索失敗：%s", code_, type(e).__name__)
+            if _r is not None:
+                m_vs = re.search(r'name="__VIEWSTATE" id="__VIEWSTATE" value="([^"]*)"', _r.text)
+                if m_vs:
+                    viewstate = m_vs.group(1)
+                m_vg = re.search(r'name="__VIEWSTATEGENERATOR" id="__VIEWSTATEGENERATOR" value="([^"]*)"', _r.text)
+                if m_vg:
+                    viewgen = m_vg.group(1)
+                soup = bs4.BeautifulSoup(_r.text, "lxml")
+                _tbl = (soup.find("table", class_=re.compile("table-sort"))
+                        or soup.find("table", class_=re.compile("mobile-list"))
+                        or soup.find("table", {"id": "searchResult"}))
+            return _r, _tbl
+
+        # v5.15：T 日 CCASS 記錄要「T 晚至 T+1 上午」先publish（用戶測試包 yml 注釋）；查未 publish
+        # 嘅日期 → HTTP 200 但 body ≈ 表單頁大小（~13.6KB 空表單；run 131253094703 六隻全中，
+        # 即係用户 README 判別表「參數/日期問題」嗰行、唔係攔截）。先用第一隻 probe，空表就
+        # 退返上一個交易日再成批重試。
+        def _prev_weekday(iso_: str) -> str:
+            _d = dt.date.fromisoformat(iso_)
+            for _ in range(4):
+                _d -= dt.timedelta(days=1)
+                if _d.weekday() < 5:
+                    return _d.isoformat()
+            return iso_
+
+        _watch = list(config.CCASS_WATCH) or ["00700"]
+        _iso_used = date_str
+        _r0, _t0 = _query(_watch[0], date_slash)
+        _rows0 = _parse_rows(_t0) if _t0 is not None else []
+        _skip = False
+        if not _rows0:
+            _iso = _prev_weekday(date_str)
+            _y2, _m2, _d2 = _iso.split("-")
+            date_slash = f"{_y2}/{_m2}/{_d2}"
+            date_compact = f"{_y2}{_m2}{_d2}"
+            _iso_used = _iso
+            log.warning("CCASS probe %s：%s 空表單（T 日記錄未 publish？）→ 退到 %s 成批重試",
+                        _watch[0], date_str, _iso)
+            _r1, _t1 = _query(_watch[0], date_slash)
+            _rows0 = _parse_rows(_t1) if _t1 is not None else []
+            if not _rows0:
+                # v5.16：退日都係空表單 → 源未 publish 或攔截 → 跳過整批（慳返 ~150s 重试時間），
+                # 行返 stale/missing fallback
+                _skip = True
+                log.warning("CCASS：%s 同 %s 都係空表單 → 本轮跳過整批（源未 publish 或攔截）",
+                            date_str, _iso)
+        for code in ([] if _skip else _watch):
+            if time.time() > deadline:
+                log.warning("CCASS deadline hit after %d stocks, return partial", ok_count)
+                break
             tbl = None
+            r = None
             for _try in range(2):      # v4.8.3：單隻搜索偶爾俾人攔 → 每隻重試一次（受 deadline 管）
-                r = None
-                try:
-                    r = s.post(base_url, data=data, headers=_ph, timeout=45)
-                except Exception as e:  # noqa: BLE001
-                    log.warning("CCASS %s 第 %d 次搜索失敗：%s", code, _try + 1, type(e).__name__)
-                if r is not None:
-                    m_vs = re.search(r'name="__VIEWSTATE" id="__VIEWSTATE" value="([^"]*)"', r.text)
-                    if m_vs:
-                        viewstate = m_vs.group(1)
-                    m_vg = re.search(r'name="__VIEWSTATEGENERATOR" id="__VIEWSTATEGENERATOR" value="([^"]*)"', r.text)
-                    if m_vg:
-                        viewgen = m_vg.group(1)
-                    soup = bs4.BeautifulSoup(r.text, "lxml")
-                    tbl = (soup.find("table", class_=re.compile("table-sort"))
-                           or soup.find("table", class_=re.compile("mobile-list"))
-                           or soup.find("table", {"id": "searchResult"}))
+                r, tbl = _query(code, date_slash)
                 if tbl is not None:
                     break
                 if time.time() < deadline:
@@ -1518,22 +1755,14 @@ def collect_ccass(date_str: str, prev: Optional[dict] = None) -> dict:
                             len(getattr(r, "text", "") or ""))
                 results[code] = {"error": "no result table"}
                 continue
-            rows = []
-            for tr in tbl.find_all("tr")[1:]:
-                tds = [td.get_text(strip=True) for td in tr.find_all("td")]
-                if len(tds) >= 5:
-                    pid = re.sub(r"^Participant ID\s*:?\s*", "", tds[0])
-                    name = re.sub(r"^Name of CCASS Participant[^:]*:?\s*", "", tds[1])
-                    shares = re.sub(r"[^\d]", "", tds[3])
-                    pct_raw = re.sub(r"^% of the total[^:]*:?\s*", "", tds[4])
-                    pct = re.sub(r"[^\d.%-]", "", pct_raw)
-                    rows.append({"participant": name, "id": pid,
-                                 "shares": shares, "pct": pct})
+            rows = _parse_rows(tbl)
             if not rows:
                 log.warning("CCASS %s：table 搵到但 0 行（HTTP %s）", code,
                             getattr(r, "status_code", "-"))
                 results[code] = {"error": "empty table"}
                 continue
+            # v5.17（用戶源 #1）：A00003/A00004＝中國結算（滬/深港通通道）→ 北水日頻序列
+            _nb = [_r for _r in rows if (_r.get("id") or "") in ("A00003", "A00004")]
             # v5.14：站嘅 % 欄係「佔已發行股本」，細席位一律印 0.00（0.0127% 都印 0.00）→ 不可用。
             # 保留原值做 pct_issued，另自算 pct＝該席位佔 CCASS 內總持股（異常閾值用呢個先有意義）。
             _tot = 0
@@ -1550,7 +1779,64 @@ def collect_ccass(date_str: str, prev: Optional[dict] = None) -> dict:
                 except ValueError:
                     pass
             results[code] = {"top": rows[:10], "total_rows": len(rows)}
+            if _nb:
+                _pct_s = 0.0
+                for _r in _nb:
+                    try:
+                        _pct_s += float(str(_r.get("pct") or "0").rstrip("%"))
+                    except ValueError:
+                        pass
+                results[code]["northbound"] = {
+                    "shares": sum(int(_r.get("shares") or 0) for _r in _nb),
+                    "pct_issued": round(_pct_s, 4),
+                }
             ok_count += 1
+        # v5.17：北水日頻序列落盤（ccass_northbound.csv，同日重跑覆蓋）
+        from . import history as _hist_nb
+        _hist_nb.append_ccass_northbound(results, _iso_used)
+        # v5.16（用戶 2026-12-10）：能抓之後一次補埋 past 7 日，近期變動先睇得見。
+        # 預算制（CCASS_BACKFILL_BUDGET_S 默认 600s）＋每隻 1 次嘗試；每完成一日就 append 落
+        # ccass_seats.csv（落盤持久，唔受主流程 join 超時影響）；邊日空（假期/未 publish）就停。
+        _bf_left = int(getattr(config, "CCASS_BACKFILL_DAYS", 7)) - 1
+        _bf_deadline = time.time() + float(getattr(config, "CCASS_BACKFILL_BUDGET_S", 600))
+        if _bf_left > 0 and ok_count > 0:
+            for _k in range(_bf_left):
+                if time.time() > _bf_deadline:
+                    log.warning("CCASS backfill：預算用咗，完成 %d 個 past 日（下次 run 繼續補）", _k)
+                    break
+                _iso_b = _prev_weekday(_iso_used)
+                _yb, _mb, _db = _iso_b.split("-")
+                _res_b: dict = {}
+                for _cb in _watch:
+                    _rb, _tb = _query(_cb, f"{_yb}/{_mb}/{_db}")
+                    if _tb is None:
+                        continue
+                    _rowsb = _parse_rows(_tb)
+                    if not _rowsb:
+                        continue
+                    _totb = 0
+                    for _r in _rowsb:
+                        try:
+                            _totb += int(_r.get("shares") or 0)
+                        except ValueError:
+                            pass
+                    for _r in _rowsb:
+                        _r["pct_issued"] = _r.get("pct")
+                        try:
+                            _r["pct"] = (f"{int(_r.get('shares') or 0) / _totb * 100:.4f}"
+                                         if _totb else "0")
+                        except ValueError:
+                            pass
+                    _res_b[_cb] = {"top": _rowsb[:10], "total_rows": len(_rowsb)}
+                if not _res_b:
+                    log.warning("CCASS backfill：%s 冇數據（假期/未 publish？）→ 停backfill", _iso_b)
+                    break
+                from . import history as _hist_bf
+                _hist_bf.append_ccass_seats(
+                    {"ccass": {"status": "ok", "date": _iso_b, "data": _res_b}}, _iso_b)
+                log.info("CCASS backfill：%s 完成（%d 隻，past 日累計 %d）",
+                         _iso_b, len(_res_b), _k + 1)
+                _iso_used = _iso_b
         if ok_count == 0:
             # v5.10（用戶問題 2026-12-10：張圖係咪冇抓到數據）：源全滅（runner 俾 SDW 攔／timeout）
             # → 退回上一份快照（status=stale＋數據日照標），圖/表唔再空白；差分會誠實報 same_date/missing
@@ -2502,7 +2788,9 @@ def collect_all(briefing_date: dt.date, last_trade_date: str, state: dict) -> di
                              "cbbc": histdata.cbbc_history(),
                              "iv_skew": histdata.iv_skew_history()},
         }
-        th.join(timeout=140)   # 正常路径等 CCASS；超时则按暂缺处理，不阻断简报
+        th.join(timeout=660)   # v5.16：140→660s——CCASS 而家含 probe＋7日 backfill（預算 600s），
+                           # 等耐啲先至攞到完整結果；超時照樣按暂缺處理、不阻斷簡報
+                           # （backfill 已落盤 ccass_seats.csv，唔受 join 超時影響）
         data["ccass"] = box.get("ccass") or {"status": "missing",
                                              "note": "CCASS 背景執行未在原期限內完成，本期暫缺"}
     finally:
@@ -2514,6 +2802,11 @@ def collect_all(briefing_date: dt.date, last_trade_date: str, state: dict) -> di
     # v5.10：stash 差分實際用的基期快照（save_state 之後會覆蓋 state["ccass_prev"]；
     # main 嘅席位分析要靠呢份做新入席判定——之前直接讀 state 會 NameError/讀到今日快照）
     data["ccass_prev_snapshot"] = state.get("ccass_prev") or {}
+    # v5.17（用戶源 #3 部分）：dqe 逐股期权汇总（OI/volume/IV）——對沖倉位嘅直接證據
+    data["dqe_opt_oi"] = collect_dqe_opt_oi(last_trade_date)
+    # v5.18（用戶數據源手冊）：沽空（Daily Quotations）＋期貨期權日報 OI
+    data["short_selling"] = collect_short_selling(last_trade_date)
+    data["futures_oi_daily"] = collect_futures_oi_daily(last_trade_date)
     # v3.6：杠反 ETF 散户代理（份额差分依赖上一次快照）
     data["li_etf"] = collect_li_etfs(state.get("li_etf_prev"))
     if (data["li_etf"] or {}).get("snapshot", {}).get("units"):
@@ -2554,5 +2847,13 @@ def collect_all(briefing_date: dt.date, last_trade_date: str, state: dict) -> di
     if data["timing"].get("us_phase") in ("us_regular", "us_pre", "us_afterhours"):
         notes.append("美股時窗：" + data["timing"]["us_phase_note"])
     data["validation"] = {"notes": notes}
+    # v5.18：三源合流判定（對沖平倉 vs 真實減持 vs 真實建倉；手冊 §5 矩陣）
+    try:
+        from . import flow as _flow
+        data["flow"] = _flow.compute(data)
+        data["flow_appendix"] = _flow.appendix_md(data)
+    except Exception as e:  # noqa: BLE001
+        log.warning("flow 判定異常（不阻斷發稿）：%s", e)
+        data["flow"] = {"signals": [], "market": {}, "note": str(e)}
     log.info("[collect] total %.1fs", time.perf_counter() - t0)
     return data

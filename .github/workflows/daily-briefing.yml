@@ -41,7 +41,7 @@ permissions:
 jobs:
   briefing:
     runs-on: ubuntu-latest
-    timeout-minutes: 30     # 思考链长时 LLM 单次可能 3-5 分钟，加采集最坏情况放宽到 30
+    timeout-minutes: 45     # v5.16：CCASS 含 7日 backfill（預算 600s）＋join 660s → 30 唔夠，放寬到 45
     env:
       TZ: Asia/Shanghai
       NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}

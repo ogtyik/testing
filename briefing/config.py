@@ -135,6 +135,15 @@ CCASS_WATCH = [c.strip() for c in os.environ.get(
     "CCASS_WATCH", "00700,09988,00941,00005,02800,07300").split(",") if c.strip()]
 # v5.9：席位異常閾值——單一席位當日增減佔總持股 ≥ 此 % 先入「異常席位變動」表
 CCASS_ANOM_PCT = float(os.environ.get("CCASS_ANOM_PCT", "0.05"))
+# v5.16：能抓之後一次補埋 past 7 日（CCASS_BACKFILL_DAYS）；預算制（秒）＋每隻 1 次嘗試，
+# 超預算就停、下次 run 繼續補；邊日空（假期/未 publish）都停
+CCASS_BACKFILL_DAYS = int(os.environ.get("CCASS_BACKFILL_DAYS", "7"))
+CCASS_BACKFILL_BUDGET_S = float(os.environ.get("CCASS_BACKFILL_BUDGET_S", "600"))
+# v5.17：HKEX dqe 每日市場報告逐股期权汇总（volume/OI T・C・P＋IV%）；11.5MB/日
+DQE_ON = os.environ.get("DQE_ON", "1") == "1"
+# v5.18：沽空（Daily Quotations 21MB/日）＋期貨期權日報 OI（秒級小檔）
+SHORT_ON = os.environ.get("SHORT_ON", "1") == "1"
+FUTOI_ON = os.environ.get("FUTOI_ON", "1") == "1"
 
 # ---------- 亚太/全球指数（yfinance 代码，备用源）----------
 GLOBAL_INDEX_YF = {

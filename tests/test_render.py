@@ -249,6 +249,64 @@ _h59r = _h59.ccass_seat_history()
 check("v5.9：席位歷史累積＋讀回", _n59 == 3
       and _h59r["00700"]["B01955"][0]["date"] == "2026-12-10")
 
+print("== v5.17：北水序列＋dqe 期权汇总解析 ==")
+from briefing import sources as _src57  # noqa: E402
+_ln57 = "ALB BABA                    (09988)     46,325     23,289     23,036   1,885,542     943,056     942,486     48"
+_m57 = _src57._DQE_ROW_RE.match(_ln57.strip())
+check("v5.17：dqe 行 regex 命中（代碼/volume/OI/IV）",
+      bool(_m57) and _m57.group(3) == "09988"
+      and _m57.group(7) == "1,885,542" and _m57.group(10) == "48")
+_h59.CCASS_NB_CSV = Path(tempfile.mkdtemp()) / "nb.csv"
+_n57 = _h59.append_ccass_northbound(
+    {"00700": {"northbound": {"shares": 1200000000, "pct_issued": 12.22}}}, "2026-12-10")
+check("v5.17：北水序列落盤", _n57 == 1)
+_h59.DQE_OI_CSV = Path(tempfile.mkdtemp()) / "dqe.csv"
+_d57 = _h59.append_dqe_opt_oi(
+    [{"code": "00700", "name": "TENCENT", "vol_t": 1, "vol_c": 1, "vol_p": 0,
+      "oi_t": 2, "oi_c": 1, "oi_p": 1, "iv": 40}], "2026-12-10")
+check("v5.17：dqe OI 落盤", _d57 == 1)
+
+print("== v5.18：沽空解析＋期貨 OI 解析＋三源合流判定 ==")
+from briefing import sources as _src58, flow as _flow58  # noqa: E402
+_ln58 = "      5 HSBC HOLDINGS         3,714,400         468,809,920      12,387,980       1,565,047,635"
+_m58 = _src58._SHORT_ROW_RE.match(_ln58)
+check("v5.18：沽空行 regex（code/name/四欄）",
+      bool(_m58) and _m58.group(1) == "5" and _m58.group(2).strip() == "HSBC HOLDINGS"
+      and _m58.group(4) == "468,809,920")
+_f58 = _src58._parse_fut_oi(
+    "DEC-26   22,563  22,563  22,395  22,505  11,160  |  22,462  22,490  22,305  55,211"
+    "   22,458     -100  |   28,100   16,695   66,371   127,862     +2,444\n"
+    "JAN-27   22,587  22,594  22,438  22,541     141  |  22,471  22,526  22,348     435"
+    "   22,502     -100  |   24,635   22,092      576     8,792        +60\n")
+check("v5.18：期貨 OI 加總＋日變化（含符號）",
+      _f58["total_oi"] == 127862 + 8792 and _f58["chg_oi"] == 2444 + 60
+      and _f58["contracts"] == 2)
+# 判定：投行席位↓＋沽空 z 高 → 對沖平倉；投行↓＋平 → 真實減持
+import tempfile as _tf58  # noqa: E402
+_h59.SHORT_CSV = Path(_tf58.mkdtemp()) / "ss.csv"
+with open(_h59.SHORT_CSV, "w", encoding="utf-8", newline="") as _f:
+    _f.write("日期,股票,名稱,沽空股數,沽空金額,總成交股數,總成交金額,沽空比率%,前日調整比率%\n")
+    for _i in range(19):
+        _f.write(f"2026-11-{_i + 1:02d},00700,T,1,1,1000,10000,10.0,\n")
+_d58 = {"ccass_diff": {"status": "ok", "moved": {"00700": [
+    {"id": "B01451", "delta": -5000000, "shares": 30000000, "pct_of_total": "4.0"}]}},
+    "short_selling": {"watch": {"00700": {"ratio": 40.0}}},
+    "futures": {"hsi_cash": {"pct": 0.0}}, "futures_oi_daily": {"series": {}}}
+_fl58 = _flow58.compute(_d58)
+check("v5.18：投行↓＋沽空 z 高 → 對沖平倉",
+      _fl58["signals"][0]["verdict"].startswith("對沖平倉"))
+_h59.SHORT_CSV = Path(_tf58.mkdtemp()) / "ss2.csv"
+with open(_h59.SHORT_CSV, "w", encoding="utf-8", newline="") as _f:
+    _f.write("日期,股票,名稱,沽空股數,沽空金額,總成交股數,總成交金額,沽空比率%,前日調整比率%\n")
+    for _i in range(19):
+        _f.write(f"2026-11-{_i + 1:02d},00700,T,1,1,1000,10000,10.0,\n")
+_d58["short_selling"]["watch"]["00700"]["ratio"] = 10.2
+_fl58b = _flow58.compute(_d58)
+check("v5.18：投行↓＋沽空平 → 真實減持",
+      _fl58b["signals"][0]["verdict"].startswith("真實減持"))
+check("v5.18：附錄 markdown 带判定表", "三源合流判定" in _flow58.appendix_md(
+    {**_d58, "flow": _fl58b}))
+
 print()
 if FAILED:
     print(f"✗ {FAILED} 项失败")

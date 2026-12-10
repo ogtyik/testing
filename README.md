@@ -883,5 +883,34 @@ python scripts/rerender_html.py --date 2026-12-08 --out /tmp/dark             # 
   x 軸帶代碼·席位 ID·類別）同 `chart_ccass_div`（席位類別合計Δ萬股，subtext 報「背離＝散戶−託管」）；
   冇差分／源暫缺時行空狀態＋原因 note。v5.11 嘅文字面板移除。
 
+### v5.17（2026-12-10 第九輪）：對沖平倉 vs 真實減持——數據層接入
+- **源 #1 北水序列**：CCASS 解析時抽 `A00003`／`A00004`（中國結算＝滬/深港通通道）→
+  `data["ccass"][code]["northbound"]` ＋ `data/history/ccass_northbound.csv` 日頻落盤。
+  港股唯一「每日、精確、無估算誤差」的外來資金流向（A 股北向 2024-08 停更，港股通暢）。
+- **源 #3 部分（dqe 逐股期权汇总）**：`collect_dqe_opt_oi()` 抓
+  `hkex.com.hk/eng/stat/dmstat/dayrpt/dqe{YYMMDD}.htm`（實測 11.5MB、純文字排版），
+  regex 切 fixed-width 欄位：HKATS code／name／(5位代碼)／volume T・C・P／**OI T・C・P**／IV% →
+  `data["dqe_opt_oi"]` ＋ `data/history/dqe_opt_oi.csv`。OI 跳升＝對沖倉位直接證據。
+  逐股 section（期权 chain）同 **HSI/HSIS 期货 OI**、**沽空數據** 唔喺 dqe 入面 → 待用戶俾
+  期貨 OI 檔案名同沽空源 URL 先接（dqe 全頁冇 "short" 字樣、dayrpt index 404）。
+- **綜合判定設計（待源齊後implement）**：每股每日 ΔCCASS 類別分解（北水/散戶/託管/投行）
+  ＋ 北水 Δ ＋ 期权 OI Δ ＋ 沽空比率 Δ → 規則：CCASS 減＋沽空升/OI 跳＝對沖平倉；
+  CCASS 減＋沽空平＝真實減持；出圖＝每股信號表＋ΔCCASS 類別堆疊棒＋OI/沽空 Δ 線。
+
+### v5.18（2026-12-10 第十輪）：三源合流——對沖平倉 vs 真實減持（用戶數據源手冊接入）
+- **沽空解析** `collect_short_selling()`：`smstat/dayquot/d{YYMMDD}e.htm`（實測 20.9MB、無反爬）。
+  手冊三坑全跟：`&nbsp;` 還原單空格再切固定欄位；段名出現兩次 → `rfind` 取正文；**當日表＋前日調整表兩個都抓**
+  （初報 vs 終值）。沽空比率＝沽空金額/總成交金額；全市場佔比一併算。落 `data/history/short_selling.csv`。
+- **期貨期權日報** `collect_futures_oi_daily()`：手冊更正——`dqe` 係 SUMMARY、期權期貨係**獨立檔**
+  `hsif/hhif/mhif/hsio{YYMMDD}.htm`（4-5KB/374KB）。三段 pipe 排版取第三段尾 OI/ChangeInOI 逐合約加總 →
+  `futures_oi_daily.csv`＋`data["futures_oi_daily"]`。v5.17 嘅 dqe 解析器（逐股期权汇总）仍然有效、職責唔變。
+- **判定引擎 `briefing/flow.py`**（手冊 §4/§5 矩陣）：每股 watch 股輸出判定＋可交易性——
+  投行Δ↓＋沽空↑/OI↑＝對沖平倉；↓＋平＝真實減持；↑＋平＝真實外資建倉；託管↓＋南向↑＝外資賣北水接；
+  託管↑＋南向↓＝外資接北水撤；零售↑＋平＝散戶接貨機構派（反向）；市場級第 8 行（HSI 期貨 OI↑＋價跌＋全市場沽空↑）＝新空進場。
+  **targeted gating**：缺源只封依賴嗰條規則（如沽空/OI 缺 → 判定標「對沖未驗證」），唔一刀切「數據不足」。
+  判定表渲染入附錄（`flow_appendix`）。
+- **待辦**：判定圖（ΔCCASS 類別堆疊棒＋沽空/OI Δ 線）留下一輪——z-score 要 20 日沽空歷史累積先有意義；
+  個股期權日報檔名手冊確認冇（fut/opt/stkopt 全 404）→ 個股 OI 用 dqe 汇总頂住。
+
 ## 十五、免責聲明
 市场数据来自第三方公开接口，简报内容由大模型自动生成，仅供研究参考，**不构成任何投资建议**。

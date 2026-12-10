@@ -300,3 +300,137 @@ def ccass_seat_history() -> dict:
         for pid in out[code]:
             out[code][pid].sort(key=lambda h: h["date"])
     return out
+
+
+# --------------------------------------------------------------------------
+# v5.17（用戶 2026-12-10 源清單）：北水（A00003/A00004）日頻序列＋dqe 逐股期权 OI
+# --------------------------------------------------------------------------
+CCASS_NB_CSV = HIST_DIR / "ccass_northbound.csv"
+DQE_OI_CSV = HIST_DIR / "dqe_opt_oi.csv"
+
+
+def append_ccass_northbound(results: dict, date: str) -> int:
+    """把當日 CCASS 快照入面嘅北水席位（A00003/A00004＝中國結算滬/深港通通道）落盤。
+    同日重跑覆蓋。回傳寫入股數。"""
+    rows = []
+    for code, c in (results or {}).items():
+        nb = (c or {}).get("northbound") or {}
+        if not nb:
+            continue
+        rows.append([date, code, nb.get("shares"), nb.get("pct_issued")])
+    if not rows:
+        return 0
+    existing = []
+    if CCASS_NB_CSV.exists():
+        with open(CCASS_NB_CSV, encoding="utf-8-sig") as f:
+            existing = [r for r in csv.reader(f) if r and r[0] != date]
+    with open(CCASS_NB_CSV, "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["日期", "股票", "北水持股(股)", "北水佔已發行%"])
+        w.writerows(sorted(existing, key=lambda r: (r[0], r[1])) + rows)
+    return len(rows)
+
+
+def append_dqe_opt_oi(rows: list[dict], date: str) -> int:
+    """dqe 逐股期权汇总落盤（同日重跑覆蓋）。"""
+    if not rows:
+        return 0
+    existing = []
+    if DQE_OI_CSV.exists():
+        with open(DQE_OI_CSV, encoding="utf-8-sig") as f:
+            existing = [r for r in csv.reader(f) if r and r[0] != date]
+    out_rows = [[date, r["code"], r["name"], r["vol_t"], r["vol_c"], r["vol_p"],
+                 r["oi_t"], r["oi_c"], r["oi_p"], r["iv"]] for r in rows]
+    with open(DQE_OI_CSV, "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["日期", "股票", "名稱", "成交T", "成交C", "成交P",
+                    "持仓T", "持仓C", "持仓P", "IV%"])
+        w.writerows(sorted(existing, key=lambda r: (r[0], r[1])) + out_rows)
+    return len(out_rows)
+
+
+# --------------------------------------------------------------------------
+# v5.18（用戶數據源手冊）：沽空日頻＋期貨期權 OI 日頻
+# --------------------------------------------------------------------------
+SHORT_CSV = HIST_DIR / "short_selling.csv"
+FUT_OI_CSV = HIST_DIR / "futures_oi_daily.csv"
+
+
+def append_short_selling(rows: list[dict], date: str) -> int:
+    if not rows:
+        return 0
+    existing = []
+    if SHORT_CSV.exists():
+        with open(SHORT_CSV, encoding="utf-8-sig") as f:
+            existing = [r for r in csv.reader(f) if r and r[0] != date]
+    out_rows = [[date, r["code"], r["name"], r["short_sh"], r["short_amt"],
+                 r["total_sh"], r["total_amt"], r["ratio"], r.get("ratio_adj")]
+                for r in rows]
+    with open(SHORT_CSV, "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["日期", "股票", "名稱", "沽空股數", "沽空金額", "總成交股數",
+                    "總成交金額", "沽空比率%", "前日調整比率%"])
+        w.writerows(sorted(existing, key=lambda r: (r[0], r[1])) + out_rows)
+    return len(out_rows)
+
+
+def short_selling_history(code: str = "") -> list[dict]:
+    """[{date, code, ratio}] 升序；code 空＝全部。供沽空 z-score／趨勢。"""
+    out = []
+    if not SHORT_CSV.exists():
+        return out
+    with open(SHORT_CSV, encoding="utf-8-sig") as f:
+        for r in csv.DictReader(f):
+            if code and r.get("股票") != code:
+                continue
+            out.append({"date": (r.get("日期") or "")[:10], "code": r.get("股票"),
+                        "ratio": _f(r.get("沽空比率%"))})
+    out.sort(key=lambda h: h["date"])
+    return out
+
+
+def append_futures_oi_daily(out: dict, date: str) -> int:
+    rows = [[date, k, v.get("label") or "", v.get("total_oi"), v.get("chg_oi"),
+             v.get("contracts")] for k, v in (out or {}).items()
+            if v.get("status") == "ok"]
+    if not rows:
+        return 0
+    existing = []
+    if FUT_OI_CSV.exists():
+        with open(FUT_OI_CSV, encoding="utf-8-sig") as f:
+            existing = [r for r in csv.reader(f) if r and r[0] != date]
+    with open(FUT_OI_CSV, "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["日期", "series", "名稱", "總OI", "日變化", "合約數"])
+        w.writerows(sorted(existing, key=lambda r: (r[0], r[1])) + rows)
+    return len(rows)
+
+
+def futures_oi_history(series: str = "") -> list[dict]:
+    out = []
+    if not FUT_OI_CSV.exists():
+        return out
+    with open(FUT_OI_CSV, encoding="utf-8-sig") as f:
+        for r in csv.DictReader(f):
+            if series and r.get("series") != series:
+                continue
+            out.append({"date": (r.get("日期") or "")[:10], "series": r.get("series"),
+                        "oi": _f(r.get("總OI")), "chg": _f(r.get("日變化"))})
+    out.sort(key=lambda h: h["date"])
+    return out
+
+
+def dqe_opt_oi_history(code: str = "") -> dict:
+    """{code: [{date, oi_t}]} 升序——個股期权 OI Δ 用（flow 判定）。"""
+    out: dict = {}
+    if not DQE_OI_CSV.exists():
+        return out
+    with open(DQE_OI_CSV, encoding="utf-8-sig") as f:
+        for r in csv.DictReader(f):
+            if code and r.get("股票") != code:
+                continue
+            out.setdefault(r.get("股票") or "", []).append(
+                {"date": (r.get("日期") or "")[:10], "oi_t": _f(r.get("持仓T"))})
+    for k in out:
+        out[k].sort(key=lambda h: h["date"])
+    return out
