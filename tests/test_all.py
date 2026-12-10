@@ -354,6 +354,17 @@ class TestBroadEtf(unittest.TestCase):
         sigs2 = be.detect_signals(flows2, [], {})
         self.assertEqual([s["type"] for s in sigs2], ["redeem"])
 
+    def test_tencent_prefix_rules(self):
+        be = self.be
+        # 股票/ETF 规则
+        self.assertEqual(be._tencent_prefix("510300"), "sh")
+        self.assertEqual(be._tencent_prefix("159995"), "sz")
+        self.assertEqual(be._tencent_prefix("600519"), "sh")
+        # 指数规则：000300 等沪市指数＝sh（唔可以套股票规则译做 sz000300）
+        self.assertEqual(be._tencent_prefix("000300", is_index=True), "sh")
+        self.assertEqual(be._tencent_prefix("399006", is_index=True), "sz")
+        self.assertEqual(be._tencent_prefix("000300"), "sz")  # 股票规则下 0 开头＝sz
+
     def test_tencent_rows_parsing(self):
         be = self.be
         payload = {"data": {"sh510300": {"day": [

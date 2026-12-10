@@ -45,7 +45,9 @@ THRESH_REDEEM = -100.0            # 赎回警示：合计净申购 ≤ -100 亿
 RATIO_LO, RATIO_HI = 0.72, 1.40  # 份额环比合理区间（份额折算清洗）
 MAX_SINGLE_DAY = 400.0            # 单只单日净申购异常阈值（亿）
 SUPPORT_VALID_DAYS = 20           # 护盘信号有效期（交易日）
-FLOW_WINDOW_DAYS = 145            # 份额抓取窗口（日曆日，≈95 个交易日）
+FLOW_WINDOW_DAYS = 400            # 份额抓取窗口（日曆日，≈270 个交易日）——覆盖阴阳烛 250 根窗口，
+                                  # 信号日才标得满全年（旧值 145 只覆盖 ~95 个交易日，
+                                  # 2026-01 赎回 cluster 会标唔到）
 CANDLE_BARS = 250
 
 # 单位自检锚点：2026-01-21 510300 份额（万份），来自回测资料库 shares/2026-01-21.csv
@@ -165,10 +167,21 @@ def _tencent_rows_from_payload(payload, key):
     return rows
 
 
-def _tencent_kline(code, beg_date):
-    """騰訊備源日K（不復權：fq 參數留空）。代碼帶滬/深前綴；指數同規則。"""
+def _tencent_prefix(digits: str, is_index: bool = False) -> str:
+    """騰訊符號前綴規則（純函數，便於離線測試）。
+    股票/ETF：5/6/9 開頭＝sh，其餘＝sz。
+    指數：399 開頭（深市指數）＝sz，其餘（000300 等滬市指數）＝sh——
+    指数不能套股票規則，否則 000300 會被譯做 sz000300（查無此碼）。
+    """
+    if is_index:
+        return "sz" if digits.startswith("399") else "sh"
+    return "sh" if digits[0] in "569" else "sz"
+
+
+def _tencent_kline(code, beg_date, is_index=False):
+    """騰訊備源日K（不復權：fq 參數留空）。代碼帶滬/深前綴；指數用指數規則。"""
     digits = "".join(ch for ch in str(code) if ch.isdigit())
-    prefix = "sh" if digits[0] in "569" else "sz"
+    prefix = _tencent_prefix(digits, is_index)
     symbol = f"{prefix}{digits}"
     url = ("https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?"
            + urllib.parse.urlencode({"param": f"{symbol},day,,,320,"}))
@@ -189,7 +202,7 @@ def fetch_klines(codes, index_code, beg_date):
     指数失败只降级（护盘信号的跌幅条件跳过，赎回侧信号仍有效）。
     指数 secid/Yahoo 后缀规则：399 开头＝深市指数（0./SZ），其余（000xxx 等）＝沪市指数（1./SS）。
     """
-    def _with_fallback(digits, secid, yahoo):
+    def _with_fallback(digits, secid, yahoo, is_index=False):
         try:
             return _em_kline(secid, beg_date, fqt=0)
         except Exception as exc:  # noqa: BLE001
@@ -200,7 +213,7 @@ def fetch_klines(codes, index_code, beg_date):
         except Exception as exc:  # noqa: BLE001
             log(f"yfinance 失败 {digits}：{exc}，试腾讯", "WARN")
         time.sleep(0.5)
-        return _tencent_kline(digits, beg_date)
+        return _tencent_kline(digits, beg_date, is_index=is_index)
 
     out = {}
     for code in codes:
@@ -218,7 +231,7 @@ def fetch_klines(codes, index_code, beg_date):
     idx_secid = ("0." if idx_digits.startswith("399") else "1.") + idx_digits
     idx_yahoo = f"{idx_digits}.{'SZ' if idx_digits.startswith('399') else 'SS'}"
     try:
-        index_rows = _with_fallback(idx_digits, idx_secid, idx_yahoo)
+        index_rows = _with_fallback(idx_digits, idx_secid, idx_yahoo, is_index=True)
         log(f"指数 {index_code} K线就绪（{len(index_rows)} 根）")
     except Exception as exc:  # noqa: BLE001
         log(f"指数 K线抓取失败 {index_code}（三源都失败）：{exc}"
