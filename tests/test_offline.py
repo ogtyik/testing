@@ -89,10 +89,12 @@ check("正文注入成功（未走附录）", "附錄：程式產生的關鍵數
 check("推理链保留", "推理鏈樣例" in md)
 render.render_html(data, content, tmp)
 html = (tmp / "briefing.html").read_text(encoding="utf-8")
-check("HTML 含 v5.0 圖表容器（舊 trend/adr/path 已移除）",
-      all(x in html for x in ("chart_street", "chart_ah", "chart_south_year", "chart_cbbc30",
-                              "chart_ccass", "chart_cbbc_year", "chart_opt_year"))
-      and all(x not in html for x in ("chart_trend", "chart_adr", "chart_path")))
+check("HTML 圖表容器（v5.12：cbbc30 與 ccass 淨變動圖移除，改兩張席位分析圖）",
+      all(x in html for x in ("chart_street", "chart_ah", "chart_south_year",
+                              "chart_cbbc_year", "chart_opt_year",
+                              "chart_ccass_anom", "chart_ccass_div"))
+      and all(x not in html for x in ("chart_trend", "chart_adr", "chart_path",
+                                      "chart_cbbc30", 'id="chart_ccass"')))
 check("v5.0：表格注入停用（正文無程式表附錄）",
       render._INJECT_KEYS == [] and "附錄：程式產生的關鍵數據表" not in html)
 check("HTML 結構完整（正文卡片在場）", '<div class="briefing">' in html)
@@ -777,8 +779,9 @@ check("叠加图用阴阳烛（candlestick）且四价顺序为 [开,收,低,高
 check("带缩放滑块（一年数据默认全览、可放大看最近每一根）",
       any(z.get("type") == "slider" for z in _opt99.get("dataZoom", []))
       and any(z.get("type") == "inside" for z in _opt99.get("dataZoom", [])))
-check("蜡烛用中性色，蓝/红留给牛/熊（不撞色）",
-      _opt99["series"][0]["itemStyle"]["color0"] == "#374151"
+check("蜡烛用户口径（陽橘黃／陰灰；藍/紅留給牛/熊不撞色）",
+      _opt99["series"][0]["itemStyle"]["color0"] == "#9AA4B2"
+      and _opt99["series"][0]["itemStyle"]["color"] == "#E3B341"
       and render.config.CHART_STYLE["bull_color"] == "#2563EB")
 check("纵轴覆盖整段价格区间（不是只框住街货带）",
       _opt99["yAxis"]["min"] <= 24050 and _opt99["yAxis"]["max"] >= 24450)

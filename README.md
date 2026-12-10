@@ -848,7 +848,7 @@ python scripts/rerender_html.py --date 2026-12-08 --out /tmp/dark             # 
 1. **未補裂口可勾選**：裂口白带搬去獨立系列（`series[1]`＝「未補裂口」空 data＋markArea）；
    圖上方 checkbox「顯示未補裂口」用 `replaceMerge:['series']` 開關；PNG 附件不受影響。
 2. **牛熊×恒指圖副圖改牛熊比棒型**：副圖＝牛÷熊比棒型（琥珀）＋**分界線＝1** 虛線；
-   舊牛/熊街貨柱＋20日均線移除（份數口徑見 cbbc30 圖與 data/history）。
+   舊牛/熊街貨柱＋20日均線移除（份數口徑見 data/history 同 cbbc_ratio CSV；v5.12 起 cbbc30 圖亦取消）。
 3. **模組 gate by signal**（`data["gates"]`，main.py 計算）：CCASS 最大 |Δ%| ≥ `CCASS_SIG_PCT`
    （預設 0.5）先出正文段／全表，否則一行「無顯著變動」；夜期 |基差−前日基差| ≥
    `NIGHT_BASIS_SIG_PTS`（預設 20 點，前日基差存 `state["basis_hist"]`）否則併入模組 9；
@@ -876,6 +876,12 @@ python scripts/rerender_html.py --date 2026-12-08 --out /tmp/dark             # 
 - **prompt 規則**：引用席位變動要帶類別標籤＋投行對沖 caveat；背離解讀規則寫入模組 6 指引。
 - 坑（用戶實測筆記，已寫入 ccass.py docstring）：CCASS 係託管通道唔係資金身份；T+2 交收；
   只有最近 12 個月存檔（更長歷史靠自建累積）；只能按日期+股票查、唔可按券商反查。
+
+### v5.12（2026-12-10 第八輪）：圖表整併
+- **取消牛熊證街貨 30 日趨勢圖**（用戶：可以取消）；街貨口徑仍喺 data/history／cbbc_ratio CSV。
+- **CCASS 席位分析改做兩張圖**：`chart_ccass_anom`（異常席位 Δ佔總持股%，加＝琥珀／減＝灰，
+  x 軸帶代碼·席位 ID·類別）同 `chart_ccass_div`（席位類別合計Δ萬股，subtext 報「背離＝散戶−託管」）；
+  冇差分／源暫缺時行空狀態＋原因 note。v5.11 嘅文字面板移除。
 
 ## 十五、免責聲明
 市场数据来自第三方公开接口，简报内容由大模型自动生成，仅供研究参考，**不构成任何投资建议**。

@@ -991,8 +991,6 @@ def render_html(data: dict, content: str, output_dir) -> None:
     content = _relabel_today(content.strip(), data.get("timing") or {})
     content = _dedup_restatements(content, tables)
     content, missed = inject_tables(content, tables)
-    if tables.get("CCASS_SEAT"):
-        content = _insert_after_module6(content, tables["CCASS_SEAT"])
     charts_js = _build_charts_js(data, tables)
     # v4.3：附錄（預測回填 + 散戶反指 + 三系統回測/實盤）以前只進 briefing.md，
     #       網頁看不到 → 現在兩者都渲染。
@@ -1081,8 +1079,8 @@ def render_html(data: dict, content: str, output_dir) -> None:
     {_ov_box}<div class="chart-box"><h3>恒指牛熊證街貨分布（收回價指數區間 高→低，牛藍/熊紅）</h3><div id="chart_street" class="chart"></div></div>
     <div class="chart-box"><h3>美股七巨頭：常規盤漲幅 vs 延展時段漲幅</h3><div id="chart_ah" class="chart"></div></div>
     <div class="chart-box wide"><h3>南向資金 × 恒指陰陽燭：副圖＝逐日淨流量（流入橘黃/流出灰）＋20日均線{_sy_note}</h3><div id="chart_south_year" class="chart tall"></div></div>
-    <div class="chart-box"><h3>牛熊證街貨 30 日趨勢（相對期指張數口徑）</h3><div id="chart_cbbc30" class="chart"></div></div>
-    <div class="chart-box"><h3>CCASS 核心權重持倉淨變動（萬股，增持橘黃/減持灰）{_co_note}</h3><div id="chart_ccass" class="chart"></div></div>
+    <div class="chart-box"><h3>CCASS 異常席位變動（|Δ佔總持股| ≥ 閾值或新入 top-10；排除投行對沖席位）</h3><div id="chart_ccass_anom" class="chart"></div></div>
+    <div class="chart-box"><h3>CCASS 席位類別合計Δ（萬股）：散戶 vs 機構背離</h3><div id="chart_ccass_div" class="chart"></div></div>
     <div class="chart-box wide"><h3>牛熊證 × 恒指陰陽燭：副圖＝牛熊比（牛證÷熊證）棒型＋分界線＝1{_cy_note}</h3><div id="chart_cbbc_year" class="chart tall"></div></div>
     <div class="chart-box wide"><h3>期權 × 恒指陰陽燭：副圖＝持仓PCR＋加權IV（HKEX 期權日報口徑）{_oy_note}</h3><div id="chart_opt_year" class="chart tall"></div></div>
     <!-- v5.0：恒指/恒生科技趨勢圖、ADR 折溢價圖、舊南向条形圖、開盤跳空路徑圖已按用戶要求移除（2026-12-09） -->
@@ -1485,9 +1483,11 @@ def _street_overlay_option(data: dict):
                       "filterMode": "none"}],
         "series": [{
             "name": "恒指日 K", "type": "candlestick", "data": kline,
-            # 中性色（涨＝空心、跌＝实心深灰）：蓝/红留给牛/熊街货线，避免撞色误读
-            "itemStyle": {"color": "#FFFFFF", "color0": "#374151",
-                          "borderColor": "#374151", "borderColor0": "#374151"},
+            # v5.10（用戶 2026-12-10）：陰陽燭源頭就定「陽＝橘黃、陰＝灰」——
+            # 網頁深色路、Discord PNG 淺色路、toggle 重塞嘅 series[0] 三處一致
+            # （藍/紅留給牛/熊街貨線，唔撞色）
+            "itemStyle": {"color": "#E3B341", "color0": "#9AA4B2",
+                          "borderColor": "#E3B341", "borderColor0": "#9AA4B2"},
             "markLine": {"silent": True, "symbol": "none",
                          "data": ([{"yAxis": float(spot),
                                     "lineStyle": {"color": "#111827", "width": 1, "type": "dotted"},
@@ -1689,41 +1689,8 @@ def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
     else:
         js.append(_empty_chart("chart_ah", "美股個股數據暫缺"))
 
-    # ---- 图6（v5.0：六日→30日）：牛熊证街货 30 日趋势（相对期指张数口径）----
-    # 数据源＝state 逐日档位缓存（cbbc_bands_hist.by_date）；首次运行缓存不足时退回
-    # cbbc_street.history（接口自带六日窗），图脚注明实际天数。
-    _bh = (data.get("cbbc_bands_hist") or {}).get("by_date") or {}
-    _bdays = sorted(_bh.keys())[-30:]
-    _bdates, _bbull, _bbear = [], [], []
-    for _d in _bdays:
-        _rec = _bh.get(_d) or {}
-        _bb = sum((v or 0) for _b, v in (_rec.get("bull") or []))
-        _be = sum((v or 0) for _b, v in (_rec.get("bear") or []))
-        if _bb or _be:
-            _bdates.append(_d)
-            _bbull.append(round(_bb, 1))
-            _bbear.append(round(_be, 1))
-    if len(_bdates) < 2:
-        _sh = (data.get("cbbc_street") or {}).get("history") or {}
-        _bdates = list(_sh.get("dates") or [])
-        _bbull = list(_sh.get("bull") or [])
-        _bbear = list(_sh.get("bear") or [])
-    if len(_bdates) >= 2:
-        js.append(_echarts_init("chart_cbbc30", {
-            "tooltip": {"trigger": "axis"},
-            "legend": {"data": ["牛證街貨", "熊證街貨"], "top": 0},
-            "grid": {"left": 60, "right": 30, "top": 32, "bottom": 40},
-            "xAxis": {"type": "category", "data": _bdates},
-            "yAxis": {"type": "value", "name": "相對期指張數"},
-            "series": [
-                {"name": "牛證街貨", "type": "line", "data": _bbull, "smooth": True,
-                 "itemStyle": {"color": "#2563EB"}},
-                {"name": "熊證街貨", "type": "line", "data": _bbear, "smooth": True,
-                 "itemStyle": {"color": "#DC2626"}},
-            ],
-        }))
-    else:
-        js.append(_empty_chart("chart_cbbc30", "牛熊街貨 30 日序列暫缺"))
+    # ---- 圖6 已取消（v5.12，用戶 2026-12-10）：牛熊證街貨 30 日趨勢圖移除 ----
+    # 街貨口徑本身仍喺 data/history 同 cbbc_ratio CSV；牛熊比棒型圖（cbbc_year）保留。
 
     # ---- 圖9 已移除（v4.8，用戶 2026-11-25：三系統＋綜合累積贏輸點數圖表取消）----
     # 三系統技術分析本身由 v4.8 起預設退出簡報（SYSTEMS_ON=0），對應嘅累積贏輸點數曲線
@@ -1739,9 +1706,65 @@ def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
     _oy, _ = _opt_year_option(data)
     js.append(_echarts_init("chart_opt_year", _oy) if _oy
               else _empty_chart("chart_opt_year", "期權 PCR/IV 歷史暫缺"))
-    _co, _ = _ccass_option(data)
-    js.append(_echarts_init("chart_ccass", _co) if _co
-              else _empty_chart("chart_ccass", "本期 CCASS 無差分（見正文說明）"))
+    # v5.12：席位分析兩張圖（用戶 2026-12-10：異常席位變動／散戶 vs 機構背離改做圖表）
+    _ca = data.get("ccass_analysis")
+    if _ca is None and (data.get("ccass_diff") or {}).get("status") == "ok":
+        # 舊快照重渲染冇 ccass_analysis 鍵 → 即場計（同 build_tables 嘅 lazy fallback 一致）
+        try:
+            from . import ccass as _cc_lazy2
+            _ca = _cc_lazy2.analyze(data.get("ccass") or {}, data.get("ccass_diff") or {},
+                                    None, None)
+        except Exception:  # noqa: BLE001
+            _ca = None
+    _an = _ca.get("anomalies") if _ca else []
+    if _an:
+        _ax = [f"{a['code']}·{a['id']} {a['class_label']}" for a in _an[:10]]
+        _ay = [round(a.get("delta_total_pct") or 0, 3) for a in _an[:10]]
+        js.append(_echarts_init("chart_ccass_anom", {
+            "tooltip": {"trigger": "axis", "axisPointer": {"type": "shadow"}},
+            "grid": {"left": 60, "right": 30, "top": 32, "bottom": 60},
+            "xAxis": {"type": "category", "data": _ax,
+                      "axisLabel": {"interval": 0, "fontSize": 9, "rotate": 24}},
+            "yAxis": {"type": "value", "name": "Δ佔總持股%", "axisLabel": {"fontSize": 10}},
+            "series": [{"name": "Δ佔總持股%", "type": "bar",
+                        "data": [{"value": v,
+                                  "itemStyle": {"color": "#E3B341" if v >= 0 else "#9AA4B2"}}
+                                 for v in _ay],
+                        "markLine": {"silent": True, "symbol": "none",
+                                     "lineStyle": {"color": "#9CA3AF", "type": "dashed", "width": 1},
+                                     "data": [{"yAxis": 0}]}}],
+        }))
+    else:
+        _anote = ((data.get("ccass") or {}).get("note") or "")
+        js.append(_empty_chart("chart_ccass_anom",
+                               "本期無異常席位" + (f"：{_anote}" if _anote else
+                               "（冇席位超閾值或源 unavailable）")))
+    _cats = (_ca or {}).get("categories") or {}
+    _dv = (_ca or {}).get("divergence") or {}
+    if _cats:
+        _cx = list(_cats.keys())
+        _cy = [round((v or 0) / 10000.0, 1) for v in _cats.values()]
+        _sub = (f"背離＝散戶−託管＝{_dv.get('diff', 0) / 10000:+,.1f} 萬股" if _dv else "")
+        js.append(_echarts_init("chart_ccass_div", {
+            "title": {"text": "", "subtext": _sub, "left": "center", "top": 0,
+                      "subtextStyle": {"fontSize": 11, "color": "#9DA7B3"}},
+            "tooltip": {"trigger": "axis", "axisPointer": {"type": "shadow"}},
+            "grid": {"left": 60, "right": 30, "top": 40, "bottom": 46},
+            "xAxis": {"type": "category", "data": _cx,
+                      "axisLabel": {"interval": 0, "fontSize": 9, "rotate": 16}},
+            "yAxis": {"type": "value", "name": "萬股", "axisLabel": {"fontSize": 10}},
+            "series": [{"name": "類別合計Δ", "type": "bar",
+                        "data": [{"value": v,
+                                  "itemStyle": {"color": "#E3B341" if v >= 0 else "#9AA4B2"}}
+                                 for v in _cy],
+                        "markLine": {"silent": True, "symbol": "none",
+                                     "lineStyle": {"color": "#9CA3AF", "type": "dashed", "width": 1},
+                                     "data": [{"yAxis": 0}]}}],
+        }))
+    else:
+        _dnote = ((data.get("ccass") or {}).get("note") or "")
+        js.append(_empty_chart("chart_ccass_div",
+                               "本期無類別合計" + (f"：{_dnote}" if _dnote else "")))
     return "\n".join(js)
 
 
@@ -1854,15 +1877,19 @@ def _cbbc_year_option(data: dict):
             {"name": "恒指日 K", "type": "candlestick", "xAxisIndex": 0, "yAxisIndex": 0,
              "itemStyle": dict(_KLINE_STYLE), "data": kline},
             {"name": "牛熊比（牛÷熊）", "type": "bar", "xAxisIndex": 1, "yAxisIndex": 1,
-             "data": [ratio[i] for i in keep],
-             "itemStyle": {"color": "#E3B341"},
+             # v5.10（用戶 2026-12-10）：棒色＝比 <1 紅（熊證多）、>1 藍（牛證多）、＝1 灰
+             "data": [{"value": ratio[i],
+                       "itemStyle": {"color": ("#DC2626" if (ratio[i] or 0) < 1 else
+                                               "#2563EB" if (ratio[i] or 0) > 1 else "#9AA4B2")}}
+                      for i in keep],
+             "itemStyle": {"color": "#9AA4B2"},
              "markLine": {"silent": True, "symbol": "none",
                           "lineStyle": {"color": "#9CA3AF", "type": "dashed", "width": 1},
                           "label": {"show": True, "position": "insideEndTop", "fontSize": 10,
                                     "color": "#9CA3AF", "formatter": "分界＝1（牛熊街貨相等）"},
                           "data": [{"yAxis": 1}]}},
         ],
-    }, f"（覆蓋 {cb.get('coverage') or '-'}；棒＝牛÷熊比）"
+    }, f"（覆蓋 {cb.get('coverage') or '-'}；棒＝牛÷熊比，紅<1／藍>1）"
 
 
 def _opt_year_option(data: dict):

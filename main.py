@@ -461,7 +461,7 @@ def main() -> int:
         try:
             data["ccass_analysis"] = _ccass_mod.analyze(
                 data.get("ccass") or {}, data.get("ccass_diff") or {},
-                prev_cc, _hist_mod.ccass_seat_history())
+                data.get("ccass_prev_snapshot") or {}, _hist_mod.ccass_seat_history())
         except Exception as e:  # noqa: BLE001
             log.warning("CCASS 席位分析異常（不阻斷發稿）：%s", e)
             data["ccass_analysis"] = {"status": "missing", "anomalies": [],

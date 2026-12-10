@@ -1375,7 +1375,7 @@ def collect_hkex_options(days: int = 3, underlyings: str = "HSI,PHS,MHI,TCH,ALB"
         return {"status": "error", "note": f"{type(e).__name__}: {e}"}
 
 
-def collect_ccass(date_str: str) -> dict:
+def collect_ccass(date_str: str, prev: Optional[dict] = None) -> dict:
     """模块8：CCASS 核心权重持仓（精简版）。
 
     标准 ASP.NET 表单流程（已实测修复）：
@@ -1468,6 +1468,13 @@ def collect_ccass(date_str: str) -> dict:
             results[code] = {"top": rows[:10], "total_rows": len(rows)}
             ok_count += 1
         if ok_count == 0:
+            # v5.10（用戶問題 2026-12-10：張圖係咪冇抓到數據）：源全滅（runner 俾 SDW 攔／timeout）
+            # → 退回上一份快照（status=stale＋數據日照標），圖/表唔再空白；差分會誠實報 same_date/missing
+            if prev and prev.get("data"):
+                return {"status": "stale", "date": prev.get("date"),
+                        "data": prev.get("data"),
+                        "note": (f"本期源取不到（{date_str}），用上一份快照"
+                                 f"（數據日 {prev.get('date')}）")}
             return {"status": "missing", "date": date_str,
                     "note": "CCASS 搜索未返回結果（可能被網絡攔截），本期暫缺", "data": {}}
         if ok_count < len(config.CCASS_WATCH):
@@ -2334,7 +2341,8 @@ def collect_all(briefing_date: dt.date, last_trade_date: str, state: dict) -> di
 
     def _ccass_bg() -> None:
         try:
-            box["ccass"] = collect_ccass(last_trade_date) if getattr(config, "CCASS_ON", False) \
+            box["ccass"] = collect_ccass(last_trade_date, state.get("ccass_prev")) \
+                if getattr(config, "CCASS_ON", False) \
                 else {"status": "off", "note": "CCASS_ON=0 → 本模組已關閉（v4.8.1 起預設開）"}
         except Exception as e:  # noqa: BLE001
             box["ccass"] = {"status": "missing", "note": f"{type(e).__name__}: {e}"}
@@ -2419,6 +2427,9 @@ def collect_all(briefing_date: dt.date, last_trade_date: str, state: dict) -> di
     # v2：CCASS 逐日差分（信号来源）
     data["ccass_diff"] = (ccass_diff(data.get("ccass") or {}, state.get("ccass_prev"))
                           if getattr(config, "CCASS_ON", False) else {"status": "off"})
+    # v5.10：stash 差分實際用的基期快照（save_state 之後會覆蓋 state["ccass_prev"]；
+    # main 嘅席位分析要靠呢份做新入席判定——之前直接讀 state 會 NameError/讀到今日快照）
+    data["ccass_prev_snapshot"] = state.get("ccass_prev") or {}
     # v3.6：杠反 ETF 散户代理（份额差分依赖上一次快照）
     data["li_etf"] = collect_li_etfs(state.get("li_etf_prev"))
     if (data["li_etf"] or {}).get("snapshot", {}).get("units"):
