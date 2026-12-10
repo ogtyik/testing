@@ -1,0 +1,91 @@
+{
+  "_comment": "A股板块轮动配置。代码已于 2026-12-09 经东方财富行情接口逐一验证（名称见 etf_name，运行时还会再用行情接口复核，代码失效自动剔除并告警）。",
+  "benchmark": {
+    "code": "510300",
+    "name": "沪深300ETF",
+    "display": "沪深300"
+  },
+  "top_holdings": 10,
+  "core_sectors": [
+    {"name": "银行", "etf": "512800", "etf_name": "银行ETF华宝"},
+    {"name": "券商", "etf": "512880", "etf_name": "证券ETF国泰"},
+    {"name": "证券保险", "etf": "512070", "etf_name": "证券保险ETF易方达"},
+    {"name": "医药", "etf": "512010", "etf_name": "医药ETF易方达"},
+    {"name": "医疗", "etf": "512170", "etf_name": "医疗ETF华宝"},
+    {"name": "消费", "etf": "159928", "etf_name": "消费ETF汇添富"},
+    {"name": "地产", "etf": "512200", "etf_name": "房地产ETF南方"},
+    {"name": "军工", "etf": "512660", "etf_name": "军工ETF国泰"},
+    {"name": "煤炭", "etf": "515220", "etf_name": "煤炭ETF国泰"},
+    {"name": "有色", "etf": "512400", "etf_name": "有色金属ETF南方"},
+    {"name": "汽车", "etf": "515030", "etf_name": "新能源车ETF华夏"}
+  ],
+  "theme_sectors": [
+    {"name": "人工智能", "etf": "515070", "etf_name": "人工智能ETF华夏"},
+    {"name": "半导体", "etf": "512480", "etf_name": "半导体ETF国联安"},
+    {"name": "计算机", "etf": "512720", "etf_name": "计算机ETF国泰"},
+    {"name": "通信", "etf": "515880", "etf_name": "通信ETF国泰"},
+    {"name": "机器人", "etf": "562500", "etf_name": "机器人ETF华夏"},
+    {"name": "游戏", "etf": "159869", "etf_name": "游戏ETF华夏"},
+    {"name": "传媒", "etf": "512980", "etf_name": "传媒ETF广发"},
+    {"name": "创新药", "etf": "159992", "etf_name": "创新药ETF银华"},
+    {"name": "白酒", "etf": "512690", "etf_name": "酒ETF鹏华"},
+    {"name": "光伏", "etf": "515790", "etf_name": "光伏ETF华泰柏瑞"},
+    {"name": "新能源", "etf": "516160", "etf_name": "新能源ETF南方"},
+    {"name": "黄金", "etf": "518880", "etf_name": "黄金ETF华安"},
+    {"name": "红利", "etf": "510880", "etf_name": "红利ETF华泰柏瑞"},
+    {"name": "农业", "etf": "159825", "etf_name": "农业ETF富国"},
+    {"name": "稀土", "etf": "516780", "etf_name": "稀土ETF华泰柏瑞"},
+    {"name": "家电", "etf": "159996", "etf_name": "家电ETF国泰"}
+  ],
+  "northbound": {
+    "_comment": "2024-08-19 起沪深港通每日净买额停止披露（东方财富 NET_DEAL_AMT=null，已实测确认）。本项目改用：成交额（DEAL_AMT，单位千万元）＋个股持股增减（RPT_MUTUAL_STOCK_NORTHSTA）。",
+    "deal_history_type": "005",
+    "hold_ratio_min_pct": 1.0,
+    "top_n": 5
+  },
+  "national_team": {
+    "_comment": "国家队＝中央汇金（投资＋资产管理）、中国证券金融（证金）、全国社保基金、基本养老基金。持股数据来自上市公司十大流通股东（季报口径，约每季更新）。holder_patterns 比对股东名称。",
+    "holder_patterns": ["中央汇金", "汇金资产管理", "中国证券金融", "证金", "社会保障基金", "养老"],
+    "watchlist": [
+      {"code": "601398", "name": "工商银行"},
+      {"code": "601988", "name": "中国银行"},
+      {"code": "601288", "name": "农业银行"},
+      {"code": "601939", "name": "建设银行"},
+      {"code": "601328", "name": "交通银行"},
+      {"code": "600036", "name": "招商银行"},
+      {"code": "601998", "name": "中信银行"},
+      {"code": "600000", "name": "浦发银行"},
+      {"code": "601166", "name": "兴业银行"},
+      {"code": "600030", "name": "中信证券"},
+      {"code": "601211", "name": "国泰君安"},
+      {"code": "601688", "name": "华泰证券"},
+      {"code": "600999", "name": "招商证券"},
+      {"code": "601318", "name": "中国平安"},
+      {"code": "601628", "name": "中国人寿"},
+      {"code": "601601", "name": "中国太保"},
+      {"code": "601336", "name": "新华保险"},
+      {"code": "601319", "name": "中国人保"},
+      {"code": "601857", "name": "中国石油"},
+      {"code": "600028", "name": "中国石化"},
+      {"code": "601088", "name": "中国神华"},
+      {"code": "601899", "name": "紫金矿业"},
+      {"code": "600900", "name": "长江电力"},
+      {"code": "601668", "name": "中国建筑"},
+      {"code": "601186", "name": "中国铁建"},
+      {"code": "601390", "name": "中国中铁"},
+      {"code": "601766", "name": "中国中车"},
+      {"code": "600031", "name": "三一重工"}
+    ],
+    "broad_etf_watch": ["510300", "510310", "510330", "510500", "159919"],
+    "_broad_etf_comment": "中央汇金官宣增持过的宽基ETF观察池（份额/规模变化＝全市场资金口径，非仅国家队；接口失败自动跳过）"
+  },
+  "broad_etf": {
+    "_comment": "宽基ETF护盘雷达（scripts/build_broad_etf.py）。信号规则来自《宽基ETF护盘效应回测报告》：护盘＝沪深300当日跌超 drop_pct% 且8只合计净申购≥sub_amt亿；赎回警示＝合计净申购≤redeem_amt亿。",
+    "codes": ["510300", "510310", "510330", "510050", "510500", "512100", "560010", "588000"],
+    "index": "000300",
+    "sub_amt": 100,
+    "drop_pct": -1.0,
+    "redeem_amt": -100,
+    "valid_days": 20
+  }
+}

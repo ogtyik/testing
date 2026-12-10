@@ -1,0 +1,435 @@
+#!/usr/bin/env python3
+"""宽基 ETF 护盘雷达数据构建器。
+
+数据与信号规则来自《宽基ETF护盘效应回测报告》（2013-2026 回测，8 只沪市宽基 ETF）：
+- 标的：510300/510310/510330（沪深300）、510050（上证50）、510500（中证500）、
+  512100/560010（中证1000）、588000（科创50）
+- 净申购金额 = 份额变化 × 当日不复权收盘价（份额取自上交所官方接口，T 日晚间才可得）
+- 清洗：份额环比 0.72~1.40 之外＝份额折算/记录异常（置空）；单只单日 |净申购|>400 亿＝异常（置空）
+- **护盘信号**：沪深300 当日跌超 1% 且 8 只合计净申购 ≥ +100 亿
+  （回测：次日超额 +106bp、胜率 69%；5 日 +164bp、80%；有效期约 20 个交易日）
+- **大额赎回警示**：合计净申购 ≤ -100 亿（回测：20 日 -236bp 胜率 30%、60 日 -535bp 胜率 22%，
+  去聚类后仍显着——赎回侧比申购侧稳健）
+- 注意：净申购≠国家队（代理指标，混有保险/理财/机构申赎）；样本集中于 2024/2026 两个政策周期，
+  只作定性过滤器，不是可照抄的交易信号。
+
+产出：output/broad_etf.json（build_report.py --broad 消费；失败时报告该区块缺席，不报红）
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import sys
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+REPO = HERE.parent
+
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/126.0 Safari/537.36")
+CACHE_DIR = REPO / "data" / "_cache"
+
+# 默认配置（config/sectors.json 的 broad_etf 段可覆盖）
+DEFAULT_CODES = ["510300", "510310", "510330", "510050", "510500", "512100", "560010", "588000"]
+DEFAULT_INDEX = "000300"          # 沪深300 指数（东方财富 secid=1.000300）
+THRESH_SUB = 100.0                # 护盘信号：合计净申购 ≥ +100 亿
+THRESH_DROP = -1.0                # 护盘信号：沪深300 当日跌幅 < -1%
+THRESH_REDEEM = -100.0            # 赎回警示：合计净申购 ≤ -100 亿
+RATIO_LO, RATIO_HI = 0.72, 1.40  # 份额环比合理区间（份额折算清洗）
+MAX_SINGLE_DAY = 400.0            # 单只单日净申购异常阈值（亿）
+SUPPORT_VALID_DAYS = 20           # 护盘信号有效期（交易日）
+FLOW_WINDOW_DAYS = 145            # 份额抓取窗口（日曆日，≈95 个交易日）
+CANDLE_BARS = 250
+
+# 单位自检锚点：2026-01-21 510300 份额（万份），来自回测资料库 shares/2026-01-21.csv
+UNIT_ANCHOR_DATE = "2026-01-21"
+UNIT_ANCHOR_CODE = "510300"
+UNIT_ANCHOR_WANFEN = 7197798.77
+
+
+def log(msg, level="INFO"):
+    prefix = {"INFO": "[broad]", "WARN": "[broad:WARN]", "ERROR": "[broad:ERROR]"}[level]
+    print(f"{prefix} {msg}", file=sys.stderr)
+
+
+def _http_get(url, headers=None, timeout=20, retries=3, backoff=1.5):
+    last = None
+    for attempt in range(retries):
+        try:
+            req = urllib.request.Request(url, headers=headers or {"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.read()
+        except Exception as exc:  # noqa: BLE001
+            last = exc
+            if attempt < retries - 1:
+                time.sleep(backoff * (attempt + 1))
+    raise RuntimeError(f"HTTP 失败：{last}")
+
+
+def _em_kline(secid, beg_date, fqt=0):
+    """东方财富 push2his 日K。fqt=0＝不复权（净申购计算必须用不复权价）。"""
+    url = ("https://push2his.eastmoney.com/api/qt/stock/kline/get?"
+           + urllib.parse.urlencode({
+               "secid": secid,
+               "fields1": "f1,f2,f3,f4,f5,f6",
+               "fields2": "f51,f52,f53,f54,f55,f56,f57",
+               "klt": "101", "fqt": str(fqt),
+               "beg": beg_date.strftime("%Y%m%d"),
+               "end": "20500101",
+           }))
+    raw = _http_get(url, {"User-Agent": UA, "Referer": "https://quote.eastmoney.com/"},
+                    timeout=20, retries=3, backoff=2.0)
+    payload = json.loads(raw.decode("utf-8"))
+    klines = (payload or {}).get("data", {}).get("klines") or []
+    rows = []
+    for line in klines:
+        parts = str(line).split(",")
+        if len(parts) < 6:
+            continue
+        try:
+            rows.append({"date": parts[0], "open": float(parts[1]), "close": float(parts[2]),
+                         "high": float(parts[3]), "low": float(parts[4]),
+                         "volume": int(float(parts[5]))})
+        except (ValueError, IndexError):
+            continue
+    if not rows:
+        raise RuntimeError(f"eastmoney {secid} 无数据")
+    rows.sort(key=lambda r: r["date"])
+    return rows
+
+
+def fetch_klines(codes, index_code, beg_date):
+    """不复权日K：主源东方财富；指数失败只降级（信号仍可按大额金额提示）。"""
+    out = {}
+    for code in codes:
+        secid = ("1." if code[0] in "569" else "0.") + code
+        try:
+            out[code] = _em_kline(secid, beg_date, fqt=0)
+        except Exception as exc:  # noqa: BLE001
+            log(f"K线抓取失败 {code}：{exc}", "WARN")
+        time.sleep(0.2)
+    index_rows = []
+    try:
+        idx_secid = ("1." if index_code[0] in "569" else "0.") + index_code
+        index_rows = _em_kline(idx_secid, beg_date, fqt=0)
+    except Exception as exc:  # noqa: BLE001
+        log(f"指数 K线抓取失败 {index_code}：{exc}（护盘信号的跌幅条件降级）", "WARN")
+    return out, index_rows
+
+
+def sse_etf_shares(stat_date: dt.date) -> dict:
+    """上交所官方 ETF 份额：回传 {code: 份额}。非交易日返回空 dict。
+    接口：query.sse.com.cn commonQuery（sqlId=COMMON_SSE_ZQPZ_ETFZL_XXPL_ETFGM_SEARCH_L）。
+    TOT_VOL 原始单位由调用方用锚点自检（见 detect_share_unit）。
+    """
+    url = ("https://query.sse.com.cn/commonQuery.do?" + urllib.parse.urlencode({
+        "isPagination": "true",
+        "pageHelp.pageSize": "10000",
+        "pageHelp.pageNo": "1",
+        "pageHelp.beginPage": "1",
+        "pageHelp.cacheSize": "1",
+        "pageHelp.endPage": "1",
+        "sqlId": "COMMON_SSE_ZQPZ_ETFZL_XXPL_ETFGM_SEARCH_L",
+        "STAT_DATE": stat_date.strftime("%Y-%m-%d"),
+    }))
+    raw = _http_get(url, {"User-Agent": UA, "Referer": "https://www.sse.com.cn/"},
+                    timeout=25, retries=2)
+    payload = json.loads(raw.decode("utf-8"))
+    result = payload.get("result") or []
+    out = {}
+    for row in result:
+        code = str(row.get("SEC_CODE", "")).strip()
+        try:
+            vol = float(row.get("TOT_VOL"))
+        except (TypeError, ValueError):
+            continue
+        if code:
+            out[code] = {"vol": vol, "name": str(row.get("SEC_NAME", ""))}
+    return out
+
+
+def detect_share_unit(codes) -> float:
+    """用 2026-01-21 510300 锚点自检 TOT_VOL 单位。
+    回传乘数 u：份额(万份) = TOT_VOL × u / 1e4，即 u=1 → 原始就是万份；u=1e4 → 原始是亿份。
+    自检失败回 1（万份假设）并告警。
+    """
+    anchor = dt.date.fromisoformat(UNIT_ANCHOR_DATE)
+    try:
+        shares = sse_etf_shares(anchor)
+    except Exception as exc:  # noqa: BLE001
+        log(f"单位自检失败（按万份假设）：{exc}", "WARN")
+        return 1.0
+    raw = shares.get(UNIT_ANCHOR_CODE, {}).get("vol")
+    if raw is None:
+        log("单位自检：锚点日无 510300 数据（按万份假设）", "WARN")
+        return 1.0
+    ratio = raw / UNIT_ANCHOR_WANFEN
+    if 0.99 <= ratio <= 1.01:
+        log(f"单位自检通过：TOT_VOL 原始单位＝万份（锚点 {raw:,.2f}）")
+        return 1.0
+    if 0.99 <= raw / (UNIT_ANCHOR_WANFEN / 1e4) <= 1.01:
+        log(f"单位自检通过：TOT_VOL 原始单位＝亿份（锚点 {raw:,.2f}）")
+        return 1e4
+    log(f"单位自检无法判定（锚点原始值 {raw:,.2f}，万份假设），按万份继续", "WARN")
+    return 1.0
+
+
+def fetch_share_window(codes, start_date, end_date, unit_u):
+    """逐日抓份额窗口（跳过非交易日）。回传 ({date: {code: 万份}}, names)。"""
+    cache_file = CACHE_DIR / "broad_shares.json"
+    shares_by_date = {}
+    names = {}
+    day = start_date
+    fails = 0
+    while day <= end_date:
+        if day.weekday() < 5:  # 只试工作日（非交易日接口回空）
+            try:
+                shares = sse_etf_shares(day)
+                for code in codes:
+                    if code in shares:
+                        shares_by_date.setdefault(day.isoformat(), {})[code] = \
+                            shares[code]["vol"] * unit_u / 1e4  # → 万份
+                        names[code] = shares[code].get("name", "")
+                fails = 0
+            except Exception as exc:  # noqa: BLE001
+                fails += 1
+                log(f"份额抓取失败 {day}：{exc}", "WARN")
+                if fails >= 5:
+                    log("份额接口连续失败，停止抓取", "ERROR")
+                    break
+        day += dt.timedelta(days=1)
+        time.sleep(0.15)
+    if not shares_by_date:
+        cached = None
+        if cache_file.exists():
+            try:
+                cached = json.loads(cache_file.read_text(encoding="utf-8"))
+            except (ValueError, OSError):
+                cached = None
+        if cached and cached.get("shares_by_date"):
+            log(f"份额接口全失败，改用快取（{cached.get('fetched_at', '?')}）", "WARN")
+            return cached["shares_by_date"], cached.get("names", {})
+        raise RuntimeError("上交所份额接口无数据且无快取")
+    try:
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        cache_file.write_text(json.dumps(
+            {"fetched_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+             "shares_by_date": shares_by_date, "names": names}, ensure_ascii=False),
+            encoding="utf-8")
+    except OSError:
+        pass
+    return shares_by_date, names
+
+
+def compute_flows(shares_by_date, klines, codes, unit_note=""):
+    """净申购（亿）＝Δ万份 × 1e4 × 不复权收盘价 / 1e8；含份额折算/异常清洗。
+    回传 (flows, per_code_amt)：flows=[{date, total, per_code:{}}] 按日期升序。
+    """
+    dates = sorted(shares_by_date)
+    px_by_code = {c: {r["date"]: r["close"] for r in klines.get(c, [])} for c in codes}
+    prev = {}
+    flows = []
+    per_code_amt = {c: {} for c in codes}
+    for i, d in enumerate(dates):
+        cur = shares_by_date[d]
+        per = {}
+        for code in codes:
+            vol = cur.get(code)
+            if vol is None:
+                continue
+            px = px_by_code.get(code, {}).get(d)
+            if px is None:
+                continue
+            pv = prev.get(code)
+            if pv is None or pv <= 0:
+                prev[code] = vol
+                continue
+            ratio = vol / pv
+            if ratio < RATIO_LO or ratio > RATIO_HI:
+                # 份额折算/记录异常：当日流量置空，并更新基准避免连环误判
+                prev[code] = vol
+                continue
+            amt = (vol - pv) * 1e4 * px / 1e8   # 万份→份→元→亿
+            if abs(amt) > MAX_SINGLE_DAY:
+                prev[code] = vol
+                continue
+            per[code] = round(amt, 2)
+            per_code_amt[code][d] = round(amt, 2)
+            prev[code] = vol
+        if per:
+            flows.append({"date": d, "total": round(sum(per.values()), 2), "per_code": per})
+    return flows, per_code_amt
+
+
+def detect_signals(flows, index_rows, cfg):
+    """护盘/赎回信号检测（规则见模块 docstring）。"""
+    th_sub = float(cfg.get("sub_amt", THRESH_SUB))
+    th_drop = float(cfg.get("drop_pct", THRESH_DROP))
+    th_redeem = float(cfg.get("redeem_amt", THRESH_REDEEM))
+    px_by_date = {r["date"]: r["close"] for r in index_rows}
+    signals = []
+    for i, f in enumerate(flows):
+        d = f["date"]
+        amt = f["total"]
+        # 指数当日涨跌幅
+        idx_chg = None
+        if d in px_by_date:
+            # 找前一交易日
+            prev_d = None
+            for j in range(i - 1, -1, -1):
+                cand = flows[j]["date"]
+                if cand in px_by_date:
+                    prev_d = cand
+                    break
+            if prev_d is None:
+                # 用 index_rows 自身找前收
+                ds = [r["date"] for r in index_rows if r["date"] < d]
+                if ds:
+                    prev_d = ds[-1]
+            if prev_d:
+                idx_chg = (px_by_date[d] / px_by_date[prev_d] - 1.0) * 100
+        sig_type = None
+        if amt <= th_redeem:
+            sig_type = "redeem"
+        elif amt >= th_sub and idx_chg is not None and idx_chg < th_drop:
+            sig_type = "support"
+        if sig_type:
+            signals.append({"date": d, "type": sig_type, "amt_yi": round(amt, 1),
+                            "index_chg_pct": None if idx_chg is None else round(idx_chg, 2)})
+    return signals
+
+
+def sma_series(closes, window=250):
+    out, s = [], 0.0
+    for i, c in enumerate(closes):
+        s += c
+        if i >= window:
+            s -= closes[i - window]
+        out.append(s / window if i >= window - 1 else None)
+    return out
+
+
+def load_config():
+    try:
+        cfg = json.loads((REPO / "config" / "sectors.json").read_text(encoding="utf-8"))
+        return cfg.get("broad_etf") or {}
+    except (OSError, ValueError):
+        return {}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--output", default=str(REPO / "output" / "broad_etf.json"))
+    ap.add_argument("--flow-days", type=int, default=FLOW_WINDOW_DAYS,
+                    help="份额抓取窗口（日曆日）")
+    args = ap.parse_args()
+
+    cfg = load_config()
+    codes = [str(c) for c in (cfg.get("codes") or DEFAULT_CODES)]
+    index_code = str(cfg.get("index") or DEFAULT_INDEX)
+    today = dt.date.today()
+    beg_kline = today - dt.timedelta(days=430)     # ≈300 根日K
+    start_shares = today - dt.timedelta(days=args.flow_days)
+
+    log(f"宽基 ETF：{codes}｜指数 {index_code}｜份额窗口 {start_shares} → {today}")
+    klines, index_rows = fetch_klines(codes, index_code, beg_kline)
+    if not klines:
+        raise SystemExit("所有宽基 ETF K线抓取失败（请检查网络/源）")
+
+    unit_u = detect_share_unit(codes)
+    shares_by_date, names = fetch_share_window(codes, start_shares, today, unit_u)
+    flows, per_code_amt = compute_flows(shares_by_date, klines, codes)
+    if not flows:
+        raise SystemExit("份额/价格无法合成净申购序列（窗口内无有效重叠数据）")
+    signals = detect_signals(flows, index_rows, cfg)
+
+    # 最新信号状态（含有效期）
+    flow_dates = [f["date"] for f in flows]
+    last_signal = signals[-1] if signals else None
+    active = {"support": False, "redeem": False, "support_days": 0,
+              "last_date": "", "last_amt": None, "last_type": ""}
+    if last_signal:
+        last_idx = flow_dates.index(last_signal["date"])
+        days_since = len(flow_dates) - 1 - last_idx
+        active.update({"last_date": last_signal["date"],
+                       "last_amt": last_signal["amt_yi"],
+                       "last_type": last_signal["type"]})
+        if last_signal["type"] == "support" and days_since <= SUPPORT_VALID_DAYS:
+            active["support"] = True
+            active["support_days"] = SUPPORT_VALID_DAYS - days_since
+        if last_signal["type"] == "redeem" and days_since <= SUPPORT_VALID_DAYS:
+            active["redeem"] = True
+
+    # ETF 蜡烛图数据（不复权；信号日标记：护盘/赎回分开，模板分别着色）
+    support_dates = {s["date"] for s in signals if s["type"] == "support"}
+    redeem_dates = {s["date"] for s in signals if s["type"] == "redeem"}
+    etf_payload = []
+    for code in codes:
+        rows = klines.get(code, [])
+        if len(rows) < 30:
+            continue
+        tail = rows[-CANDLE_BARS:]
+        tail_dates = {r["date"] for r in tail}
+        sma = sma_series([r["close"] for r in rows])[-CANDLE_BARS:]
+        amt_map = per_code_amt.get(code, {})
+        etf_payload.append({
+            "code": code,
+            "name": names.get(code, code),
+            "candle": {
+                "dates": [r["date"][5:] for r in tail],
+                "ohlc": [[r["open"], r["close"], r["low"], r["high"]] for r in tail],
+                "vols": [r["volume"] for r in tail],
+                "SMA250": [None if v is None else round(v, 3) for v in sma],
+            },
+            "support_dates": sorted(d[5:] for d in support_dates if d in tail_dates),
+            "redeem_dates": sorted(d[5:] for d in redeem_dates if d in tail_dates),
+            "own_flows": [{"date": d, "amt": v} for d, v in
+                          sorted(amt_map.items()) if d >= tail[0]["date"]],
+        })
+
+    # 净流入长条图数据（近 60 个交易日）
+    recent = flows[-60:]
+    flow_payload = [{"date": f["date"], "amt": f["total"],
+                     "support": any(s["date"] == f["date"] and s["type"] == "support"
+                                    for s in signals),
+                     "redeem": any(s["date"] == f["date"] and s["type"] == "redeem"
+                                   for s in signals)}
+                    for f in recent]
+
+    payload = {
+        "as_of": flows[-1]["date"],
+        "codes": codes,
+        "index_code": index_code,
+        "thresholds": {"sub_amt": THRESH_SUB, "drop_pct": THRESH_DROP,
+                       "redeem_amt": THRESH_REDEEM, "valid_days": SUPPORT_VALID_DAYS},
+        "active": active,
+        "signals": signals,
+        "flows": flow_payload,
+        "etfs": etf_payload,
+        "unit_note": ("净申购＝份额变化×不复权收盘价；份额取自上交所官方接口"
+                      + ("（TOT_VOL 原始单位＝亿份，已换算）" if unit_u > 1 else "")),
+        "stats_note": ("回测（2013-2026，3383 交易日）：大跌日＋≥100亿申购 → 次日超额 +106bp、"
+                       "胜率 69%（5日 +164bp、80%），有效期约 20 个交易日；"
+                       "≤-100亿赎回 → 60日 -535bp、胜率 22%（赎回侧更稳健）。"
+                       "样本集中于 2024/2026 政策周期，去聚类后显着性下降——"
+                       "只作定性过滤器（收紧止盈/不追空），不是可照抄的进场信号。"),
+        "caveat_note": "ETF 净申购≠国家队（代理指标，混有保险/理财/机构申赎）；份额 T 日晚间披露。",
+        "source_note": "上交所份额接口 + 东方财富不复权日K（fqt=0）",
+    }
+    out = Path(args.output)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    log(f"WROTE {out}（信号 {len(signals)} 个 / 净流入序列 {len(flows)} 日 / ETF {len(etf_payload)} 只）")
+    if last_signal:
+        log(f"最近信号：{last_signal['date']} {last_signal['type']} {last_signal['amt_yi']}亿")
+    else:
+        log("窗口内无护盘/赎回信号")
+
+
+if __name__ == "__main__":
+    main()

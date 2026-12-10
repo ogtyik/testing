@@ -1,0 +1,1131 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A股板块轮动简报</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%230d1117'/%3E%3Crect x='4' y='4' width='56' height='56' rx='6' fill='none' stroke='%23e3b341' stroke-width='3'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='%23e3b341' font-family='sans-serif'%3E轮%3C/text%3E%3C/svg%3E">
+<script src="https://fastly.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<style>
+/* ============ 深色專业终端风（与美股板块轮动简报同一套视覺）：深底、琥珀强调、淺灰阴烛 ============ */
+:root{
+  --bg:#0D1117;           /* 终端深底 */
+  --card:#161B22;         /* 卡片 */
+  --card-2:#1C2128;       /* 卡片 hover / chip 底 */
+  --line:#30363D;         /* 边线 */
+  --line-soft:#21262D;    /* 弱分隔线 */
+  --txt:#E6EDF3;          /* 主文字 */
+  --txt-2:#9DA7B3;        /* 次文字 */
+  --txt-3:#6E7681;        /* 弱文字 */
+  --accent:#E3B341;       /* 琥珀（阳） */
+  --accent-dim:#9E6A03;   /* 琥珀暗边 */
+  --up:#E3B341;           /* 涨：橘黄 */
+  --down:#9AA4B2;         /* 跌：淺灰实心阴烛 */
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{
+  background-color:var(--bg);
+  background-image:
+    radial-gradient(ellipse 900px 340px at 50% -80px, rgba(227,179,65,.06), transparent 70%);
+  color:var(--txt);
+  font-family:"Segoe UI","Microsoft JhengHei","PingFang SC","Noto Sans TC",sans-serif;
+  font-size:15px;line-height:1.7;
+  font-variant-numeric:tabular-nums;
+}
+.wrap{max-width:1080px;margin:0 auto;padding:0 16px}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ===== 页眉 ===== */
+header{padding:34px 0 6px}
+.head-row{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.title-block{min-width:0;flex:1 1 320px}
+h1{font-size:28px;font-weight:700;letter-spacing:.08em;line-height:1.3;color:var(--txt)}
+.subtitle{color:var(--txt-2);font-size:14px;margin-top:6px}
+.subtitle b{color:var(--txt);font-weight:600}
+.seal{width:52px;height:52px;flex:0 0 auto;border-radius:8px;background:transparent;
+  border:2px solid var(--accent);color:var(--accent);
+  display:flex;align-items:center;justify-content:center;
+  writing-mode:vertical-rl;letter-spacing:3px;font-size:19px;font-weight:700;line-height:1.1;
+  box-shadow:0 0 14px rgba(227,179,65,.18)}
+/* 资金态度印：進攻/轮动=琥珀、防守=石板灰、中性=深灰 */
+.seal.off,.seal.rot{border-color:var(--accent);color:var(--accent);box-shadow:0 0 14px rgba(227,179,65,.18)}
+.seal.def{border-color:#57606A;color:#8B949E;box-shadow:none}
+.seal.neu{border-color:#30363D;color:#6E7681;box-shadow:none}
+.mode-badge{display:inline-block;margin-top:10px;padding:3px 12px;border:1px solid var(--accent-dim);
+  color:var(--accent);border-radius:4px;font-size:13px;letter-spacing:.2em;background:rgba(227,179,65,.07)}
+.head-rule{height:1px;margin-top:18px;background:linear-gradient(90deg,var(--accent) 0,var(--accent) 90px,var(--line) 90px,var(--line) 100%)}
+
+/* ===== 区块 ===== */
+section{margin:34px 0}
+.sec-head{display:flex;align-items:baseline;gap:12px;border-bottom:1px solid var(--line-soft);
+  padding-bottom:8px;margin-bottom:16px}
+.sec-head h2{font-size:20px;font-weight:700;letter-spacing:.06em;display:flex;align-items:center;color:var(--txt)}
+.sec-head h2::before{content:"";width:6px;height:18px;background:var(--accent);border-radius:1px;margin-right:10px;flex:0 0 auto}
+.sec-head .note{color:var(--txt-3);font-size:13px}
+
+/* ===== 总结卡 ===== */
+.summary-card{border:1px solid var(--line);background:var(--card);padding:18px 20px;border-radius:8px}
+.summary-card .headline{font-size:16px;line-height:1.9}
+.summary-card .interp{margin-top:8px;color:var(--txt-2);font-size:14.5px}
+.stat-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.stat{border:1px solid var(--line-soft);background:var(--card-2);padding:8px 14px;border-radius:6px;min-width:120px}
+.stat .k{font-size:12.5px;color:var(--txt-3);letter-spacing:.08em}
+.stat .v{font-size:17px;font-weight:700;margin-top:2px;color:var(--txt)}
+.stat .v.up{color:var(--up)} .stat .v.down{color:var(--down)}
+
+/* ===== 市场状态（广度＋北向＋定性） ===== */
+.regime-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:4px}
+.regime-label{display:inline-block;padding:2px 12px;border:1px solid var(--accent-dim);
+  background:rgba(227,179,65,.1);color:var(--accent);border-radius:4px;
+  font-weight:700;font-size:15px;letter-spacing:.05em;flex:0 0 auto}
+.regime-desc{color:var(--txt);font-size:14.5px;line-height:1.8}
+.regime-tone{margin-top:8px;color:var(--txt-2);font-size:13.5px}
+
+/* ===== K 线区间切换 ===== */
+.range-toggle{display:inline-flex;gap:6px;margin-left:auto}
+.range-toggle button{padding:2px 12px;border:1px solid var(--line);background:var(--card-2);
+  color:var(--txt-2);border-radius:4px;font-size:12.5px;cursor:pointer;font-family:inherit;min-height:30px}
+.range-toggle button.active{background:var(--accent);color:#0D1117;border-color:var(--accent);font-weight:600}
+#basket-title,#stockkline-title{flex-wrap:wrap}
+.cmp-label{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--txt-2);cursor:pointer;user-select:none}
+.cmp-label input{accent-color:var(--accent);width:15px;height:15px;cursor:pointer}
+
+/* ===== 动量排名 tabs／筛选 ===== */
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.tab{padding:7px 16px;border:1px solid var(--line);background:var(--card);color:var(--txt-2);
+  font-size:14px;border-radius:6px;cursor:pointer;font-family:inherit;min-height:44px}
+.tab:hover{border-color:var(--txt-3);color:var(--txt)}
+.tab.active{background:var(--accent);color:#0D1117;border-color:var(--accent);font-weight:600}
+.tab .cnt{opacity:.7;font-size:12.5px;margin-left:4px}
+.rankbar{display:inline-block;height:8px;background:var(--accent);border-radius:2px;vertical-align:middle}
+.sector-filter{display:flex;align-items:center;gap:8px;margin:10px 0;flex-wrap:wrap;
+  color:var(--txt-2);font-size:13.5px}
+.sector-filter select{background:var(--card);border:1px solid var(--line);color:var(--txt);
+  padding:6px 10px;border-radius:6px;font-family:inherit;font-size:13.5px;min-height:38px}
+/* cnt 样式只 scope 去动量区，不影響基礎包板块明细的计数 span */
+#sec-momentum .panel .cnt{color:var(--txt-3);font-weight:400;font-size:13px;margin-left:6px}
+
+/* ===== 表格 ===== */
+.tbl-scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px}
+th{font-size:12.5px;color:var(--txt-3);font-weight:600;text-align:right;letter-spacing:.05em;
+  padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td{padding:8px 10px;border-bottom:1px solid var(--line-soft);text-align:right;white-space:nowrap}
+tbody tr{cursor:pointer;transition:background .15s}
+tbody tr:hover{background:var(--card-2)}
+tbody tr.active{background:rgba(227,179,65,.08);box-shadow:inset 3px 0 0 var(--accent)}
+td.num-up{color:var(--up);font-weight:600}
+td.num-down{color:var(--down);font-weight:600}
+td.name{font-weight:600;color:var(--txt)}
+td.name small{color:var(--txt-3);font-weight:400;margin-left:6px}
+
+/* 状态chip */
+.chip{display:inline-block;padding:1px 9px;border-radius:4px;font-size:12.5px;line-height:1.6;border:1px solid var(--line);background:var(--card-2);color:var(--txt-2)}
+.chip.s-strong{background:rgba(227,179,65,.12);border-color:var(--accent-dim);color:var(--accent)}
+.chip.s-in{background:rgba(227,179,65,.05);border-color:#59450A;color:#D9A83C}
+.chip.s-weak{background:var(--card-2);border-color:var(--line);color:var(--txt-2)}
+.chip.s-out{background:#262C36;border-color:#57606A;color:var(--txt);font-weight:600}
+
+/* ===== 图表 ===== */
+.chart{width:100%;height:340px}
+.chart.tall{height:480px}
+.chart-scroll{max-height:440px;overflow-y:auto}
+.grid-2{display:grid;grid-template-columns:1fr;gap:20px}
+.panel{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:14px}
+.panel h3{font-size:16px;font-weight:700;letter-spacing:.03em;margin-bottom:4px;color:var(--txt)}
+.panel .hint{font-size:12.5px;color:var(--txt-3);margin-bottom:8px}
+#basket-panel{margin-top:20px;display:none}
+#basket-panel.show{display:block}
+#basket-title{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+#basket-note{color:var(--txt-2);font-size:14px}
+.rank-scroll{max-height:432px;overflow-y:auto}
+.rank-scroll thead th{position:sticky;top:0;background:var(--card);z-index:1}
+.delta-bar{display:inline-block;height:8px;border-radius:2px;vertical-align:middle;opacity:.75}
+
+/* ===== 页脚 ===== */
+footer{margin:44px 0 30px;padding-top:16px;border-top:1px solid var(--line-soft);
+  color:var(--txt-3);font-size:13px;line-height:1.9}
+footer .warn{color:var(--txt-2)}
+
+/* ===== 響应式 ===== */
+@media (min-width:768px){
+  h1{font-size:32px}
+  .grid-2{grid-template-columns:1fr 1fr}
+  .chart{height:380px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{transition:none!important;animation:none!important}
+  html{scroll-behavior:auto}
+}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+<header>
+  <div class="head-row">
+    <div class="title-block">
+      <h1>A股板块轮动简报</h1>
+      <div class="subtitle">基准日 <b id="h-date">—</b> · 生成于 <span id="h-gen">—</span> · 涨幅口径：相对 510300（沪深300ETF）超额</div>
+      <span class="mode-badge" id="h-mode">每日</span>
+    </div>
+    <div class="seal" id="att-seal" aria-hidden="true">轮动</div>
+  </div>
+  <div class="head-rule" aria-hidden="true"></div>
+  <div class="tabs" id="view-tabs" role="tablist" style="display:none;margin-top:16px"></div>
+</header>
+
+<!-- ===== 今日总结 ===== -->
+<section id="sec-summary">
+  <div class="sec-head"><h2>今日总结</h2><span class="note">规则式解读，仅反映相对表现</span></div>
+  <div class="summary-card">
+    <div class="regime-head" id="sum-regime"></div>
+    <div class="regime-tone" id="sum-tone"></div>
+    <div class="headline" id="sum-headline" style="margin-top:10px">—</div>
+    <div class="interp" id="sum-interp">—</div>
+    <div class="stat-row" id="sum-stats"></div>
+  </div>
+</section>
+
+<!-- ===== 本周总结（周报 view 先显示） ===== -->
+<section id="sec-weekly-sum" style="display:none">
+  <div class="sec-head"><h2>本周总结</h2><span class="note">过去 5 个交易日 · 相对 510300 超额</span></div>
+  <div class="summary-card">
+    <div class="week-text" id="weekly-text" style="border-left:3px solid var(--accent);padding:4px 0 4px 14px;color:var(--txt-2);font-size:14.5px">—</div>
+  </div>
+</section>
+
+<!-- ===== 板块轮动 ===== -->
+<section id="sec-rotation">
+  <div class="sec-head"><h2>板块轮动</h2><span class="note">核心＋主题板块 ETF · 点击任何一行展开图表</span></div>
+  <div class="panel">
+    <h3>板块 · 20日相对强弱</h3>
+    <div class="hint" id="hint-main">相对 510300 的 20 日超额报酬（%）</div>
+    <div class="chart-scroll"><div class="chart" id="chart-main"></div></div>
+  </div>
+
+  <div class="panel" id="basket-panel">
+    <div id="basket-title">
+      <h3 id="basket-name">—</h3>
+      <span id="basket-note"></span>
+      <label class="cmp-label" title="勾选后在图上叠加 510300 对比线（指数化＝窗口起点=100，右轴）">
+        <input type="checkbox" id="cmp2800"> 叠加 300 对比线
+      </label>
+      <span class="range-toggle" data-target="basket" role="group" aria-label="K线区间">
+        <button type="button" data-bars="250" class="active">1年</button>
+        <button type="button" data-bars="63">3个月</button>
+      </span>
+    </div>
+    <div class="hint" id="basket-members"></div>
+    <div class="chart tall" id="chart-basket"></div>
+  </div>
+
+  <div class="panel" style="margin-top:20px">
+    <h3>板块明细<span class="cnt" id="cnt-main"></span></h3>
+    <div class="tbl-scroll rank-scroll">
+      <table>
+        <colgroup><col style="width:22%"><col style="width:13%"><col style="width:13%"><col style="width:13%"><col style="width:12%"><col style="width:12%"><col style="width:15%"></colgroup>
+        <thead><tr><th>板块</th><th>单日相对</th><th>5日相对</th><th>20日相对</th><th>短期</th><th>中期</th><th>动作</th></tr></thead>
+        <tbody id="tbl-main"></tbody>
+      </table>
+    </div>
+    <div class="hint" style="margin-top:6px">板块＝A股行业/主题 ETF · 点击行展开该 ETF 阴阳烛（可勾选叠加沪深300对比）；K线源降级时退回 ETF vs 沪深300 折线</div>
+  </div>
+</section>
+
+<!-- ===== 本周轮动回顾（周报 view 先显示） ===== -->
+<section id="sec-weekly" style="display:none">
+  <div class="sec-head"><h2>本周轮动回顾</h2><span class="note">过去 5 个交易日</span></div>
+  <div class="grid-2">
+    <div class="panel">
+      <h3>5日相对报酬</h3>
+      <div class="hint">核心＋主题，相对 510300（%），降序</div>
+      <div class="chart-scroll"><div class="chart tall" id="chart-week"></div></div>
+    </div>
+    <div class="panel">
+      <h3>强弱排名变化 · 对照表</h3>
+      <div class="hint">20日相对强弱排名：5个交易日前 → 现在（按而家排名排序，点击行可看该板块 K 线）</div>
+      <div class="tbl-scroll rank-scroll">
+        <table>
+          <colgroup><col style="width:34%"><col style="width:13%"><col style="width:13%"><col style="width:15%"><col style="width:25%"></colgroup>
+          <thead><tr><th>板块</th><th>5日前</th><th>而家</th><th>变化</th><th>幅度</th></tr></thead>
+          <tbody id="tbl-rankcmp"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 北向资金 ===== -->
+<section id="sec-southbound">
+  <div class="sec-head"><h2>北向资金</h2><span class="note">北向资金成交额 · 东方财富口径（2024-08 起每日净买额停止披露）</span></div>
+  <div class="grid-2">
+    <div class="panel">
+      <h3>每日成交额（近20个交易日）</h3>
+      <div class="hint">单位：亿元人民币 · 柱高＝当日成交额</div>
+      <div class="chart" id="chart-sb" style="height:300px"></div>
+    </div>
+    <div class="panel">
+      <h3>区间汇总</h3>
+      <div class="tbl-scroll">
+        <table>
+          <colgroup><col style="width:40%"><col style="width:32%"><col style="width:28%"></colgroup>
+          <thead><tr><th>区间</th><th>金额</th><th>方向</th></tr></thead>
+          <tbody id="tbl-sb"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 北向持股 ===== -->
+<section id="sec-leaders">
+  <div class="sec-head"><h2>北向持股变化前五</h2><span class="note" id="leaders-note">东方财富北向持股增持估计口径 · 点击任何一行看该股 K 线</span></div>
+  <div class="grid-2">
+    <div class="panel">
+      <h3>1日 · 按增持比排序</h3>
+      <div class="tbl-scroll">
+        <table>
+          <colgroup><col style="width:12%"><col style="width:22%"><col style="width:16%"><col style="width:16%"><col style="width:17%"><col style="width:17%"></colgroup>
+          <thead><tr><th>代码</th><th>名称</th><th>持股占流通比%</th><th>1日增持比%</th><th>1日变化</th><th>持股市值</th></tr></thead>
+          <tbody id="tbl-leader-day"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>5日 · 按增持比排序</h3>
+      <div class="tbl-scroll">
+        <table>
+          <colgroup><col style="width:12%"><col style="width:22%"><col style="width:16%"><col style="width:16%"><col style="width:17%"><col style="width:17%"></colgroup>
+          <thead><tr><th>代码</th><th>名称</th><th>持股占流通比%</th><th>5日增持比%</th><th>5日变化</th><th>持股市值</th></tr></thead>
+          <tbody id="tbl-leader-5d"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 国家队持仓（汇金/证金/社保＋加减仓） ===== -->
+<section id="sec-national">
+  <div class="sec-head"><h2>国家队持仓</h2><span class="note" id="nt-note">汇金/证金/社保/养老 · 季报口径</span></div>
+  <div class="grid-2">
+    <div class="panel">
+      <h3>关键蓝筹持股<span class="cnt">按占流通比排序</span></h3>
+      <div class="tbl-scroll">
+        <table>
+          <colgroup><col style="width:26%"><col style="width:16%"><col style="width:16%"><col style="width:16%"><col style="width:26%"></colgroup>
+          <thead><tr><th>代码/名称</th><th>类别</th><th>持股</th><th>占流通比</th><th>较上期</th></tr></thead>
+          <tbody id="tbl-national"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>国家队加减仓雷达</h3>
+      <div id="nt-addcut" style="font-size:13.5px;line-height:2">—</div>
+      <h3 style="margin-top:18px">宽基 ETF 规模观察</h3>
+      <div class="hint" style="margin-bottom:6px">汇金增持池 · 交易所口径（全市场资金，非仅国家队）</div>
+      <div id="nt-etf-scale">—</div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 个股 K 线（北向持股／动量排名共用） ===== -->
+<!-- ===== 宽基ETF护盘雷达（净申购信号） ===== -->
+<section id="sec-broad" style="display:none">
+  <div class="sec-head"><h2>宽基ETF护盘雷达</h2><span class="note" id="broad-note">8只沪市宽基ETF净申购 · 上交所份额×不复权收盘价 · T日晚间披露</span></div>
+  <div class="panel">
+    <div id="broad-banner" style="font-size:14px;line-height:2.1">—</div>
+  </div>
+  <div class="grid-2" style="margin-top:16px">
+    <div class="panel">
+      <h3>ETF 阴阳烛<span class="cnt" id="broad-cnt"></span></h3>
+      <div class="tabs" id="broad-tabs" role="tablist" style="margin-bottom:10px"></div>
+      <div class="hint" id="broad-chart-note"></div>
+      <div class="chart tall" id="chart-broad"></div>
+      <div class="hint" style="margin-top:6px">量柱配色：紫＝护盘信号日（沪深300跌超1%＋合计净申购≥100亿）· 浅蓝＝大额赎回警示日（≤-100亿）· 橙＝平常净申购为正 · 灰＝平常净申购为负 · 不复权 · 蓝线=SMA250</div>
+    </div>
+    <div class="panel">
+      <h3>近60日合计净申购（亿）</h3>
+      <div class="chart" id="chart-broad-flow" style="height:300px"></div>
+      <h3 style="margin-top:16px">信号记录（近95个交易日）</h3>
+      <div class="tbl-scroll">
+        <table>
+          <colgroup><col style="width:22%"><col style="width:20%"><col style="width:22%"><col style="width:36%"></colgroup>
+          <thead><tr><th>日期</th><th>类型</th><th>净申购(亿)</th><th>沪深300当日</th></tr></thead>
+          <tbody id="tbl-broad-sig"></tbody>
+        </table>
+      </div>
+      <div class="hint" id="broad-stats" style="margin-top:8px;line-height:1.8"></div>
+    </div>
+  </div>
+</section>
+
+<section id="sec-stockkline" style="display:none">
+  <div class="sec-head"><h2>个股 K 线</h2><span class="note">阴阳烛：阳橘黄 / 阴浅灰 · 蓝线=SMA250</span></div>
+  <div class="panel" id="stockkline-panel" style="display:block">
+    <div id="stockkline-title" style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+      <h3 id="stockkline-name">—</h3>
+      <span id="stockkline-close" style="color:var(--txt-2);font-size:14px"></span>
+      <span class="range-toggle" data-target="stock" role="group" aria-label="K线区间">
+        <button type="button" data-bars="250" class="active">1年</button>
+        <button type="button" data-bars="63">3个月</button>
+      </span>
+    </div>
+    <div class="chart tall" id="chart-stockkline"></div>
+  </div>
+</section>
+
+<!-- ===== 强势股动量排名 ===== -->
+<section id="sec-momentum" style="display:none">
+  <div class="sec-head"><h2>强势股动量排名</h2><span class="note" id="mom-note">静态股票池</span></div>
+  <div class="tabs" id="mom-tabs" role="tablist"></div>
+  <div class="sector-filter" id="mom-sector-wrap" style="display:none">
+    <label for="mom-sector-filter">板块筛选：</label>
+    <select id="mom-sector-filter"><option value="">全部</option></select>
+  </div>
+  <div class="panel" style="margin-top:16px">
+    <h3>股票排名表<span class="cnt" id="cnt-mom"></span></h3>
+    <div class="tbl-scroll rank-scroll">
+      <table>
+        <colgroup><col style="width:9%"><col style="width:11%"><col style="width:8%"><col style="width:6%"><col style="width:6%"><col style="width:6%"><col style="width:7%"><col style="width:7%"><col style="width:8%"><col style="width:7%"><col style="width:7%"><col style="width:18%"></colgroup>
+        <thead><tr><th>代码</th><th>板块</th><th>價格</th><th>20R</th><th>60R</th><th>120R</th><th>总Rank</th><th>Δ5</th><th>距250日</th><th>量比</th><th>连跑赢</th><th>Rank 分布</th></tr></thead>
+        <tbody id="tbl-mom"></tbody>
+      </table>
+    </div>
+    <div class="hint" style="margin-top:6px">点击任何一行，上方展开该股票 K 线（1年／3个月可选）· 池＝data/universe/momentum_universe.csv（静态，可自行扩充）</div>
+  </div>
+</section>
+
+<!-- ===== 连续性 ===== -->
+<section id="sec-streak">
+  <div class="sec-head"><h2>连续性</h2><span class="note">连续跑赢 510300 的天数（板块 ETF vs 沪深300）</span></div>
+  <div class="panel">
+    <div class="tbl-scroll">
+      <table>
+        <colgroup><col style="width:30%"><col style="width:14%"><col style="width:56%"></colgroup>
+        <thead><tr><th>板块</th><th>连跑赢</th><th>幅度</th></tr></thead>
+        <tbody id="tbl-streak"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div id="foot-quality"></div>
+  <div id="foot-basis"></div>
+  <div class="warn" id="foot-warn">本简报只反映板块相对表现与资金轮动迹象，不构成投资建议。</div>
+</footer>
+</div>
+
+<script>
+const DATA = /*__DATA__*/null;
+
+/* ============ 工具（与美股版同一套） ============ */
+const $ = id => document.getElementById(id);
+const fmtPct = v => v == null ? "—" : (v > 0 ? "+" : "") + Number(v).toFixed(1) + "%";
+const cls = v => v > 0.05 ? "num-up" : (v < -0.05 ? "num-down" : "");
+/* 外来数据（扫描器输出、名称名、数据源字串）入 innerHTML 前一律 escape */
+const esc = s => String(s ?? "").replace(/[&<>"']/g,
+  c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const LINE = "#30363D", SOFT = "#21262D", TXT2 = "#9DA7B3";
+const UP_FILL = "#E3B341", DOWN = "#9AA4B2", ACCENT = "#E3B341";
+const charts = [];
+function mkChart(id){
+  const el = $(id); if(!el) return null;
+  const c = echarts.init(el); charts.push(c); return c;
+}
+window.addEventListener("resize", () => charts.forEach(c => c.resize()));
+const chipCls = s => ({
+  "转强":"s-strong","轮入":"s-in","整理":"","转弱":"s-weak","钝化":"s-weak",
+  "强势":"s-strong","改善":"s-in","中性":"","偏弱":"s-weak","弱势":"s-weak"
+}[s] ?? "");
+const axisStyle = {
+  axisLine:{lineStyle:{color:LINE}}, axisTick:{show:false},
+  axisLabel:{color:TXT2,fontSize:12},
+  splitLine:{lineStyle:{color:SOFT}}
+};
+const tipStyle = {backgroundColor:"#161B22",borderColor:LINE,textStyle:{color:"#E6EDF3",fontSize:13}};
+
+/* ============ 页眉 ============ */
+$("h-date").textContent = DATA.report_date;
+$("h-gen").textContent = DATA.generated_at;
+document.title = `A股板块轮动简报 ${DATA.report_date}`;
+/* 资金态度印：進攻／防守／轮动／中性 */
+(function(){
+  const rg = (DATA.summary || {}).regime || {};
+  const map = {"進攻":"off","防守":"def","轮动":"rot","中性":"neu"};
+  const el = $("att-seal");
+  if (el && rg.attitude){ el.textContent = rg.attitude; el.className = "seal " + (map[rg.attitude] || "neu"); }
+})();
+
+/* ============ 总结 ============ */
+(function(){
+  const s = DATA.summary || {};
+  const rg = s.regime || {};
+  if (rg.label){
+    $("sum-regime").innerHTML = `<span class="regime-label">${esc(rg.label)}</span>` +
+      `<span class="regime-desc">${esc(rg.description || "")}</span>`;
+  }
+  if (rg.tone){
+    $("sum-tone").textContent = `操作基调：${rg.tone.action} ｜ 风险提示：${rg.tone.warning}`;
+  }
+  $("sum-headline").textContent = s.headline || "—";
+  $("sum-interp").textContent = s.interpretation || "";
+  $("sum-stats").innerHTML = (s.stats || []).map(x =>
+    `<div class="stat"><div class="k">${esc(x.k)}</div><div class="v ${x.c}">${esc(x.v)}</div></div>`).join("");
+})();
+
+/* ============ 板块条形图（20日相对强弱） ============ */
+function hbar(id, hintId, rows){
+  const numeric = rows.filter(r => r.rel20 != null);
+  const el = $(id);
+  if (!numeric.length){
+    el.style.display = "none";
+    $(hintId).textContent = "本次无 20 日相对数值（K线源未连上），见下方明细表";
+    return;
+  }
+  el.style.height = Math.max(380, numeric.length * 20) + "px";
+  const c = mkChart(id); if(!c) return;
+  const sorted = [...numeric].sort((a,b)=>a.rel20-b.rel20); // 橫条由下往上，最强在顶部
+  c.setOption({
+    grid:{left:8,right:44,top:6,bottom:6,containLabel:true},
+    tooltip:{...tipStyle,confine:true,
+      formatter:p=>{const r=sorted[p.dataIndex];
+        return `<b>${esc(r.name)}</b> ${esc(r.display)}<br/>`+
+          `20日相对：${fmtPct(r.rel20)}<br/>5日相对：${fmtPct(r.rel5)}<br/>单日相对：${fmtPct(r.day_rel)}`;}},
+    xAxis:{type:"value",...axisStyle,axisLabel:{...axisStyle.axisLabel,formatter:"{value}%"}},
+    yAxis:{type:"category",data:sorted.map(r=>r.name),...axisStyle,splitLine:{show:false},
+      axisLabel:{...axisStyle.axisLabel,interval:0,fontSize:11}},
+    series:[{type:"bar",data:sorted.map(r=>({
+        value:r.rel20,
+        itemStyle:{color:r.rel20>=0?UP_FILL:DOWN,borderRadius:[0,2,2,0]}})),
+      barWidth:"62%",
+      label:{show:true,position:"right",color:TXT2,fontSize:11,formatter:p=>fmtPct(p.value)}}]
+  });
+  c.on("click", p => { if(p.componentType==="series") openRow(sorted[p.dataIndex].name); });
+}
+hbar("chart-main", "hint-main", DATA.main_rows || []);
+
+/* ============ 板块主表（ETF）＋图联动 ============ */
+function sectorTableMain(rows){
+  $("tbl-main").innerHTML = rows.map(r => `
+    <tr data-name="${esc(r.name)}" title="${r.kind === "etf"
+      ? esc(r.etf_name || "") + "（" + esc(r.etf_code) + "）· 点击看 ETF 阴阳烛"
+      : "点击看 " + esc(r.name) + " ETF vs 沪深300 折线走势"}">
+      <td class="name">${esc(r.name)}<small>${esc(r.kind === "etf" ? (r.etf_code || "") : (r.display || ""))}</small></td>
+      <td class="${cls(r.day_rel)}">${r.day_rel_s}</td>
+      <td class="${cls(r.rel5)}">${r.rel5_s}</td>
+      <td class="${cls(r.rel20)}">${r.rel20_s}</td>
+      <td><span class="chip ${chipCls(r.short)}">${esc(r.short)}</span></td>
+      <td><span class="chip ${chipCls(r.mid)}">${esc(r.mid)}</span></td>
+      <td>${esc(r.action)}</td>
+    </tr>`).join("");
+  $("tbl-main").querySelectorAll("tr").forEach(tr =>
+    tr.addEventListener("click", () => openRow(tr.dataset.name)));
+}
+sectorTableMain(DATA.main_rows || []);
+$("cnt-main").textContent = `（${(DATA.main_rows || []).length}）`;
+
+/* ============ 板块图：ETF 阴阳烛／折线（1年/3个月＋300 对比勾选） ============ */
+let sectorChart = null;
+let sectorView = null;      /* {type:"etf",code,label,etfName} 或 {type:"basket",name} */
+let sectorBars = 250;
+const cmpBox = $("cmp2800");
+
+function benchIndexMap(){
+  const bench = DATA.bench || [];
+  if (!bench.length) return null;
+  const base = bench[0].close;
+  const map = {};
+  for (const b of bench) map[b.date.slice(5)] = Math.round(b.close / base * 1000) / 10;
+  return map;
+}
+/* SMA250 覆蓋检查：新上市 ETF／股票未满 250 根日K时，250日线物理上不存在——
+   覆蓋 <50% 就不画并话知「上市歷史不足」；部分覆蓋就标明覆蓋根数 */
+function smaNote(cd){
+  const sma = cd.SMA250 || [];
+  const n = cd.dates.length;
+  const valid = sma.filter(v => v != null).length;
+  if (valid === 0) return {show: false, note: `上市歷史不足（${n} 根 < 250），250日线適用不到`};
+  if (valid < n) return {show: true, note: `250日线覆蓋 ${valid}/${n} 根（上市歷史不足）`};
+  return {show: true, note: ""};
+}
+function renderSectorView(){
+  if (!sectorView) return;
+  const cmp = !!(cmpBox && cmpBox.checked);
+  if (sectorView.type === "etf") {
+    const raw = (DATA.etf_candles || {})[sectorView.code];
+    if (!raw) return;
+    const n = sectorBars;
+    const cd = raw.dates.length <= n ? raw : {
+      dates: raw.dates.slice(-n), ohlc: raw.ohlc.slice(-n), vols: raw.vols.slice(-n),
+      SMA250: raw.SMA250 ? raw.SMA250.slice(-n) : null, name: raw.name};
+    const bmap = benchIndexMap();
+    const benchSeries = bmap ? cd.dates.map(d => (bmap[d] != null ? bmap[d] : null)) : [];
+    const sn = smaNote(cd);
+    const series = [
+      {name:"K线", type:"candlestick", data:cd.ohlc, yAxisIndex:0,
+       itemStyle:{color:UP_FILL,color0:DOWN,borderColor:UP_FILL,borderColor0:DOWN,borderWidth:1.2},
+       emphasis:{itemStyle:{borderWidth:2}}}
+    ];
+    if (sn.show) {
+      series.push({name:"SMA250", type:"line", data:cd.SMA250||[], symbol:"none", z:3, yAxisIndex:0,
+        lineStyle:{width:1.2,color:"#58A6FF"}, itemStyle:{color:"#58A6FF"}, connectNulls:false});
+    }
+    if (cmp && benchSeries.length) {
+      series.push({name:"510300（指数=100）", type:"line", data:benchSeries, symbol:"none",
+        yAxisIndex:1, z:4, connectNulls:true,
+        lineStyle:{width:1.4,color:"#58A6FF",type:"dashed"}, itemStyle:{color:"#58A6FF"}});
+    }
+    const last = cd.ohlc[cd.ohlc.length-1];
+    $("basket-name").textContent = `${sectorView.label} · ETF 阴阳烛 ${sectorView.code}`;
+    $("basket-note").textContent =
+      `收 ${last[1]} · 最近 ${cd.dates.length} 根日K（${n >= 250 ? "1年" : "3个月"}）` +
+      (sn.note ? ` · ${sn.note}` : "") +
+      (cmp ? " · 虚线＝沪深300（窗口起点=100，右轴）" : "");
+    $("basket-members").textContent =
+      `ETF：${sectorView.etfName || ""} ${sectorView.code} · 阴阳烛＝该 ETF 自身價格（A股、前复权）` +
+      (sn.show ? " · 蓝线=SMA250" : "");
+    if (!sectorChart) sectorChart = mkChart("chart-basket");
+    sectorChart.setOption({
+      animation:false,
+      tooltip:{...tipStyle,confine:true},
+      grid:[{left:8,right:cmp?52:12,top:20,height:"58%",containLabel:true},
+            {left:8,right:cmp?52:12,top:"74%",height:"18%",containLabel:true}],
+      xAxis:[{type:"category",data:cd.dates,...axisStyle,splitLine:{show:false},
+               axisLabel:{...axisStyle.axisLabel,interval:Math.ceil(cd.dates.length/8)}},
+             {type:"category",gridIndex:1,data:cd.dates,...axisStyle,splitLine:{show:false},axisLabel:{show:false}}],
+      yAxis:[{scale:true,...axisStyle},
+             {type:"value",gridIndex:0,position:"right",show:cmp,...axisStyle},
+             {gridIndex:1,...axisStyle,axisLabel:{show:false},splitLine:{show:false}}],
+      axisPointer:{link:[{xAxisIndex:"all"}]},
+      series: series.concat([{name:"成交量",type:"bar",xAxisIndex:1,yAxisIndex:2,
+        data:(cd.vols||[]).map((v,i)=>({value:v,itemStyle:{color:cd.ohlc[i][1]>=cd.ohlc[i][0]?UP_FILL:DOWN,opacity:.55}}))}])
+    }, true);
+    return;
+  }
+  const raw = DATA.candles[sectorView.name];
+  if (!raw) return;
+  const cd = raw.dates.length <= sectorBars ? raw : {
+    dates: raw.dates.slice(-sectorBars), basket: raw.basket.slice(-sectorBars),
+    bench: raw.bench.slice(-sectorBars), name: raw.name, members: raw.members};
+  $("basket-name").textContent = `${cd.name} · ETF vs 510300`;
+  const lastB = [...cd.basket].reverse().find(v => v != null);
+  const lastR = [...cd.bench].reverse().find(v => v != null);
+  $("basket-note").textContent =
+    `ETF ${lastB != null ? lastB.toFixed(1) : "—"} vs 沪深300 ${lastR != null ? lastR.toFixed(1) : "—"}（基准=100）· 最近 ${cd.dates.length} 根日K（${sectorBars >= 250 ? "1年" : "3个月"}）`;
+  $("basket-members").textContent =
+    `ETF：${(cd.members || []).join(" / ")}（自身价格归一，窗口起点=100）`;
+  const series = [{name:"板块 ETF",type:"line",data:cd.basket,symbol:"none",z:3,connectNulls:true,
+     lineStyle:{width:2,color:ACCENT},itemStyle:{color:ACCENT},areaStyle:{color:"rgba(227,179,65,.07)"}}];
+  if (cmp) series.push({name:"510300 沪深300",type:"line",data:cd.bench,symbol:"none",z:2,connectNulls:true,
+     lineStyle:{width:1.4,color:"#58A6FF"},itemStyle:{color:"#58A6FF"}});
+  if (!sectorChart) sectorChart = mkChart("chart-basket");
+  sectorChart.setOption({
+    animation:false,
+    tooltip:{...tipStyle,confine:true,trigger:"axis",valueFormatter:v=>v==null?"—":Number(v).toFixed(1)},
+    legend:{data:series.map(s=>s.name),textStyle:{color:TXT2,fontSize:12},top:0},
+    grid:{left:8,right:12,top:34,bottom:6,containLabel:true},
+    xAxis:{type:"category",data:cd.dates,...axisStyle,splitLine:{show:false},
+      axisLabel:{...axisStyle.axisLabel,interval:Math.ceil(cd.dates.length/8)}},
+    yAxis:{type:"value",scale:true,...axisStyle},
+    series
+  }, true);
+}
+function openRow(name){
+  const row = (DATA.main_rows || []).find(r => r.name === name);
+  if (!row) return;
+  document.querySelectorAll("#tbl-main tr.active").forEach(t=>t.classList.remove("active"));
+  document.querySelectorAll(`#tbl-main tr[data-name="${name}"]`).forEach(t=>t.classList.add("active"));
+  $("basket-panel").classList.add("show");
+  if (row.chart && row.chart.type === "etf" && (DATA.etf_candles || {})[row.chart.code]) {
+    sectorView = {type:"etf", code:row.chart.code, label:row.name, etfName:row.etf_name};
+    if (cmpBox) cmpBox.checked = false;   /* ETF 阴阳烛默认不叠加，勾选先对比 */
+    renderSectorView();
+  } else if (DATA.candles[row.name]) {
+    /* ETF 阴阳烛抓不到（来源降级）时退回 basket 折线，保持可点击 */
+    sectorView = {type:"basket",
+                  name: row.name};
+    if (cmpBox) cmpBox.checked = true;    /* 折线图默认已含沪深300线 */
+    renderSectorView();
+  } else {
+    return;
+  }
+  $("basket-panel").scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+if (cmpBox) cmpBox.addEventListener("change", renderSectorView);
+document.querySelectorAll('.range-toggle[data-target="basket"] button').forEach(btn => {
+  btn.addEventListener("click", () => {
+    btn.parentNode.querySelectorAll("button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    sectorBars = parseInt(btn.dataset.bars, 10);
+    renderSectorView();
+  });
+});
+/* 默认展开：第一个有阴阳烛的 ETF 板块，否则第一个有 K 线的篮子板块 */
+(function(){
+  const rows = DATA.main_rows || [];
+  const etfFirst = rows.find(r => r.chart && r.chart.type === "etf" && (DATA.etf_candles || {})[r.chart.code]);
+  const basketFirst = rows.find(r => DATA.candles[r.name]);
+  const pick = etfFirst || basketFirst;
+  if (pick) openRow(pick.name);
+})();
+
+/* ============ 北向资金 ============ */
+(function(){
+  const sb = DATA.northbound || {};
+  $("tbl-sb").innerHTML = (sb.rows || []).map(r => {
+    const dirCls = String(r["方向"]).includes("放量") ? "num-up" : (String(r["方向"]).includes("缩量") ? "num-down" : "");
+    return `<tr><td class="name">${esc(r["区间"])}</td><td class="${dirCls}">${esc(r["金额"])}</td><td>${esc(r["方向"])}</td></tr>`;
+  }).join("") || `<tr><td colspan="3" style="text-align:center;color:var(--txt-3)">本次北向数据获取失败</td></tr>`;
+  const daily = (sb.daily || []).filter(r => r.amt != null);
+  if (!daily.length) return;
+  const c = mkChart("chart-sb"); if(!c) return;
+  c.setOption({
+    grid:{left:8,right:12,top:20,bottom:6,containLabel:true},
+    tooltip:{...tipStyle,confine:true,trigger:"axis",
+      formatter:p=>{const r=daily[p[0].dataIndex];return `${r.date}<br/>成交额：<b>${Number(r.amt).toFixed(0)}</b> 亿`;}},
+    xAxis:{type:"category",data:daily.map(r=>r.date.slice(5)),...axisStyle,splitLine:{show:false},
+      axisLabel:{...axisStyle.axisLabel,interval:Math.ceil(daily.length/8)}},
+    yAxis:{type:"value",...axisStyle},
+    series:[{type:"bar",barWidth:"62%",
+      data:daily.map(r=>({value:r.amt,
+        itemStyle:{color:r.amt>=0?UP_FILL:DOWN,borderRadius:[2,2,0,0]}})),
+      label:{show:daily.length<=10,position:"top",color:TXT2,fontSize:10,
+        formatter:p=>(p.value>0?"+":"")+Number(p.value).toFixed(0)}}]
+  });
+})();
+
+/* ============ 北向持股前五（行可点击看 K 线） ============ */
+(function(){
+  const L = DATA.stock_leaders || {};
+  const day = L.day_top5 || [], five = L.five_day_top5 || [];
+  if (!day.length && !five.length) return;
+  if (L.latest_date) $("leaders-note").textContent = `截至 ${L.latest_date} · 东方财富北向持股增持估计口径 · 点击任何一行看该股 K 线`;
+  const numCls = v => String(v).startsWith("-") ? "num-down" : (String(v).startsWith("+") ? "num-up" : "");
+  const rowHtml = (r, ratioKey, chgKey) => `
+    <tr data-sym="${esc(r.sym || "")}" title="${r.sym && (DATA.stock_candles||{})[r.sym] ? "点击看 " + esc(r["名称"]) + " K 线" : ""}">
+      <td class="name">${esc(r["代码"])}</td><td>${esc(r["名称"])}</td>
+      <td>${esc(r["持股占流通比%"])}</td>
+      <td class="${numCls(r[ratioKey])}">${esc(r[ratioKey])}</td>
+      <td class="${numCls(r[chgKey])}">${esc(r[chgKey])}</td>
+      <td>${esc(r["持股市值"])}</td>
+    </tr>`;
+  $("tbl-leader-day").innerHTML = day.map(r => rowHtml(r, "1日增持比%", "1日变化")).join("")
+    || `<tr><td colspan="6" style="text-align:center;color:var(--txt-3)">无数据</td></tr>`;
+  $("tbl-leader-5d").innerHTML = five.map(r => rowHtml(r, "5日增持比%", "5日变化")).join("")
+    || `<tr><td colspan="6" style="text-align:center;color:var(--txt-3)">无数据</td></tr>`;
+  document.querySelectorAll("#tbl-leader-day tr[data-sym], #tbl-leader-5d tr[data-sym]").forEach(tr =>
+    tr.addEventListener("click", () => { if (tr.dataset.sym) openStockKline(tr.dataset.sym); }));
+})();
+
+/* ============ 个股 K 线（北向持股／动量排名共用） ============ */
+let stockKlineChart = null;
+let stockKlineSym = null;
+let stockKlineBars = 250;
+function sliceStockBars(cd, n){
+  if(!cd || cd.dates.length <= n) return cd;
+  return {dates: cd.dates.slice(-n), ohlc: cd.ohlc.slice(-n), vols: cd.vols.slice(-n),
+          SMA250: cd.SMA250 ? cd.SMA250.slice(-n) : null, name: cd.name};
+}
+function stockKlineOption(cd, smaShow){
+  const series = [
+    {name:"K线",type:"candlestick",data:cd.ohlc,
+     itemStyle:{color:UP_FILL,color0:DOWN,borderColor:UP_FILL,borderColor0:DOWN,borderWidth:1.2},
+     emphasis:{itemStyle:{borderWidth:2}}}
+  ];
+  if (smaShow !== false) {
+    series.push({name:"SMA250",type:"line",data:cd.SMA250||[],symbol:"none",z:3,
+      lineStyle:{width:1.3,color:"#58A6FF"},itemStyle:{color:"#58A6FF"},
+      connectNulls:false});
+  }
+  series.push({name:"成交量",type:"bar",xAxisIndex:1,yAxisIndex:1,data:(cd.vols||[]).map((v,i)=>({
+    value:v,itemStyle:{color:cd.ohlc[i][1]>=cd.ohlc[i][0]?UP_FILL:DOWN,opacity:.55}}))});
+  return {
+    animation:false,
+    tooltip:{...tipStyle,confine:true},
+    legend:{show:false},
+    grid:[{left:8,right:12,top:20,height:"58%",containLabel:true},
+          {left:8,right:12,top:"74%",height:"18%",containLabel:true}],
+    xAxis:[
+      {type:"category",data:cd.dates,...axisStyle,splitLine:{show:false},
+       axisLabel:{...axisStyle.axisLabel,interval:Math.ceil(cd.dates.length/8)}},
+      {type:"category",gridIndex:1,data:cd.dates,...axisStyle,splitLine:{show:false},
+       axisLabel:{show:false}}
+    ],
+    yAxis:[
+      {scale:true,...axisStyle},
+      {gridIndex:1,...axisStyle,axisLabel:{show:false},splitLine:{show:false}}
+    ],
+    axisPointer:{link:[{xAxisIndex:"all"}]},
+    series
+  };
+}
+function openStockKline(sym, noScroll){
+  const raw = (DATA.stock_candles || {})[sym];
+  if(!raw) return;
+  stockKlineSym = sym;
+  const cd = sliceStockBars(raw, stockKlineBars);
+  document.querySelectorAll("#tbl-mom tr.active, #tbl-leader-day tr.active, #tbl-leader-5d tr.active")
+    .forEach(t=>t.classList.remove("active"));
+  document.querySelectorAll(`#tbl-mom tr[data-sym="${sym}"], #tbl-leader-day tr[data-sym="${sym}"], #tbl-leader-5d tr[data-sym="${sym}"]`)
+    .forEach(t=>t.classList.add("active"));
+  $("sec-stockkline").style.display = "";
+  $("stockkline-name").textContent = (raw.name ? raw.name + " " : "") + sym;
+  const last = cd.ohlc[cd.ohlc.length-1];
+  const prev = cd.ohlc.length > 1 ? cd.ohlc[cd.ohlc.length-2][1] : last[1];
+  const chg = prev ? last[1]/prev - 1 : 0;
+  const sn = smaNote(cd);
+  $("stockkline-close").textContent =
+    `收 ${last[1]}（${chg>0?"+":""}${(chg*100).toFixed(2)}%）· 最近 ${cd.dates.length} 根日K（${stockKlineBars >= 250 ? "1年" : "3个月"}）` +
+    (sn.note ? ` · ${sn.note}` : "");
+  if(!stockKlineChart) stockKlineChart = mkChart("chart-stockkline");
+  stockKlineChart.setOption(stockKlineOption(cd, sn.show), true);
+  // noScroll：初始渲染／切tab／改筛选时自动开图但不跳页；只有用户真正撳表格行先 scroll
+  if (!noScroll) $("sec-stockkline").scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+document.querySelectorAll('.range-toggle[data-target="stock"] button').forEach(btn => {
+  btn.addEventListener("click", () => {
+    btn.parentNode.querySelectorAll("button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    stockKlineBars = parseInt(btn.dataset.bars, 10);
+    if (stockKlineSym) openStockKline(stockKlineSym);
+  });
+});
+
+/* ============ 强势股动量排名（ETF 持股池，月更） ============ */
+(function(){
+  const m = DATA.momentum;
+  if(!m || !(m.top_full || []).length) return;
+  $("sec-momentum").style.display = "";
+  $("mom-note").textContent = `扫描日 ${m.scan_date || "—"} · 有效 ${m.valid_count}/${m.universe_total} 档 · ${m.rank_formula || ""}`;
+  const tabs = [
+    {key:"cat_strong",label:"超强势",desc:"总Rank ≥ 85"},
+    {key:"cat_near_sma",label:"贴近250日线",desc:"SMA250 上方、距离≤20%、斜率为正，按贴近程度排序"},
+    {key:"top_full",label:"完整排名",desc:"总Rank 前 60"},
+  ];
+  let momActiveKey = "cat_strong";
+  const tabBar = $("mom-tabs");
+  const sectorSel = $("mom-sector-filter");
+  function buildSectorFilter(){
+    const rows = m[momActiveKey] || [];
+    const sectors = [...new Set(rows.flatMap(r => r.sectors || [r.sector]).filter(Boolean))]
+      .sort((a,b)=>a.localeCompare(b,"zh-Hant"));
+    const cur = sectorSel.value;
+    sectorSel.innerHTML = `<option value="">全部</option>` +
+      sectors.map(s=>`<option value="${esc(s)}"${s===cur?" selected":""}>${esc(s)}</option>`).join("");
+    if (cur && !sectors.includes(cur)) sectorSel.value = "";
+    $("mom-sector-wrap").style.display = sectors.length ? "" : "none";
+  }
+  function filteredRows(){
+    const rows = m[momActiveKey] || [];
+    const f = sectorSel.value;
+    // 多重板块匹配：跨板块股票在任何所属板块筛选下都出现
+    return f ? rows.filter(r=>(r.sectors || [r.sector]).includes(f)) : rows;
+  }
+  function renderMom(){
+    const all = m[momActiveKey] || [];
+    const rows = filteredRows();
+    $("cnt-mom").textContent = `（${rows.length}${rows.length!==all.length ? "/"+all.length : ""} 档）`;
+    $("tbl-mom").innerHTML = rows.map(r=>`
+      <tr data-sym="${esc(r.Symbol)}" title="${(DATA.stock_candles||{})[r.Symbol] ? "点击看 " + esc(r.Symbol) + " K 线" : "本次没有这档的 K 线（封顶 60 档）"}">
+        <td class="name">${esc(r.Symbol)}<small>${esc(r.Name || "")}</small></td>
+        <td>${esc(r.sector || "—")}</td>
+        <td>${r.Price!=null?Number(r.Price).toFixed(2):"—"}</td>
+        <td>${r["20R"]!=null?r["20R"]:"—"}</td><td>${r["60R"]!=null?r["60R"]:"—"}</td><td>${r["120R"]!=null?r["120R"]:"—"}</td>
+        <td class="num-up">${r.Rank!=null?Number(r.Rank).toFixed(1):"—"}</td>
+        <td>${r.RankDelta!=null?((r.RankDelta>0?"+":"")+Number(r.RankDelta).toFixed(1))+(r.NewEntrant?' <span class="chip s-in">新入榜</span>':""):"—"}</td>
+        <td>${r.DistToSMA250!=null?Number(r.DistToSMA250).toFixed(1)+"%":"—"}</td>
+        <td>${r.VolRatio!=null?Number(r.VolRatio).toFixed(2):"—"}</td>
+        <td>${r.StreakDays!=null?r.StreakDays+"日":"—"}</td>
+        <td style="text-align:left"><span class="rankbar" style="width:${r.Rank!=null?Math.round(Number(r.Rank)):0}%"></span></td>
+      </tr>`).join("") || `<tr><td colspan="12" style="text-align:center;color:var(--txt-3)">此类别无股票</td></tr>`;
+    $("tbl-mom").querySelectorAll("tr[data-sym]").forEach(tr =>
+      tr.addEventListener("click", () => openStockKline(tr.dataset.sym)));
+    const first = rows.find(r => (DATA.stock_candles||{})[r.Symbol]);
+    if (first) openStockKline(first.Symbol, true);   // 自动开图但不跳页
+  }
+  tabBar.innerHTML = "";
+  tabs.forEach((t,i)=>{
+    const b = document.createElement("button");
+    b.className = "tab" + (i===0?" active":"");
+    b.setAttribute("role","tab");
+    b.innerHTML = `${t.label}<span class="cnt">(${(m[t.key]||[]).length})</span>`;
+    b.title = t.desc;
+    b.addEventListener("click",()=>{
+      tabBar.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
+      b.classList.add("active");
+      momActiveKey = t.key;
+      buildSectorFilter();
+      renderMom();
+    });
+    tabBar.appendChild(b);
+  });
+  sectorSel.addEventListener("change", renderMom);
+  buildSectorFilter();
+  renderMom();
+})();
+
+/* ============ 连续性 ============ */
+(function(){
+  const rows = DATA.streaks || [];
+  if (!rows.length){ $("sec-streak").style.display = "none"; return; }
+  const maxD = Math.max(...rows.map(r=>r.days), 1);
+  $("tbl-streak").innerHTML = rows.map(r => `
+    <tr>
+      <td class="name">${esc(r.name)}</td>
+      <td class="num-up">${r.days}日</td>
+      <td style="text-align:left"><span class="delta-bar" style="width:${Math.round(r.days/maxD*100)}%;background:var(--up)"></span></td>
+    </tr>`).join("");
+})();
+
+/* ============ 周报 view（简报／周报 tab 切换） ============ */
+let weeklyRendered = false;
+function renderWeekly(){
+  if (weeklyRendered) return;
+  weeklyRendered = true;
+  $("weekly-text").textContent = DATA.weekly_text || "（周报数据不足）";
+  const rows = (DATA.weekly || []).slice().sort((a,b)=>a.ret5_rel-b.ret5_rel);
+  const wkEl = $("chart-week");
+  if (wkEl) wkEl.style.height = Math.max(380, rows.length * 20) + "px";
+  const c = mkChart("chart-week");
+  if (c) c.setOption({
+    grid:{left:8,right:48,top:6,bottom:6,containLabel:true},
+    tooltip:{...tipStyle,confine:true,formatter:p=>{
+      const r=rows[p.dataIndex];
+      return `<b>${esc(r.name)}</b><br/>5日相对 510300：${fmtPct(r.ret5_rel)}<br/>5日絕对：${fmtPct(r.ret5_abs)}`;}},
+    xAxis:{type:"value",...axisStyle,axisLabel:{...axisStyle.axisLabel,formatter:"{value}%"}},
+    yAxis:{type:"category",data:rows.map(r=>r.name),...axisStyle,splitLine:{show:false},
+      axisLabel:{...axisStyle.axisLabel,interval:0,fontSize:11}},
+    series:[{type:"bar",barWidth:"60%",
+      data:rows.map(r=>({value:r.ret5_rel,
+        itemStyle:{color:r.ret5_rel>=0?UP_FILL:DOWN,borderRadius:[0,2,2,0]}})),
+      label:{show:true,position:"right",color:TXT2,fontSize:11,formatter:p=>fmtPct(p.value)}}]
+  });
+  /* 排名对照表：5日前 → 而家，按而家排名排序，行可点击开 K 线 */
+  const rc = (DATA.weekly || []).slice().sort((a,b)=>a.rank_now-b.rank_now);
+  const maxD = Math.max(...rc.map(r=>Math.abs(r.rank_delta)), 1);
+  $("tbl-rankcmp").innerHTML = rc.map(r=>{
+    const d = r.rank_delta;
+    const w = Math.round(Math.abs(d)/maxD*100);
+    const arrow = d>0?"▲":(d<0?"▼":"—");
+    const dc = d>0?"num-up":(d<0?"num-down":"");
+    const barColor = d>0?"var(--up)":(d<0?"var(--down)":"var(--txt-3)");
+    return `<tr data-name="${esc(r.name)}" title="点击看 ${esc(r.name)} K 线">
+      <td class="name">${esc(r.name)}</td>
+      <td>${r.rank_then}</td><td>${r.rank_now}</td>
+      <td class="${dc}">${arrow}${d!==0?Math.abs(d):""}</td>
+      <td style="text-align:left"><span class="delta-bar" style="width:${w}%;background:${barColor}"></span></td>
+    </tr>`;
+  }).join("");
+  $("tbl-rankcmp").querySelectorAll("tr").forEach(tr =>
+    tr.addEventListener("click", () => openRow(tr.dataset.name)));
+}
+function applyView(v){
+  const weekly = (v === "weekly");
+  $("sec-weekly").style.display = weekly ? "" : "none";
+  $("sec-summary").style.display = weekly ? "none" : "";
+  $("sec-weekly-sum").style.display = weekly ? "" : "none";
+  const h1 = document.querySelector(".title-block h1");
+  if (h1) h1.textContent = weekly ? "A股板块轮动周报" : "A股板块轮动简报";
+  if (weekly) renderWeekly();
+}
+if (DATA.both_mode){
+  const vt = $("view-tabs");
+  vt.style.display = "";
+  $("h-mode").textContent = "简报＋周报 · tab 切换";
+  [["daily","简报","今日快照"],["weekly","周报","过去 5 个交易日回顾"]].forEach(([key,label,desc])=>{
+    const b = document.createElement("button");
+    b.className = "tab" + (key === "daily" ? " active" : "");
+    b.textContent = label; b.title = desc; b.dataset.view = key;
+    b.setAttribute("role","tab");
+    b.addEventListener("click", () => {
+      applyView(key);
+      document.querySelectorAll("#view-tabs .tab").forEach(x =>
+        x.classList.toggle("active", x.dataset.view === key));
+      window.scrollTo({top: 0, behavior: "smooth"});
+    });
+    vt.appendChild(b);
+  });
+}
+if (DATA.weekly_mode && !DATA.both_mode){
+  $("h-mode").textContent = "周报";
+  applyView("weekly");
+}
+
+/* ============ 国家队持仓＋加减仓 ============ */
+(function(){
+  const nt = DATA.national_team || {};
+  const stocks = nt.stocks || [];
+  if (!stocks.length && !(nt.etf_scale && (nt.etf_scale.rows || []).length)) {
+    $("sec-national").style.display = "none";
+    return;
+  }
+  if (nt.as_of) $("nt-note").textContent = `汇金/证金/社保/养老 · 报告期 ${nt.as_of} · ${nt.note || "季报口径"}`;
+  $("tbl-national").innerHTML = stocks.map(r => `
+    <tr>
+      <td class="name">${esc(r.code)}<small>${esc(r.name)}</small></td>
+      <td>${(r.holders || []).map(h => esc(h.category)).filter((v, i, a) => a.indexOf(v) === i).join("/")}</td>
+      <td>${r.hold_yi != null ? Number(r.hold_yi).toFixed(1) : "—"}亿股</td>
+      <td>${r.ratio_pct != null ? Number(r.ratio_pct).toFixed(2) + "%" : "—"}</td>
+      <td class="${r.change_shares > 0 ? "num-up" : (r.change_shares < 0 ? "num-down" : "")}">${esc(r.change_text || "—")}</td>
+    </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--txt-3)">无数据</td></tr>`;
+  const adds = stocks.filter(s => s.change_shares > 0).sort((a, b) => b.change_shares - a.change_shares);
+  const cuts = stocks.filter(s => s.change_shares < 0).sort((a, b) => a.change_shares - b.change_shares);
+  const chip = (s, sign) => `<span class="chip ${sign > 0 ? "s-in" : "s-weak"}" style="margin:2px">${esc(s.name)} ${sign > 0 ? "+" : ""}${(s.change_shares / 1e8).toFixed(2)}亿股</span>`;
+  $("nt-addcut").innerHTML =
+    `<div style="margin-bottom:8px"><b style="color:var(--up)">加仓（${adds.length}）</b><br>${adds.length ? adds.map(s => chip(s, 1)).join("") : '<span style="color:var(--txt-3)">无</span>'}</div>` +
+    `<div><b style="color:var(--down)">减仓（${cuts.length}）</b><br>${cuts.length ? cuts.map(s => chip(s, -1)).join("") : '<span style="color:var(--txt-3)">无</span>'}</div>`;
+  const es = nt.etf_scale;
+  if (es && (es.rows || []).length) {
+    $("nt-etf-scale").innerHTML = `<div class="hint" style="margin-bottom:6px">${esc(es.note || "")}</div>` +
+      es.rows.map(r => `<div style="padding:3px 0">${esc(r.market)}·${esc(r.code)} ${esc(r.name)}：规模 ${esc(r.scale)}</div>`).join("");
+  } else {
+    $("nt-etf-scale").innerHTML = `<span style="color:var(--txt-3)">宽基 ETF 规模接口本次未返回</span>`;
+  }
+})();
+
+/* ============ 宽基ETF护盘雷达 ============ */
+(function(){
+  const B = DATA.broad;
+  if (!B || !(B.etfs || []).length) { $("sec-broad").style.display = "none"; return; }
+  $("sec-broad").style.display = "";
+  const PURPLE = "#A371F7";      /* 护盘信号 */
+  const LIGHTBLUE = "#79C0FF";   /* 大额赎回警示 */
+  const ORANGE_N = "#F0883E";    /* 平常净申购为正 */
+  const GRAY_N = "#6E7681";      /* 平常净申购为负 */
+  const act = B.active || {};
+  const th = B.thresholds || {};
+  const lastSig = (B.signals || []).slice(-1)[0];
+  // ── 横幅：当前信号状态 ──
+  const chips = [];
+  if (act.support) chips.push(`<span class="chip" style="background:${PURPLE};color:#fff">护盘信号生效中（剩 ${act.support_days} 个交易日）</span>`);
+  if (act.redeem) chips.push(`<span class="chip" style="background:${LIGHTBLUE};color:#111">大额赎回警示（${act.last_date}）</span>`);
+  if (!chips.length) chips.push(`<span class="chip">近期无护盘/赎回信号</span>`);
+  if (lastSig) chips.push(`<span style="color:var(--txt-2)">最近信号：${lastSig.date} ${lastSig.type === "support" ? "护盘" : "赎回"} ${lastSig.amt_yi > 0 ? "+" : ""}${lastSig.amt_yi}亿${lastSig.index_chg_pct != null ? " · 沪深300 " + (lastSig.index_chg_pct > 0 ? "+" : "") + lastSig.index_chg_pct + "%" : ""}</span>`);
+  chips.push(`<span style="color:var(--txt-2)">截至 ${B.as_of}</span>`);
+  $("broad-banner").innerHTML = chips.join(" ");
+  // ── ETF tabs＋阴阳烛（信号日量柱变色）──
+  let broadIdx = 0;
+  const tabBar = $("broad-tabs");
+  let broadChart = null;
+  function renderBroad(){
+    const e = B.etfs[broadIdx];
+    if (!e) return;
+    const cd = e.candle;
+    const supSet = new Set(e.support_dates || []);
+    const redSet = new Set(e.redeem_dates || []);
+    const sigCount = supSet.size + redSet.size;
+    $("broad-cnt").textContent = `（${broadIdx + 1}/${B.etfs.length}）`;
+    const last = cd.ohlc[cd.ohlc.length - 1];
+    $("broad-chart-note").textContent =
+      `${e.name} ${e.code} · 收 ${last[1]} · 最近 ${cd.dates.length} 根日K（不复权）` +
+      (sigCount ? ` · 窗口内信号日 ${sigCount} 个` : "");
+    const sma = cd.SMA250 || [];
+    const valid = sma.filter(v => v != null).length;
+    const series = [
+      {name:"K线", type:"candlestick", data:cd.ohlc,
+       itemStyle:{color:UP_FILL,color0:DOWN,borderColor:UP_FILL,borderColor0:DOWN,borderWidth:1.2},
+       emphasis:{itemStyle:{borderWidth:2}}}
+    ];
+    if (valid > 0) {
+      series.push({name:"SMA250", type:"line", data:sma, symbol:"none", z:3,
+        lineStyle:{width:1.3,color:"#58A6FF"}, itemStyle:{color:"#58A6FF"}, connectNulls:false});
+    }
+    if (!broadChart) broadChart = mkChart("chart-broad");
+    broadChart.setOption({
+      animation:false,
+      tooltip:{...tipStyle,confine:true},
+      grid:[{left:8,right:12,top:20,height:"58%",containLabel:true},
+            {left:8,right:12,top:"74%",height:"18%",containLabel:true}],
+      xAxis:[{type:"category",data:cd.dates,...axisStyle,splitLine:{show:false},
+               axisLabel:{...axisStyle.axisLabel,interval:Math.ceil(cd.dates.length/8)}},
+             {type:"category",gridIndex:1,data:cd.dates,...axisStyle,splitLine:{show:false},axisLabel:{show:false}}],
+      yAxis:[{scale:true,...axisStyle},
+             {gridIndex:1,...axisStyle,axisLabel:{show:false},splitLine:{show:false}}],
+      axisPointer:{link:[{xAxisIndex:"all"}]},
+      series: series.concat([{name:"成交量",type:"bar",xAxisIndex:1,yAxisIndex:1,
+        data:(cd.vols||[]).map((v,i)=>{
+          const dFull = cd.dates[i];   /* 格式 MM-DD；信号日集合也是 MM-DD */
+          let col;
+          if (supSet.has(dFull)) col = PURPLE;          /* 护盘信号日 */
+          else if (redSet.has(dFull)) col = LIGHTBLUE; /* 大额赎回警示日 */
+          else col = cd.ohlc[i][1] >= cd.ohlc[i][0] ? ORANGE_N : GRAY_N;  /* 平常：正橙负灰 */
+          return {value:v, itemStyle:{color:col, opacity:.65}};
+        })}])
+    }, true);
+  }
+  tabBar.innerHTML = "";
+  B.etfs.forEach((e, i) => {
+    const b = document.createElement("button");
+    b.className = "tab" + (i === 0 ? " active" : "");
+    b.textContent = e.code;
+    b.title = e.name + " " + e.code;
+    b.addEventListener("click", () => {
+      broadIdx = i;
+      tabBar.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
+      b.classList.add("active");
+      renderBroad();
+    });
+    tabBar.appendChild(b);
+  });
+  renderBroad();
+  // ── 近60日净申购长条（护盘紫/赎回浅蓝/平常正橙负灰）──
+  const flows = B.flows || [];
+  if (flows.length) {
+    const fc = mkChart("chart-broad-flow");
+    if (fc) fc.setOption({
+      grid:{left:8,right:12,top:24,bottom:6,containLabel:true},
+      tooltip:{...tipStyle,confine:true,trigger:"axis",
+        formatter:p=>{const r=flows[p[0].dataIndex];
+          return `${r.date}<br/>合计净申购：<b>${r.amt > 0 ? "+" : ""}${Number(r.amt).toFixed(1)}</b> 亿`
+            + (r.support ? "<br/><span style='color:#A371F7'>护盘信号日</span>" : "")
+            + (r.redeem ? "<br/><span style='color:#79C0FF'>大额赎回警示日</span>" : "");}},
+      xAxis:{type:"category",data:flows.map(r=>r.date.slice(5)),...axisStyle,splitLine:{show:false},
+        axisLabel:{...axisStyle.axisLabel,interval:Math.ceil(flows.length/8)}},
+      yAxis:{type:"value",...axisStyle},
+      series:[{type:"bar",barWidth:"62%",
+        data:flows.map(r=>({value:r.amt,
+          itemStyle:{color: r.support ? PURPLE : (r.redeem ? LIGHTBLUE : (r.amt >= 0 ? ORANGE_N : GRAY_N)),
+                     borderRadius: r.amt >= 0 ? [2,2,0,0] : [0,0,2,2]}}))}]
+    });
+  }
+  // ── 信号表 ──
+  const sigs = (B.signals || []).slice().reverse();
+  $("tbl-broad-sig").innerHTML = sigs.map(s => `
+    <tr>
+      <td class="name">${esc(s.date)}</td>
+      <td><span class="chip" style="background:${s.type === "support" ? PURPLE : LIGHTBLUE};color:${s.type === "support" ? "#fff" : "#111"}">${s.type === "support" ? "护盘" : "赎回警示"}</span></td>
+      <td class="${s.amt_yi > 0 ? "num-up" : "num-down"}">${s.amt_yi > 0 ? "+" : ""}${s.amt_yi}</td>
+      <td>${s.index_chg_pct != null ? (s.index_chg_pct > 0 ? "+" : "") + s.index_chg_pct + "%" : "—"}</td>
+    </tr>`).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--txt-3)">窗口内无信号</td></tr>`;
+  $("broad-stats").innerHTML = esc(B.stats_note || "") + "<br>" + `<span style="color:var(--txt-3)">${esc(B.caveat_note || "")}</span>`;
+})();
+
+/* ============ 页脚 ============ */
+(function(){
+  const q = DATA.data_quality || {};
+  let txt = "";
+  if (q.expected){
+    txt = `K线数据品质：可用 ${q.usable}/${q.expected} 个标的。`;
+    if (q.missing && q.missing.length) txt += ` 缺档：${q.missing.slice(0,12).join("、")}${q.missing.length>12?"…":""}。`;
+  } else {
+    txt = "本次未抓 K线数据（来源未连上或 --no-candles），表格与北向摘要照常。";
+  }
+  $("foot-quality").textContent = txt;
+  const mf = DATA.manifest || {};
+  const srcs = Object.entries(mf.sources_used || {}).map(([k, v]) => `${k}:${v}`).join(" · ");
+  const inSha = (mf.inputs && mf.inputs.live_input && mf.inputs.live_input.sha256_16) || "—";
+  const stale = q.stale_days ? ` ⚠️ 最后交易日距今 ${q.stale_days} 天，数据可能过旧（或非尋常休市）。` : "";
+  const sbNote = q.northbound_note ? ` ⚠️ ${q.northbound_note}。` : "";
+  $("foot-quality").textContent = txt + stale + sbNote;
+  $("foot-basis").textContent =
+    `数据来源：${DATA.data_source || "—"} · 复权口径：${mf.basis || "前复权"} · ` +
+    `构建指纹：git ${String(mf.git_sha || "?").slice(0, 7)} · input ${inSha}${srcs ? " · K线源 " + srcs : ""}`;
+})();
+</script>
+</body>
+</html>
