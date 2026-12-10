@@ -5,7 +5,8 @@
 - 标的：510300/510310/510330（沪深300）、510050（上证50）、510500（中证500）、
   512100/560010（中证1000）、588000（科创50）
 - 净申购金额 = 份额变化 × 当日不复权收盘价（份额取自上交所官方接口，T 日晚间才可得）
-- K线三级降级：东方财富 push2his（fqt=0）→ yfinance（auto_adjust=False）→ 腾讯 fqkline；
+- K线三级降级：腾讯 fqkline（不复权、限流宽容、~320根/请求）→ 东方财富 push2his（fqt=0）
+  → yfinance（auto_adjust=False，A股覆盖最不稳故排最后）；
   workflow 将本步骤排喺动量扫描之前（动量池~200档请求易触发东方财富限流）
 - 清洗：份额环比 0.72~1.40 之外＝份额折算/记录异常（置空）；单只单日 |净申购|>400 亿＝异常（置空）
 - **护盘信号**：沪深300 当日跌超 1% 且 8 只合计净申购 ≥ +100 亿
@@ -198,22 +199,27 @@ def _tencent_kline(code, beg_date, is_index=False):
 
 
 def fetch_klines(codes, index_code, beg_date):
-    """不复权日K三級降級：東方財富 → yfinance → 騰訊。
+    """不复权日K三級降級：騰訊 → 東方財富 → yfinance。
+
+    順序依據（2026-12 CI 實測）：東方財富 bursts 易限流（Remote end closed）；
+    yfinance 對 A 股覆蓋不穩（CI 實測 7/8 檔回 0 根、本機 429）；騰訊 A 股
+    股票/ETF/指數覆蓋齊且限流寬容——但每次請求僅 ~320 根日K，夠本步驟 250 根
+    陰陽燭窗（SMA250 覆蓋不足時模板自帶提示），不夠動量掃描的深歷史（那邊保持
+    東方財富優先＋熔斷）。騰訊 fq 參數留空＝不復權，與回測口徑一致。
     指数失败只降级（护盘信号的跌幅条件跳过，赎回侧信号仍有效）。
     指数 secid/Yahoo 后缀规则：399 开头＝深市指数（0./SZ），其余（000xxx 等）＝沪市指数（1./SS）。
     """
     def _with_fallback(digits, secid, yahoo, is_index=False):
         try:
+            return _tencent_kline(digits, beg_date, is_index=is_index)
+        except Exception as exc:  # noqa: BLE001
+            log(f"騰訊 K线失败 {digits}：{exc}，试東方財富", "WARN")
+        try:
             return _em_kline(secid, beg_date, fqt=0)
         except Exception as exc:  # noqa: BLE001
             log(f"東方財富 K线失败 {digits}：{exc}，试 yfinance", "WARN")
-        try:
-            time.sleep(1.0)
-            return _yf_kline(yahoo, beg_date)
-        except Exception as exc:  # noqa: BLE001
-            log(f"yfinance 失败 {digits}：{exc}，试腾讯", "WARN")
         time.sleep(0.5)
-        return _tencent_kline(digits, beg_date, is_index=is_index)
+        return _yf_kline(yahoo, beg_date)
 
     out = {}
     for code in codes:
@@ -306,22 +312,51 @@ def detect_share_unit(codes) -> float:
 
 
 def fetch_share_window(codes, start_date, end_date, unit_u):
-    """逐日抓份额窗口（跳过非交易日）。回传 ({date: {code: 万份}}, names)。"""
+    """逐日抓份额窗口（跳过非交易日）。回传 ({date: {code: 万份}}, names)。
+
+    快取合併（steady-state 提速）：歷史份額不可變，直接从 CI 快取讀窗口內已有日期，
+    只對缺失日期在線抓——每次 run 通常只需 1~4 個請求（舊全量抓法 ~270 請求/~20 分鐘）。
+    非交易日（接口回空）記入 empty_dates，下次 run 跳過，唔會重複打接口。
+    """
     cache_file = CACHE_DIR / "broad_shares.json"
+    cached = None
+    if cache_file.exists():
+        try:
+            cached = json.loads(cache_file.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            cached = None
     shares_by_date = {}
     names = {}
+    empty_dates = set()
+    if cached and isinstance(cached.get("shares_by_date"), dict):
+        s0, e0 = start_date.isoformat(), end_date.isoformat()
+        for d, v in cached["shares_by_date"].items():
+            if s0 <= d <= e0:
+                shares_by_date[d] = v
+        names = cached.get("names", {}) or {}
+        empty_dates = set(cached.get("empty_dates") or [])
+        if shares_by_date:
+            log(f"份額快取命中 {len(shares_by_date)} 日"
+                f"（{min(shares_by_date)} → {max(shares_by_date)}）")
     day = start_date
     fails = 0
+    fetched_live = 0
     while day <= end_date:
-        if day.weekday() < 5:  # 只试工作日（非交易日接口回空）
+        iso = day.isoformat()
+        if day.weekday() < 5 and iso not in shares_by_date and iso not in empty_dates:
             try:
                 shares = sse_etf_shares(day)
+                row = {}
                 for code in codes:
                     if code in shares:
                         # 万份 = TOT_VOL × u（u=1 原始万份；u=1e4 原始亿份）
-                        shares_by_date.setdefault(day.isoformat(), {})[code] = \
-                            shares[code]["vol"] * unit_u
+                        row[code] = shares[code]["vol"] * unit_u
                         names[code] = shares[code].get("name", "")
+                if row:
+                    shares_by_date[iso] = row
+                    fetched_live += 1
+                else:
+                    empty_dates.add(iso)   # 工作日回空＝非交易日，記低下次跳過
                 fails = 0
             except Exception as exc:  # noqa: BLE001
                 fails += 1
@@ -331,32 +366,24 @@ def fetch_share_window(codes, start_date, end_date, unit_u):
                     break
         day += dt.timedelta(days=1)
         time.sleep(0.15)
+    log(f"份額窗口完成：{len(shares_by_date)} 日（本次在線新抓 {fetched_live} 日）")
     if not shares_by_date:
-        cached = None
-        if cache_file.exists():
-            try:
-                cached = json.loads(cache_file.read_text(encoding="utf-8"))
-            except (ValueError, OSError):
-                cached = None
-        if cached and cached.get("shares_by_date"):
-            # 快取过期检查：份额 T 日晚披露，太旧的快取会令净申购失真
-            fetched_at = str(cached.get("fetched_at", ""))
-            try:
-                age_days = (dt.date.today()
-                            - dt.date.fromisoformat(fetched_at[:10])).days
-            except ValueError:
-                age_days = -1
-            if age_days > 10:
-                log(f"份额快取已过时 {age_days} 天（{fetched_at}），"
-                    "净申购/信号可能严重失真，请优先修复份额接口", "ERROR")
-            log(f"份额接口全失败，改用快取（{fetched_at or '?'}）", "WARN")
-            return cached["shares_by_date"], cached.get("names", {})
         raise RuntimeError("上交所份额接口无数据且无快取")
+    # 新鲜度检查：序列最新日期落后 end_date 超 10 日＝近期份额缺失（接口挂且快取旧）
+    latest = max(shares_by_date)
+    try:
+        gap = (end_date - dt.date.fromisoformat(latest)).days
+    except ValueError:
+        gap = -1
+    if gap > 10:
+        log(f"份額序列最新只到 {latest}（落后 {gap} 日）——近期份额缺失"
+            "（接口不可用且快取旧），净申购/信号可能失真", "ERROR")
     try:
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
         cache_file.write_text(json.dumps(
             {"fetched_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-             "shares_by_date": shares_by_date, "names": names}, ensure_ascii=False),
+             "shares_by_date": shares_by_date, "names": names,
+             "empty_dates": sorted(empty_dates)}, ensure_ascii=False),
             encoding="utf-8")
     except OSError:
         pass

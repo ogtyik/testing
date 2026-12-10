@@ -354,6 +354,57 @@ class TestBroadEtf(unittest.TestCase):
         sigs2 = be.detect_signals(flows2, [], {})
         self.assertEqual([s["type"] for s in sigs2], ["redeem"])
 
+    def test_fetch_share_window_cache_merge(self):
+        # 快取合併：歷史日期用快取、只新抓缺失日期、非交易日跳過
+        be = self.be
+        import tempfile
+        from datetime import date as _date
+        from pathlib import Path as _P
+        orig_cache = be.CACHE_DIR
+        orig_sse = be.sse_etf_shares
+        orig_sleep = be.time.sleep
+        be.time.sleep = lambda s: None
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                be.CACHE_DIR = _P(td)
+                # 窗口內嘅工作日（函數自己跳週末）
+                days = []
+                d0 = _date(2026, 12, 1)
+                for i in range(10):
+                    d = d0 + dt.timedelta(days=i)
+                    if d.weekday() < 5:
+                        days.append(d)
+                wd0, wd1, wd2, wd3 = days[:4]
+                cache = {"fetched_at": "2026-12-09T00:00:00+00:00",
+                         "shares_by_date": {wd0.isoformat(): {"510300": 100.0},
+                                              wd1.isoformat(): {"510300": 101.0}},
+                         "names": {"510300": "沪深300ETF"},
+                         "empty_dates": [wd3.isoformat()]}
+                (_P(td) / "broad_shares.json").write_text(
+                    __import__("json").dumps(cache), encoding="utf-8")
+                calls = []
+                def fake_sse(day):
+                    calls.append(day)
+                    if day == wd2:
+                        return {"510300": {"vol": 200.0, "name": "沪深300ETF"}}
+                    raise RuntimeError("boom")
+                be.sse_etf_shares = fake_sse
+                shares, names = be.fetch_share_window(["510300"], d0, d0 + dt.timedelta(days=9), 1.0)
+                # 快取両日＋在線新抓 wd2；wd3 在 empty_dates 跳過；其餘工作日失敗不炸
+                self.assertEqual(sorted(shares.keys()),
+                                 sorted([wd0.isoformat(), wd1.isoformat(), wd2.isoformat()]))
+                self.assertEqual(shares[wd2.isoformat()]["510300"], 200.0)
+                self.assertNotIn(wd3, calls)
+                self.assertIn(wd2, calls)
+                # 快取回寫合併結果
+                saved = __import__("json").loads((_P(td) / "broad_shares.json").read_text(encoding="utf-8"))
+                self.assertIn(wd2.isoformat(), saved["shares_by_date"])
+                self.assertIn(wd3.isoformat(), saved["empty_dates"])
+        finally:
+            be.CACHE_DIR = orig_cache
+            be.sse_etf_shares = orig_sse
+            be.time.sleep = orig_sleep
+
     def test_tencent_prefix_rules(self):
         be = self.be
         # 股票/ETF 规则
