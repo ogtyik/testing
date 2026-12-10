@@ -1375,35 +1375,83 @@ def collect_hkex_options(days: int = 3, underlyings: str = "HSI,PHS,MHI,TCH,ALB"
         return {"status": "error", "note": f"{type(e).__name__}: {e}"}
 
 
+# v5.14（用戶 CCASS 測試包 README 2026-12-10）：www3.hkexnews.hk 前面掛 **Akamai Bot Manager**
+# （bm_s/bm_so cookie 係傳感器）。requests 嘅 JA3 指紋喺 Akamai 公開黑名單 → datacenter IP
+# （GitHub runner＝Azure）全滅、本機得。修法：curl_cffi 模擬 Chrome TLS 握手＋完整瀏覽器頭。
+_CCASS_BASE = "https://www3.hkexnews.hk/sdw/search/searchsdw.aspx"
+_CCASS_ALT = "https://www1.hkexnews.hk/sdw/search/searchsdw.aspx"
+_CCASS_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+             "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+_CCASS_HEADERS = {
+    "User-Agent": _CCASS_UA,
+    "Accept": ("text/html,application/xhtml+xml,application/xml;q=0.9,"
+               "image/avif,image/webp,image/apng,*/*;q=0.8"),
+    "Accept-Language": "zh-HK,zh;q=0.9,en-US;q=0.8,en;q=0.7",
+    "Cache-Control": "max-age=0",
+    "Upgrade-Insecure-Requests": "1",
+    "Sec-Fetch-Dest": "document",
+    "Sec-Fetch-Mode": "navigate",
+    "Sec-Fetch-Site": "same-origin",
+    "Sec-Fetch-User": "?1",
+    "sec-ch-ua": '"Chromium";v="131", "Not_A Brand";v="24"',
+    "sec-ch-ua-mobile": "?0",
+    "sec-ch-ua-platform": '"Windows"',
+}
+
+
+def _ccass_session():
+    """優先 curl_cffi（Chrome TLS impersonation）；冇就退 requests（本機用得、runner 會俾 Akamai 拦）。"""
+    try:
+        from curl_cffi import requests as _crq
+        return _crq.Session(impersonate="chrome131"), True
+    except ImportError:
+        s = requests.Session()
+        s.headers.update({"User-Agent": _CCASS_UA})
+        return s, False
+
+
 def collect_ccass(date_str: str, prev: Optional[dict] = None) -> dict:
     """模块8：CCASS 核心权重持仓（精简版）。
 
     标准 ASP.NET 表单流程（已实测修复）：
     - 搜索按钮是 LinkButton（__doPostBack），提交必须带 __EVENTTARGET=btnSearch；
-    - 日期格式必须为 YYYY/MM/DD（txtShareholdingDate / originalShareholdingDate），
-      today 为紧凑 YYYYMMDD；
-    - 每次 POST 后 __VIEWSTATE 会更新，下一次查询必须复用新的令牌；
-    - 成功标志：返回表格含 class 'table-sort' / 'table-mobile-list'。
-    失败则优雅降级，由渲染层标注暂缺。
+    - 日期格式必须为 YYYY/MM/DD（txtShareholdingDate），today 由表單頁抓（server 當日 YYYYMMDD）；
+    - 每次 POST 後 __VIEWSTATE 會更新，下一次查詢必須複用新的令牌；
+    - v5.14：Akamai Bot Manager → curl_cffi Chrome impersonation＋完整瀏覽器頭＋btnSearch=Search
+      ＋www1 備域＋席位佔比自算（站嘅 % 欄係「佔已發行股本」，小席位印 0.00 不可用）。
+    失敗則優雅降级（v5.10 stale fallback），由渲染層標注暂缺。
     """
     try:
         import bs4
-        s = requests.Session()
-        s.headers.update(UA)
+        s, has_imp = _ccass_session()
         page = None
-        for _try in range(3):          # v4.8.3：線上實測偶爾整批「搜索未返回結果」→ 首頁重試三次
-            try:
-                page = s.get("https://www3.hkexnews.hk/sdw/search/searchsdw.aspx", timeout=30)
-                if page.status_code == 200 and "__VIEWSTATE" in page.text:
-                    break
-            except Exception as e:  # noqa: BLE001
-                log.warning("CCASS 首頁第 %d 次失敗：%s", _try + 1, type(e).__name__)
-            time.sleep(3 * (_try + 1))
+        base_url = _CCASS_BASE
+        for _url in (_CCASS_BASE, _CCASS_ALT):
+            for _try in range(2):
+                try:
+                    page = s.get(_url, headers=_CCASS_HEADERS, timeout=45)
+                    if page.status_code == 200 and "__VIEWSTATE" in page.text:
+                        base_url = _url
+                        break
+                except Exception as e:  # noqa: BLE001
+                    log.warning("CCASS 首頁 %s 第 %d 次失敗：%s", _url, _try + 1, type(e).__name__)
+                time.sleep(3 * (_try + 1))
+            if page is not None and page.status_code == 200 and "__VIEWSTATE" in page.text:
+                break
         pt = page.text if page is not None else ""
         vs = re.search(r'name="__VIEWSTATE" id="__VIEWSTATE" value="([^"]*)"', pt)
         vg = re.search(r'name="__VIEWSTATEGENERATOR" id="__VIEWSTATEGENERATOR" value="([^"]*)"', pt)
         if not (vs and vg):
-            return {"status": "missing", "note": "無法獲取 CCASS 表單令牌（已重試 3 次）"}
+            return {"status": "missing",
+                    "note": "無法獲取 CCASS 表單令牌（主＋備域都重試過）——疑似 Akamai 攔呢個出口 IP"}
+        _today_m = re.search(r'name="today"[^>]*value="([^"]*)"', pt)
+        server_today = _today_m.group(1) if _today_m else ""
+        try:
+            _bm = [c for c in (s.cookies or {}) if c in ("bm_s", "bm_so", "_abck", "ak_bmsc")]
+        except Exception:  # noqa: BLE001
+            _bm = []
+        log.info("CCASS 會話建立：impersonate=%s，Akamai cookie=%s，today=%s，base=%s",
+                 has_imp, _bm or "無（疑似 bot 判定）", server_today or "-", base_url)
 
         y, m, d = date_str.split("-")
         date_slash = f"{y}/{m}/{d}"
@@ -1413,24 +1461,37 @@ def collect_ccass(date_str: str, prev: Optional[dict] = None) -> dict:
         ok_count = 0
         viewstate = vs.group(1)
         viewgen = vg.group(1)
-        deadline = time.time() + 120  # 8 隻股 × 40s 最壞 5 分+；被攔截時總超時 120s 提前結束
+        deadline = time.time() + 240  # v5.13：120→240s，俾 6 隻股各跑滿 2 次嘗試（诊断攔截 vs 慢）
         for code in config.CCASS_WATCH:
             if time.time() > deadline:
                 log.warning("CCASS deadline hit after %d stocks, return partial", ok_count)
                 break
+            # v5.14：改用用戶測試包實測有效嘅 payload（btnSearch=Search 必需；today 用表單頁
+            # server 當日；唔再送 originalShareholdingDate/txtSelPartID 呢啲未驗證欄位）
             data = {
-                "__VIEWSTATE": viewstate, "__VIEWSTATEGENERATOR": viewgen,
-                "__EVENTTARGET": "btnSearch", "__EVENTARGUMENT": "",
-                "today": date_compact, "sortBy": "shareholding", "sortDirection": "desc",
-                "originalShareholdingDate": date_slash, "alertMsg": "",
-                "txtShareholdingDate": date_slash, "txtStockCode": code, "txtStockName": "",
-                "txtParticipantID": "", "txtParticipantName": "", "txtSelPartID": "",
+                "__EVENTTARGET": "btnSearch",
+                "__EVENTARGUMENT": "",
+                "__VIEWSTATE": viewstate,
+                "__VIEWSTATEGENERATOR": viewgen,
+                "today": server_today or date_compact,
+                "sortBy": "shareholding",
+                "sortDirection": "desc",
+                "txtShareholdingDate": date_slash,
+                "txtStockCode": code,
+                "txtStockName": "",
+                "txtParticipantID": "",
+                "txtParticipantName": "",
+                "btnSearch": "Search",
             }
+            _ph = {**_CCASS_HEADERS,
+                   "Content-Type": "application/x-www-form-urlencoded",
+                   "Origin": base_url.rsplit("/sdw", 1)[0],
+                   "Referer": base_url}
             tbl = None
             for _try in range(2):      # v4.8.3：單隻搜索偶爾俾人攔 → 每隻重試一次（受 deadline 管）
                 r = None
                 try:
-                    r = s.post("https://www3.hkexnews.hk/sdw/search/searchsdw.aspx", data=data, timeout=40)
+                    r = s.post(base_url, data=data, headers=_ph, timeout=45)
                 except Exception as e:  # noqa: BLE001
                     log.warning("CCASS %s 第 %d 次搜索失敗：%s", code, _try + 1, type(e).__name__)
                 if r is not None:
@@ -1449,6 +1510,12 @@ def collect_ccass(date_str: str, prev: Optional[dict] = None) -> dict:
                 if time.time() < deadline:
                     time.sleep(4)
             if not tbl:
+                # v5.13：呢個分支之前完全靜默（log 見唔到原因）→ 加 HTTP 狀態＋body 長度，
+                #  distinguishes「攔截 shell 頁」vs「結構改咗」vs「真係冇結果」
+                log.warning("CCASS %s：no result table（HTTP %s，body %d chars）"
+                            "——源疑似攔截 datacenter IP 或頁結構改咗",
+                            code, getattr(r, "status_code", "-"),
+                            len(getattr(r, "text", "") or ""))
                 results[code] = {"error": "no result table"}
                 continue
             rows = []
@@ -1463,8 +1530,25 @@ def collect_ccass(date_str: str, prev: Optional[dict] = None) -> dict:
                     rows.append({"participant": name, "id": pid,
                                  "shares": shares, "pct": pct})
             if not rows:
+                log.warning("CCASS %s：table 搵到但 0 行（HTTP %s）", code,
+                            getattr(r, "status_code", "-"))
                 results[code] = {"error": "empty table"}
                 continue
+            # v5.14：站嘅 % 欄係「佔已發行股本」，細席位一律印 0.00（0.0127% 都印 0.00）→ 不可用。
+            # 保留原值做 pct_issued，另自算 pct＝該席位佔 CCASS 內總持股（異常閾值用呢個先有意義）。
+            _tot = 0
+            for _r in rows:
+                try:
+                    _tot += int(_r.get("shares") or 0)
+                except ValueError:
+                    pass
+            for _r in rows:
+                _r["pct_issued"] = _r.get("pct")
+                try:
+                    _sh = int(_r.get("shares") or 0)
+                    _r["pct"] = f"{_sh / _tot * 100:.4f}" if _tot else "0"
+                except ValueError:
+                    pass
             results[code] = {"top": rows[:10], "total_rows": len(rows)}
             ok_count += 1
         if ok_count == 0:

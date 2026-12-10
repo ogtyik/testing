@@ -19,3 +19,4 @@ python-dotenv>=1.0,<2
 #   python -m pip install "git+https://github.com/clong365/easy_tdx.git@4820b4a04968"
 # 另一推薦 `stock-sdk` **唔建議**：佢 summary 係 A股 SDK、homepage 係 `github.com/your-repo/...` 佔位地址、
 # 無 license 欄、且 requires-python>=3.12（本項目 Runner 用 3.11 → 裝咗會直接 break 環境）。
+curl_cffi>=0.7  # v5.14：CCASS SDW 係 Akamai Bot Manager，要 Chrome TLS impersonation（runner 先攞到數）
