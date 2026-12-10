@@ -259,8 +259,11 @@ def sse_etf_shares(stat_date: dt.date) -> dict:
 
 def detect_share_unit(codes) -> float:
     """用 2026-01-21 510300 锚点自检 TOT_VOL 单位。
-    回传乘数 u：份额(万份) = TOT_VOL × u / 1e4，即 u=1 → 原始就是万份；u=1e4 → 原始是亿份。
-    自检失败回 1（万份假设）并告警。
+    回传乘数 u：份额(万份) = TOT_VOL × u。
+    u=1 → 原始就是万份；u=1e4 → 原始是亿份（1亿份＝1e4万份）。
+    接口网络失败（无法自检）→ 回 1（万份假设）＋WARN，靠下游 sanity check 兜底；
+    接口有回包但锚点不匹配任何候选单位 → raise RuntimeError（单位无法核实，
+    宁可不算，避免重现 1 万倍 bug）。
     """
     anchor = dt.date.fromisoformat(UNIT_ANCHOR_DATE)
     try:
@@ -270,8 +273,10 @@ def detect_share_unit(codes) -> float:
         return 1.0
     raw = shares.get(UNIT_ANCHOR_CODE, {}).get("vol")
     if raw is None:
-        log("单位自检：锚点日无 510300 数据（按万份假设）", "WARN")
-        return 1.0
+        # 接口有回包但锚点日无 510300 → 数据异常，单位无法核实：宁缺毋滥
+        raise RuntimeError(
+            f"份額單位自檢失敗：錨點日 {UNIT_ANCHOR_DATE} 無 510300 數據，"
+            "無法核實 TOT_VOL 單位（本次跳過淨申購計算）")
     ratio = raw / UNIT_ANCHOR_WANFEN
     if 0.99 <= ratio <= 1.01:
         log(f"单位自检通过：TOT_VOL 原始单位＝万份（锚点 {raw:,.2f}）")
@@ -279,8 +284,12 @@ def detect_share_unit(codes) -> float:
     if 0.99 <= raw / (UNIT_ANCHOR_WANFEN / 1e4) <= 1.01:
         log(f"单位自检通过：TOT_VOL 原始单位＝亿份（锚点 {raw:,.2f}）")
         return 1e4
-    log(f"单位自检无法判定（锚点原始值 {raw:,.2f}，万份假设），按万份继续", "WARN")
-    return 1.0
+    # 两个候选单位都唔匹配（接口单位变更/锚点数据错）：单位无法核实，
+    # 继续算会重现 1 万倍 bug（信号永不触发或假信号）——宁可安全降级
+    raise RuntimeError(
+        f"份額單位自檢失敗：錨點原始值 {raw:,.2f} 既不匹配万份（{UNIT_ANCHOR_WANFEN:,.2f}）"
+        f"也不匹配亿份（{UNIT_ANCHOR_WANFEN / 1e4:,.2f}），"
+        "可能接口单位变更，本次跳过净申购计算（请人工核查）")
 
 
 def fetch_share_window(codes, start_date, end_date, unit_u):
@@ -296,8 +305,9 @@ def fetch_share_window(codes, start_date, end_date, unit_u):
                 shares = sse_etf_shares(day)
                 for code in codes:
                     if code in shares:
+                        # 万份 = TOT_VOL × u（u=1 原始万份；u=1e4 原始亿份）
                         shares_by_date.setdefault(day.isoformat(), {})[code] = \
-                            shares[code]["vol"] * unit_u / 1e4  # → 万份
+                            shares[code]["vol"] * unit_u
                         names[code] = shares[code].get("name", "")
                 fails = 0
             except Exception as exc:  # noqa: BLE001
@@ -316,7 +326,17 @@ def fetch_share_window(codes, start_date, end_date, unit_u):
             except (ValueError, OSError):
                 cached = None
         if cached and cached.get("shares_by_date"):
-            log(f"份额接口全失败，改用快取（{cached.get('fetched_at', '?')}）", "WARN")
+            # 快取过期检查：份额 T 日晚披露，太旧的快取会令净申购失真
+            fetched_at = str(cached.get("fetched_at", ""))
+            try:
+                age_days = (dt.date.today()
+                            - dt.date.fromisoformat(fetched_at[:10])).days
+            except ValueError:
+                age_days = -1
+            if age_days > 10:
+                log(f"份额快取已过时 {age_days} 天（{fetched_at}），"
+                    "净申购/信号可能严重失真，请优先修复份额接口", "ERROR")
+            log(f"份额接口全失败，改用快取（{fetched_at or '?'}）", "WARN")
             return cached["shares_by_date"], cached.get("names", {})
         raise RuntimeError("上交所份额接口无数据且无快取")
     try:
@@ -436,6 +456,11 @@ def main():
     cfg = load_config()
     codes = [str(c) for c in (cfg.get("codes") or DEFAULT_CODES)]
     index_code = str(cfg.get("index") or DEFAULT_INDEX)
+    # 閾值統一從 config 讀（同一組值餵 detect_signals 同 payload，避免 reporting 同計算唔一致）
+    th_sub = float(cfg.get("sub_amt", THRESH_SUB))
+    th_drop = float(cfg.get("drop_pct", THRESH_DROP))
+    th_redeem = float(cfg.get("redeem_amt", THRESH_REDEEM))
+    valid_days = int(cfg.get("valid_days") or SUPPORT_VALID_DAYS)
     today = dt.date.today()
     beg_kline = today - dt.timedelta(days=430)     # ≈300 根日K
     start_shares = today - dt.timedelta(days=args.flow_days)
@@ -450,6 +475,11 @@ def main():
     flows, per_code_amt = compute_flows(shares_by_date, klines, codes)
     if not flows:
         raise SystemExit("份额/价格无法合成净申购序列（窗口内无有效重叠数据）")
+    # 单位 sanity check：单日合计净申购历史多见十亿级；全窗口峰值 <1 亿＝单位口径疑似有误
+    peak = max((abs(f["total"]) for f in flows), default=0.0)
+    if peak < 1.0:
+        log(f"Sanity check：单日合计净申购峰值仅 {peak:.2f} 亿（历史多见十亿级），"
+            "份额单位口径疑似有误，请检查上方单位自检日志", "WARN")
     signals = detect_signals(flows, index_rows, cfg)
 
     # 最新信号状态（含有效期）
@@ -463,10 +493,10 @@ def main():
         active.update({"last_date": last_signal["date"],
                        "last_amt": last_signal["amt_yi"],
                        "last_type": last_signal["type"]})
-        if last_signal["type"] == "support" and days_since <= SUPPORT_VALID_DAYS:
+        if last_signal["type"] == "support" and days_since <= valid_days:
             active["support"] = True
-            active["support_days"] = SUPPORT_VALID_DAYS - days_since
-        if last_signal["type"] == "redeem" and days_since <= SUPPORT_VALID_DAYS:
+            active["support_days"] = valid_days - days_since
+        if last_signal["type"] == "redeem" and days_since <= valid_days:
             active["redeem"] = True
 
     # ETF 蜡烛图数据（不复权；信号日标记：护盘/赎回分开，模板分别着色）
@@ -509,8 +539,8 @@ def main():
         "as_of": flows[-1]["date"],
         "codes": codes,
         "index_code": index_code,
-        "thresholds": {"sub_amt": THRESH_SUB, "drop_pct": THRESH_DROP,
-                       "redeem_amt": THRESH_REDEEM, "valid_days": SUPPORT_VALID_DAYS},
+        "thresholds": {"sub_amt": th_sub, "drop_pct": th_drop,
+                       "redeem_amt": th_redeem, "valid_days": valid_days},
         "active": active,
         "signals": signals,
         "flows": flow_payload,

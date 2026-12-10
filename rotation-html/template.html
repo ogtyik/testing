@@ -308,58 +308,19 @@ footer .warn{color:var(--txt-2)}
   </div>
 </section>
 
-<!-- ===== 国家队持仓（汇金/证金/社保＋加减仓） ===== -->
-<section id="sec-national">
-  <div class="sec-head"><h2>国家队持仓</h2><span class="note" id="nt-note">汇金/证金/社保/养老 · 季报口径</span></div>
-  <div class="grid-2">
-    <div class="panel">
-      <h3>关键蓝筹持股<span class="cnt">按占流通比排序</span></h3>
-      <div class="tbl-scroll">
-        <table>
-          <colgroup><col style="width:26%"><col style="width:16%"><col style="width:16%"><col style="width:16%"><col style="width:26%"></colgroup>
-          <thead><tr><th>代码/名称</th><th>类别</th><th>持股</th><th>占流通比</th><th>较上期</th></tr></thead>
-          <tbody id="tbl-national"></tbody>
-        </table>
-      </div>
-    </div>
-    <div class="panel">
-      <h3>国家队加减仓雷达</h3>
-      <div id="nt-addcut" style="font-size:13.5px;line-height:2">—</div>
-      <h3 style="margin-top:18px">宽基 ETF 规模观察</h3>
-      <div class="hint" style="margin-bottom:6px">汇金增持池 · 交易所口径（全市场资金，非仅国家队）</div>
-      <div id="nt-etf-scale">—</div>
-    </div>
-  </div>
-</section>
-
-<!-- ===== 个股 K 线（北向持股／动量排名共用） ===== -->
 <!-- ===== 宽基ETF护盘雷达（净申购信号） ===== -->
 <section id="sec-broad" style="display:none">
   <div class="sec-head"><h2>宽基ETF护盘雷达</h2><span class="note" id="broad-note">8只沪市宽基ETF净申购 · 上交所份额×不复权收盘价 · T日晚间披露</span></div>
   <div class="panel">
     <div id="broad-banner" style="font-size:14px;line-height:2.1">—</div>
   </div>
-  <div class="grid-2" style="margin-top:16px">
-    <div class="panel">
-      <h3>ETF 阴阳烛<span class="cnt" id="broad-cnt"></span></h3>
-      <div class="tabs" id="broad-tabs" role="tablist" style="margin-bottom:10px"></div>
-      <div class="hint" id="broad-chart-note"></div>
-      <div class="chart tall" id="chart-broad"></div>
-      <div class="hint" style="margin-top:6px">量柱配色：紫＝护盘信号日（沪深300跌超1%＋合计净申购≥100亿）· 浅蓝＝大额赎回警示日（≤-100亿）· 橙＝平常净申购为正 · 灰＝平常净申购为负 · 不复权 · 蓝线=SMA250</div>
-    </div>
-    <div class="panel">
-      <h3>近60日合计净申购（亿）</h3>
-      <div class="chart" id="chart-broad-flow" style="height:300px"></div>
-      <h3 style="margin-top:16px">信号记录（近95个交易日）</h3>
-      <div class="tbl-scroll">
-        <table>
-          <colgroup><col style="width:22%"><col style="width:20%"><col style="width:22%"><col style="width:36%"></colgroup>
-          <thead><tr><th>日期</th><th>类型</th><th>净申购(亿)</th><th>沪深300当日</th></tr></thead>
-          <tbody id="tbl-broad-sig"></tbody>
-        </table>
-      </div>
-      <div class="hint" id="broad-stats" style="margin-top:8px;line-height:1.8"></div>
-    </div>
+  <div class="panel" style="margin-top:16px">
+    <h3>ETF 阴阳烛<span class="cnt" id="broad-cnt"></span></h3>
+    <div class="tabs" id="broad-tabs" role="tablist" style="margin-bottom:10px"></div>
+    <div class="hint" id="broad-chart-note"></div>
+    <div class="chart" id="chart-broad" style="height:620px"></div>
+    <div class="hint" style="margin-top:6px">量柱配色：紫＝护盘信号日（沪深300跌超1%＋合计净申购≥100亿）· 浅蓝＝大额赎回警示日（≤-100亿）· 橙＝平常净申购为正 · 灰＝平常净申购为负 · 青线＝成交量20日均线 · 不复权 · 蓝线=SMA250</div>
+    <div class="hint" id="broad-stats" style="margin-top:6px;line-height:1.8"></div>
   </div>
 </section>
 
@@ -805,7 +766,7 @@ document.querySelectorAll('.range-toggle[data-target="stock"] button').forEach(b
   const tabs = [
     {key:"cat_strong",label:"超强势",desc:"总Rank ≥ 85"},
     {key:"cat_near_sma",label:"贴近250日线",desc:"SMA250 上方、距离≤20%、斜率为正，按贴近程度排序"},
-    {key:"top_full",label:"完整排名",desc:"总Rank 前 60"},
+    {key:"top_full",label:"完整排名",desc:"全部有效股票（按总Rank 降冪）"},
   ];
   let momActiveKey = "cat_strong";
   const tabBar = $("mom-tabs");
@@ -956,38 +917,6 @@ if (DATA.weekly_mode && !DATA.both_mode){
   applyView("weekly");
 }
 
-/* ============ 国家队持仓＋加减仓 ============ */
-(function(){
-  const nt = DATA.national_team || {};
-  const stocks = nt.stocks || [];
-  if (!stocks.length && !(nt.etf_scale && (nt.etf_scale.rows || []).length)) {
-    $("sec-national").style.display = "none";
-    return;
-  }
-  if (nt.as_of) $("nt-note").textContent = `汇金/证金/社保/养老 · 报告期 ${nt.as_of} · ${nt.note || "季报口径"}`;
-  $("tbl-national").innerHTML = stocks.map(r => `
-    <tr>
-      <td class="name">${esc(r.code)}<small>${esc(r.name)}</small></td>
-      <td>${(r.holders || []).map(h => esc(h.category)).filter((v, i, a) => a.indexOf(v) === i).join("/")}</td>
-      <td>${r.hold_yi != null ? Number(r.hold_yi).toFixed(1) : "—"}亿股</td>
-      <td>${r.ratio_pct != null ? Number(r.ratio_pct).toFixed(2) + "%" : "—"}</td>
-      <td class="${r.change_shares > 0 ? "num-up" : (r.change_shares < 0 ? "num-down" : "")}">${esc(r.change_text || "—")}</td>
-    </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--txt-3)">无数据</td></tr>`;
-  const adds = stocks.filter(s => s.change_shares > 0).sort((a, b) => b.change_shares - a.change_shares);
-  const cuts = stocks.filter(s => s.change_shares < 0).sort((a, b) => a.change_shares - b.change_shares);
-  const chip = (s, sign) => `<span class="chip ${sign > 0 ? "s-in" : "s-weak"}" style="margin:2px">${esc(s.name)} ${sign > 0 ? "+" : ""}${(s.change_shares / 1e8).toFixed(2)}亿股</span>`;
-  $("nt-addcut").innerHTML =
-    `<div style="margin-bottom:8px"><b style="color:var(--up)">加仓（${adds.length}）</b><br>${adds.length ? adds.map(s => chip(s, 1)).join("") : '<span style="color:var(--txt-3)">无</span>'}</div>` +
-    `<div><b style="color:var(--down)">减仓（${cuts.length}）</b><br>${cuts.length ? cuts.map(s => chip(s, -1)).join("") : '<span style="color:var(--txt-3)">无</span>'}</div>`;
-  const es = nt.etf_scale;
-  if (es && (es.rows || []).length) {
-    $("nt-etf-scale").innerHTML = `<div class="hint" style="margin-bottom:6px">${esc(es.note || "")}</div>` +
-      es.rows.map(r => `<div style="padding:3px 0">${esc(r.market)}·${esc(r.code)} ${esc(r.name)}：规模 ${esc(r.scale)}</div>`).join("");
-  } else {
-    $("nt-etf-scale").innerHTML = `<span style="color:var(--txt-3)">宽基 ETF 规模接口本次未返回</span>`;
-  }
-})();
-
 /* ============ 宽基ETF护盘雷达 ============ */
 (function(){
   const B = DATA.broad;
@@ -1023,7 +952,8 @@ if (DATA.weekly_mode && !DATA.both_mode){
     const last = cd.ohlc[cd.ohlc.length - 1];
     $("broad-chart-note").textContent =
       `${e.name} ${e.code} · 收 ${last[1]} · 最近 ${cd.dates.length} 根日K（不复权）` +
-      (sigCount ? ` · 窗口内信号日 ${sigCount} 个` : "");
+      (sigCount ? ` · 窗口内信号日 ${sigCount} 个` : "") +
+      ((cd.vols || []).length < 20 ? " · 量MA20：数据不足 20 根，暂不适用" : "");
     const sma = cd.SMA250 || [];
     const valid = sma.filter(v => v != null).length;
     const series = [
@@ -1047,15 +977,21 @@ if (DATA.weekly_mode && !DATA.both_mode){
       yAxis:[{scale:true,...axisStyle},
              {gridIndex:1,...axisStyle,axisLabel:{show:false},splitLine:{show:false}}],
       axisPointer:{link:[{xAxisIndex:"all"}]},
-      series: series.concat([{name:"成交量",type:"bar",xAxisIndex:1,yAxisIndex:1,
-        data:(cd.vols||[]).map((v,i)=>{
-          const dFull = cd.dates[i];   /* 格式 MM-DD；信号日集合也是 MM-DD */
-          let col;
-          if (supSet.has(dFull)) col = PURPLE;          /* 护盘信号日 */
-          else if (redSet.has(dFull)) col = LIGHTBLUE; /* 大额赎回警示日 */
-          else col = cd.ohlc[i][1] >= cd.ohlc[i][0] ? ORANGE_N : GRAY_N;  /* 平常：正橙负灰 */
-          return {value:v, itemStyle:{color:col, opacity:.65}};
-        })}])
+      series: series.concat(
+        [{name:"成交量",type:"bar",xAxisIndex:1,yAxisIndex:1,
+          data:(cd.vols||[]).map((v,i)=>{
+            const dFull = cd.dates[i];   /* 格式 MM-DD；信号日集合也是 MM-DD */
+            let col;
+            if (supSet.has(dFull)) col = PURPLE;          /* 护盘信号日 */
+            else if (redSet.has(dFull)) col = LIGHTBLUE; /* 大额赎回警示日 */
+            else col = cd.ohlc[i][1] >= cd.ohlc[i][0] ? ORANGE_N : GRAY_N;  /* 平常：正橙负灰 */
+            return {value:v, itemStyle:{color:col, opacity:.65}};
+          })}],
+        [{name:"量MA20",type:"line",xAxisIndex:1,yAxisIndex:1,symbol:"none",z:3,connectNulls:true,
+          data:(cd.vols||[]).map((_,i)=> i < 19 ? null
+            : Math.round(cd.vols.slice(i-19, i+1).reduce((a,b)=>a+b,0) / 20)),
+          lineStyle:{width:1.2,color:"#39C5CF"},itemStyle:{color:"#39C5CF"}}]
+      )
     }, true);
   }
   tabBar.innerHTML = "";
@@ -1073,36 +1009,9 @@ if (DATA.weekly_mode && !DATA.both_mode){
     tabBar.appendChild(b);
   });
   renderBroad();
-  // ── 近60日净申购长条（护盘紫/赎回浅蓝/平常正橙负灰）──
-  const flows = B.flows || [];
-  if (flows.length) {
-    const fc = mkChart("chart-broad-flow");
-    if (fc) fc.setOption({
-      grid:{left:8,right:12,top:24,bottom:6,containLabel:true},
-      tooltip:{...tipStyle,confine:true,trigger:"axis",
-        formatter:p=>{const r=flows[p[0].dataIndex];
-          return `${r.date}<br/>合计净申购：<b>${r.amt > 0 ? "+" : ""}${Number(r.amt).toFixed(1)}</b> 亿`
-            + (r.support ? "<br/><span style='color:#A371F7'>护盘信号日</span>" : "")
-            + (r.redeem ? "<br/><span style='color:#79C0FF'>大额赎回警示日</span>" : "");}},
-      xAxis:{type:"category",data:flows.map(r=>r.date.slice(5)),...axisStyle,splitLine:{show:false},
-        axisLabel:{...axisStyle.axisLabel,interval:Math.ceil(flows.length/8)}},
-      yAxis:{type:"value",...axisStyle},
-      series:[{type:"bar",barWidth:"62%",
-        data:flows.map(r=>({value:r.amt,
-          itemStyle:{color: r.support ? PURPLE : (r.redeem ? LIGHTBLUE : (r.amt >= 0 ? ORANGE_N : GRAY_N)),
-                     borderRadius: r.amt >= 0 ? [2,2,0,0] : [0,0,2,2]}}))}]
-    });
-  }
-  // ── 信号表 ──
-  const sigs = (B.signals || []).slice().reverse();
-  $("tbl-broad-sig").innerHTML = sigs.map(s => `
-    <tr>
-      <td class="name">${esc(s.date)}</td>
-      <td><span class="chip" style="background:${s.type === "support" ? PURPLE : LIGHTBLUE};color:${s.type === "support" ? "#fff" : "#111"}">${s.type === "support" ? "护盘" : "赎回警示"}</span></td>
-      <td class="${s.amt_yi > 0 ? "num-up" : "num-down"}">${s.amt_yi > 0 ? "+" : ""}${s.amt_yi}</td>
-      <td>${s.index_chg_pct != null ? (s.index_chg_pct > 0 ? "+" : "") + s.index_chg_pct + "%" : "—"}</td>
-    </tr>`).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--txt-3)">窗口内无信号</td></tr>`;
-  $("broad-stats").innerHTML = esc(B.stats_note || "") + "<br>" + `<span style="color:var(--txt-3)">${esc(B.caveat_note || "")}</span>`;
+  // ── 回测结论（小字，图表已简化为单张阴阳烛大图）──
+  $("broad-stats").innerHTML =
+    `<span style="color:var(--txt-3)">${esc(B.stats_note || "")} ${esc(B.caveat_note || "")}</span>`;
 })();
 
 /* ============ 页脚 ============ */

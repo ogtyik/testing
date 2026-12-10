@@ -76,7 +76,9 @@ jobs:
       - name: Cache K-line data
         uses: actions/cache@v4
         with:
-          path: rotation-html/_cache/
+          path: |
+            rotation-html/_cache/
+            data/_cache/
           key: cn-kline-${{ github.run_id }}
           restore-keys: |
             cn-kline-
@@ -84,7 +86,7 @@ jobs:
       - name: Generate live market json（东方财富数据源）
         run: |
           mkdir -p output data
-          python3 scripts/build_market_data.py \
+          python3 scripts/build_market_data.py --no-national \
             --output data/live_input.json
 
       # 宽基步骤放喺动量扫描之前：动量池~200档请求易触发东方财富限流，

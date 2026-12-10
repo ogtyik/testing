@@ -610,7 +610,6 @@ def main():
     northbound_rows = inp.get("northbound_flow") or []
     nb_rows_raw = inp.get("northbound_flow_rows") or []
     leaders = inp.get("north_stock_leaders") or {}
-    national = inp.get("national_team") or {}
     streaks_in = inp.get("streaks") or []
 
     # 板块定義：live_input 带了 sector_defs 就用那份（config 单一来源），没就内嵌备用
@@ -808,10 +807,6 @@ def main():
             stats.append({"k": f"北向 {row['区间']}", "v": row.get("金额", "N/A"),
                           "c": "up" if "放量" in str(row.get("方向", ""))
                           else ("down" if "缩量" in str(row.get("方向", "")) else "")})
-    if national.get("stocks"):
-        adds = sum(1 for s in national["stocks"] if s.get("change_shares", 0) > 0)
-        cuts = sum(1 for s in national["stocks"] if s.get("change_shares", 0) < 0)
-        stats.append({"k": "国家队加/减仓", "v": f"{adds}加 / {cuts}减", "c": ""})
     if streaks:
         stats.append({"k": "最长连跑赢", "v": f"{streaks[0]['name']} {streaks[0]['days']}日", "c": "up"})
 
@@ -850,7 +845,6 @@ def main():
                        "daily": [{"date": r.get("日期", ""), "amt": r.get("成交额")}
                                  for r in nb_rows_raw][-20:]},
         "stock_leaders": leaders,
-        "national_team": national,
         "broad": broad,
         "streaks": streaks,
         "candles": candles,
@@ -881,11 +875,6 @@ def main():
         cum20 = next((r for r in northbound_rows if r.get("区间") == "20日成交额"), None)
         if cum20:
             lines += ["", f"【北向趋势】20日成交额 {cum20.get('金额')}（{cum20.get('方向')}）"]
-        if national.get("stocks"):
-            top3 = national["stocks"][:3]
-            lines += ["", "【国家队持仓前列】" + "、".join(
-                f"{s.get('name')}（占流通 {s.get('ratio_pct')}%，{s.get('change_text')}）"
-                for s in top3)]
         if momentum:
             top3 = (momentum.get("top_full") or [])[:3]
             if top3:

@@ -914,8 +914,8 @@ def main():
 
     payload = {
         "report_date": report_date,
-        "data_source": ("东方财富行情（板块ETF日K，前复权）＋东方财富北向成交额/持股＋"
-                        "东方财富F10十大流通股东（国家队）"),
+        "data_source": ("东方财富行情（板块ETF日K，前复权）＋东方财富北向成交额/持股"
+                        + ("＋东方财富F10十大流通股东（国家队）" if national.get("stocks") else "")),
         "benchmark": bench_code,
         "benchmark_name": bench_name,
         "sector_defs": {"core": core_defs, "theme": theme_defs,

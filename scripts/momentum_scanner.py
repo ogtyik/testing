@@ -10,7 +10,7 @@
 - 距250日：收市價相对 SMA250 的距离（%）；SMA250斜率：5 日变化（%）
 - 类別「超强势」：总Rank ≥ 85
 - 类別「贴近250日线」：價在 SMA250 上方、距离 ≤ 20%、斜率为正，按贴近程度排序
-- 完整排名：总Rank 前 60
+- 完整排名：全部有效股票（按总Rank 降冪）
 
 K线抓取走 scripts/cn_kline.py 降级链（东方财富 → yfinance → Yahoo）。
 K线全挂时输出空结果（退出码 0），报告区自动降级缺席。
@@ -33,7 +33,7 @@ from cn_kline import fetch_all  # noqa: E402
 CANDLE_BARS = 250
 STRONG_MIN = 85.0          # 超强势门槛（总Rank）
 NEAR_SMA_MAX = 20.0        # 贴近250日线距离上限（%）
-TOP_FULL_N = 60
+TOP_FULL_N = 999   # 完整排名显示全部有效股票（原本 60 上限，用户要求全显）
 MIN_BARS = 250             # SMA250 要 250 根日K先有值（120R 只要 121 根，取较嚴者）
 STOCK_CANDLE_MAX = 60      # 嵌入 HTML 的股票 K 线上限
 RANK_FORMULA = "总Rank = 0.5×20R + 0.3×60R + 0.2×120R（相对 510300 超额报酬百分位）"
@@ -257,6 +257,9 @@ def main():
     top_full = [pack(s) for s in valid[:TOP_FULL_N]]
 
     # 股票 K 线：超强势 → 贴近250日 → 完整排名，总量封顶
+    # K线内嵌分配优先级：超强势（Rank≥85）→ 贴近250日线（前20）→ 完整排名（余下名额）；
+    # 总量封顶 STOCK_CANDLE_MAX=60（控制 HTML 体积）——完整排名表仍全显，
+    # 冇内嵌 K 线的行点击不展开图
     cand = ([s["symbol"] for s in valid if s["rank"] >= STRONG_MIN]
             + [s["symbol"] for s in near[:20]]
             + [s["symbol"] for s in valid[:TOP_FULL_N]])

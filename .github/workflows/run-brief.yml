@@ -23,7 +23,7 @@ jobs:
       - name: Generate live market json
         run: |
           mkdir -p output data
-          python3 scripts/build_market_data.py \
+          python3 scripts/build_market_data.py --no-national \
             --output data/live_input.json
 
       - name: Generate brief
