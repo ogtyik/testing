@@ -25,11 +25,17 @@ from . import config
 from . import history as histmod
 
 # 手冊 §5 序列定義（席位 ID 分組）
-CUSTODY_IDS = ("C00019", "C00010", "C00039", "C00074", "C00016", "C00093", "C00040")
-RETAIL_IDS = ("B01955", "B02142", "B01590", "B01345", "B01284")
-CNB_IDS = ("B01130", "B01565", "B01901")
-IB_IDS = ("B01451", "B01274", "B01161", "B01224")
-NB_IDS = ("A00003", "A00004")
+# v5.25（M11）：分組直接由 ccass.SEAT_CLASS 推導——分類單一來源，
+# 避免 flow 同 ccass.analyze 兩套口徑（C00019=mixed、C00040=local_bank 等唔再各計各）
+def _ids_for(classes: tuple) -> tuple:
+    return tuple(pid for pid, cl in ccassmod.SEAT_CLASS.items() if cl in classes)
+
+
+CUSTODY_IDS = _ids_for(("custodian", "local_bank", "mixed"))  # 託管類（含本地銀行/混合最大戶）
+RETAIL_IDS = _ids_for(("retail",))
+CNB_IDS = _ids_for(("cn_broker",))
+IB_IDS = _ids_for(("ibank",))
+NB_IDS = _ids_for(("northbound",))
 
 _Z_UP = 2.0          # 沽空比率 z-score 異常閾（手冊：z>2 為異常）
 _RATIO_UP = 1.5      # 或 今日比率 ≥ 20日均值×1.5
@@ -46,6 +52,16 @@ def _mean_std(vals: list[float]) -> tuple[Optional[float], Optional[float]]:
     return mu, var ** 0.5
 
 
+def _median(vals: list[float]) -> Optional[float]:
+    """v5.25（m6）：真中位數——之前「20日中位」其實係算術平均，名實不符。"""
+    if not vals:
+        return None
+    s = sorted(vals)
+    n = len(s)
+    mid = n // 2
+    return s[mid] if n % 2 else (s[mid - 1] + s[mid]) / 2.0
+
+
 def _hsi_chip(px1: Optional[float], oi_chg_d: Optional[float],
               oi_5d: Optional[float], ratios20: list[float]) -> dict:
     """v5.22（用戶報告 2026-12-11 §3/§6）四象限＋假買盤判定——純函數版供單元測試。
@@ -58,7 +74,11 @@ def _hsi_chip(px1: Optional[float], oi_chg_d: Optional[float],
     out: dict = {"quad": None, "quad_note": "", "fake_buy": None, "fake_note": "",
                  "bull_bias": None, "ratio_cur": None, "ratio_med20": None}
     if px1 is not None and oi_chg_d is not None:
-        if px1 < 0 and oi_chg_d < 0:
+        if px1 == 0 or oi_chg_d == 0:
+            # v5.25（m7）：零值唔入四象限（之前 else 分支會將持平歸錯格）
+            out["quad"] = "持平（零值不入象限）"
+            out["quad_note"] = "價格或 OI 當日零變動——四象限不適用"
+        elif px1 < 0 and oi_chg_d < 0:
             out["quad"] = "價跌OI減（多頭平倉）"
             out["quad_note"] = "5日技術反彈（勝率60%）、20日無效——只做短線、唔當左側抄底"
         elif px1 > 0 and oi_chg_d < 0:
@@ -71,7 +91,7 @@ def _hsi_chip(px1: Optional[float], oi_chg_d: Optional[float],
             out["quad"] = "價跌OI增（新空）"
             out["quad_note"] = "近零 edge（20日超額 +0.16%）；必須配價格讀"
     if ratios20:
-        med = sum(ratios20) / len(ratios20)
+        med = _median(ratios20)  # v5.25（m6）：真中位
         out["ratio_med20"] = round(med, 2)
         cur = ratios20[-1]
         out["ratio_cur"] = cur
@@ -97,6 +117,10 @@ def compute(data: dict) -> dict:
     fut = data.get("futures_oi_daily") or {}
     hsif = (fut.get("series") or {}).get("hsif") or {}
     diff = (data.get("ccass_diff") or {}).get("moved") or {}
+    # v5.25（n18）：全檔 load 一次，唔好喺 per-code 循环反复重解析
+    _mkt_map = {h["date"]: h["ratio"] for h in histmod.market_short_history()}
+    _seat_hist = histmod.ccass_seat_history()
+    _dqe_hist = histmod.dqe_opt_oi_history()
     signals: list[dict] = []
     for code in config.CCASS_WATCH:
         rows = diff.get(code) or []
@@ -108,7 +132,7 @@ def compute(data: dict) -> dict:
         d_re = _class_delta(rows, RETAIL_IDS)
         d_nb_seat = _class_delta(rows, NB_IDS)
         # 南向序列（獨立日頻 CSV，比席位差分準）
-        nb_h = histmod.ccass_seat_history().get(code, {}).get("A00003") or []
+        nb_h = (_seat_hist.get(code) or {}).get("A00003") or []
         nb_sh = 0.0
         if len(nb_h) >= 2:
             a, b = nb_h[-2].get("shares"), nb_h[-1].get("shares")
@@ -129,9 +153,10 @@ def compute(data: dict) -> dict:
             z = (ratio - mu) / sd
         if ratio is None:
             miss.append("沽空比率")
-        mkt_map = {h["date"]: h["ratio"] for h in histmod.market_short_history()}
+        mkt_map = _mkt_map  # v5.25（n18）：loop 外 load 一次
         rel_hist = []
-        for h in histmod.short_selling_history(code)[- _Z_WIN:]:
+        # v5.25（m8）：基線剔走當日自身（同 ss_hist 口徑對齊），z_rel 唔会被自身值稀釋
+        for h in histmod.short_selling_history(code)[- _Z_WIN - 1:-1]:
             mr = mkt_map.get(h["date"])
             if h["ratio"] is not None and mr:
                 rel_hist.append(h["ratio"] / mr)
@@ -145,7 +170,7 @@ def compute(data: dict) -> dict:
             short_up = bool((z is not None and z > _Z_UP)
                             or (ratio is not None and mu and ratio >= mu * _RATIO_UP))
         # 個股期权 OI Δ（dqe 歷史）
-        oi_h = histmod.dqe_opt_oi_history().get(code) or []
+        oi_h = _dqe_hist.get(code) or []
         oi_pct = None
         if len(oi_h) >= 2:
             a, b = oi_h[-2].get("oi_t"), oi_h[-1].get("oi_t")
@@ -161,14 +186,15 @@ def compute(data: dict) -> dict:
         if d_ib is not None and d_ib < 0:
             if short_up or oi_up:
                 verdict, trad = "對沖平倉（中性）", "無"
-            elif hedge_ok and flat:
+            elif hedge_ok and flat and ratio is not None:
+                # v5.25（m9）：沽空缺時唔准出「已驗證」嘅真實減持——降級未驗證
                 verdict, trad = "真實減持（高）", "高"
             else:
                 verdict, trad = "真實減持（對沖未驗證：沽空/OI 缺）", "高（未驗證）"
         elif d_ib is not None and d_ib > 0:
             if short_up or oi_up:
                 verdict, trad = "對沖建倉（中性、非方向）", "無"
-            elif hedge_ok and flat:
+            elif hedge_ok and flat and ratio is not None:
                 verdict, trad = "真實外資建倉（高）", "高"
             else:
                 verdict, trad = "真實外資建倉（對沖未驗證：沽空/OI 缺）", "高（未驗證）"
@@ -198,15 +224,15 @@ def compute(data: dict) -> dict:
     # 全市場沽空 vs 20 日中位帶（手冊校正：中位 ~20.06%，唔用固定 15%）
     mkt_ratios = [h["ratio"] for h in histmod.market_short_history()
                   if h["ratio"]][-_Z_WIN:]
-    mu_m, _sd_m = _mean_std(mkt_ratios)
-    elevated = bool(mkt_ratio is not None and mu_m and mkt_ratio > mu_m * 1.25)
+    med_m = _median(mkt_ratios)  # v5.25（m6）：中位帶（手冊校正：中位 ~20.06%）
+    elevated = bool(mkt_ratio is not None and med_m and mkt_ratio > med_m * 1.25)
     sig8 = ""
     if (hsif.get("chg_oi") and hsif["chg_oi"] > 0 and hsi_chg is not None
             and hsi_chg < 0 and elevated):
         sig8 = (f"恒指期貨 OI↑＋價跌＋全市場沽空偏高（{mkt_ratio}% vs 20日中位 "
                 f"{mu_m:.1f}%）→ 新空進場、下跌有增量（順勢）")
     mkt["signal8"] = sig8
-    mkt["market_ratio_med20"] = round(mu_m, 2) if mu_m else None
+    mkt["market_ratio_med20"] = round(med_m, 2) if med_m else None
     # v5.22：恒指籌碼結構（用戶報告 2026-12-11）：四象限＋假買盤
     foi = histmod.futures_oi_history("hsif")
     oi_5d = None
@@ -292,7 +318,8 @@ def appendix_md(data: dict) -> str:
     if chip.get("quad"):
         lines += ["", f"> 恒指四象限：{chip['quad']}——{chip['quad_note']}。"]
     if chip.get("fake_buy") is not None:
-        lines += [f"> 假買盤判定：散戶偏多＝{chip.get('bull_bias')}、OI 5日＝{chip.get('oi_5d')} → "
+        lines += [f"> 假買盤判定：散戶偏多＝{'係' if chip.get('bull_bias') else '唔係'}、"
+                  f"OI 5日＝{chip.get('oi_5d')} → "
                   f"{chip.get('fake_note') or '中性'}。"]
     if chip.get("ratio_cur") is not None:
         lines += [f"> 牛證街貨佔比 {chip['ratio_cur']} vs 20日中位 {chip.get('ratio_med20')}"
@@ -308,4 +335,52 @@ def appendix_md(data: dict) -> str:
         lines += ["", "> 注：散戶 vs 機構係**同期描述**（實測相關強但無領先力，見用戶實測報告 §1）；",
                   "> 沽空強弱用**相對倍數**（個股比率÷當日全市場比率）vs 自身 20 日帶，唔用固定閾值。",
                   "", "> 規則＝用戶數據源手冊 §5 矩陣＋v5.20/v5.22 校正；數據不足嘅股會列缺邊啲源，唔准猜。"]
+    return "\n".join(lines)
+
+
+def futures_notes_md(data: dict) -> str:
+    """v5.27（用戶 2026-12-11）：期貨/夜期「可能性最高嘅結論同影響」文字塊。
+
+    用戶話四象限/假買盤底圖太亂唔顯示——結論直接寫入模組 3（期貨/夜期分析）正文。
+    數據源＝flow.compute 嘅 market 信号（hsi_chip/kill/weekday/OI/沽空帶）；
+    data 冇 flow 鍵（舊快照）就即場 compute。
+    """
+    fl = data.get("flow") or {}
+    mkt = fl.get("market") or {}
+    if not mkt:
+        try:
+            mkt = (compute(data) or {}).get("market") or {}
+        except Exception:  # noqa: BLE001
+            mkt = {}
+    chip = mkt.get("hsi_chip") or {}
+    # v5.27：guard 用「有冇任何有意義信号」——chip dict 有鍵但全空值唔算信号
+    has_any = bool(chip.get("quad") or chip.get("fake_buy") is not None
+                   or mkt.get("kill") or mkt.get("weekday_note")
+                   or mkt.get("hsi_fut_oi") or mkt.get("market_short_ratio"))
+    if not has_any:
+        return ""
+    lines = ["### 期貨/夜期影響（可能性最高嘅結論）", ""]
+    if chip.get("quad"):
+        lines.append(f"- 四象限：**{chip['quad']}**——{chip.get('quad_note') or ''}")
+    if chip.get("fake_buy") is not None:
+        lines.append(f"- 假買盤：散戶偏多＝{'係' if chip.get('bull_bias') else '唔係'}、"
+                     f"OI 5日＝{chip.get('oi_5d')} → {chip.get('fake_note') or '中性'}")
+    k = mkt.get("kill")
+    if k:
+        lines.append(f"- 殺倉事件：**{k['type']}**（活躍證數目單日 {k['chg']}%"
+                     f"{'，極端強度' if k.get('strong') else ''}）——見事件時價格已反向走完一日；"
+                     "只值當天、唔延續隔夜")
+    else:
+        lines.append("- 殺倉事件：今日冇（殺倉/吸收信号只喺殺倉日有意義）")
+    if mkt.get("weekday_note"):
+        lines.append("- 週內：" + "；".join(mkt["weekday_note"]))
+    oi = mkt.get("hsi_fut_oi")
+    if oi:
+        lines.append(f"- 槓桿情緒：恒指期貨總 OI {oi:,} 張（日 {mkt.get('hsi_fut_oi_chg'):+,} 張）")
+    mr = mkt.get("market_short_ratio")
+    mm = mkt.get("market_ratio_med20")
+    if mr and mm:
+        lines.append(f"- 沽空情緒：全市場沽空比率 {mr}% vs 20日中位 {mm}%"
+                     f"（{'偏高' if mr > mm * 1.25 else '中性帶'}）")
+    lines += ["", "> 口徑：四象限/假買盤/殺倉見用戶實測報告；結論係概率標籤、唔係方向預測。"]
     return "\n".join(lines)

@@ -306,6 +306,43 @@ _h59.CCASS_SEAT_CSV = (Path(__file__).resolve().parent.parent
 _codes59 = render._flow_div_codes()
 check("v5.23：背離圖股票清單（seed 席位＋股價）",
       "00700" in _codes59 and len(_codes59) >= 6)
+import csv as _csv59  # noqa: E402
+import io as _io59  # noqa: E402
+_h59.CCASS_SEAT_CSV = Path(tempfile.mkdtemp()) / "seats2.csv"
+_h59.append_ccass_seats({"ccass": {"status": "ok", "data": {"00700": {"top": [
+    {"id": "A1", "shares": 100, "pct": 1.0, "participant": "X"}]}}}}, "2026-12-10")
+_h59.append_ccass_seats({"ccass": {"status": "ok", "data": {"00700": {"top": [
+    {"id": "A2", "shares": 200, "pct": 2.0, "participant": "Y"}]}}}}, "2026-12-11")
+_rows59 = list(_csv59.reader(_io59.open(_h59.CCASS_SEAT_CSV, encoding="utf-8")))
+check("v5.25（M2）：append 唔會將 header 行混入數據體",
+      not any(r and r[0] == "日期" for r in _rows59[1:]))
+_chip0 = _flow58._hsi_chip(0.0, -100.0, None, [10.0] * 20)
+check("v5.25（m7）：零值不入四象限", _chip0["quad"].startswith("持平"))
+from briefing import cbbc as _cbbc59  # noqa: E402
+_d59c = {"cbbc_street": {"status": "ok",
+                         "bull": [[22300, 37], [22200, 1018], [22100, 400], [22000, 5820]],
+                         "bear": [[22450, 2], [22500, 400], [22600, 8467]]},
+         "futures": {"hsi_cash": {"last": 22424}},
+         "hsi_history": {"HSI": [{"high": 22500, "low": 22300, "close": 22424}]},
+         "flow": {"market": {"kill": {"type": "殺牛", "chg": -20.0}}}}
+_t59 = _cbbc59.analysis(_d59c, as_txt=True)
+check("v5.26：最近牛收回價 22,300、距離 ≈0.55%", "22,300" in _t59 and "0.55%" in _t59)
+check("v5.26：吸收行帶殺牛解讀＋只值當天 caveat",
+      "日內吸收" in _t59 and "殺牛" in _t59 and "唔延續隔夜" in _t59)
+_m59 = _cbbc59.analysis(_d59c)
+check("v5.26：md 表牛/熊兩行＋bullet", "牛證（下方）" in _m59 and "熊證（上方）" in _m59
+      and "掃蕩成本" in _m59)
+check("v5.26：數據唔夠回空字串", _cbbc59.analysis({"cbbc_street": {"status": "missing"}}) == "")
+_fn59 = _flow58.futures_notes_md({"flow": {"market": {
+    "hsi_chip": {"quad": "價跌OI減（多頭平倉）", "quad_note": "5日技術反彈",
+                 "fake_buy": False, "bull_bias": False, "fake_note": "中性"},
+    "kill": None, "weekday_note": ["週四系統性偏弱"],
+    "hsi_fut_oi": 141107, "hsi_fut_oi_chg": -4460,
+    "market_short_ratio": 20.9, "market_ratio_med20": 20.06}}})
+check("v5.27：期貨/夜期影響塊帶四象限/殺倉/週內/OI/沽空",
+      "四象限" in _fn59 and "殺倉事件：今日冇" in _fn59 and "週四" in _fn59
+      and "141,107" in _fn59 and "20.9%" in _fn59)
+check("v5.27：完全冇信号回空字串", _flow58.futures_notes_md({}) == "")
 _f58 = _src58._parse_fut_oi(
     "DEC-26   22,563  22,563  22,395  22,505  11,160  |  22,462  22,490  22,305  55,211"
     "   22,458     -100  |   28,100   16,695   66,371   127,862     +2,444\n"

@@ -764,6 +764,24 @@ def _insert_after_module6(content: str, block: str) -> str:
     return content + "\n\n" + block
 
 
+def _insert_after_module7(content: str, block: str) -> str:
+    """v5.26：把牛熊證街貨分析塊插入模組 7 標題之下（同 module6 機制）。"""
+    lines = content.split("\n")
+    for i, ln in enumerate(lines):
+        if re.match(r"^#{2,3}\s*7\.\s*", ln.strip()):
+            return "\n".join(lines[:i + 1] + ["", block] + lines[i + 1:])
+    return content + "\n\n" + block
+
+
+def _insert_after_module3(content: str, block: str) -> str:
+    """v5.27：把期貨/夜期影響塊插入模組 3 標題之下（同 module6/7 機制）。"""
+    lines = content.split("\n")
+    for i, ln in enumerate(lines):
+        if re.match(r"^#{2,3}\s*3\.\s*", ln.strip()):
+            return "\n".join(lines[:i + 1] + ["", block] + lines[i + 1:])
+    return content + "\n\n" + block
+
+
 def inject_tables(content: str, tables: dict[str, str],
                   key_map: list[tuple[str, list[str]]] | None = None) -> tuple[str, list[str]]:
     """把程序生成的表格插到对应模块标题下方。返回 (新正文, 未能注入的表名)。
@@ -877,6 +895,18 @@ def render_markdown(content: str, reasoning: str, data: dict, output_dir) -> Non
     content, missed = inject_tables(content, tables)
     if tables.get("CCASS_SEAT"):
         content = _insert_after_module6(content, tables["CCASS_SEAT"])
+    # v5.26：牛熊證街貨分析表插入模組 7；v5.27：期貨/夜期影響塊插入模組 3（idempotent）
+    try:
+        from . import cbbc as _cbbc59
+        from . import flow as _flow59m
+        _cbbc_md = _cbbc59.analysis(data)
+        if _cbbc_md:
+            content = _insert_after_module7(content, _cbbc_md)
+        _fnm = _flow59m.futures_notes_md(data)
+        if _fnm and "期貨/夜期影響" not in content:
+            content = _insert_after_module3(content, _fnm)
+    except Exception:  # noqa: BLE001
+        pass
 
     tm = data.get("timing") or {}
     phase_label = {"pre_open": "盤前窗", "intraday": "恒指盤中", "post_close": "恒指收市後",
@@ -1026,8 +1056,25 @@ def render_html(data: dict, content: str, output_dir) -> None:
         if _ov_opt else "")
     _cm = _chart_meta_notes(data)
     _sy_note, _cy_note = _cm.get("south") or "", _cm.get("cbbc") or ""
-    _oy_note, _co_note = _cm.get("opt") or "", _cm.get("ccass") or ""
+    _oy_note = _cm.get("opt") or ""  # v5.25：_co_note 已死（ccass 兩圖移除）
     _tgt = ((data.get("timing") or {}).get("target_date") or date)
+    # v5.26：idempotent 插入牛熊分析（rerender 用舊 md 時都要有；full run 的 md 已帶就跳過）
+    if "牛熊證街貨結構" not in content:
+        try:
+            from . import cbbc as _cbbc59h
+            _m59h = _cbbc59h.analysis(data)
+            if _m59h:
+                content = _insert_after_module7(content, _m59h)
+        except Exception:  # noqa: BLE001
+            pass
+    if "期貨/夜期影響" not in content:
+        try:
+            from . import flow as _flow59h
+            _fn59h = _flow59h.futures_notes_md(data)
+            if _fn59h:
+                content = _insert_after_module3(content, _fn59h)
+        except Exception:  # noqa: BLE001
+            pass
     body_html = _md_to_html(content)
     if missed:
         extra = "\n\n".join(f"### {k}\n\n{tables[k]}" for k in missed)
@@ -1081,10 +1128,10 @@ def render_html(data: dict, content: str, output_dir) -> None:
     {_ov_box}<div class="chart-box"><h3>恒指牛熊證街貨分布（收回價指數區間 高→低，牛藍/熊紅）</h3><div id="chart_street" class="chart"></div></div>
     <div class="chart-box"><h3>美股七巨頭：常規盤漲幅 vs 延展時段漲幅</h3><div id="chart_ah" class="chart"></div></div>
     <div class="chart-box wide"><h3>南向資金 × 恒指陰陽燭：副圖＝逐日淨流量（流入橘黃/流出灰）＋20日均線{_sy_note}</h3><div id="chart_south_year" class="chart tall"></div></div>
-    <div class="chart-box"><h3>CCASS 異常席位變動（|Δ佔總持股| ≥ 閾值或新入 top-10；排除投行對沖席位）</h3><div id="chart_ccass_anom" class="chart"></div></div>
-    <div class="chart-box"><h3>CCASS 席位類別合計Δ（萬股）：散戶 vs 機構背離</h3><div id="chart_ccass_div" class="chart"></div></div>
-    <div class="chart-box wide"><h3>散戶 vs 機構 籌碼背離（可選股票）：累計流 bp × 股價（top-seat 口徑）</h3><div style="margin:2px 0 6px;font-size:12px;color:#9DA7B3">股票 <select id="flowDivSel" style="background:#161B22;color:#E6EDF3;border:1px solid #30363D;border-radius:4px;padding:2px 6px" onchange="var o=window.__FD_OPTS__&&window.__FD_OPTS__[this.value];var _so=window.__FD_CH__&&window.__FD_CH__.setOption;if(o&&_so)_so(o,{{notMerge:true}});"></select></div><div id="chart_flow_div" class="chart tall"></div></div>
-    <div class="chart-box wide"><h3>恒指 × 期指 OI × 牛證街貨佔比（四象限/假買盤底圖）</h3><div id="chart_hsi_oi" class="chart tall"></div></div>
+    <!-- v5.25：chart_ccass_anom / chart_ccass_div 兩 box 已按用戶要求移除（2026-12-11）；
+         用 HTML comment 唔係 Python `#`——f-string template 入面 `#` 會當文字漏出頁面（M5） -->
+    <div class="chart-box wide"><h3>散戶 vs 機構 籌碼背離（可選股票）：累計流 bp × 股價（top-seat 口徑；散戶線平＝該股Seats冇零售券商席位、係冇數據唔係冇變動）</h3><div style="margin:2px 0 6px;font-size:12px;color:#9DA7B3">股票 <select id="flowDivSel" style="background:#161B22;color:#E6EDF3;border:1px solid #30363D;border-radius:4px;padding:2px 6px" onchange="var o=window.__FD_OPTS__&&window.__FD_OPTS__[this.value];var _so=window.__FD_CH__&&window.__FD_CH__.setOption.bind(window.__FD_CH__);if(o&&_so)_so(o,{{notMerge:true}});"></select></div><div id="chart_flow_div" class="chart tall"></div></div>
+    <!-- v5.27：chart_hsi_oi box 已按用戶要求移除（太亂）；結論入模組 3 正文 -->
     <div class="chart-box wide"><h3>牛熊證 × 恒指陰陽燭：副圖＝牛熊比（牛證÷熊證）棒型＋分界線＝1{_cy_note}</h3><div id="chart_cbbc_year" class="chart tall"></div></div>
     <div class="chart-box wide"><h3>期權 × 恒指陰陽燭：副圖＝持仓PCR＋加權IV（HKEX 期權日報口徑）{_oy_note}</h3><div id="chart_opt_year" class="chart tall"></div></div>
     <!-- v5.0：恒指/恒生科技趨勢圖、ADR 折溢價圖、舊南向条形圖、開盤跳空路徑圖已按用戶要求移除（2026-12-09） -->
@@ -1671,51 +1718,8 @@ def _flow_div_option(code: str = "00700", hist: Optional[dict] = None,
     }
 
 
-def _hsi_oi_option(data: Optional[dict] = None) -> Optional[dict]:
-    """v5.22（復刻用戶 fig7）：恒指收盤 × 期指總 OI 雙軸＋牛證街貨佔比（第三隐藏軸）。
-    subtext 帶当前四象限/假買盤状态。歷史 <20 日回 None（空狀態）。"""
-    foi = histmod.futures_oi_history("hsif")
-    if len(foi) < 20:
-        return None
-    dates = [h["date"] for h in foi]
-    oi = [h.get("oi") for h in foi]
-    px_map = {r.get("date"): r.get("close")
-              for r in ((data or {}).get("hsi_history") or {}).get("HSI") or []}
-    px = [px_map.get(d) for d in dates]
-    if not any(v is not None for v in px):
-        return None
-    cb_hist = histmod.cbbc_history()
-    cb_map = {d: r for d, r in zip(cb_hist.get("dates") or [],
-                                   cb_hist.get("ratio") or [])}
-    cbv = [cb_map.get(d) for d in dates]
-    chip = (((data or {}).get("flow") or {}).get("market") or {}).get("hsi_chip") or {}
-    sub = chip.get("quad") or ""
-    if chip.get("fake_buy"):
-        sub += "｜假買盤：散戶偏多＋OI↑（之後5日偏弱）"
-    return {
-        "title": {"text": "", "show": False, "subtext": sub, "left": "center", "top": 0,
-                  "subtextStyle": {"fontSize": 11, "color": "#9DA7B3"}},
-        "tooltip": {"trigger": "axis"},
-        "legend": {"data": ["恒指收盤", "期指總OI", "牛證街貨佔比"], "top": 0},
-        "grid": {"left": 70, "right": 70, "top": 40, "bottom": 40},
-        "xAxis": {"type": "category", "data": dates, "axisLabel": {"fontSize": 10}},
-        "yAxis": [{"type": "value", "name": "恒指", "scale": True,
-                   "axisLabel": {"fontSize": 10}},
-                  {"type": "value", "name": "OI（張）", "scale": True,
-                   "axisLabel": {"fontSize": 10}, "splitLine": {"show": False}},
-                  {"type": "value", "show": False, "scale": True}],
-        "series": [
-            {"name": "恒指收盤", "type": "line", "data": px, "connectNulls": True,
-             "itemStyle": {"color": "#9CA3AF"}, "lineStyle": {"width": 1},
-             "showSymbol": False},
-            {"name": "期指總OI", "type": "line", "yAxisIndex": 1, "data": oi,
-             "itemStyle": {"color": "#2563EB"}, "lineStyle": {"width": 1.5},
-             "showSymbol": False},
-            {"name": "牛證街貨佔比", "type": "line", "yAxisIndex": 2, "data": cbv,
-             "connectNulls": True, "itemStyle": {"color": "#F59E0B"},
-             "lineStyle": {"width": 1, "type": "dashed"}, "showSymbol": False},
-        ],
-    }
+# v5.27：_hsi_oi_option（恒指×OI×牛證佔比三軸圖）已按用戶要求移除（「太亂、不好看」）——
+# 四象限/假買盤/殺倉/週內嘅結論改寫入模組 3（期貨/夜期分析）正文（flow.futures_notes_md）。
 
 
 def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
@@ -1804,14 +1808,15 @@ def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
     # ---- 图1b（v3.9）：恒指收市 × 牛熊街货档位（叠加显示，攻击目标加粗虚线）----
     _ov, _ = _street_overlay_option(data)
     if _ov:
-        js.append(_echarts_init("chart_overlay", _ov))
+        # v5.25（n15）：expose 喺 init 成功嗰陣先做（catch 分支唔會指錯圖）
+        js.append(_echarts_init("chart_overlay", _ov, expose_as="__OV_CH__"))
         # v5.8： expose series[0]＋裂口帶俾 checkbox toggle（replaceMerge 重塞 series）
         _ser0 = json.dumps((_ov.get("series") or [{}])[0], ensure_ascii=False)
         _gapj = json.dumps(
             (((_ov.get("series") or [None, {}])[1] or {}).get("markArea") or {}).get("data") or [],
             ensure_ascii=False)
-        js.append("(function(){var _cs=CHARTS;window.__OV_CH__=_cs[_cs.length-1]||null;"
-                  "window.__OV_SER0__=" + _ser0 + ";window.__GAP_AR__=" + _gapj + ";})();")
+        js.append("(function(){window.__OV_SER0__=" + _ser0 + ";"
+                  "window.__GAP_AR__=" + _gapj + ";})();")
 
     # ---- 图4：七巨头 常规盘 vs 盘后 涨跌幅 ----
     us = data.get("us_market") or {}
@@ -1852,75 +1857,25 @@ def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
     js.append(_echarts_init("chart_opt_year", _oy) if _oy
               else _empty_chart("chart_opt_year", "期權 PCR/IV 歷史暫缺"))
     # v5.12：席位分析兩張圖（用戶 2026-12-10：異常席位變動／散戶 vs 機構背離改做圖表）
-    _ca = data.get("ccass_analysis")
-    if _ca is None and (data.get("ccass_diff") or {}).get("status") == "ok":
-        # 舊快照重渲染冇 ccass_analysis 鍵 → 即場計（同 build_tables 嘅 lazy fallback 一致）
-        try:
-            from . import ccass as _cc_lazy2
-            _ca = _cc_lazy2.analyze(data.get("ccass") or {}, data.get("ccass_diff") or {},
-                                    None, None)
-        except Exception:  # noqa: BLE001
-            _ca = None
-    _an = _ca.get("anomalies") if _ca else []
-    if _an:
-        _ax = [f"{a['code']}·{a['id']} {a['class_label']}" for a in _an[:10]]
-        _ay = [round(a.get("delta_total_pct") or 0, 3) for a in _an[:10]]
-        js.append(_echarts_init("chart_ccass_anom", {
-            "tooltip": {"trigger": "axis", "axisPointer": {"type": "shadow"}},
-            "grid": {"left": 60, "right": 30, "top": 32, "bottom": 60},
-            "xAxis": {"type": "category", "data": _ax,
-                      "axisLabel": {"interval": 0, "fontSize": 9, "rotate": 24}},
-            "yAxis": {"type": "value", "name": "Δ佔總持股%", "axisLabel": {"fontSize": 10}},
-            "series": [{"name": "Δ佔總持股%", "type": "bar",
-                        "data": [{"value": v,
-                                  "itemStyle": {"color": "#E3B341" if v >= 0 else "#9AA4B2"}}
-                                 for v in _ay],
-                        "markLine": {"silent": True, "symbol": "none",
-                                     "lineStyle": {"color": "#9CA3AF", "type": "dashed", "width": 1},
-                                     "data": [{"yAxis": 0}]}}],
-        }))
-    else:
-        _anote = ((data.get("ccass") or {}).get("note") or "")
-        js.append(_empty_chart("chart_ccass_anom",
-                               "本期無異常席位" + (f"：{_anote}" if _anote else
-                               "（冇席位超閾值或源 unavailable）")))
-    _cats = (_ca or {}).get("categories") or {}
-    _dv = (_ca or {}).get("divergence") or {}
-    if _cats:
-        _cx = list(_cats.keys())
-        _cy = [round((v or 0) / 10000.0, 1) for v in _cats.values()]
-        _sub = (f"背離＝散戶−託管＝{_dv.get('diff', 0) / 10000:+,.1f} 萬股" if _dv else "")
-        js.append(_echarts_init("chart_ccass_div", {
-            "title": {"text": "", "subtext": _sub, "left": "center", "top": 0,
-                      "subtextStyle": {"fontSize": 11, "color": "#9DA7B3"}},
-            "tooltip": {"trigger": "axis", "axisPointer": {"type": "shadow"}},
-            "grid": {"left": 60, "right": 30, "top": 40, "bottom": 46},
-            "xAxis": {"type": "category", "data": _cx,
-                      "axisLabel": {"interval": 0, "fontSize": 9, "rotate": 16}},
-            "yAxis": {"type": "value", "name": "萬股", "axisLabel": {"fontSize": 10}},
-            "series": [{"name": "類別合計Δ", "type": "bar",
-                        "data": [{"value": v,
-                                  "itemStyle": {"color": "#E3B341" if v >= 0 else "#9AA4B2"}}
-                                 for v in _cy],
-                        "markLine": {"silent": True, "symbol": "none",
-                                     "lineStyle": {"color": "#9CA3AF", "type": "dashed", "width": 1},
-                                     "data": [{"yAxis": 0}]}}],
-        }))
-    else:
-        _dnote = ((data.get("ccass") or {}).get("note") or "")
-        js.append(_empty_chart("chart_ccass_div",
-                               "本期無類別合計" + (f"：{_dnote}" if _dnote else "")))
+    # v5.25：用戶要求移除 chart_ccass_anom / chart_ccass_div 兩張圖（2026-12-11）；
+    # 席位異常同類別合計唔再出圖——散戶 vs 機構嘅觀測由 chart_flow_div 背離圖承擔。
     # v5.21/v5.23：散戶 vs 機構背離圖（用戶 fig2 復刻）＋逐股篩選（用戶 2026-12-11）
     _fdc = _flow_div_codes()
+    # v5.25：00700 排第一做默認（席位 Coverage 最全，散戶線先郁得）
+    if "00700" in _fdc:
+        _fdc = ["00700"] + [c for c in _fdc if c != "00700"]
     _fd_opts = {}
     for _c in _fdc:
         _o = _flow_div_option(_c)
         if _o:
             _fd_opts[_c] = _o
     if _fd_opts:
-        js.append(_echarts_init("chart_flow_div", _fd_opts[_fdc[0]]))
-        js.append("window.__FD_CH__=CHARTS[CHARTS.length-1];"
-                  "window.__FD_OPTS__=" + json.dumps(_fd_opts, ensure_ascii=False) + ";")
+        # v5.25（M1）：用「第一個有 option 嘅股」做初始圖＋默認 selection——
+        # _fdc[0] 可能因股價/席位日零重疊而冇 option，直接索引會 KeyError 炸成個 HTML
+        _fd_first = next(iter(_fd_opts))
+        js.append(_echarts_init("chart_flow_div", _fd_opts[_fd_first],
+                                expose_as="__FD_CH__"))
+        js.append("window.__FD_OPTS__=" + json.dumps(_fd_opts, ensure_ascii=False) + ";")
         js.append("(function(){var s=document.getElementById('flowDivSel');"
                   "if(!s||!window.__FD_OPTS__)return;"
                   "Object.keys(window.__FD_OPTS__).forEach(function(k){"
@@ -1930,9 +1885,7 @@ def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
         js.append(_empty_chart("chart_flow_div",
                                "席位歷史不足（<10 日或冇股價）→ 背離圖暫缺"))
     # v5.22：恒指×OI×牛證佔比圖（用戶 fig7 復刻）
-    _ho = _hsi_oi_option(data)
-    js.append(_echarts_init("chart_hsi_oi", _ho) if _ho
-              else _empty_chart("chart_hsi_oi", "期指 OI 歷史不足（<20 日）→ 此圖暫缺"))
+    # v5.27：chart_hsi_oi init 已移除（圖唔顯示）；結論入模組 3 正文
     return "\n".join(js)
 
 
@@ -2209,17 +2162,23 @@ def _sanitize_option(option: dict, where: str = "") -> dict:
     return option
 
 
-def _echarts_init(dom_id: str, option: dict) -> str:
+def _echarts_init(dom_id: str, option: dict, expose_as: str = "") -> str:
     """生成一个图表的初始化代码：option 强制纯 JSON + **每个图表独立 try/catch**。
 
     为什么必须 try/catch：所有 init 都在同一段 script 里顺序执行，前一个 setOption 抛错会让
     后面的图表全部不再初始化（11-09 实测：叠加图 markArea 写法错误抛 'coord' → 趋势图、ADR、
     七巨头、南向、六日趋势、路径图六个框全空白）。现在坏一个只坏一个，并把错误文字显示在框里。
+
+    v5.25（n15）：expose_as 喺 **init 成功嗰陣**先 expose 實例——之前用
+    `CHARTS[CHARTS.length-1]` 喺 catch 分支會指錯圖（dropdown/toggle 改錯圖）。
     """
     opt = _dark_chart(_sanitize_option(option, dom_id))
     payload = json.dumps(opt, ensure_ascii=False)
+    expose = ("if(window[" + expose_as + "]==null)window[" + expose_as + "]=ch;"
+              if expose_as else "")
     return ("(function(){try{var el=document.getElementById('" + dom_id + "');"
-            "if(!el){return;}var ch=echarts.init(el);ch.setOption(" + payload + ");CHARTS.push(ch);}"
+            "if(!el){return;}var ch=echarts.init(el);ch.setOption(" + payload + ");CHARTS.push(ch);"
+            + expose + "}"
             "catch(e){var el2=document.getElementById('" + dom_id + "');"
             "if(el2){el2.innerHTML='<div class=\"cerr\">此圖表渲染失敗（不影響其他圖表）：'"
             "+(e&&e.message?e.message:e)+'</div>';}}})();")

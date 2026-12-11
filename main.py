@@ -789,8 +789,15 @@ def main() -> int:
             _head += f"｜implied gap {_ig:+.0f} 點"
         if _sb is not None:
             _head += f"｜南向 {_sb:+.1f} 億"
+        # v5.26：牛熊證街貨分析一齊發（用戶 2026-12-11：Discord 文字內容帶分析）
+        try:
+            from briefing import cbbc as _cbbc_m
+            _cbbc_txt = _cbbc_m.analysis(data, as_txt=True)
+        except Exception:  # noqa: BLE001
+            _cbbc_txt = ""
         ok = notify.send_discord(config.DISCORD_WEBHOOK_URL, today.isoformat(),
-                                 png_fp, md_url, html_url, headline=_head)
+                                 png_fp, md_url, html_url, headline=_head,
+                                 extra_text=_cbbc_txt)
         log.info("discord push: %s（圖＋連接）", "ok" if ok else "skipped/failed")
     else:
         log.info("DISCORD_WEBHOOK_URL 未配置或 --no-discord，跳過 Discord 推送")

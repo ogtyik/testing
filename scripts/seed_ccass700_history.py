@@ -26,9 +26,15 @@ def main() -> int:
     ap.add_argument("--src", required=True, help="CCASS/flow 目錄")
     a = ap.parse_args()
     seat_rows = []
+    _by_date: dict[str, list] = {}
     with io.open(os.path.join(a.src, "ccass700_daily.csv"), encoding="utf-8-sig") as f:
         for r in csv.DictReader(f):
-            seat_rows.append([r["date"], r["code"], r["participant_id"],
+            _by_date.setdefault(r["date"], []).append(r)
+    # v5.25（M3）：top-30 截斷——同 runner／backfill／seed_multi_seat 口徑一致
+    for d, rows in sorted(_by_date.items()):
+        rows.sort(key=lambda r: -float(r.get("holding") or 0))
+        for r in rows[:30]:
+            seat_rows.append([d, r["code"], r["participant_id"],
                               r["participant_name"], r["holding"], r["pct_issued"]])
     # merge：保留其他 code/日嘅現有行，00700 用 archive 取代
     existing = []
@@ -47,10 +53,18 @@ def main() -> int:
         for r in csv.DictReader(f):
             px_rows.append([r["date"], "00700", r["close"]])
     px_rows.sort(key=lambda r: r[0])
+    # v5.25（M12）：merge 唔係覆蓋——之前整個覆蓋會洗走其他 10 股股價
+    ex_px = []
+    if H.STOCK_PX_CSV.exists():
+        with io.open(H.STOCK_PX_CSV, encoding="utf-8-sig") as f:
+            for r in csv.reader(f):
+                if r and r[0] != "日期" and r[1] != "00700":
+                    ex_px.append(r)
     with io.open(H.STOCK_PX_CSV, "w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
         w.writerow(["日期", "股票", "收盤"])
-        w.writerows(px_rows)
+        w.writerows(sorted(ex_px, key=lambda r: (r[1], r[0])) +
+                    sorted(px_rows, key=lambda r: (r[1], r[0])))
     print(f"seeded: seats {len(seat_rows)} rows (00700) + kept {len(existing)} other rows; "
           f"px {len(px_rows)} days")
     return 0

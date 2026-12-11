@@ -403,13 +403,14 @@ def send_discord(
     md_url: str = "",
     html_url: str = "",
     headline: str = "",
+    extra_text: str = "",
 ) -> bool:
-    """發送到 Discord（v5.5 精簡格式＋v5.8 headline）：
+    """發送到 Discord（v5.5 精簡格式＋v5.8 headline＋v5.26 牛熊分析文字）：
 
-    content ＝ 標題行 ＋ headline（今日方向＋關鍵數字，用戶 2026-12-10）＋ md 連接 ＋ html 連接；
-    附件 ＝ **Only** 恒指×牛熊證疊加圖（png）。
-    **唔發** html 檔案、**唔發** embed／其他文字內容。舊版嘅 embed／多附件行為由 `_build_embed`
-    保留供其他用途／回退，但 send_discord 不再使用佢。
+    content ＝ 標題行 ＋ headline ＋ md 連接 ＋ html 連接 ＋ extra_text（牛熊證街貨分析，
+    用戶 2026-12-11 要求一齊發）；附件 ＝ **Only** 恒指×牛熊證疊加圖（png）。
+    extra_text 放最後——超長時截斷只削分析文字、唔削連接。
+    **唔發** html 檔案、**唔發** embed。舊版 `_build_embed` 保留供回退。
     失敗返回 False（不拋異常，不阻斷主流程）。
     """
     if not webhook_url:
@@ -422,6 +423,8 @@ def send_discord(
         lines.append(f"md: {md_url}")
     if html_url:
         lines.append(f"html: {html_url}")
+    if extra_text:
+        lines.append(extra_text)
     payload: dict = {"username": "港股盤前簡報", "content": "\n".join(lines)}
     try:
         png = Path(png_fp) if png_fp else None

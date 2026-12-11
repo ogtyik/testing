@@ -1808,7 +1808,7 @@ def collect_ccass(date_str: str, prev: Optional[dict] = None) -> dict:
                     _r["pct"] = f"{_sh / _tot * 100:.4f}" if _tot else "0"
                 except ValueError:
                     pass
-            results[code] = {"top": rows[:10], "total_rows": len(rows)}
+            results[code] = {"top": rows[:30], "total_rows": len(rows)}
             if _nb:
                 _pct_s = 0.0
                 for _r in _nb:
@@ -1865,7 +1865,7 @@ def collect_ccass(date_str: str, prev: Optional[dict] = None) -> dict:
                                          if _totb else "0")
                         except ValueError:
                             pass
-                    _res_b[_cb] = {"top": _rowsb[:10], "total_rows": len(_rowsb)}
+                    _res_b[_cb] = {"top": _rowsb[:30], "total_rows": len(_rowsb)}
                 if not _res_b:
                     log.warning("CCASS backfill：%s 冇數據（假期/未 publish？）→ 停backfill", _iso_b)
                     break
@@ -1890,7 +1890,9 @@ def collect_ccass(date_str: str, prev: Optional[dict] = None) -> dict:
                     "note": f"CCASS 部分完成（{ok_count}/{len(config.CCASS_WATCH)} 隻，總超時提前結束）"}
         return {"status": "ok", "date": date_str, "data": results}
     except Exception as e:  # noqa: BLE001
-        log.warning("CCASS unavailable: %s", e)
+        # v5.25：log.exception 留 traceback——線上出現過「CCASS 抓取失敗（TypeError）」
+        # 但 warning 得唔到棧，下次 run 先至知邊行炸
+        log.exception("CCASS unavailable: %s", e)
         return {"status": "missing", "note": f"CCASS 抓取失敗（{type(e).__name__}），本期暫缺"}
 
 

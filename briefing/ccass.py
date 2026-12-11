@@ -95,10 +95,6 @@ def analyze(cur: dict, diff: dict, prev: Optional[dict] = None,
             dtp = _pct_of_total(r)
             notes: list[str] = []
             hit = dtp is not None and abs(dtp) >= anom_pct
-            if prev is not None and pid not in prev_ids and pid in cur_ids:
-                # prev 缺失（舊快照重渲染）時唔做新入席判定，免得全部席位誤判為新入
-                notes.append("首次進入 top-10")
-                hit = True
             if dtp is not None:
                 notes.append(f"Δ≈{dtp:+.3f}% 總持股")
             # 建倉速度：hist 入面同一席位連續同向增減天數
@@ -113,6 +109,31 @@ def analyze(cur: dict, diff: dict, prev: Optional[dict] = None,
                     "delta": r.get("delta"), "delta_total_pct": dtp,
                     "pct_of_total": r.get("pct_of_total"),
                     "note": "；".join(notes) or "—",
+                })
+    # v5.25（m10）：新入席席位永遠唔會入差分表（diff 只輸出新舊都在嘅席位）→
+    # 喺 analyze 層直接用 cur/prev top 清單判定（delta＝現持股、當新入由 0 起計）
+    if prev is not None:
+        for code, c in (cur_data or {}).items():
+            prev_top = {r.get("id") for r in ((prev_data.get(code) or {}).get("top") or [])}
+            for r in (c.get("top") or []):
+                pid = (r.get("id") or "").strip().upper()
+                if pid in prev_top:
+                    continue
+                cl = classify(pid)
+                if cl == "ibank":
+                    continue
+                dtp = r.get("pct_of_total")
+                if dtp is None:
+                    dtp = r.get("pct")
+                note = "首次進入 top-10"
+                if dtp is not None:
+                    note += f"（Δ≈{float(dtp):+.3f}% 總持股）"
+                anomalies.append({
+                    "code": code, "id": pid, "name": r.get("participant") or "",
+                    "class": cl, "class_label": CLASS_LABEL.get(cl, cl),
+                    "delta": r.get("shares"), "delta_total_pct": dtp,
+                    "pct_of_total": r.get("pct_of_total"),
+                    "note": note,
                 })
     anomalies.sort(key=lambda a: -abs(a.get("delta_total_pct") or 0))
     out["anomalies"] = anomalies[:12]

@@ -89,12 +89,13 @@ check("正文注入成功（未走附录）", "附錄：程式產生的關鍵數
 check("推理链保留", "推理鏈樣例" in md)
 render.render_html(data, content, tmp)
 html = (tmp / "briefing.html").read_text(encoding="utf-8")
-check("HTML 圖表容器（v5.12：cbbc30 與 ccass 淨變動圖移除，改兩張席位分析圖）",
+check("HTML 圖表容器（v5.27：hsi_oi 三軸圖移除、結論入模組 3 正文）",
       all(x in html for x in ("chart_street", "chart_ah", "chart_south_year",
-                              "chart_cbbc_year", "chart_opt_year",
-                              "chart_ccass_anom", "chart_ccass_div"))
+                              "chart_cbbc_year", "chart_opt_year", "chart_flow_div"))
       and all(x not in html for x in ("chart_trend", "chart_adr", "chart_path",
-                                      "chart_cbbc30", 'id="chart_ccass"')))
+                                      "chart_cbbc30", 'id="chart_ccass"',
+                                      'id="chart_ccass_anom"', 'id="chart_ccass_div"',
+                                      'id="chart_hsi_oi"')))
 check("v5.0：表格注入停用（正文無程式表附錄）",
       render._INJECT_KEYS == [] and "附錄：程式產生的關鍵數據表" not in html)
 check("HTML 結構完整（正文卡片在場）", '<div class="briefing">' in html)

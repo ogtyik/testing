@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
 """v5.23：seed 多股席位歷史＋股價（用戶 成果归档_20261211/09_原始流水_CCASS）。
 
-每股 part_w0.csv（date,code,participant_id,participant_name,holding,pct_issued,pct_ccass）
-取**每日 top-10 席位**（同 runner append 口徑一致，bp 分母先可比）merge 入
+每股 part*.csv（part_w0.csv 或 part700_w0/1/2.csv 等分片；
+date,code,participant_id,participant_name,holding,pct_issued,pct_ccass）
+取**每日 top-30 席位**（v5.25 M3：同 runner／backfill 口徑一致）merge 入
 data/history/ccass_seats.csv（只取代嗰啲 code 嘅日，其他保留）；
-_price/<code>/px<code>.csv merge 入 stock_px.csv。
+_价格/<code>/px<code>.csv merge 入 stock_px.csv。
 
 用法：
     python scripts/seed_multi_seat.py --src "D:\\AI working place\\Doubao\\data get\\CCASS\\成果归档_20261211\\09_原始流水_CCASS"
@@ -29,17 +30,21 @@ def main() -> int:
     codes: list[str] = []
     px_rows: list[list] = []
     for code_dir in sorted(os.listdir(a.src)):
-        p = os.path.join(a.src, code_dir, "part_w0.csv")
-        if not (code_dir.isdigit() and os.path.exists(p)):
+        # v5.25（M4）：part*.csv glob——00700 嘅分片係 part700_w0/1/2.csv（唔係 part_w0.csv），
+        # 之前只讀 part_w0.csv 會跳過 00700 → 佢嘅席位歷史得 seed_ccass700 嗰 10 日
+        import glob as _glob
+        parts = sorted(_glob.glob(os.path.join(a.src, code_dir, "part*.csv")))
+        if not (code_dir.isdigit() and parts):
             continue
         codes.append(code_dir)
         by_date: dict[str, list] = {}
-        with io.open(p, encoding="utf-8-sig") as f:
-            for r in csv.DictReader(f):
-                by_date.setdefault(r["date"], []).append(r)
+        for p in parts:
+            with io.open(p, encoding="utf-8-sig") as f:
+                for r in csv.DictReader(f):
+                    by_date.setdefault(r["date"], []).append(r)
         for d, rows in by_date.items():
             rows.sort(key=lambda r: -float(r.get("holding") or 0))
-            for r in rows[:10]:
+            for r in rows[:30]:  # v5.25：top-30（散戶券商席位好多時喺 top-10 之外）
                 seat_rows.append([d, code_dir, r["participant_id"],
                                   r["participant_name"], r["holding"], r["pct_issued"]])
         pxp = os.path.join(a.src, "_价格", code_dir, f"px{code_dir}.csv")

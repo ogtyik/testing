@@ -258,9 +258,9 @@ CCASS_SEAT_CSV = HIST_DIR / "ccass_seats.csv"
 
 
 def append_ccass_seats(data: dict, date: str) -> int:
-    """把當日 CCASS top-10 席位落 `data/history/ccass_seats.csv`（同日重跑覆蓋）。
+    """把當日 CCASS top-30 席位落 `data/history/ccass_seats.csv`（同日重跑覆蓋）。
 
-    只存 top-10（源頁 200+ 席位、快照亦只留 top-10）→ 6 股 × ~10 席 ≈ 60 行/日，體積可控。
+    v5.25（M3）：top-30 口徑統一（主路徑／backfill／seed 一致）——bp 分母先可比。
     入場日期／建倉速度靠呢份累積計。回傳寫入行数。
     """
     snap = (data or {}).get("ccass") or {}
@@ -275,13 +275,17 @@ def append_ccass_seats(data: dict, date: str) -> int:
                 continue
             seen.add(key)
             rows.append([date, code, r.get("id"), r.get("participant"),
-                         r.get("shares"), r.get("pct")])
+                         r.get("shares"),
+                         # v5.25（m13）：佔比欄統一寫 pct_issued（佔已發行）——
+                         # runner 重算嘅「佔 CCASS 內」pct 唔好混入同一欄
+                         r.get("pct_issued") or r.get("pct")])
     if not rows:
         return 0
     existing = []
     if CCASS_SEAT_CSV.exists():
         with open(CCASS_SEAT_CSV, encoding="utf-8-sig") as f:
-            existing = [r for r in csv.reader(f) if r and r[0] != date]
+            existing = [r for r in csv.reader(f)
+                    if r and r[0] != date and r[0] != "日期"]  # v5.25 M2：header 行唔好混入數據體
     with open(CCASS_SEAT_CSV, "w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
         w.writerow(["日期", "股票", "參與者ID", "名稱", "持股", "佔比%"])
@@ -330,7 +334,8 @@ def append_ccass_northbound(results: dict, date: str) -> int:
     existing = []
     if CCASS_NB_CSV.exists():
         with open(CCASS_NB_CSV, encoding="utf-8-sig") as f:
-            existing = [r for r in csv.reader(f) if r and r[0] != date]
+            existing = [r for r in csv.reader(f)
+                    if r and r[0] != date and r[0] != "日期"]  # v5.25 M2：header 行唔好混入數據體
     with open(CCASS_NB_CSV, "w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
         w.writerow(["日期", "股票", "北水持股(股)", "北水佔已發行%"])
@@ -345,7 +350,8 @@ def append_dqe_opt_oi(rows: list[dict], date: str) -> int:
     existing = []
     if DQE_OI_CSV.exists():
         with open(DQE_OI_CSV, encoding="utf-8-sig") as f:
-            existing = [r for r in csv.reader(f) if r and r[0] != date]
+            existing = [r for r in csv.reader(f)
+                    if r and r[0] != date and r[0] != "日期"]  # v5.25 M2：header 行唔好混入數據體
     out_rows = [[date, r["code"], r["name"], r["vol_t"], r["vol_c"], r["vol_p"],
                  r["oi_t"], r["oi_c"], r["oi_p"], r["iv"]] for r in rows]
     with open(DQE_OI_CSV, "w", encoding="utf-8", newline="") as f:
@@ -369,7 +375,8 @@ def append_short_selling(rows: list[dict], date: str) -> int:
     existing = []
     if SHORT_CSV.exists():
         with open(SHORT_CSV, encoding="utf-8-sig") as f:
-            existing = [r for r in csv.reader(f) if r and r[0] != date]
+            existing = [r for r in csv.reader(f)
+                    if r and r[0] != date and r[0] != "日期"]  # v5.25 M2：header 行唔好混入數據體
     out_rows = [[date, r["code"], r["name"], r["short_sh"], r["short_amt"],
                  r["total_sh"], r["total_amt"], r["ratio"], r.get("flag") or ""]
                 for r in rows]
@@ -420,7 +427,8 @@ def append_market_short(row: dict, date: str) -> int:
     existing = []
     if MARKET_SHORT_CSV.exists():
         with open(MARKET_SHORT_CSV, encoding="utf-8-sig") as f:
-            existing = [r for r in csv.reader(f) if r and r[0] != date]
+            existing = [r for r in csv.reader(f)
+                    if r and r[0] != date and r[0] != "日期"]  # v5.25 M2：header 行唔好混入數據體
     out = [[date, row.get("n_sec"), row.get("turnover"), row.get("short_amt"),
             row.get("ratio")]]
     with open(MARKET_SHORT_CSV, "w", encoding="utf-8", newline="") as f:
@@ -467,7 +475,8 @@ def append_futures_oi_daily(out: dict, date: str) -> int:
     existing = []
     if FUT_OI_CSV.exists():
         with open(FUT_OI_CSV, encoding="utf-8-sig") as f:
-            existing = [r for r in csv.reader(f) if r and r[0] != date]
+            existing = [r for r in csv.reader(f)
+                    if r and r[0] != date and r[0] != "日期"]  # v5.25 M2：header 行唔好混入數據體
     with open(FUT_OI_CSV, "w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
         w.writerow(["日期", "series", "名稱", "總OI", "日變化", "合約數"])

@@ -928,5 +928,49 @@ python scripts/rerender_html.py --date 2026-12-08 --out /tmp/dark             # 
   唔值得并行跑（重複抓取＋維護）；判定圖（fig1 席位異動堆疊棒／fig2 背離／fig3 沽空交叉）
   下一輪移植入 render，用我哋嘅 seat/short history。
 
+### v5.21–v5.25（2026-12-11 第七、八輪）：籌碼流圖表＋qwen4 複核修正
+- **v5.21**：00700 一年席位＋股價 seed（`seed_ccass700_history.py`）；背離圖 `chart_flow_div`
+  （用戶 fig2 復刻：累計 bp 三線＝機構藍/散戶紅/南向橘虛＋股價灰右軸）。
+- **v5.22**：恒指×期指OI×牛證佔比圖 `chart_hsi_oi`（fig7 復刻）；四象限/假買盤/殺倉/週內信号
+  （flow.py）；cbbc loader 加活躍證數目（bull_active/bear_active）。
+- **v5.23**：多股 seed（`seed_multi_seat.py`，11 股）；背離圖逐股篩選 dropdown；
+  OI parts 補到 12-10（`seed_hsi_oi --parts`）。
+- **v5.24**：workflow indent 修——run block scalar 入面嘅 6-space 行切斷 block → YAML parse fail
+  → GitHub 顯示 path 而非 name、Run button 消失。
+- **v5.25（qwen4 複核修正）**：M1 背離圖初始 option 取第一個有 option 嘅股（KeyError 防炸 HTML）；
+  M2 六個 `append_*` 加 header 過濾（header 行唔再混入數據體）；M3 top-30 口徑統一
+  （主路徑/backfill/seed）＋佔比欄統一 pct_issued；M4 `seed_multi_seat` 讀 `part*.csv`
+  （00700 唔再被跳過→246 日）；m5 template `#` 註解改 HTML comment（之前漏出頁面）；
+  m6「20日中位」改真中位數；m7 四象限零值不入格；m8 相對倍數基線剔走當日；
+  m9 沽空缺時真實減持降級未驗證；m10 新入席席位喺 analyze 層用 cur/prev 直接判定
+  （差分表只輸出新舊都在嘅席位，舊分支係死代码）；m11 flow 分組由 ccass.SEAT_CLASS 推導
+  （分類單一來源）；m12 `seed_ccass700` 改 merge＋top-30；n15 expose 喺 init 成功嗰陣先做；
+  n16 附錄 bool 改係/唔係；n18 history 喺 loop 外 load 一次。
+- **移除**：`chart_ccass_anom`／`chart_ccass_div` 兩張圖（用戶 2026-12-11 要求移除；
+  散戶 vs 機構觀測由背離圖承擔）。
+
+### v5.26（2026-12-11 第九輪）：牛熊證街貨分析表＋日內吸收行＋Discord 帶分析
+- **新模組 `briefing/cbbc.py`**：牛熊證街貨結構表（用戶截圖格式）——牛證（下方）/熊證（上方）×
+  最近收回價／距離／該檔張數／1% 內／1.5% 內／全遊張數；bullet＝掃蕩成本（跌/升 1.5% 掃幾多張、
+  邊側「料」厚，proxy 口徑標明）＋讀法（最近檔密度 vs 深檔有量嗰檔）。
+- **日內吸收行**（用戶日內吸收檢驗報告）：收盤位置 (close−low)/(high−low)；殺倉日加解讀
+  （殺牛日收盤位置預期較高／殺熊日較低，雙匹配 p=0.006/0.015）＋**只值當天、唔延續隔夜** caveat；
+  冇殺倉事件就標「吸收檢驗只喺殺倉日有意義」。
+- **插入位置**：模組 7（牛熊證街貨分布分析）標題之下；`render_html` 加 idempotent 插入
+  （rerender 用舊 md 時都生效，full run 的 md 已帶就跳過）。
+- **Discord**：`send_discord` 加 `extra_text` 參數——牛熊分析純文字版一齊發（放最後，
+  超長截斷只削分析、唔削連接）。
+- 數據鍵核對：`cbbc_street.bull/bear`＝[收回價, 張數]（唔係 cbbc.bulls）。
+
+### v5.27（2026-12-11 第十輪）：移除三軸底圖、結論入期貨/夜期正文
+- **移除 `chart_hsi_oi`**（恒指×期指OI×牛證街貨佔比三軸圖）——用戶：「太亂、不好看、不用顯示」。
+  `_hsi_oi_option` 函數同 box/init 一併移除；template 留 HTML comment 記原因。
+- **新 `flow.futures_notes_md(data)`**：「期貨/夜期影響（可能性最高嘅結論）」文字塊——
+  四象限＋quad_note、假買盤（散戶偏多×OI 5日）、殺倉事件（T+1 caveat）、週內信号、
+  恒指期貨總 OI＋日變化、全市場沽空比率 vs 20日中位帶。guard：完全冇信号回空字串。
+- **插入模組 3**（夜期與期指）標題之下：`_insert_after_module3`；render_markdown 同
+  render_html 都做 idempotent 插入（marker「期貨/夜期影響」），rerender 舊 md 都生效。
+- 測試：container 斷言改（chart_hsi_oi 不在場）＋futures_notes_md 三條斷言。
+
 ## 十五、免責聲明
 市场数据来自第三方公开接口，简报内容由大模型自动生成，仅供研究参考，**不构成任何投资建议**。
