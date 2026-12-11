@@ -45,9 +45,9 @@ GROQ_ENABLE_THINKING = False
 GROQ_MAX_PROMPT_CHARS = int(os.environ.get("GROQ_MAX_PROMPT_CHARS", "7000"))
 
 # ---------- v5.8 模組 gate 閾值（用戶 2026-12-10：減「每日一樣 template」感）----------
-# CCASS：任一參與者增減幅 ≥ 此 % 才算顯著變動（否則模組 6 只出一行「無顯著變動」）
+# CCASS：任一參與者增減幅 ≥ 此 % 才算顯著變動（否則模組 5 只出一行「無顯著變動」）
 CCASS_SIG_PCT = float(os.environ.get("CCASS_SIG_PCT", "0.5"))
-# 夜期：|基差 − 前日基差| ≥ 此點數才算顯著變化（否則併入模組 9 開盤預測）
+# 夜期：|基差 − 前日基差| ≥ 此點數才算顯著變化（否則模組 3 只出一行，結論靠期貨/夜期影響塊）
 NIGHT_BASIS_SIG_PTS = float(os.environ.get("NIGHT_BASIS_SIG_PTS", "20"))
 
 # ---------- NVIDIA API ----------

@@ -1514,6 +1514,21 @@ def collect_short_selling(date_str: str) -> dict:
             log.warning("dayquot 第 %d 次失敗：%s", _try + 1, type(e).__name__)
         time.sleep(3)
     if not raw:
+        # v5.28：T 日檔案未 publish／404 → 退上一日 archive（stale＋數據日照標），
+        # 唔好直接 missing（flow 判定同附錄會成日缺沽空源）
+        _last: dict = {}
+        for _r in histdata.short_selling_history():
+            _last[_r["code"]] = _r
+        _last_date = max((_r["date"] for _r in _last.values()), default=None)
+        _mkt_h = histdata.market_short_history()
+        _mkt_last = _mkt_h[-1] if _mkt_h else {}
+        if _last_date:
+            _watch = {c: {"ratio": _last[c]["ratio"], "date": _last_date}
+                      for c in config.CCASS_WATCH if c in _last}
+            log.warning("dayquot 抓取失敗 → 退上一日 archive（數據日 %s）", _last_date)
+            return {"status": "stale", "date": _last_date, "watch": _watch,
+                    "market_ratio": _mkt_last.get("ratio"), "n": 0, "rows": [],
+                    "note": f"dayquot 未攞到，用上一日 archive（數據日 {_last_date}）"}
         return {"status": "missing", "note": "dayquot 抓取失敗", "rows": []}
     txt = raw.decode("latin-1", errors="replace")
     for k, v in _SHORT_ENT.items():
@@ -1838,7 +1853,8 @@ def collect_ccass(date_str: str, prev: Optional[dict] = None) -> dict:
                     break
                 _iso_b = _prev_weekday(_iso_used)
                 # v5.19：seat history 已有呢日 → skip（steady-state run 唔再重抓 6 日）
-                _exist = {h["date"] for _v in _seat_hist.values() for h in _v}
+                _exist = {h["date"] for _v in _seat_hist.values()
+                          for _lst in _v.values() for h in _lst}
                 if _iso_b in _exist:
                     log.info("CCASS backfill：%s 已在席位歷史 → skip", _iso_b)
                     _iso_used = _iso_b

@@ -707,7 +707,7 @@ try:
     _dv77 = {"validation": {}}
     _main77.check_output_modules(_trunc77, _dv77)
     _m77 = _dv77.get("validation", {}).get("missing_modules") or []
-    check("截断样本能被判出缺失模块（模块 4–11 大面积缺失）", len(_m77) >= 6)
+    check("截断样本能被判出缺失模块（7 模組制下大面積缺失）", len(_m77) >= 4)
     check("缺失名单里包含夜期/南向/牛熊等模块",
           any("夜期" in x or "A50" in x for x in _m77) and any("南向" in x for x in _d77.get("validation", {})
                                                                .get("missing_modules", _m77))
@@ -1217,9 +1217,9 @@ check("模型 prompt 里冇 900 根長序列（只俾程式用）", "HSI_LONG" n
 check("v4.8.3：prompt 模組 10 唔再要求三系統判斷/票數/入場止損目標（呢個殘留令模型自編價位）",
       "共鳴 ≥3" not in _p41 and "門檻 ≥2 票" not in _p41
       and "每个系统必须写六件事" not in _p41 and "三系統綜合**」一段" not in _p41)
-check("v4.8.3/v5.0：prompt 模組 8 改做期權/持倉簡易總結＋回測證據引用（三系統殘留仍禁止）",
-      "期權與大戶持倉" in _p41 and "歷史分位" in _p41 and "IV−已實現" in _p41
-      and "回測證據" in _p41 and "量價系統" in _p41)
+check("v5.29：prompt 模組 7 期權/持倉簡易總結＋回測證據引用＋倉位規模 leading 句標注（三系統殘留仍禁止）",
+      "期權與大戶持倉" in _p41 and "回測證據" in _p41 and "倉位規模" in _p41
+      and "量價系統" in _p41 and "最多 2 句" in _p41)
 check("v4.8.3：資料字典唔再描述 systems 欄位（冇嘅欄位寫落 prompt 就會誘導幻覺）",
       "systems = 程式按三套技術系統" not in _p41 and "data 入面冇 systems 鍵" in _p41)
 check("v4.8.3：期貨 OI 已標明有免費源＋換月跳變警告（唔准再寫一律暫缺）",
@@ -1255,8 +1255,8 @@ check("達到 ≥3 票嘅日真係會幫你掛單/開倉（綜合層唔會得票
       _c3 == 0 or ((_cm["stats"]["n"] + (_cm["unfilled_orders"] or 0)) > 0))
 check("觀望時綜合層都留低票數明細（reader 睇到边个投咗票）",
       bool(((_r41["plans"][_sys41.COMPOSITE_NAME].get("extra") or {}).get("votes"))))
-check("v5.0：舊支持/阻力阶梯表不再注入（prompt 亦唔再要求；箱體用 derived.box）",
-      "只用于模块 11 的箱体" not in _p41 and "box_low" in _p41)
+check("v5.29：舊支持/阻力阶梯表＋箱體字段不再喺 prompt（開盤預測模組已取消）",
+      "只用于模块 11 的箱体" not in _p41 and "box_low" not in _p41)
 check("v4.2：prompt 已撤走【預測】結構化行要求，並明確禁止輸出呢種分號字段行",
       "必須單獨一行輸出結構化預測" not in _p41 and "不要輸出任何" in _p41 and "key_signal=night_futures" not in _p41)
 check("v4.2：獵人系統共鳴門檻提到 ≥3（用戶要求）", _sys41.P["hunter"]["score_min"] == 3)

@@ -209,7 +209,7 @@ finally:
 _st = _llm53.strike_content("demo：両通道都失敗")
 _mods53 = _re53.findall(r"^##\s*(.+?)\s*$", _pr53.MODULES_GUIDE, _re53.M)
 check("罷工正文含全部模組標題（表可以照樣注入）",
-      len(_mods53) == 9 and all(f"## {m}" in _st for m in _mods53))
+      len(_mods53) == 7 and all(f"## {m}" in _st for m in _mods53))
 check("罷工正文含罷工提示", "AI 罷工" in _st)
 check("LLMUnavailableError 係 RuntimeError", issubclass(_llm53.LLMUnavailableError, RuntimeError))
 _sl_src = globals().get("_d51") or {"briefing_date": "2026-12-08",

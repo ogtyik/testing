@@ -409,9 +409,9 @@ def build_tables(data: dict) -> dict[str, str]:
     # ---- 模块 4：夜期与基差 ----
     f4 = data.get("futures") or {}
     if not (data.get("gates") or {}).get("night_sig", True):
-        # v5.8 gate（用戶 2026-12-10：減噪）：基差無顯著變化 → 併入模組 9，只出一行
+        # v5.8 gate（用戶 2026-12-10：減噪）：基差無顯著變化 → 模組 3 只出一行（v5.29：模組 9 已取消）
         tables["夜期"] = ("> 基差變化 insignificant（|Δ基差| ＜ "
-                          f"{config.NIGHT_BASIS_SIG_PTS} 點），夜期結論併入模組 9 開盤預測討論。")
+                          f"{config.NIGHT_BASIS_SIG_PTS} 點），夜期基差無顯著變化——結論由程式嘅期貨/夜期影響塊承擔。")
     elif f4.get("futures"):
         q = f4["futures"]
         cash = f4.get("hsi_cash") or {}
@@ -622,6 +622,9 @@ _FIELD_PATH = re.compile(r"[*_`]{0,3}(?<![A-Za-z0-9_])[a-z][a-z0-9_]+(?:\." + _P
 _FIELD_KV = re.compile(r"[*_`]{0,3}\b[a-z][a-z0-9_]{3,}\s*=\s*(?:true|false|True|False|None|null|-?[\d.]+)[*_`]{0,3}")
 # 反引號包住的純 ASCII 片段（字段名／路徑／key=value）一律剔走；含中文嘅反引號唔郁。
 _BT_FIELD = re.compile(r"`[A-Za-z0-9_./\[\]()=+\-%]{4,}`")
+# v5.29（用戶：(derived.structure.bull_6d_net_pct/bear_6d_net_pct) 呢類英文串不用放文章）：
+# 斜線分隔嘅字段路徑（dot 段＋slash 段）——_FIELD_PATH 只 cover dot 段，呢啲漏走。
+_PATH_SLASH = re.compile(r"(?<![A-Za-z0-9_])[a-z][a-z0-9_]+(?:\.[a-z0-9_]+)+(?:/[a-z0-9_]+)+")
 
 
 def _normalize_bullets(line: str) -> str:
@@ -656,6 +659,7 @@ def _strip_field_paths(line: str) -> str:
     s = re.sub(r"`\s*[A-Za-z_][A-Za-z0-9_]*\s*=\s*([^`]*)`", r"\1", s)   # `key=說明` → 說明（留低中文解釋）
     s = _BT_FIELD.sub("", s)
     s = _FIELD_PATH.sub("", s)
+    s = _PATH_SLASH.sub("", s)  # v5.29：slash 分隔字段路徑
     s = _FIELD_KV.sub("", s)
     s = re.sub(r"\*\*\s*\*\*", "", s)                                # 刪走字段後留低嘅空粗體對
     s = re.sub(r"[（(]\s*[，,]\s*", "（", s)                          # （，xxx → （xxx
@@ -756,7 +760,16 @@ def _dedup_restatements(content: str, tables: dict[str, str]) -> str:
 
 
 def _insert_after_module6(content: str, block: str) -> str:
-    """v5.9：把 seat 塊插入模組 6 標題之下（_INJECT_KEYS 空＝程式表不經 inject 通道）。"""
+    """v5.29 renumber：CCASS 塊插入模組 5 標題之下（原模組 6）。"""
+    lines = content.split("\n")
+    for i, ln in enumerate(lines):
+        if re.match(r"^#{2,3}\s*5\.\s*", ln.strip()):
+            return "\n".join(lines[:i + 1] + ["", block] + lines[i + 1:])
+    return content + "\n\n" + block
+
+
+def _insert_after_module7(content: str, block: str) -> str:
+    """v5.29 renumber：牛熊街貨分析塊插入模組 6 標題之下（原模組 7）。"""
     lines = content.split("\n")
     for i, ln in enumerate(lines):
         if re.match(r"^#{2,3}\s*6\.\s*", ln.strip()):
@@ -764,13 +777,33 @@ def _insert_after_module6(content: str, block: str) -> str:
     return content + "\n\n" + block
 
 
-def _insert_after_module7(content: str, block: str) -> str:
-    """v5.26：把牛熊證街貨分析塊插入模組 7 標題之下（同 module6 機制）。"""
+def _insert_after_module_opt(content: str, block: str) -> str:
+    """v5.29：期權倉位規模 leading 句插入模組 7 標題之下。"""
     lines = content.split("\n")
     for i, ln in enumerate(lines):
         if re.match(r"^#{2,3}\s*7\.\s*", ln.strip()):
             return "\n".join(lines[:i + 1] + ["", block] + lines[i + 1:])
     return content + "\n\n" + block
+
+
+def _strip_key_changes(content: str) -> str:
+    """v5.29（用戶：關鍵變動逐股清單不用顯示）：line-level 剔除——
+    「**關鍵變動**：」開首嗰行連同佢下面嘅逐股清單 bullet，直到下一個 **粗體標籤** 或空行。
+    （md 實測係一個 paragraph 入面嘅 soft-break 清單，paragraph-level 捉唔到。）"""
+    out = []
+    skipping = False
+    for ln in content.split("\n"):
+        t = ln.lstrip().lstrip("*")
+        if t.startswith("關鍵變動"):
+            skipping = True
+            continue
+        if skipping:
+            if ln.strip() == "" or ln.lstrip().startswith("**"):
+                skipping = False
+                out.append(ln)
+            continue
+        out.append(ln)
+    return "\n".join(out)
 
 
 def _insert_after_module3(content: str, block: str) -> str:
@@ -892,6 +925,7 @@ def render_markdown(content: str, reasoning: str, data: dict, output_dir) -> Non
     tables = build_tables(data)
     content = _relabel_today(content.strip(), data.get("timing") or {})
     content = _dedup_restatements(content, tables)
+    content = _strip_key_changes(content)  # v5.29：關鍵變動逐股清單唔顯示
     content, missed = inject_tables(content, tables)
     if tables.get("CCASS_SEAT"):
         content = _insert_after_module6(content, tables["CCASS_SEAT"])
@@ -905,6 +939,9 @@ def render_markdown(content: str, reasoning: str, data: dict, output_dir) -> Non
         _fnm = _flow59m.futures_notes_md(data)
         if _fnm and "期貨/夜期影響" not in content:
             content = _insert_after_module3(content, _fnm)
+        _olo = _flow59m.options_lead_md(data)
+        if _olo and "倉位規模：" not in content:
+            content = _insert_after_module_opt(content, _olo)
     except Exception:  # noqa: BLE001
         pass
 
@@ -1020,6 +1057,7 @@ def render_html(data: dict, content: str, output_dir) -> None:
     tables = build_tables(data)
     content = _relabel_today(content.strip(), data.get("timing") or {})
     content = _dedup_restatements(content, tables)
+    content = _strip_key_changes(content)  # v5.29：關鍵變動逐股清單唔顯示
     content, missed = inject_tables(content, tables)
     charts_js = _build_charts_js(data, tables)
     # v4.3：附錄（預測回填 + 散戶反指 + 三系統回測/實盤）以前只進 briefing.md，
@@ -1073,6 +1111,17 @@ def render_html(data: dict, content: str, output_dir) -> None:
             _fn59h = _flow59h.futures_notes_md(data)
             if _fn59h:
                 content = _insert_after_module3(content, _fn59h)
+        except Exception:  # noqa: BLE001
+            pass
+    content = _strip_key_changes(content)  # v5.29：關鍵變動逐股清單唔顯示
+    # v5.29：field-path 剔除都要喺 html 路徑做（rerender 用舊 md 時都生效）
+    content = "\n".join(_strip_field_paths(ln) for ln in content.split("\n"))
+    if "倉位規模：" not in content:
+        try:
+            from . import flow as _flow59o
+            _olo59 = _flow59o.options_lead_md(data)
+            if _olo59:
+                content = _insert_after_module_opt(content, _olo59)
         except Exception:  # noqa: BLE001
             pass
     body_html = _md_to_html(content)
@@ -2174,7 +2223,9 @@ def _echarts_init(dom_id: str, option: dict, expose_as: str = "") -> str:
     """
     opt = _dark_chart(_sanitize_option(option, dom_id))
     payload = json.dumps(opt, ensure_ascii=False)
-    expose = ("if(window[" + expose_as + "]==null)window[" + expose_as + "]=ch;"
+    # v5.28 fix：expose 變数名必须加引號——之前 window[__OV_CH__] 係 runtime
+    # ReferenceError（SSR/node --check 捉唔到），catch 住就顯示「渲染失敗」框
+    expose = ("if(window[\"" + expose_as + "\"]==null)window[\"" + expose_as + "\"]=ch;"
               if expose_as else "")
     return ("(function(){try{var el=document.getElementById('" + dom_id + "');"
             "if(!el){return;}var ch=echarts.init(el);ch.setOption(" + payload + ");CHARTS.push(ch);"

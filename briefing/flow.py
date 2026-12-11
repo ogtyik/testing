@@ -286,10 +286,50 @@ def compute(data: dict) -> dict:
     return {"signals": signals, "market": mkt, "rules": "manual-2026-12-09 §5 + v5.20/v5.22/v5.23 校正"}
 
 
+def options_lead_md(data: dict) -> str:
+    """v5.29（用戶 2026-12-11）：期權 module 嘅「倉位規模」leading 句——放模組標題下最前。
+
+    大戶長/短倉總數（options_pos.participant.tables.long_oi/short_oi.total = [上期, 最新]）
+    ＋增減%＋長短淨差＋規模判定（長短同增＝倉位規模擴大非方向性／同減＝縮細／分歧＝方向候選）。
+    """
+    op = (data.get("options_pos") or {}).get("participant") or {}
+    tb = op.get("tables") or {}
+    lt = (tb.get("long_oi") or {}).get("total") or []
+    st = (tb.get("short_oi") or {}).get("total") or []
+    if not lt or not st:
+        return ""
+    lc = lt[-1]
+    sc = st[-1]
+    lp = lt[0] if len(lt) > 1 else None
+    sp = st[0] if len(st) > 1 else None
+    try:
+        lc, sc = float(lc), float(sc)
+    except (TypeError, ValueError):
+        return ""
+    pl = ((lc / float(lp) - 1) * 100) if lp else None
+    ps = ((sc / float(sp) - 1) * 100) if sp else None
+    if pl is not None and ps is not None:
+        if pl > 0 and ps > 0:
+            verdict = "長短同增→倉位規模擴大，非方向性"
+        elif pl < 0 and ps < 0:
+            verdict = "長短同減→倉位規模縮細，非方向性"
+        else:
+            verdict = "長短分歧→方向性候選（睇淨差）"
+    else:
+        verdict = "增減%缺（單期快照）"
+    net = lc - sc
+    line = (f"> 倉位規模：大戶長倉 {lc:,.0f} 張"
+            + (f"（{pl:+.1f}%）" if pl is not None else "")
+            + f"、短倉 {sc:,.0f} 張" + (f"（{ps:+.1f}%）" if ps is not None else "")
+            + f"，{verdict}；長短淨差 {net:+,.0f} 張（描述非預測）。")
+    return line
+
+
 def appendix_md(data: dict) -> str:
-    """判定表 markdown（附錄用）。"""
+    """判定表 markdown（附錄用）。v5.29（用戶）：數據不足嘅股唔顯示；全唔夠就成塊唔出。"""
     fl = data.get("flow") or {}
-    sigs = fl.get("signals") or []
+    sigs = [s for s in (fl.get("signals") or [])
+            if not str(s.get("verdict") or "").startswith("數據不足")]
     if not sigs:
         return ""
     lines = ["## 附錄：三源合流判定（對沖平倉 vs 真實減持）", "",
