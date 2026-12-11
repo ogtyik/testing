@@ -189,6 +189,7 @@ def build_user_prompt(data: dict[str, Any]) -> str:
                 "參與者長短倉合計與淨差、市場 OI、持倉×價格象限）；verdicts 係兩項回測結論，必須引用。"
                 "請僅使用這些數據撰寫簡報，缺失數據標注暫缺。",
         "gates": data.get("gates") or {},
+        "hsi_chip": (((data.get("flow") or {}).get("market") or {}).get("hsi_chip")) or {},
         "data": _slim(data),
     }
     return MODULES_GUIDE + "\n\n===== 市場數據開始 =====\n" + json.dumps(
@@ -263,6 +264,7 @@ def build_slim_user_prompt(data: dict[str, Any]) -> str:
                                               "nq_pct", "a50_pct")}},
         "ccass": ccass, "hsi5": hsi,
         "gates": data.get("gates") or {},
+        "chip": (((data.get("flow") or {}).get("market") or {}).get("hsi_chip")) or {},
         "warn": ((data.get("validation") or {}).get("notes") or [])[:3],
     }
     guide = ("跟九模組結構（## 1. 隔夜美股盤後分析 … ## 9. 開盤預測總結），每模組只簡易總結、唔羅列；\n"

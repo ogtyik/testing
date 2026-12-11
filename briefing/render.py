@@ -1083,6 +1083,8 @@ def render_html(data: dict, content: str, output_dir) -> None:
     <div class="chart-box wide"><h3>南向資金 × 恒指陰陽燭：副圖＝逐日淨流量（流入橘黃/流出灰）＋20日均線{_sy_note}</h3><div id="chart_south_year" class="chart tall"></div></div>
     <div class="chart-box"><h3>CCASS 異常席位變動（|Δ佔總持股| ≥ 閾值或新入 top-10；排除投行對沖席位）</h3><div id="chart_ccass_anom" class="chart"></div></div>
     <div class="chart-box"><h3>CCASS 席位類別合計Δ（萬股）：散戶 vs 機構背離</h3><div id="chart_ccass_div" class="chart"></div></div>
+    <div class="chart-box wide"><h3>散戶 vs 機構 籌碼背離（可選股票）：累計流 bp × 股價（top-seat 口徑）</h3><div style="margin:2px 0 6px;font-size:12px;color:#9DA7B3">股票 <select id="flowDivSel" style="background:#161B22;color:#E6EDF3;border:1px solid #30363D;border-radius:4px;padding:2px 6px" onchange="var o=window.__FD_OPTS__&&window.__FD_OPTS__[this.value];var _so=window.__FD_CH__&&window.__FD_CH__.setOption;if(o&&_so)_so(o,{{notMerge:true}});"></select></div><div id="chart_flow_div" class="chart tall"></div></div>
+    <div class="chart-box wide"><h3>恒指 × 期指 OI × 牛證街貨佔比（四象限/假買盤底圖）</h3><div id="chart_hsi_oi" class="chart tall"></div></div>
     <div class="chart-box wide"><h3>牛熊證 × 恒指陰陽燭：副圖＝牛熊比（牛證÷熊證）棒型＋分界線＝1{_cy_note}</h3><div id="chart_cbbc_year" class="chart tall"></div></div>
     <div class="chart-box wide"><h3>期權 × 恒指陰陽燭：副圖＝持仓PCR＋加權IV（HKEX 期權日報口徑）{_oy_note}</h3><div id="chart_opt_year" class="chart tall"></div></div>
     <!-- v5.0：恒指/恒生科技趨勢圖、ADR 折溢價圖、舊南向条形圖、開盤跳空路徑圖已按用戶要求移除（2026-12-09） -->
@@ -1575,6 +1577,147 @@ def write_overlay_spec(data: dict, output_dir) -> Optional[Path]:
     return fp
 
 
+def _flow_div_codes() -> list:
+    """席位歷史 ≥10 日且有股價嘅股票（背離圖篩選 options）。"""
+    hist = histmod.ccass_seat_history()
+    out = []
+    for code, per in hist.items():
+        dates = {h["date"] for lst in per.values() for h in lst}
+        if len(dates) < 10:
+            continue
+        if histmod.stock_px_history(code):
+            out.append(code)
+    return sorted(out)
+
+
+def _flow_div_option(code: str = "00700", hist: Optional[dict] = None,
+                     px: Optional[list] = None) -> Optional[dict]:
+    """v5.21（復刻用戶 fig2「散戶 vs 機構 籌碼背離」）：
+    累計籌碼流（bp of CCASS）三線——機構（託管＋投行）藍、散戶券商紅、南向橘虛——
+    ＋股價灰線（右軸）。bp＝Δshares/當日 top-seat 合計×1e4（top-10 口徑，脚注標明）；
+    只計兩日都在嘅席位（进/出 top-10 唔計，免假跳變）。歷史 <10 日回 None（空狀態）。"""
+    hist = hist if hist is not None else histmod.ccass_seat_history()
+    per = (hist or {}).get(code) or {}
+    if not per:
+        return None
+    by_date: dict[str, dict[str, float]] = {}
+    for pid, lst in per.items():
+        for h in lst:
+            by_date.setdefault(h["date"], {})[pid] = float(h.get("shares") or 0)
+    dates = sorted(by_date)
+    if len(dates) < 10:
+        return None
+    px = px if px is not None else histmod.stock_px_history(code)
+    px_map = {h["date"]: h["close"] for h in px}
+    if not any(px_map.get(d) is not None for d in dates):
+        return None
+    from . import flow as _fl
+    groups = {"機構累計": set(_fl.CUSTODY_IDS) | set(_fl.IB_IDS),
+              "散戶累計": set(_fl.RETAIL_IDS),
+              "南向累計": set(_fl.NB_IDS)}
+    cum = {k: 0.0 for k in groups}
+    pts = {k: [] for k in groups}
+    prev: dict[str, float] = {}
+    for d in dates:
+        today = by_date.get(d) or {}
+        total = sum(today.values())
+        if total > 0:
+            for g, ids in groups.items():
+                delta = 0.0
+                for pid in ids:
+                    if pid in today and pid in prev:
+                        delta += today[pid] - prev[pid]
+                cum[g] += delta / total * 10000.0
+        for g in groups:
+            pts[g].append(round(cum[g], 1))
+        prev = today
+    last = {g: pts[g][-1] for g in groups}
+    return {
+        "title": {"text": "", "show": False,
+                  "subtext": (f"南向 {last['南向累計']:+.0f}bp ／ 散戶 {last['散戶累計']:+.0f}bp"
+                              f" ／ 機構 {last['機構累計']:+.0f}bp（累計）"),
+                  "left": "center", "top": 0,
+                  "subtextStyle": {"fontSize": 11, "color": "#9DA7B3"}},
+        "tooltip": {"trigger": "axis"},
+        "legend": {"data": list(groups) + ["股價"], "top": 0, "right": 10},
+        "grid": {"left": 70, "right": 70, "top": 40, "bottom": 40},
+        "xAxis": {"type": "category", "data": dates, "axisLabel": {"fontSize": 10}},
+        "yAxis": [{"type": "value", "name": "累計流（bp of CCASS）",
+                   "axisLabel": {"fontSize": 10},
+                   "splitLine": {"lineStyle": {"color": "#21262D"}}},
+                  {"type": "value", "name": "股價（HKD）", "scale": True,
+                   "axisLabel": {"fontSize": 10}, "splitLine": {"show": False}}],
+        "series": [
+            {"name": "機構累計", "type": "line", "data": pts["機構累計"],
+             "itemStyle": {"color": "#2563EB"}, "lineStyle": {"width": 1.5},
+             "showSymbol": False,
+             "endLabel": {"show": True, "fontSize": 9, "color": "#2563EB",
+                          "formatter": "機構"}},
+            {"name": "散戶累計", "type": "line", "data": pts["散戶累計"],
+             "itemStyle": {"color": "#DC2626"}, "lineStyle": {"width": 1.5},
+             "showSymbol": False,
+             "endLabel": {"show": True, "fontSize": 9, "color": "#DC2626",
+                          "formatter": "散戶"}},
+            {"name": "南向累計", "type": "line", "data": pts["南向累計"],
+             "itemStyle": {"color": "#F59E0B"},
+             "lineStyle": {"width": 1.5, "type": "dashed"}, "showSymbol": False,
+             "endLabel": {"show": True, "fontSize": 9, "color": "#F59E0B",
+                          "formatter": "南向"}},
+            {"name": "股價", "type": "line", "yAxisIndex": 1,
+             "data": [px_map.get(d) for d in dates], "connectNulls": True,
+             "itemStyle": {"color": "#9CA3AF"}, "lineStyle": {"width": 1},
+             "showSymbol": False},
+        ],
+    }
+
+
+def _hsi_oi_option(data: Optional[dict] = None) -> Optional[dict]:
+    """v5.22（復刻用戶 fig7）：恒指收盤 × 期指總 OI 雙軸＋牛證街貨佔比（第三隐藏軸）。
+    subtext 帶当前四象限/假買盤状态。歷史 <20 日回 None（空狀態）。"""
+    foi = histmod.futures_oi_history("hsif")
+    if len(foi) < 20:
+        return None
+    dates = [h["date"] for h in foi]
+    oi = [h.get("oi") for h in foi]
+    px_map = {r.get("date"): r.get("close")
+              for r in ((data or {}).get("hsi_history") or {}).get("HSI") or []}
+    px = [px_map.get(d) for d in dates]
+    if not any(v is not None for v in px):
+        return None
+    cb_hist = histmod.cbbc_history()
+    cb_map = {d: r for d, r in zip(cb_hist.get("dates") or [],
+                                   cb_hist.get("ratio") or [])}
+    cbv = [cb_map.get(d) for d in dates]
+    chip = (((data or {}).get("flow") or {}).get("market") or {}).get("hsi_chip") or {}
+    sub = chip.get("quad") or ""
+    if chip.get("fake_buy"):
+        sub += "｜假買盤：散戶偏多＋OI↑（之後5日偏弱）"
+    return {
+        "title": {"text": "", "show": False, "subtext": sub, "left": "center", "top": 0,
+                  "subtextStyle": {"fontSize": 11, "color": "#9DA7B3"}},
+        "tooltip": {"trigger": "axis"},
+        "legend": {"data": ["恒指收盤", "期指總OI", "牛證街貨佔比"], "top": 0},
+        "grid": {"left": 70, "right": 70, "top": 40, "bottom": 40},
+        "xAxis": {"type": "category", "data": dates, "axisLabel": {"fontSize": 10}},
+        "yAxis": [{"type": "value", "name": "恒指", "scale": True,
+                   "axisLabel": {"fontSize": 10}},
+                  {"type": "value", "name": "OI（張）", "scale": True,
+                   "axisLabel": {"fontSize": 10}, "splitLine": {"show": False}},
+                  {"type": "value", "show": False, "scale": True}],
+        "series": [
+            {"name": "恒指收盤", "type": "line", "data": px, "connectNulls": True,
+             "itemStyle": {"color": "#9CA3AF"}, "lineStyle": {"width": 1},
+             "showSymbol": False},
+            {"name": "期指總OI", "type": "line", "yAxisIndex": 1, "data": oi,
+             "itemStyle": {"color": "#2563EB"}, "lineStyle": {"width": 1.5},
+             "showSymbol": False},
+            {"name": "牛證街貨佔比", "type": "line", "yAxisIndex": 2, "data": cbv,
+             "connectNulls": True, "itemStyle": {"color": "#F59E0B"},
+             "lineStyle": {"width": 1, "type": "dashed"}, "showSymbol": False},
+        ],
+    }
+
+
 def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
     street = data.get("cbbc_street", {})
     hist = data.get("hsi_history", {})
@@ -1767,6 +1910,29 @@ def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
         _dnote = ((data.get("ccass") or {}).get("note") or "")
         js.append(_empty_chart("chart_ccass_div",
                                "本期無類別合計" + (f"：{_dnote}" if _dnote else "")))
+    # v5.21/v5.23：散戶 vs 機構背離圖（用戶 fig2 復刻）＋逐股篩選（用戶 2026-12-11）
+    _fdc = _flow_div_codes()
+    _fd_opts = {}
+    for _c in _fdc:
+        _o = _flow_div_option(_c)
+        if _o:
+            _fd_opts[_c] = _o
+    if _fd_opts:
+        js.append(_echarts_init("chart_flow_div", _fd_opts[_fdc[0]]))
+        js.append("window.__FD_CH__=CHARTS[CHARTS.length-1];"
+                  "window.__FD_OPTS__=" + json.dumps(_fd_opts, ensure_ascii=False) + ";")
+        js.append("(function(){var s=document.getElementById('flowDivSel');"
+                  "if(!s||!window.__FD_OPTS__)return;"
+                  "Object.keys(window.__FD_OPTS__).forEach(function(k){"
+                  "var o=document.createElement('option');o.value=k;o.textContent=k;"
+                  "s.appendChild(o);});})();")
+    else:
+        js.append(_empty_chart("chart_flow_div",
+                               "席位歷史不足（<10 日或冇股價）→ 背離圖暫缺"))
+    # v5.22：恒指×OI×牛證佔比圖（用戶 fig7 復刻）
+    _ho = _hsi_oi_option(data)
+    js.append(_echarts_init("chart_hsi_oi", _ho) if _ho
+              else _empty_chart("chart_hsi_oi", "期指 OI 歷史不足（<20 日）→ 此圖暫缺"))
     return "\n".join(js)
 
 

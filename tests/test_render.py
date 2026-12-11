@@ -271,8 +271,41 @@ from briefing import sources as _src58, flow as _flow58  # noqa: E402
 _ln58 = "      5 HSBC HOLDINGS         3,714,400         468,809,920      12,387,980       1,565,047,635"
 _m58 = _src58._SHORT_ROW_RE.match(_ln58)
 check("v5.18：沽空行 regex（code/name/四欄）",
-      bool(_m58) and _m58.group(1) == "5" and _m58.group(2).strip() == "HSBC HOLDINGS"
-      and _m58.group(4) == "468,809,920")
+      bool(_m58) and _m58.group(2) == "5" and _m58.group(3).strip() == "HSBC HOLDINGS"
+      and _m58.group(5) == "468,809,920")
+_m58b = _src58._SHORT_ROW_RE.match(
+    " % 9008 BOS HSK BTC-U           53,200              25,004          53,300              25,051")
+check("v5.20：% 標記欄唔漏（用戶 s9 pitfall 一）",
+      bool(_m58b) and _m58b.group(1) == "%" and _m58b.group(2) == "9008")
+_fd58 = render._flow_div_option(
+    "00700",
+    hist={"00700": {pid: [{"date": f"2026-11-{i + 1:02d}", "shares": s * (i + 1)}
+                           for i in range(12)]
+                     for pid, s in [("C00019", 100), ("B01451", 100),
+                                    ("B01955", 50), ("A00003", 60)]}},
+    px=[{"date": f"2026-11-{i + 1:02d}", "close": 300 + i} for i in range(12)])
+check("v5.21：背離圖 4 系列（機構/散戶/南向/股價右軸）",
+      bool(_fd58) and len(_fd58["series"]) == 4
+      and _fd58["series"][3]["yAxisIndex"] == 1
+      and "機構" in _fd58["title"]["subtext"])
+check("v5.21：背離圖空歷史回 None",
+      render._flow_div_option("00700", hist={}, px=[]) is None)
+_chip = _flow58._hsi_chip(-0.8, -2444, -4460, [10.0] * 19 + [13.5])
+check("v5.22：四象限＝價跌OI減（多頭平倉）", _chip["quad"].startswith("價跌OI減"))
+check("v5.22：散戶偏多但 OI↓ → 假買盤 False（中性）",
+      _chip["bull_bias"] is True and _chip["fake_buy"] is False)
+_chip2 = _flow58._hsi_chip(0.5, -2444, +4460, [10.0] * 19 + [13.5])
+check("v5.22：散戶偏多＋OI↑ → 假買盤 True",
+      _chip2["fake_buy"] is True and "假買盤" in _chip2["fake_note"])
+_chip3 = _flow58._hsi_chip(0.5, -2444, +4460, [10.0] * 19 + [11.0])
+check("v5.22：偏多唔高 → 無假買盤判定",
+      _chip3["fake_buy"] is None and _chip3["bull_bias"] is False)
+# v5.9 block redirected CCASS_SEAT_CSV to tmp; restore real path for this check
+_h59.CCASS_SEAT_CSV = (Path(__file__).resolve().parent.parent
+                       / "data" / "history" / "ccass_seats.csv")
+_codes59 = render._flow_div_codes()
+check("v5.23：背離圖股票清單（seed 席位＋股價）",
+      "00700" in _codes59 and len(_codes59) >= 6)
 _f58 = _src58._parse_fut_oi(
     "DEC-26   22,563  22,563  22,395  22,505  11,160  |  22,462  22,490  22,305  55,211"
     "   22,458     -100  |   28,100   16,695   66,371   127,862     +2,444\n"

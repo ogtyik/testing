@@ -1462,70 +1462,89 @@ def collect_dqe_opt_oi(date_str: str) -> dict:
 # --------------------------------------------------------------------------
 _SHORT_SEC = "SHORT SELLING TURNOVER - DAILY REPORT"
 _SHORT_SEC_ADJ = "PREVIOUS DAY'S ADJUSTED SHORT SELLING TURNOVER"
-# 固定寬度純文字：CODE(右對齊) NAME(內部單空格) 之後四欄 comma 數字、欄間多空格。
-# 手冊坑一：&nbsp; 還原單空格先切；坑二：段名出現兩次（目錄＋正文）→ rfind 取正文。
+# v5.20（用戶 s9 生產版解析器移植）：行首可選 [%*] 標記欄（漏掉少抓一成）；
+# 名稱非貪婪、四個 comma 數字欄；dedup by code（桌面＋手機兩套 <tr>）。
 _SHORT_ROW_RE = re.compile(
-    r"^\s*(\d+)\s+(.+?)\s{2,}([\d,]+)\s+([\d,]+)\s+([\d,]+)\s+([\d,]+)\s*$")
+    r"^\s*([%*]?)\s*(\d{1,5})\s+(.+?)\s+([\d,]+)\s+([\d,]+)\s+([\d,]+)\s+([\d,]+)\s*$")
+_SHORT_TAG_RE = re.compile(r"<[^>]+>")
+_SHORT_ENT = {"&amp;": "&", "&lt;": "<", "&gt;": ">", "&nbsp;": " ",
+              "&quot;": '"', "&#39;": "'"}
 
 
 def _parse_short_section(text: str, section: str, stop_at: str = "") -> list[dict]:
-    """定位沽空段（rfind 取正文嗰次）、還原 escape、按固定欄位切。回傳 rows。"""
-    idx = text.rfind(section)
-    if idx < 0:
+    """定位沽空段（find 兩次＝跳目錄取正文）、邊界＝正文後第一個 stop_at。
+    text 須已剥 tags＋還原 entity（呼叫端做）。回傳 rows（dedup by code）。"""
+    i = text.find(section)
+    i = text.find(section, i + 1)
+    if i < 0:
         return []
-    end = text.find(stop_at, idx + len(section)) if stop_at else len(text)
-    if end < 0:
-        end = len(text)
-    rows = []
-    for ln in text[idx:end].splitlines():
-        ln = ln.replace("&nbsp;", " ").replace("&amp;", "&")
+    j = text.find(stop_at, i) if stop_at else -1
+    seg = text[i:j] if j > 0 else text[i:i + 3_000_000]
+    rows: dict[str, dict] = {}
+    for ln in seg.splitlines():
         mm = _SHORT_ROW_RE.match(ln)
         if not mm:
             continue
-        sh, amt, tsh, tamt = (int(mm.group(i).replace(",", "")) for i in range(3, 7))
-        rows.append({"code": mm.group(1).zfill(5), "name": mm.group(2).strip(),
-                     "short_sh": sh, "short_amt": amt, "total_sh": tsh, "total_amt": tamt,
-                     "ratio": round(amt / tamt * 100, 2) if tamt else None})
-    return rows
+        code = mm.group(2).zfill(5)
+        sh, amt, tsh, tamt = (int(mm.group(i2).replace(",", ""))
+                              for i2 in range(4, 8))
+        rows[code] = {"code": code, "name": re.sub(r"\s+", " ", mm.group(3)).strip(),
+                      "short_sh": sh, "short_amt": amt, "total_sh": tsh, "total_amt": tamt,
+                      "flag": mm.group(1) or "",
+                      "ratio": round(amt / tamt * 100, 2) if tamt else None}
+    return list(rows.values())
 
 
 def collect_short_selling(date_str: str) -> dict:
-    """逐股沽空（当日表＝初報；前日調整表＝終值，兩個都抓）。
-    手冊坑三：兩段都要——回測用後者、當日判斷用前者。"""
+    """逐股沽空（當日表）。v5.20：latin-1 解碼＋entity 還原＋剥 tags（用戶 s9 法）、
+    dedup by code、覆蓋率校驗（Sec. Traded / Today's Turnover 反向核對，實測帶 91.7~92.3%）。"""
     if not getattr(config, "SHORT_ON", True):
         return {"status": "off", "note": "SHORT_ON=0 → 本模組已關閉"}
     y, m, d = date_str.split("-")
     url = f"https://www.hkex.com.hk/eng/stat/smstat/dayquot/d{y[2:]}{m}{d}e.htm"
-    text = ""
+    raw = b""
     for _try in range(2):  # 手冊：21MB 偶爾 timeout → 90s＋重試
         try:
             r = requests.get(url, headers={"User-Agent": _CCASS_UA}, timeout=90)
             if r.status_code == 200:
-                text = r.text
+                raw = r.content
                 break
             log.warning("dayquot HTTP %s（第 %d 次）", r.status_code, _try + 1)
         except Exception as e:  # noqa: BLE001
             log.warning("dayquot 第 %d 次失敗：%s", _try + 1, type(e).__name__)
         time.sleep(3)
-    if not text:
+    if not raw:
         return {"status": "missing", "note": "dayquot 抓取失敗", "rows": []}
-    rows = _parse_short_section(text, _SHORT_SEC, stop_at=_SHORT_SEC_ADJ)
-    adj = {r["code"]: r for r in _parse_short_section(text, _SHORT_SEC_ADJ)}
+    txt = raw.decode("latin-1", errors="replace")
+    for k, v in _SHORT_ENT.items():
+        txt = txt.replace(k, v)
+    txt = _SHORT_TAG_RE.sub("", txt)
+    rows = _parse_short_section(txt, _SHORT_SEC, stop_at=_SHORT_SEC_ADJ)
     if not rows:
         return {"status": "missing", "note": "沽空段解析到 0 行（頁結構改？）", "rows": []}
-    for r in rows:
-        a = adj.get(r["code"])
-        r["ratio_adj"] = a["ratio"] if a else None
+    # 覆蓋率校驗（用戶 s9 check()）：有沽空證券總成交 ÷ 市場總成交，實測帶 91.7~92.3%
+    m_sec = re.search(r"Sec\. Traded:\s*(\d+)", txt)
+    m_tot = re.search(r"Today's Turnover:\s*\(HK\$\):\s*([\d,]+)", txt)
+    n_sec = int(m_sec.group(1)) if m_sec else None
+    mkt_tot = int(m_tot.group(1).replace(",", "")) if m_tot else None
+    tot_tv = sum(r["total_amt"] for r in rows)
+    coverage = round(tot_tv / mkt_tot * 100, 2) if mkt_tot else None
+    if coverage is not None and not (80 <= coverage <= 97):
+        log.warning("dayquot 覆蓋率異常：%s%%（實測帶 91.7~92.3）——解析器可能漏行", coverage)
     s_amt = sum(r["short_amt"] for r in rows)
-    t_amt = sum(r["total_amt"] for r in rows)
-    mkt = round(s_amt / t_amt * 100, 2) if t_amt else None
+    mkt_ratio = round(s_amt / mkt_tot * 100, 2) if mkt_tot else None
     from . import history as _hist_ss
     _hist_ss.append_short_selling(rows, date_str)
+    if mkt_tot:
+        _hist_ss.append_market_short({"date": date_str, "n_sec": n_sec,
+                                      "turnover": mkt_tot, "short_amt": s_amt,
+                                      "ratio": mkt_ratio}, date_str)
     watch = {c: next((r for r in rows if r["code"] == c), None)
              for c in config.CCASS_WATCH}
     watch = {k: v for k, v in watch.items() if v}
     return {"status": "ok", "date": date_str, "n": len(rows),
-            "market_ratio": mkt, "market_short_amt": s_amt, "market_total_amt": t_amt,
+            "market_ratio": mkt_ratio, "coverage_pct": coverage, "n_sec": n_sec,
+            "market_short_amt": s_amt, "market_total_amt": mkt_tot,
             "watch": watch, "rows": rows}
 
 
@@ -1688,6 +1707,17 @@ def collect_ccass(date_str: str, prev: Optional[dict] = None) -> dict:
                 _r = s.post(base_url, data=_payload(code_, date_), headers=_ph, timeout=45)
             except Exception as e:  # noqa: BLE001
                 log.warning("CCASS %s 搜索失敗：%s", code_, type(e).__name__)
+                # v5.22（用戶報告坑）：session 復用會被 Akamai 重置連線（~90s 卡死）→
+                # 例外時重 GET 首頁一次刷新 token/cookie，唔使成批重來
+                try:
+                    _rp = s.get(base_url, headers=_CCASS_HEADERS, timeout=45)
+                    if _rp is not None and _rp.status_code == 200:
+                        _mv = re.search(r'name="__VIEWSTATE" id="__VIEWSTATE" value="([^"]*)"',
+                                        _rp.text)
+                        if _mv:
+                            viewstate = _mv.group(1)
+                except Exception:  # noqa: BLE001
+                    pass
             if _r is not None:
                 m_vs = re.search(r'name="__VIEWSTATE" id="__VIEWSTATE" value="([^"]*)"', _r.text)
                 if m_vs:
@@ -1800,11 +1830,19 @@ def collect_ccass(date_str: str, prev: Optional[dict] = None) -> dict:
         _bf_left = int(getattr(config, "CCASS_BACKFILL_DAYS", 7)) - 1
         _bf_deadline = time.time() + float(getattr(config, "CCASS_BACKFILL_BUDGET_S", 600))
         if _bf_left > 0 and ok_count > 0:
+            from . import history as _hist_bf2
+            _seat_hist = _hist_bf2.ccass_seat_history()
             for _k in range(_bf_left):
                 if time.time() > _bf_deadline:
                     log.warning("CCASS backfill：預算用咗，完成 %d 個 past 日（下次 run 繼續補）", _k)
                     break
                 _iso_b = _prev_weekday(_iso_used)
+                # v5.19：seat history 已有呢日 → skip（steady-state run 唔再重抓 6 日）
+                _exist = {h["date"] for _v in _seat_hist.values() for h in _v}
+                if _iso_b in _exist:
+                    log.info("CCASS backfill：%s 已在席位歷史 → skip", _iso_b)
+                    _iso_used = _iso_b
+                    continue
                 _yb, _mb, _db = _iso_b.split("-")
                 _res_b: dict = {}
                 for _cb in _watch:

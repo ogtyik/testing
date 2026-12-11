@@ -225,6 +225,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add output/ state/ || true
+      # v5.19：runner 端 append 嘅歷史 CSV（ccass_seats/northbound/short_selling/
+      # futures_oi_daily/dqe_opt_oi）都要commit——否則 backfill 每次跑從頭再来、z-score 永不累積
+      git add data/history || true
           # v4.8.3：HKEX 衍生品**派生檔**都要 commit（原始 RP006 zip 2.5MB/日已喺 .gitignore 排咗）。
           # 冇呢兩個檔 → 參與者持倉永遠得返兩週、IV 分位永遠靠種子，積唔到日頻歷史。
           git add -f options_data/hkex/iv_daily.csv options_data/hkex/participant_oi.json || true

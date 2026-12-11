@@ -51,13 +51,15 @@ def southbound_history(tail: int = 244) -> list[dict]:
 
 
 def cbbc_history(tail: int = 244) -> dict:
-    """恒指牛熊證街貨（份數口徑）{dates, bull, bear, ratio, unit, coverage}，升序。
+    """恒指牛熊證街貨（份數口徑）{dates, bull, bear, ratio, bull_active, bear_active, unit, coverage}，升序。
 
     bull/bear＝街貨份數 ÷ 1e8（億份）；ratio＝CSV「牛熊街貨比(牛/熊)」（牛/熊）。
+    v5.23：bull_active/bear_active＝「活躍牛/熊證数目」（殺倉識別用——用户 kill report：
+    街貨量不能用（跌市反升），活躍證數目先係乾淨痕跡；收回 T+1 先移除）。
     """
     if not CBBC_CSV.exists():
         return {}
-    dates, bull, bear, ratio = [], [], [], []
+    dates, bull, bear, ratio, ba, bea = [], [], [], [], [], []
     with open(CBBC_CSV, encoding="utf-8-sig") as f:
         for r in csv.DictReader(f):
             d = (r.get("日期") or "")[:10]
@@ -69,10 +71,15 @@ def cbbc_history(tail: int = 244) -> dict:
             bull.append(round(b / 1e8, 1))
             bear.append(round(be / 1e8, 1))
             ratio.append(rt)
+            ba.append(_f(r.get("活跃牛证数目")) if "活跃牛证数目" in r else
+                      _f(r.get("活躍牛證数目")))
+            bea.append(_f(r.get("活跃熊证数目")) if "活跃熊证数目" in r else
+                        _f(r.get("活躍熊證数目")))
     if not dates:
         return {}
     sl = slice(max(0, len(dates) - tail), len(dates))
     return {"dates": dates[sl], "bull": bull[sl], "bear": bear[sl], "ratio": ratio[sl],
+            "bull_active": ba[sl], "bear_active": bea[sl],
             "unit": "街貨份數（億份，HKEX 月度包口徑；唔係相對期指張數）",
             "coverage": f"{dates[0]} → {dates[-1]}"}
 
@@ -364,14 +371,76 @@ def append_short_selling(rows: list[dict], date: str) -> int:
         with open(SHORT_CSV, encoding="utf-8-sig") as f:
             existing = [r for r in csv.reader(f) if r and r[0] != date]
     out_rows = [[date, r["code"], r["name"], r["short_sh"], r["short_amt"],
-                 r["total_sh"], r["total_amt"], r["ratio"], r.get("ratio_adj")]
+                 r["total_sh"], r["total_amt"], r["ratio"], r.get("flag") or ""]
                 for r in rows]
     with open(SHORT_CSV, "w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
         w.writerow(["日期", "股票", "名稱", "沽空股數", "沽空金額", "總成交股數",
-                    "總成交金額", "沽空比率%", "前日調整比率%"])
+                    "總成交金額", "沽空比率%", "標記"])
         w.writerows(sorted(existing, key=lambda r: (r[0], r[1])) + out_rows)
     return len(out_rows)
+
+
+MARKET_SHORT_CSV = HIST_DIR / "market_short.csv"
+# v5.21：個股股價日頻（散戶 vs 機構背離圖嘅右軸）
+STOCK_PX_CSV = HIST_DIR / "stock_px.csv"
+
+
+def append_stock_px(rows: list[list], date: str = "") -> int:
+    """rows = [[date, code, close]]；覆蓋同 (date,code)。"""
+    existing = []
+    if STOCK_PX_CSV.exists():
+        keys = {(r[0], r[1]) for r in rows}
+        with open(STOCK_PX_CSV, encoding="utf-8-sig") as f:
+            existing = [r for r in csv.reader(f)
+                        if r and r[0] != "日期" and (r[0], r[1]) not in keys]
+    with open(STOCK_PX_CSV, "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["日期", "股票", "收盤"])
+        w.writerows(sorted(existing, key=lambda r: (r[1], r[0])) +
+                    sorted(rows, key=lambda r: (r[1], r[0])))
+    return len(rows)
+
+
+def stock_px_history(code: str) -> list[dict]:
+    """[{date, close}] 升序。"""
+    out = []
+    if not STOCK_PX_CSV.exists():
+        return out
+    with open(STOCK_PX_CSV, encoding="utf-8-sig") as f:
+        for r in csv.DictReader(f):
+            if r.get("股票") != code:
+                continue
+            out.append({"date": (r.get("日期") or "")[:10], "close": _f(r.get("收盤"))})
+    out.sort(key=lambda h: h["date"])
+    return out
+
+
+def append_market_short(row: dict, date: str) -> int:
+    existing = []
+    if MARKET_SHORT_CSV.exists():
+        with open(MARKET_SHORT_CSV, encoding="utf-8-sig") as f:
+            existing = [r for r in csv.reader(f) if r and r[0] != date]
+    out = [[date, row.get("n_sec"), row.get("turnover"), row.get("short_amt"),
+            row.get("ratio")]]
+    with open(MARKET_SHORT_CSV, "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["日期", "成交證券數", "市場成交額", "沽空金額", "沽空比率%"])
+        w.writerows(sorted(existing, key=lambda r: r[0]) + out)
+    return 1
+
+
+def market_short_history() -> list[dict]:
+    """[{date, ratio}] 升序——全市場沽空比率日頻序列（相對倍數／中位帶用）。"""
+    out = []
+    if not MARKET_SHORT_CSV.exists():
+        return out
+    with open(MARKET_SHORT_CSV, encoding="utf-8-sig") as f:
+        for r in csv.DictReader(f):
+            out.append({"date": (r.get("日期") or "")[:10],
+                        "ratio": _f(r.get("沽空比率%"))})
+    out.sort(key=lambda h: h["date"])
+    return out
 
 
 def short_selling_history(code: str = "") -> list[dict]:

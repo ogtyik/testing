@@ -46,6 +46,46 @@ def _mean_std(vals: list[float]) -> tuple[Optional[float], Optional[float]]:
     return mu, var ** 0.5
 
 
+def _hsi_chip(px1: Optional[float], oi_chg_d: Optional[float],
+              oi_5d: Optional[float], ratios20: list[float]) -> dict:
+    """v5.22（用戶報告 2026-12-11 §3/§6）四象限＋假買盤判定——純函數版供單元測試。
+
+    四象限（價 1 日 × OI 日變化）：只有兩格有 edge——價跌OI減＝5日技術反彈（勝率60%、
+    20日無效）；價升OI減＝漲勢不可持續（20日超額 -0.22%）。新多/新空≈零。
+    假買盤：散戶偏多（牛證街貨佔比 ≥ 20日中位×1.3）＋ OI 5日↑ → 發行商對沖被動多頭、
+    之後 5 日偏弱（n=99, t=-3.43, 前後半一致）；散戶偏多但 OI↓ → 中性。
+    """
+    out: dict = {"quad": None, "quad_note": "", "fake_buy": None, "fake_note": "",
+                 "bull_bias": None, "ratio_cur": None, "ratio_med20": None}
+    if px1 is not None and oi_chg_d is not None:
+        if px1 < 0 and oi_chg_d < 0:
+            out["quad"] = "價跌OI減（多頭平倉）"
+            out["quad_note"] = "5日技術反彈（勝率60%）、20日無效——只做短線、唔當左側抄底"
+        elif px1 > 0 and oi_chg_d < 0:
+            out["quad"] = "價升OI減（空頭回補）"
+            out["quad_note"] = "漲勢靠平倉推動、無新錢——漲勢不可持續（20日超額 -0.22%）"
+        elif px1 > 0 and oi_chg_d > 0:
+            out["quad"] = "價升OI增（新多）"
+            out["quad_note"] = "近零 edge（5日超額 -0.05%）；OI 增加本身無方向信息"
+        else:
+            out["quad"] = "價跌OI增（新空）"
+            out["quad_note"] = "近零 edge（20日超額 +0.16%）；必須配價格讀"
+    if ratios20:
+        med = sum(ratios20) / len(ratios20)
+        out["ratio_med20"] = round(med, 2)
+        cur = ratios20[-1]
+        out["ratio_cur"] = cur
+        out["bull_bias"] = bool(cur >= med * 1.3)
+        if out["bull_bias"] and oi_5d is not None:
+            out["fake_buy"] = bool(oi_5d > 0)
+            if oi_5d > 0:
+                out["fake_note"] = ("散戶偏多＋OI同步↑＝假買盤（發行商對沖被動多頭）；"
+                                    "之後5日偏弱、唔好追多（n=99, t=-3.43, 前後半一致）")
+            else:
+                out["fake_note"] = "散戶偏多但 OI↓＝對沖盤沒跟上、結構中性"
+    return out
+
+
 def _class_delta(rows: list[dict], ids: tuple) -> Optional[float]:
     if not rows:
         return None
@@ -77,8 +117,10 @@ def compute(data: dict) -> dict:
         else:
             miss.append("北向/南向歷史")
             nb_sh = d_nb_seat or 0.0
-        # 沽空比率＋z
+        # 沽空比率＋z＋相對倍數（手冊 v5.20 校正：個股比率÷當日全市場比率才係可比強弱指標；
+        # 全市場中位 ~20.06%、區間 16~31%——唔用固定 15% 閾值）
         ratio = (ss_watch.get(code) or {}).get("ratio")
+        mkt_ratio = (data.get("short_selling") or {}).get("market_ratio")
         ss_hist = [h["ratio"] for h in histmod.short_selling_history(code)
                    if h["ratio"] is not None][-_Z_WIN - 1:-1]
         mu, sd = _mean_std(ss_hist)
@@ -87,8 +129,21 @@ def compute(data: dict) -> dict:
             z = (ratio - mu) / sd
         if ratio is None:
             miss.append("沽空比率")
-        short_up = bool((z is not None and z > _Z_UP)
-                        or (ratio is not None and mu and ratio >= mu * _RATIO_UP))
+        mkt_map = {h["date"]: h["ratio"] for h in histmod.market_short_history()}
+        rel_hist = []
+        for h in histmod.short_selling_history(code)[- _Z_WIN:]:
+            mr = mkt_map.get(h["date"])
+            if h["ratio"] is not None and mr:
+                rel_hist.append(h["ratio"] / mr)
+        rel = (ratio / mkt_ratio) if (ratio is not None and mkt_ratio) else None
+        mu_r, sd_r = _mean_std(rel_hist)
+        z_rel = ((rel - mu_r) / sd_r) if (rel is not None and mu_r and sd_r) else None
+        if z_rel is not None:
+            short_up = bool(z_rel > _Z_UP or (mu_r and rel >= mu_r * _RATIO_UP))
+        else:
+            # 相對倍數歷史唔夠 → 退個股自身比率 z（v5.18 路徑）
+            short_up = bool((z is not None and z > _Z_UP)
+                            or (ratio is not None and mu and ratio >= mu * _RATIO_UP))
         # 個股期权 OI Δ（dqe 歷史）
         oi_h = histmod.dqe_opt_oi_history().get(code) or []
         oi_pct = None
@@ -140,12 +195,69 @@ def compute(data: dict) -> dict:
     mkt["hsi_fut_oi_chg"] = hsif.get("chg_oi")
     mkt["market_short_ratio"] = mkt_ratio
     mkt["hsi_pct"] = hsi_chg
+    # 全市場沽空 vs 20 日中位帶（手冊校正：中位 ~20.06%，唔用固定 15%）
+    mkt_ratios = [h["ratio"] for h in histmod.market_short_history()
+                  if h["ratio"]][-_Z_WIN:]
+    mu_m, _sd_m = _mean_std(mkt_ratios)
+    elevated = bool(mkt_ratio is not None and mu_m and mkt_ratio > mu_m * 1.25)
     sig8 = ""
-    if hsif.get("chg_oi") and hsif["chg_oi"] > 0 and hsi_chg is not None and hsi_chg < 0:
-        sig8 = "恒指期貨 OI↑＋價跌" + ("＋全市場沽空偏高" if (mkt_ratio or 0) > 15 else "") + \
-               "→ 新空進場、下跌有增量（順勢）"
+    if (hsif.get("chg_oi") and hsif["chg_oi"] > 0 and hsi_chg is not None
+            and hsi_chg < 0 and elevated):
+        sig8 = (f"恒指期貨 OI↑＋價跌＋全市場沽空偏高（{mkt_ratio}% vs 20日中位 "
+                f"{mu_m:.1f}%）→ 新空進場、下跌有增量（順勢）")
     mkt["signal8"] = sig8
-    return {"signals": signals, "market": mkt, "rules": "manual-2026-12-09 §5"}
+    mkt["market_ratio_med20"] = round(mu_m, 2) if mu_m else None
+    # v5.22：恒指籌碼結構（用戶報告 2026-12-11）：四象限＋假買盤
+    foi = histmod.futures_oi_history("hsif")
+    oi_5d = None
+    if len(foi) >= 6 and foi[-1].get("oi") and foi[-6].get("oi"):
+        oi_5d = foi[-1]["oi"] - foi[-6]["oi"]
+    oi_chg_d = foi[-1].get("chg") if foi else None
+    cb_hist = histmod.cbbc_history()
+    cb_ratios = [r for r in (cb_hist.get("ratio") or []) if r is not None][-_Z_WIN:]
+    chip = _hsi_chip(hsi_chg, oi_chg_d, oi_5d, cb_ratios)
+    chip["oi_5d"] = oi_5d
+    mkt["hsi_chip"] = chip
+    # v5.23：CBBC 殺倉事件＋週內信号（用戶 kill report 2026-12-11）
+    # 殺倉：活躍牛/熊證數目單日 ≤-8% ＋ 當日或前一日恒指反向 ≥0.3%；
+    # 注意收回 T+1 移除——見事件時價格已反向走完一日；極端強度（≤-15%）僅參考、不顯著。
+    ba = cb_hist.get("bull_active") or []
+    bea = cb_hist.get("bear_active") or []
+    kill = None
+    if len(ba) >= 2 and ba[-1] and ba[-2]:
+        chg_b = (ba[-1] - ba[-2]) / ba[-2] * 100
+        chg_e = None
+        if len(bea) >= 2 and bea[-1] and bea[-2]:
+            chg_e = (bea[-1] - bea[-2]) / bea[-2] * 100
+        if chg_b <= -8 and (hsi_chg or 0) <= -0.3:
+            kill = {"type": "殺牛", "chg": round(chg_b, 1), "strong": chg_b <= -15}
+        elif chg_e is not None and chg_e <= -8 and (hsi_chg or 0) >= 0.3:
+            kill = {"type": "殺熊", "chg": round(chg_e, 1), "strong": chg_e <= -15}
+    mkt["kill"] = kill
+    # 週內：週四系統性偏弱；週一收漲 → 週三至週五偏弱（p=0.011 / 0.014）
+    import datetime as _dtm
+    try:
+        _bd = _dtm.date.fromisoformat(data.get("briefing_date") or "")
+    except ValueError:
+        _bd = None
+    wk: list[str] = []
+    if _bd is not None:
+        if _bd.weekday() == 3:
+            wk.append("週四系統性偏弱（−0.45%、70% 下跌、p=0.011）")
+        hs = ((data.get("hsi_history") or {}).get("HSI")) or []
+        mon_i = None
+        for i, r in enumerate(hs):
+            try:
+                if _dtm.date.fromisoformat(r.get("date")).weekday() == 0:
+                    mon_i = i
+            except (ValueError, TypeError):
+                continue
+        if mon_i is not None and mon_i > 0 and _bd.weekday() in (2, 3, 4):
+            c0, c1 = hs[mon_i].get("close"), hs[mon_i - 1].get("close")
+            if c0 and c1 and c0 > c1:
+                wk.append("週一收漲 → 週三至週五歷史上偏弱（−0.76%、勝率 31%、p=0.014）")
+    mkt["weekday_note"] = wk
+    return {"signals": signals, "market": mkt, "rules": "manual-2026-12-09 §5 + v5.20/v5.22/v5.23 校正"}
 
 
 def appendix_md(data: dict) -> str:
@@ -175,6 +287,25 @@ def appendix_md(data: dict) -> str:
     if mkt.get("signal8"):
         tail.append(mkt["signal8"])
     if tail:
-        lines += ["", "> 市場級：" + "；".join(tail) + "。",
-                  "", "> 規則＝用戶數據源手冊 §5 矩陣；數據不足嘅股會列缺邊啲源，唔准猜。"]
+        lines += ["", "> 市場級：" + "；".join(tail) + "。"]
+    chip = (fl.get("market") or {}).get("hsi_chip") or {}
+    if chip.get("quad"):
+        lines += ["", f"> 恒指四象限：{chip['quad']}——{chip['quad_note']}。"]
+    if chip.get("fake_buy") is not None:
+        lines += [f"> 假買盤判定：散戶偏多＝{chip.get('bull_bias')}、OI 5日＝{chip.get('oi_5d')} → "
+                  f"{chip.get('fake_note') or '中性'}。"]
+    if chip.get("ratio_cur") is not None:
+        lines += [f"> 牛證街貨佔比 {chip['ratio_cur']} vs 20日中位 {chip.get('ratio_med20')}"
+                  "（樣本係單邊跌市，見用戶報告 §8 局限——升市環境會唔會反轉答唔到）。"]
+    _mkt = fl.get("market") or {}
+    if _mkt.get("kill"):
+        _k = _mkt["kill"]
+        lines += [f"> CBBC 殺倉事件：{_k['type']}（活躍證數目單日 {_k['chg']}%"
+                  f"{'，極端強度' if _k.get('strong') else ''}）——收回 T+1 移除，見事件時價格已反向走完一日；極端強度格僅參考（p 不顯著）。"]
+    if _mkt.get("weekday_note"):
+        lines += ["> 週內信号：" + "；".join(_mkt["weekday_note"]) + "。"]
+    if tail or chip:
+        lines += ["", "> 注：散戶 vs 機構係**同期描述**（實測相關強但無領先力，見用戶實測報告 §1）；",
+                  "> 沽空強弱用**相對倍數**（個股比率÷當日全市場比率）vs 自身 20 日帶，唔用固定閾值。",
+                  "", "> 規則＝用戶數據源手冊 §5 矩陣＋v5.20/v5.22 校正；數據不足嘅股會列缺邊啲源，唔准猜。"]
     return "\n".join(lines)
