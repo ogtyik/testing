@@ -1,0 +1,78 @@
+{
+  "benchmark": "SPY",
+  "benchmark_name": "標普 500",
+  "sectors": {
+    "XLK": {
+      "name": "科技",
+      "rsp": "RSPT",
+      "rsp_note": ""
+    },
+    "XLF": {
+      "name": "金融",
+      "rsp": "RSPF",
+      "rsp_note": ""
+    },
+    "XLV": {
+      "name": "醫療",
+      "rsp": "RSPH",
+      "rsp_note": ""
+    },
+    "XLI": {
+      "name": "工業",
+      "rsp": "RSPN",
+      "rsp_note": ""
+    },
+    "XLP": {
+      "name": "必需消費",
+      "rsp": "RSPS",
+      "rsp_note": ""
+    },
+    "XLY": {
+      "name": "可選消費",
+      "rsp": "RSPD",
+      "rsp_note": ""
+    },
+    "XLE": {
+      "name": "能源",
+      "rsp": "RSPG",
+      "rsp_note": ""
+    },
+    "XLB": {
+      "name": "原材料",
+      "rsp": "RSPM",
+      "rsp_note": ""
+    },
+    "XLU": {
+      "name": "公用事業",
+      "rsp": "RSPU",
+      "rsp_note": ""
+    },
+    "XLC": {
+      "name": "通訊服務",
+      "rsp": "RSPC",
+      "rsp_note": "規模約 5,500 萬美元、23 檔持股，價差訊號不可靠，僅供參考"
+    },
+    "XLRE": {
+      "name": "房地產",
+      "rsp": "RSPR",
+      "rsp_note": "規模約 2 億美元，價差訊號偏弱"
+    }
+  },
+  "macros": {
+    "TLT": "20 年期以上美債",
+    "HYG": "高收益債",
+    "IWM": "羅素 2000",
+    "GLD": "黃金",
+    "UUP": "美元指數",
+    "USO": "原油",
+    "QQQ": "大型科技（納指 100）",
+    "IBIT": "比特幣"
+  },
+  "windows": [
+    5,
+    20,
+    60
+  ],
+  "lookback_default": 20,
+  "min_weight_pct": 0.0
+}

@@ -1,0 +1,31 @@
+{
+  "note": "主題板塊（與原版 sectors.yaml 的 theme_sectors 對齊）。assetclass 決定價格端點：etf 走 Nasdaq ETF、stocks 走 Nasdaq stocks。holdings 為 true 的主題會抓前 10 大持倉，用於個股的主題標籤。",
+  "top_n_holdings": 10,
+  "themes": [
+    {"ticker": "BOTZ", "name": "人工智能", "category": "ai_hardtech", "assetclass": "etf", "holdings": true},
+    {"ticker": "SOXX", "name": "半導體", "category": "ai_hardtech", "assetclass": "etf", "holdings": true},
+    {"ticker": "SMH", "name": "半導體設備", "category": "ai_hardtech", "assetclass": "etf", "holdings": true},
+    {"ticker": "IGV", "name": "軟件", "category": "ai_hardtech", "assetclass": "etf", "holdings": true},
+    {"ticker": "SKYY", "name": "雲計算", "category": "ai_hardtech", "assetclass": "etf", "holdings": true},
+    {"ticker": "CIBR", "name": "網絡安全", "category": "ai_hardtech", "assetclass": "etf", "holdings": true},
+    {"ticker": "QTUM", "name": "量子計算", "category": "ai_hardtech", "assetclass": "etf", "holdings": true},
+    {"ticker": "ROBO", "name": "機器人自動化", "category": "robotics", "assetclass": "etf", "holdings": true},
+    {"ticker": "ARKQ", "name": "工業自動化", "category": "robotics", "assetclass": "etf", "holdings": true},
+    {"ticker": "XBI", "name": "生物科技", "category": "biotech", "assetclass": "etf", "holdings": true},
+    {"ticker": "ARKG", "name": "基因組學", "category": "biotech", "assetclass": "etf", "holdings": true},
+    {"ticker": "FINX", "name": "金融科技", "category": "crypto_fintech", "assetclass": "etf", "holdings": true},
+    {"ticker": "KWEB", "name": "中概互聯網", "category": "china_geo", "assetclass": "etf", "holdings": true},
+    {"ticker": "ICLN", "name": "清潔能源", "category": "energy_transition", "assetclass": "etf", "holdings": true},
+    {"ticker": "TAN", "name": "太陽能", "category": "energy_transition", "assetclass": "etf", "holdings": true},
+    {"ticker": "LIT", "name": "鋰電池", "category": "energy_transition", "assetclass": "etf", "holdings": true},
+    {"ticker": "NLR", "name": "核電", "category": "energy_transition", "assetclass": "etf", "holdings": true},
+    {"ticker": "REMX", "name": "關鍵礦產", "category": "energy_transition", "assetclass": "etf", "holdings": true},
+    {"ticker": "SRVR", "name": "數據中心", "category": "digital_infra", "assetclass": "etf", "holdings": true},
+    {"ticker": "LITE", "name": "光通信", "category": "digital_infra", "assetclass": "stocks", "holdings": false},
+    {"ticker": "MU", "name": "存儲概念", "category": "digital_infra", "assetclass": "stocks", "holdings": false},
+    {"ticker": "ARKX", "name": "太空概念", "category": "space_defense", "assetclass": "etf", "holdings": true},
+    {"ticker": "ITA", "name": "宇航國防", "category": "space_defense", "assetclass": "etf", "holdings": true},
+    {"ticker": "METV", "name": "元宇宙/VR", "category": "metaverse", "assetclass": "etf", "holdings": true},
+    {"ticker": "PHO", "name": "水資源", "category": "water_infra", "assetclass": "etf", "holdings": true}
+  ]
+}

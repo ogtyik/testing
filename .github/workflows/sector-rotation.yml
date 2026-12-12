@@ -1,0 +1,138 @@
+name: Sector Rotation L1/L2/L4/L5
+
+# 一條流水線產出五份資料 + 兩份報告：
+#   L2 資金流（SSGA 份額）、L1 貢獻分解（503 檔成分股）、L4 延續性、L5 個股動能、日報與週報。
+# L1 需要約一年價格才能算 200 日均線（L5 用），所以每次抓 PRICE_START 起算的完整區間。
+# 資料源策略：Nasdaq 優先（穩定、無 cookie），失敗或不受理時退回 Yahoo（有調整後收盤）。
+# GitHub 的 cron 常有 5–20 分鐘延遲，屬正常；T+1 資料當天沒補到，隔天會自動補齊。
+
+on:
+  schedule:
+    # UTC 00:40 = 香港 08:40，週二至週六（涵蓋美股週一至週五收盤）
+    - cron: "40 0 * * 2-6"
+  workflow_dispatch:
+    inputs:
+      tickers:
+        description: "只跑指定板塊（逗號分隔，例如 XLK,XLE；留空=全部 11 個）"
+        required: false
+        default: ""
+      windows:
+        description: "覆寫窗口（逗號分隔，預設 5,20,60）"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sector-rotation
+  cancel-in-progress: false
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # 全部只用標準庫，沒有 pip install。若日後要加 pandas，在這裡補 requirements.txt。
+      - name: Run L1/L2/L4/L5 and build reports
+        env:
+          OUT_DIR: out
+          TICKERS: ${{ github.event.inputs.tickers }}
+          WINDOWS: ${{ github.event.inputs.windows }}
+          WORKERS: "8"
+        run: python scripts/run_all.py
+
+      - name: Health check
+        if: always()
+        run: |
+          python - <<'PY'
+          import json, sys
+          from datetime import date
+
+          def load(p):
+              try:
+                  return json.load(open(p, encoding="utf-8"))
+              except Exception:
+                  print(f"::warning::{p} 不存在或無法解析")
+                  return None
+
+          attr = load("out/attribution.json")
+          flow = load("out/etf_flow.json")
+          pers = load("out/persistence.json")
+
+          if not attr:
+              print("::error::L1 歸因失敗，報告不可用")
+              sys.exit(1)
+
+          as_of = attr.get("as_of")
+          gap = (date.today() - date.fromisoformat(as_of)).days
+          print(f"as_of={as_of} gap={gap}d windows={list(attr['windows'])}")
+          if gap > 5:
+              print(f"::warning::資料落後 {gap} 天，請確認來源是否延遲")
+
+          src = attr.get("meta", {}).get("price_sources", {})
+          total = sum(src.values()) or 1
+          yahoo_share = src.get("yahoo", 0) / total
+          print(f"價格來源 {src}（Yahoo 佔 {yahoo_share:.0%}）")
+          if yahoo_share > 0.5:
+              print("::warning::過半價格來自 Yahoo，Nasdaq 可能被限流，請檢查")
+
+          warn = [s["ticker"] for s in attr["windows"]["20"]["sectors"] if s["tracking_warn"]]
+          if warn:
+              print(f"::warning::回推與 ETF 實績差距偏大：{', '.join(warn)}（多為權重漂移，非資料錯誤）")
+
+          if flow:
+              print(f"資金流 {len(flow['rows'])}/{len(flow['rows'])+len(flow['errors'])} 成功")
+              for e in flow["errors"]:
+                  print(f"::warning::{e['ticker']} 資金流失敗：{e['error'][:80]}")
+          if pers:
+              print(f"延續性 {len(pers['sectors'])} 板塊")
+          mom = load("out/momentum.json")
+          if mom:
+              print(f"動能候選 {mom.get('eligible', 0)} 檔，Watchlist {mom.get('watchlist_total', 0)} 檔")
+          PY
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sector-rotation-${{ github.run_number }}
+          path: |
+            out/reports/
+            out/attribution.json
+            out/etf_flow.json
+            out/persistence.json
+            out/momentum.json
+            out/etf_flow.csv
+          retention-days: 90
+
+      # 只 commit 去時間戳的穩定快照：同一交易日重跑不會多一個 commit。
+      - name: Commit snapshots
+        if: success() && github.event_name != 'pull_request'
+        run: |
+          set -e
+          asof=$(python -c "import json;print(json.load(open('out/attribution.json'))['as_of'])")
+          mkdir -p "data/asof-$asof"
+          cp out/snapshot/$asof/*.json "data/asof-$asof/" 2>/dev/null || true
+          if [ -d out/weights/$asof ]; then
+            mkdir -p "data/weights/$asof"
+            cp out/weights/$asof/*.json "data/weights/$asof/" 2>/dev/null || true
+          fi
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then
+            echo "no change (同交易日資料未更新)"
+          else
+            git commit -m "rotation: snapshot $asof"
+            git push
+          fi
