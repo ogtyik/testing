@@ -1,58 +1,93 @@
 #!/usr/bin/env python3
-"""A股板块轮动数据构建器（港股版 build_market_data.py 的 A 股適配）。
+"""
+US Sector Rotation - Market Data Builder
+抓取 OHLCV → 計算相對強弱與量價信號 → 輸出 data/live_input.json
 
-数据源（全部免费接口，GitHub Actions 可直接跑）：
-1. 板块强弱：东方财富 push2his 日K（前复权 fqt=1）→ yfinance → Yahoo 降级链，
-   核心/主题板块各用 1 只代表 ETF，相对 510300（沪深300ETF）计单日/5日/20日超额。
-2. 北向资金：东方财富 RPT_MUTUAL_DEAL_HISTORY（MUTUAL_TYPE=005）。
-   ⚠️ 2024-08-19 起沪深港通每日「净买额」停止披露（NET_DEAL_AMT=null，已实测），
-   改用「成交额」口径：当日/5日/20日成交额＋较前期放量/缩量。
-3. 北向持股增减（加减仓）：东方财富 RPT_MUTUAL_STOCK_NORTHSTA（akshare
-   stock_hsgt_hold_stock_em 同源），1日/5日持股市值变化前五（增持比排序）。
-4. 国家队持仓＋加减仓：东方财富 F10 十大流通股东（PageSDLTGD，季报口径），
-   监控汇金/证金/社保/养老在关键蓝筹持股与增减；另附汇金增持过的宽基 ETF
-   份额/规模观察（接口失败自动跳过）。
-
-产出：--output 路径的 live_input.json（schema 见 README / docs/data-sources.md）。
-任何外圍数据源失败都只降级（该区缺席＋页脚标注），不中断主流程。
+【本版修正】
+1. 來源降級鏈：Nasdaq → Yahoo → Stooq（舊版只吃 Nasdaq，IBIT/HDRO/FIVG 這類
+   「HTTP 200 但 rows=0」的標的會被靜默丟掉，簡報上完全看不見）。
+2. 時間預算：per-source 短 timeout + 全域 global_budget_seconds，
+   不會再出現 47 檔 × 30s × 3 次重試撞爆 job timeout 的情況。
+3. 日期對齊閘：每個標的最後一根 K 的日期必須等於 report_date，否則排除並記入
+   data_quality（舊版直接拿各標的 closes[-1] 對 SPY closes[-1]，停牌/延遲一天
+   就會算錯一整天）。
+4. 缺檔可見化：payload 新增 data_quality，簡報與 GitHub 行動頁都會顯示。
+5. 保留 _day_rel/_rel5/_rel20 到 JSON：舊版 clean_rows 把它們洗掉，但
+   render_brief.py 又重算一次 narrative，第二次算時這些欄位全是 0，
+   資金流向判定整段失效 → 同一天出現兩個互相矛盾的結論。
+6. 欄位拆開：漲幅=相對 SPY 單日超額、絕對=標的本身單日漲跌、5日/20日=數字，
+   狀態詞移到 短期/中期（舊版把狀態詞改名成「5日」「20日」，表頭卻像數字欄）。
+7. 移除死代碼 fetch_history / core_breadth_summary（廣度判定統一在
+   generate_narrative，且讀 thresholds.yaml 的 breadth 設定）。
+8. 相關性過濾真正可跑：history_days 提升到 90（舊版只抓 40 根、程式碼要求 61 根，
+   那段過濾从未执行，SOXX/SMH 這種高共線標的一直並列出現）。
+9. streak 門檻單一來源：thresholds.streak.min_days_for_output，模板標題動態顯示。
+10. stale 閘門：report_date 距今超過 report.max_report_age_days 時以非零退出碼中止
+    （休市日照樣跑、生出一份「看起來像今天」的簡報）。
 """
 from __future__ import annotations
 
 import argparse
 import datetime as dt
 import json
-import re
-import statistics
 import sys
 import time
-import urllib.parse
-import urllib.request
 from pathlib import Path
+from typing import Any
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-from cn_kline import fetch_all as kline_fetch_all  # noqa: E402
+import yaml
 
-CONFIG_PATH = HERE.parent / "config" / "sectors.json"
-UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-      "(KHTML, like Gecko) Chrome/126.0 Safari/537.36")
-EASTMONEY_DC_API = "https://datacenter-web.eastmoney.com/api/data/v1/get"
-EASTMONEY_ULIST_API = "https://push2.eastmoney.com/api/qt/ulist.np/get"
-EMWEB_F10 = "https://emweb.securities.eastmoney.com/PC_HSF10/ShareholderResearch/PageSDLTGD"
-CACHE_DIR = HERE.parent / "data" / "_cache"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-# 状态词与港股版同一套（render_brief / template 共用词库）
-SHORT_ALLOWED = {"转强", "轮入", "钝化", "整理", "转弱"}
+from providers import FetchBudget, fetch_all, log  # noqa: E402
+from volume_analyzer import analyze_volume  # noqa: E402
+
+CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
 
 
-def log(msg, level="INFO"):
-    prefix = {"INFO": "[data]", "WARN": "[data:WARN]", "ERROR": "[data:ERROR]"}[level]
-    print(f"{prefix} {msg}", file=sys.stderr)
+def load_config() -> dict[str, Any]:
+    cfg: dict[str, Any] = {}
+    for name in ("assets.yaml", "thresholds.yaml", "sectors.yaml"):
+        with (CONFIG_DIR / name).open("r", encoding="utf-8") as f:
+            cfg[name.split(".")[0]] = yaml.safe_load(f)
+    return cfg
 
 
-# ──────────────────────────────────────────────
-# 基礎工具
-# ──────────────────────────────────────────────
+CFG = load_config()
+THRESH = CFG["thresholds"]
+SECTORS_CFG = CFG["sectors"]
+ASSETS_CFG = CFG["assets"]
+
+CORE_SECTORS = SECTORS_CFG["core_sectors"]
+THEME_SECTORS = SECTORS_CFG["theme_sectors"]
+MACRO_ASSETS = ASSETS_CFG["macro_assets"]
+ASSETCLASS = ASSETS_CFG["asset_class"]
+
+ALL_SYMBOLS = sorted(ASSETCLASS.keys())
+SYMBOL_CATEGORY = {
+    s["symbol"]: s.get("category", "unknown")
+    for s in CORE_SECTORS + THEME_SECTORS
+}
+
+API_CFG = THRESH["api"]
+SRC_CFG = THRESH["sources"]
+ST_CFG = THRESH["short_term"]
+MT_CFG = THRESH["mid_term"]
+STREAK_CFG = THRESH["streak"]
+CORR_CFG = THRESH["correlation_filter"]
+VOL_CFG = THRESH.get("volume_analysis", {})
+REPORT_CFG = THRESH["report"]
+
+
+def required_bars() -> int:
+    """所有計算所需的最少交易日數（20 日相對需要 21 根）。"""
+    need = 21
+    need = max(need, int(CORR_CFG.get("window_days", 60)) + 1)
+    need = max(need, int(VOL_CFG.get("obv_window", 20)) + 5)
+    need = max(need, int(VOL_CFG.get("volume_ma_window", 20)) + 1)
+    return need
+
+
 def pct(new: float, old: float) -> float:
     return new / old - 1.0
 
@@ -61,886 +96,406 @@ def fmt_pct(value: float) -> str:
     return f"{value * 100:+.1f}%"
 
 
+# ──────────────────────────────────────────────
+# 狀態判定
+# ──────────────────────────────────────────────
 def short_status(day_rel: float, rel5: float) -> str:
-    if day_rel >= 0.01 and rel5 >= 0.02:
-        return "转强"
-    if day_rel >= 0.003 and rel5 >= 0:
-        return "轮入"
-    if day_rel < 0 and rel5 >= 0.02:
-        return "钝化"
-    if rel5 <= -0.02 and day_rel < -0.003:
-        return "转弱"
+    if day_rel >= ST_CFG["turn_strong"]["day_rel_min"] and rel5 >= ST_CFG["turn_strong"]["rel5_min"]:
+        return "轉強"
+    if day_rel >= ST_CFG["rotate_in"]["day_rel_min"] and rel5 >= ST_CFG["rotate_in"]["rel5_min"]:
+        return "輪入"
+    if day_rel <= ST_CFG["fade"]["day_rel_max"] and rel5 >= ST_CFG["fade"]["rel5_min"]:
+        return "鈍化"
+    if rel5 <= ST_CFG["turn_weak"]["rel5_max"] and day_rel <= ST_CFG["turn_weak"]["day_rel_max"]:
+        return "轉弱"
     return "整理"
 
 
 def mid_status(rel20: float) -> str:
-    if rel20 >= 0.05:
-        return "强势"
-    if rel20 >= 0.015:
+    """
+    注意：舊版這裡有個真實存在的 bug ——
+        if rel20 > -MT_CFG["neutral_max"]: return "中性"
+        if rel20 > MT_CFG["weak_max"]:     return "偏弱"
+    neutral_max=0.015 → 第一個條件其實是 rel20 > -0.015，
+    於是 rel20=-0.02 直接跳到 weak_max=-0.015 比較、也 false → 被判成「弱勢」。
+    結果：偏弱這一檔永遠不會出現，-1.5%~-5% 的板塊全被標成弱勢
+    （11-25 那份簡報 QQQ 20日 -2%、GLD -4% 都被印成「弱勢」而不是「偏弱」）。
+    改用明確的上下界，並在 thresholds.yaml 補 neutral_min。
+    """
+    if rel20 >= MT_CFG["strong_min"]:
+        return "強勢"
+    if rel20 >= MT_CFG["improve_min"]:
         return "改善"
-    if rel20 > -0.015:
+    neutral_min = MT_CFG.get("neutral_min", -MT_CFG["neutral_max"])
+    if rel20 > neutral_min:
         return "中性"
-    if rel20 > -0.05:
+    if rel20 > MT_CFG["weak_max"]:
         return "偏弱"
-    return "弱势"
+    return "弱勢"
 
 
 def action_status(short: str, mid: str) -> str:
-    if mid == "强势":
-        if short == "钝化":
-            return "等回调"
-        if short == "整理":
-            return "不追高"
-        return "可留意"
-    if mid == "改善":
-        return "可留意" if short in {"转强", "轮入"} else "观察"
-    if mid == "中性":
-        return "暂观察" if short == "转弱" else "观察"
-    return "暂回避" if short == "转弱" else "远观"
+    return THRESH["action_rules"].get(short, {}).get(mid, "觀察")
 
 
-def sort_by_daily(rows: list[dict], key: str = "当日") -> list[dict]:
-    def parse(v):
-        m = re.search(r"[-+]?\d+(?:\.\d+)?", str(v).replace("%", ""))
-        return float(m.group(0)) if m else float("-inf")
-    return sorted(rows, key=lambda x: parse(x[key]), reverse=True)
+# ──────────────────────────────────────────────
+# 計算
+# ──────────────────────────────────────────────
+def _metrics(closes: list[float], spy_day: float, spy_5: float, spy_20: float) -> dict[str, float]:
+    raw_day = pct(closes[-1], closes[-2])
+    return {
+        "raw_day": raw_day,                      # 標的本身單日漲跌（絕對口徑）
+        "day_rel": raw_day - spy_day,            # 相對 SPY 單日超額
+        "rel5": pct(closes[-1], closes[-6]) - spy_5,
+        "rel20": pct(closes[-1], closes[-21]) - spy_20,
+    }
 
 
-def closes_of(history_map: dict, code: str):
-    return [r["close"] for r in history_map.get(code, [])]
+def build_relative_row(label_key: str, label: str, symbol: str, history_map: dict,
+                       spy_day: float, spy_5: float, spy_20: float) -> dict:
+    closes = [c for _, c in history_map[symbol]]
+    m = _metrics(closes, spy_day, spy_5, spy_20)
+    short = short_status(m["day_rel"], m["rel5"])
+    mid = mid_status(m["rel20"])
+    return {
+        label_key: label,
+        "代碼": symbol,
+        "漲幅": fmt_pct(m["day_rel"]),
+        "絕對": fmt_pct(m["raw_day"]),
+        "5日": fmt_pct(m["rel5"]),
+        "20日": fmt_pct(m["rel20"]),
+        "短期": short,
+        "中期": mid,
+        "動作": action_status(short, mid),
+        "_day_rel": m["day_rel"],
+        "_rel5": m["rel5"],
+        "_rel20": m["rel20"],
+        "_raw_day": m["raw_day"],
+        "_category": SYMBOL_CATEGORY.get(symbol, "unknown"),
+    }
 
 
-def average_return(history_map: dict, symbols: list[str], lookback: int) -> float:
-    vals = []
-    for symbol in symbols:
-        closes = closes_of(history_map, symbol)
-        if len(closes) < lookback + 1:
-            continue
-        vals.append(pct(closes[-1], closes[-(lookback + 1)]))
-    return statistics.mean(vals) if vals else None
+def build_macro_row(group: str, symbols: list[str], display: str, history_map: dict,
+                    spy_day: float, spy_5: float, spy_20: float,
+                    weights: list[float] | None = None) -> dict:
+    """大類資產：相對 SPY（多標的加權，權重在可用標的間重新歸一化）。"""
+    pairs = list(zip(symbols, weights or [1.0] * len(symbols)))
+    valid = [(s, w) for s, w in pairs if s in history_map]
+    if not valid:
+        raise ValueError(f"Macro group '{group}' 沒有可用的 symbol 數據")
+
+    total_w = sum(w for _, w in valid)
+    acc = {"raw_day": 0.0, "day_rel": 0.0, "rel5": 0.0, "rel20": 0.0}
+    for sym, w in valid:
+        closes = [c for _, c in history_map[sym]]
+        m = _metrics(closes, spy_day, spy_5, spy_20)
+        k = w / total_w
+        for key in acc:
+            acc[key] += m[key] * k
+
+    short = short_status(acc["day_rel"], acc["rel5"])
+    mid = mid_status(acc["rel20"])
+    is_baseline = group == "美股大盤"     # SPY 對自己永遠是 0，那幾欄是結構性零值
+    return {
+        "資產": group,
+        "代表": display,
+        "漲幅": fmt_pct(acc["day_rel"]),
+        "絕對": fmt_pct(acc["raw_day"]),
+        "5日": fmt_pct(acc["rel5"]),
+        "20日": fmt_pct(acc["rel20"]),
+        "短期": "基準" if is_baseline else short,
+        "中期": "基準" if is_baseline else mid,
+        "動作": "＝基準" if is_baseline else action_status(short, mid),
+        "_day_rel": acc["day_rel"],
+        "_rel5": acc["rel5"],
+        "_rel20": acc["rel20"],
+        "_raw_day": acc["raw_day"],
+    }
 
 
-def streak_vs_benchmark_aligned(rows: list[dict], bench_rows: list[dict]) -> int:
-    bench_by_date = {r["date"]: r["close"] for r in bench_rows}
+def streak_vs_spy(symbol_hist: list[tuple[str, float]], spy_hist: list[tuple[str, float]]) -> int:
+    """連續跑贏 SPY 的天數（只比雙方都有資料的交易日）。"""
+    sym = {d: c for d, c in symbol_hist}
+    spy = {d: c for d, c in spy_hist}
+    common = sorted(set(sym) & set(spy), reverse=True)
+    if len(common) < 2:
+        return 0
     streak = 0
-    for i in range(len(rows) - 1, 0, -1):
-        d0, d1 = rows[i]["date"], rows[i - 1]["date"]
-        c0, c1 = rows[i]["close"], rows[i - 1]["close"]
-        bc0, bc1 = bench_by_date.get(d0), bench_by_date.get(d1)
-        if not (bc0 and bc1):
-            break
-        if pct(c0, c1) > pct(bc0, bc1):
+    for i in range(len(common) - 1):
+        d0, d1 = common[i], common[i + 1]
+        if pct(sym[d0], sym[d1]) > pct(spy[d0], spy[d1]):
             streak += 1
         else:
             break
     return streak
 
 
-def summarize(names: list[str]) -> str:
-    return "、".join(names[:2]) if names else ""
+def filter_correlated_themes(theme_rows: list[dict], history_map: dict) -> tuple[list[dict], list[str]]:
+    """主題板塊滾動相關性去重：> threshold 只留 20 日動能較強者。"""
+    if not CORR_CFG.get("enabled") or len(theme_rows) < 2:
+        return theme_rows, []
+    window = int(CORR_CFG.get("window_days", 60))
+    spy_hist = history_map.get("SPY", [])
+    if len(spy_hist) <= window:
+        log(f"SPY 歷史 {len(spy_hist)} 根 <= 相關性窗口 {window}，跳過相關性過濾", "WARN")
+        return theme_rows, []
 
-
-def core_breadth_summary(core_rows: list[dict]) -> str:
-    ups = sum(1 for row in core_rows if _pct_num(row["当日"]) > 0)
-    downs = sum(1 for row in core_rows if _pct_num(row["当日"]) < 0)
-    total = len(core_rows)
-    if total and ups >= 7:
-        verdict = "核心板块扩散"
-    elif total and downs >= 6:
-        verdict = "核心板块收斂"
-    else:
-        verdict = "核心板块分化"
-    return f"{verdict}（{ups}升/{downs}跌/{total}个）"
-
-
-def _pct_num(value) -> float:
-    m = re.search(r"[-+]?\d+(?:\.\d+)?", str(value).replace("%", ""))
-    return float(m.group(0)) if m else 0.0
-
-
-# ──────────────────────────────────────────────
-# 快取（降级用）
-# ──────────────────────────────────────────────
-def cache_path(name: str) -> Path:
-    return CACHE_DIR / name
-
-
-def read_json_cache(path: Path):
-    if not path.exists():
-        return None
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except Exception as exc:  # noqa: BLE001
-        log(f"读取快取失败 {path}: {exc}", "WARN")
-        return None
-
-
-def write_json_cache(path: Path, payload: dict) -> None:
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    except OSError as exc:  # noqa: BLE001
-        log(f"写入快取失败 {path}: {exc}", "WARN")
-
-
-def utcnow_iso() -> str:
-    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
-
-
-# ──────────────────────────────────────────────
-# 东方财富 HTTP 工具
-# ──────────────────────────────────────────────
-def em_get(url: str, params: dict | None = None, referer: str = "https://data.eastmoney.com/",
-           timeout: int = 30, retries: int = 3) -> dict:
-    if params:
-        url = url + "?" + urllib.parse.urlencode(params)
-    last = None
-    for attempt in range(retries):
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": UA, "Referer": referer})
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                payload = json.loads(resp.read().decode("utf-8"))
-            return payload
-        except Exception as exc:  # noqa: BLE001
-            last = exc
-            if attempt < retries - 1:
-                time.sleep(1.5 * (attempt + 1))
-    raise RuntimeError(f"东方财富接口失败：{last}")
-
-
-def dc_query(report_name: str, flt: str, sort_columns: str = "", sort_types: str = "",
-             page_size: int = 100, page_number: int = 1, extra: dict | None = None):
-    params = {
-        "reportName": report_name,
-        "columns": "ALL",
-        "source": "WEB",
-        "client": "WEB",
-        "filter": flt,
-        "pageNumber": str(page_number),
-        "pageSize": str(page_size),
-    }
-    if sort_columns:
-        params["sortColumns"] = sort_columns
-        params["sortTypes"] = sort_types or "-1"
-    if extra:
-        params.update(extra)
-    payload = em_get(EASTMONEY_DC_API, params)
-    if not payload.get("success"):
-        raise RuntimeError(payload.get("message") or "dc_query 失败")
-    return (payload.get("result") or {}).get("data") or []
-
-
-# ──────────────────────────────────────────────
-# 板块 ETF 配置＋運行时覆核
-# ──────────────────────────────────────────────
-def load_config() -> dict:
-    return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-
-
-def secid_of_code(code: str) -> str:
-    digits = "".join(ch for ch in str(code) if ch.isdigit())
-    return ("1." if digits[0] in "569" else "0.") + digits
-
-
-def verify_etfs(cfg: dict) -> dict:
-    """用东方财富行情接口覆核所有 ETF 代码：回传 {code: 官方名称}；
-    解析不到的代码剔除（告警），避免配置错误污染报告。"""
-    codes = [cfg["benchmark"]["code"]]
-    for group in ("core_sectors", "theme_sectors"):
-        codes += [x["etf"] for x in cfg.get(group) or []]
-    codes = sorted(set(codes))
-    secids = ",".join(secid_of_code(c) for c in codes)
-    try:
-        payload = em_get(EASTMONEY_ULIST_API, {
-            "secids": secids, "fields": "f12,f14", "fltt": "2", "pn": "1", "pz": "100",
-        }, referer="https://quote.eastmoney.com/")
-        diff = ((payload.get("data") or {}).get("diff")) or []
-        found = {str(r.get("f12")): str(r.get("f14") or "") for r in diff if r.get("f12")}
-    except Exception as exc:  # noqa: BLE001
-        log(f"ETF 行情覆核失败（沿用配置名称，不剔除）：{exc}", "WARN")
-        names = {cfg["benchmark"]["code"]: cfg["benchmark"]["name"]}
-        for group in ("core_sectors", "theme_sectors"):
-            for x in cfg.get(group) or []:
-                names[x["etf"]] = x.get("etf_name", "")
-        return names
-    names = {}
-    missing = []
-    bench = cfg["benchmark"]["code"]
-    names[bench] = found.get(bench) or cfg["benchmark"]["name"]
-    if bench not in found:
-        missing.append(bench)
-    for group in ("core_sectors", "theme_sectors"):
-        for x in cfg.get(group) or []:
-            code = x["etf"]
-            if code in found:
-                names[code] = found[code]
-            else:
-                names[code] = x.get("etf_name", "")
-                missing.append(code)
-    if missing:
-        log(f"以下代码行情接口无返回（可能已退市/代码错）：{missing}；"
-            "仍保留在池中，K线抓取失败时自动缺席", "WARN")
-    return names
-
-
-def filter_sectors(cfg: dict, etf_names: dict) -> tuple[list, list]:
-    """保留 K 线池有效的板块（行情覆核有名称的先保留；覆核失败时全保留）。"""
-    def ok(x):
-        return bool(etf_names.get(x["etf"]))
-    core = [x for x in cfg.get("core_sectors") or [] if ok(x)]
-    theme = [x for x in cfg.get("theme_sectors") or [] if ok(x)]
-    return core, theme
-
-
-# ──────────────────────────────────────────────
-# 板块强弱行（单 ETF vs 基准）
-# ──────────────────────────────────────────────
-def build_relative_row(label_key: str, item: dict, etf_names: dict, history_map: dict,
-                       bench_day, bench_5, bench_20) -> dict:
-    code = item["etf"]
-    closes = closes_of(history_map, code)
-    day_avg = rel5_avg = rel20_avg = None
-    if len(closes) >= 2:
-        day_avg = pct(closes[-1], closes[-2])
-    if len(closes) >= 6:
-        rel5_avg = pct(closes[-1], closes[-6])
-    if len(closes) >= 21:
-        rel20_avg = pct(closes[-1], closes[-21])
-    day = None if (day_avg is None or bench_day is None) else day_avg - bench_day
-    rel5 = None if (rel5_avg is None or bench_5 is None) else rel5_avg - bench_5
-    rel20 = None if (rel20_avg is None or bench_20 is None) else rel20_avg - bench_20
-    short = short_status(day, rel5) if (day is not None and rel5 is not None) else ""
-    mid = mid_status(rel20) if rel20 is not None else ""
-    return {
-        label_key: item["name"],
-        "代码": code,
-        "ETF": etf_names.get(code, item.get("etf_name", "")),
-        "当日": fmt_pct(day) if day is not None else "—",
-        "短期": short,
-        "中期": mid,
-        "动作": action_status(short, mid) if (short and mid) else "",
-        # 底线栏位不印在文字简报，供 HTML 报告与除错使用
-        "_day_rel": None if day is None else round(day, 6),
-        "_rel5": None if rel5 is None else round(rel5, 6),
-        "_rel20": None if rel20 is None else round(rel20, 6),
-        "_raw_day": None if day_avg is None else round(day_avg, 6),
-    }
-
-
-# ──────────────────────────────────────────────
-# 北向资金（成交额口径；净买额已停披露）
-# ──────────────────────────────────────────────
-def fetch_northbound_rows(limit: int = 30, retries: int = 3) -> list[dict]:
-    """东方财富 RPT_MUTUAL_DEAL_HISTORY（MUTUAL_TYPE=005 北向资金）。
-    DEAL_AMT 单位＝千万元（以 2024-08-16 最后披露净买额日交叉核实），换算亿＝/100。
-    """
-    cache_file = cache_path("northbound_flow.json")
-    last_error = None
-    for attempt in range(1, retries + 1):
-        try:
-            rows = dc_query("RPT_MUTUAL_DEAL_HISTORY",
-                            '(MUTUAL_TYPE="005")',
-                            sort_columns="TRADE_DATE", sort_types="-1",
-                            page_size=limit)
-            cleaned = []
-            for row in rows:
-                amt_qw = row.get("DEAL_AMT")
-                if amt_qw is None:
-                    continue
-                cleaned.append({
-                    "日期": str(row.get("TRADE_DATE", "")).split(" ")[0],
-                    "成交额": round(float(amt_qw) / 100.0, 1),   # 千万 → 亿
-                    "笔数": row.get("DEAL_NUM"),
-                    "涨幅居前": str(row.get("LEAD_STOCKS_NAME") or ""),
-                })
-            if not cleaned:
-                raise RuntimeError("北向成交额数据清洗后为空")
-            cleaned.sort(key=lambda x: x["日期"])
-            write_json_cache(cache_file, {"fetched_at": utcnow_iso(), "rows": cleaned})
-            if attempt > 1:
-                log(f"北向成交额第 {attempt} 次嘗试成功")
-            return cleaned
-        except Exception as exc:  # noqa: BLE001
-            last_error = exc
-            log(f"北向成交额抓取失败（第 {attempt}/{retries} 次）: {exc}", "WARN")
-            if attempt < retries:
-                time.sleep(2 ** (attempt - 1))
-    cached = read_json_cache(cache_file)
-    cached_rows = cached.get("rows", []) if isinstance(cached, dict) else []
-    if cached_rows:
-        log(f"北向成交额改用快取资料（{len(cached_rows)} 笔，"
-            f"最后抓取 {cached.get('fetched_at', 'unknown')}）", "WARN")
-        return cached_rows[-limit:]
-    log(f"北向成交额实时与快取均不可用，将略过此区: {last_error}", "WARN")
-    return []
-
-
-def summarize_northbound(rows: list[dict]) -> dict:
-    """成交额汇总：当日/5日/20日＋较前期放量缩量。
-    方向栏＝成交额相对上一同长窗口的变化（放量/缩量/持平），不冒充净流入流出。
-    """
-    if not rows:
-        return {"report_date": "", "rows": [
-            {"区间": "当日成交额", "金额": "N/A", "方向": "获取失败"},
-            {"区间": "5日成交额", "金额": "N/A", "方向": "获取失败"},
-            {"区间": "20日成交额", "金额": "N/A", "方向": "获取失败"},
-        ]}
-    amts = [r["成交额"] for r in rows]
-
-    def window(n):
-        return amts[-n:] if len(amts) >= n else amts
-
-    def prev_window(n):
-        if len(amts) < 2 * n:
-            return []
-        return amts[-2 * n:-n]
-
-    def make_row(label: str, n: int) -> dict:
-        cur, prev = window(n), prev_window(n)
-        total = sum(cur)
-        if not prev:
-            direction = "数据不足"
-        else:
-            diff = total - sum(prev)
-            if abs(diff) < 0.02 * max(sum(prev), 1e-9):
-                direction = "持平"
-            else:
-                direction = "较前期放量" if diff > 0 else "较前期缩量"
-        return {"区间": label, "金额": f"{total:+,.0f}亿", "方向": direction}
-
-    return {
-        "report_date": rows[-1]["日期"],
-        "rows": [make_row("当日成交额", 1), make_row("5日成交额", 5), make_row("20日成交额", 20)],
-    }
-
-
-def northbound_sanity_note(rows_raw: list[dict]) -> str:
-    if not rows_raw:
-        return ""
-    if len(rows_raw) < 5:
-        return "北向成交额数据少于 5 笔，区间汇总可能不完整"
-    amts = [abs(float(r.get("成交额") or 0)) for r in rows_raw[-20:]]
-    peak = max(amts)
-    if peak > 5000 or peak < 50:
-        return f"北向单日成交额峰值 {peak:,.0f} 亿偏离常态（歷史多见 500-3000 亿），单位口径请人手核对"
-    return ""
-
-
-# ──────────────────────────────────────────────
-# 北向持股增减（加减仓）前五
-# ──────────────────────────────────────────────
-def _fmt_amt_yi(value: float) -> str:
-    """东方财富持股市值字段单位＝元 → 亿。"""
-    return f"{value / 1e8:+,.1f}亿"
-
-
-def _ratio_text(current: float, change: float) -> str:
-    prev = current - change
-    if prev <= 0:
-        return "-"
-    return f"{change / prev * 100:+.2f}%"
-
-
-def _akshare_north_rank(indicator: str):
-    """akshare stock_hsgt_hold_stock_em（北向，今日/5日排行）。"""
-    import akshare as ak
-    df = ak.stock_hsgt_hold_stock_em(market="北向", indicator=indicator)
-    if df is None or df.empty:
-        raise RuntimeError(f"akshare 北向{indicator}为空")
-    return df
-
-
-def _north_rows_from_akshare(df, indicator: str, top_n: int, ratio_min: float,
-                             out_prefix: str = "1日") -> list[dict]:
-    prefix = indicator.split("排")[0]  # 今日 / 5日（akshare 栏名前綴）
-    capchg_col = f"{prefix}增持估计-市值"
-    cap_col = "今日持股-市值"
-    ratio_hold_col = "今日持股-占流通股比"
-    out = []
-    for row in df.to_dict("records"):
-        code = str(row.get("代码", "")).strip()
-        name = str(row.get("名称", "")).strip()
-        if not code or not name:
+    spy_dates = [d for d, _ in spy_hist[-window:]]
+    rets_map: dict[str, list[float]] = {}
+    for r in theme_rows:
+        sym = r["代碼"]
+        close_map = {d: c for d, c in history_map.get(sym, [])}
+        aligned = [close_map[d] for d in spy_dates if d in close_map]
+        if len(aligned) < max(30, window // 2):
             continue
-        cap = float(row.get(cap_col) or 0)
-        cap_chg = float(row.get(capchg_col) or 0)
-        hold_ratio = float(row.get(ratio_hold_col) or 0)
-        if cap_chg <= 0:
-            continue
-        if hold_ratio < ratio_min:
-            continue
-        out.append({
-            "代码": code,
-            "名称": name,
-            "sym": code,
-            "持股占流通比%": f"{hold_ratio:.2f}%",
-            f"{out_prefix}增持比%": _ratio_text(cap, cap_chg),
-            f"{out_prefix}变化": _fmt_amt_yi(cap_chg),
-            "持股市值": f"{cap / 1e8:,.1f}亿",
-            "_sort_ratio": cap_chg / max(cap - cap_chg, 1e-9),
-            "_cap_chg": cap_chg,
-        })
-    out.sort(key=lambda x: x["_sort_ratio"], reverse=True)
-    out = out[:top_n]
-    for item in out:
-        item.pop("_sort_ratio", None)
-        item.pop("_cap_chg", None)
-    return out
+        rets_map[sym] = [pct(aligned[i], aligned[i - 1]) for i in range(1, len(aligned))]
 
-
-def _north_rows_from_api(trade_date: str, interval_type: str, top_n: int,
-                         ratio_min: float) -> list[dict]:
-    """原始接口备用路径（akshare 挂了先用）。栏位名 defensively 匹配。"""
-    rows = dc_query("RPT_MUTUAL_STOCK_NORTHSTA",
-                    f"(TRADE_DATE='{trade_date}')(INTERVAL_TYPE=\"{interval_type}\")",
-                    sort_columns="ADD_MARKET_CAP", sort_types="-1",
-                    page_size=5000)
-    if not rows:
-        raise RuntimeError(f"NORTHSTA {trade_date} INTERVAL={interval_type} 为空")
-    sample = rows[0]
-    # 栏位名探测：持股市值／增持市值／占流通股比
-    def pick(keys):
-        for k in keys:
-            for sk in sample:
-                if sk.upper() == k:
-                    return sk
-        for k in keys:
-            for sk in sample:
-                if k.lower() in sk.lower():
-                    return sk
-        return None
-    cap_key = pick(["HOLD_MARKET_CAP", "HOLD.market.cap", "NORTH_HOLD_MARKET_CAP"])
-    chg_key = pick(["ADD_MARKET_CAP", "ADD.market.cap"])
-    ratio_key = pick(["HOLD_SHARES_RATIO", "FREE_HOLDNUM_RATIO", "HOLD.ratio"])
-    code_key = pick(["SECURITY_CODE", "SECUCODE"])
-    name_key = pick(["SECURITY_NAME_ABBR", "SECURITY_NAME"])
-    if not (cap_key and chg_key and code_key):
-        raise RuntimeError(f"NORTHSTA 栏位无法識別：{list(sample)[:20]}")
-    out = []
-    for row in rows:
-        try:
-            cap = float(row.get(cap_key) or 0)
-            cap_chg = float(row.get(chg_key) or 0)
-            hold_ratio = float(row.get(ratio_key) or 0) if ratio_key else 0.0
-        except (TypeError, ValueError):
-            continue
-        if cap_chg <= 0 or hold_ratio < ratio_min:
-            continue
-        code = str(row.get(code_key, "")).strip().split(".")[0]
-        prefix = "1日" if interval_type == "1" else f"{interval_type}日"
-        out.append({
-            "代码": code,
-            "名称": str(row.get(name_key, "")).strip() if name_key else code,
-            "sym": code,
-            "持股占流通比%": f"{hold_ratio:.2f}%",
-            f"{prefix}增持比%": _ratio_text(cap, cap_chg),
-            f"{prefix}变化": _fmt_amt_yi(cap_chg),
-            "持股市值": f"{cap / 1e8:,.1f}亿",
-            "_sort_ratio": cap_chg / max(cap - cap_chg, 1e-9),
-        })
-    out.sort(key=lambda x: x["_sort_ratio"], reverse=True)
-    out = out[:top_n]
-    for item in out:
-        item.pop("_sort_ratio", None)
-    if not out:
-        raise RuntimeError("NORTHSTA 过濾后为空")
-    return out
-
-
-def build_north_stock_leaders(cfg: dict, retries: int = 2) -> dict:
-    """北向持股市值变化前五（1日/5日，按增持比排序）＝北向加减仓雷达。"""
-    cache_file = cache_path("north_stock_leaders.json")
-    nb_cfg = cfg.get("northbound") or {}
-    ratio_min = float(nb_cfg.get("hold_ratio_min_pct", 1.0))
-    top_n = int(nb_cfg.get("top_n", 5))
-    last_error = None
-    for attempt in range(1, retries + 1):
-        try:
-            day_df = _akshare_north_rank("今日排行")
-            five_df = _akshare_north_rank("5日排行")
-            latest_date = str(day_df.iloc[0].get("日期", "")).split(" ")[0] \
-                if "日期" in day_df.columns else ""
-            day_top = _north_rows_from_akshare(day_df, "今日排行", top_n, ratio_min, out_prefix="1日")
-            five_top = _north_rows_from_akshare(five_df, "5日排行", top_n, ratio_min)
-            if not day_top and not five_top:
-                raise RuntimeError("北向持股排行过濾后为空")
-            payload = {
-                "latest_date": latest_date,
-                "day_top5": day_top,
-                "five_day_top5": five_top,
-                "source_note": "东方财富北向持股（RPT_MUTUAL_STOCK_NORTHSTA）· 增持估计口径",
-            }
-            write_json_cache(cache_file, {"fetched_at": utcnow_iso(), "payload": payload})
-            if attempt > 1:
-                log(f"北向持股统计第 {attempt} 次嘗试成功")
-            return payload
-        except Exception as exc:  # noqa: BLE001
-            last_error = exc
-            log(f"北向持股统计抓取失败（akshare 路径，第 {attempt}/{retries} 次）: {exc}", "WARN")
-            if attempt < retries:
-                time.sleep(2 ** (attempt - 1))
-
-    # 原始接口备用：最近 10 个日历日逐日探日期
-    try:
-        for back in range(0, 11):
-            trade_date = (dt.date.today() - dt.timedelta(days=back)).isoformat()
-            try:
-                day_top = _north_rows_from_api(trade_date, "1", top_n, ratio_min)
-                try:
-                    five_top = _north_rows_from_api(trade_date, "5", top_n, ratio_min)
-                except Exception:  # noqa: BLE001
-                    five_top = []
-                payload = {
-                    "latest_date": trade_date,
-                    "day_top5": day_top,
-                    "five_day_top5": five_top,
-                    "source_note": "东方财富北向持股原始接口（备用路径）",
-                }
-                write_json_cache(cache_file, {"fetched_at": utcnow_iso(), "payload": payload})
-                log(f"北向持股统计经原始接口成功（{trade_date}）")
-                return payload
-            except Exception:  # noqa: BLE001
+    threshold = float(CORR_CFG.get("threshold", 0.95))
+    keep_stronger = bool(CORR_CFG.get("keep_stronger", True))
+    removed: list[str] = []
+    syms = list(rets_map)
+    for i in range(len(syms)):
+        for j in range(i + 1, len(syms)):
+            a, b = syms[i], syms[j]
+            ra, rb = rets_map[a][-window:], rets_map[b][-window:]
+            n = min(len(ra), len(rb))
+            if n < 20:
                 continue
-    except Exception as exc:  # noqa: BLE001
-        last_error = exc
+            ma, mb = sum(ra) / n, sum(rb) / n
+            num = sum((ra[k] - ma) * (rb[k] - mb) for k in range(n))
+            den = (sum((x - ma) ** 2 for x in ra) * sum((x - mb) ** 2 for x in rb)) ** 0.5
+            if den <= 0:
+                continue
+            corr = num / den
+            if corr > threshold:
+                row_a = next(r for r in theme_rows if r["代碼"] == a)
+                row_b = next(r for r in theme_rows if r["代碼"] == b)
+                loser = a if row_a["_rel20"] < row_b["_rel20"] else b
+                if not keep_stronger:
+                    continue
+                if loser not in removed:
+                    removed.append(loser)
+                    log(f"相關性過濾：{a}-{b} corr={corr:.3f} > {threshold}，移除 {loser}")
+    if not removed:
+        return theme_rows, []
 
-    cached = read_json_cache(cache_file)
-    cached_payload = cached.get("payload") if isinstance(cached, dict) else None
-    if isinstance(cached_payload, dict):
-        log(f"北向持股统计改用快取资料（最后抓取 {cached.get('fetched_at', 'unknown')}）", "WARN")
-        return cached_payload
-    log(f"北向持股统计实时与快取均不可用，将略过此区: {last_error}", "WARN")
-    return {"latest_date": "", "day_top5": [], "five_day_top5": [], "source_note": ""}
-
-
-# ──────────────────────────────────────────────
-# 国家队持仓＋加减仓
-# ──────────────────────────────────────────────
-def _quarter_candidates(today: dt.date) -> list[str]:
-    """最近 10 个季末，按「披露截止日已过」过濾，新→旧。"""
-    out = []
-    year, month = today.year, today.month
-    for _ in range(12):
-        if month in (1, 2, 3):
-            q_end = dt.date(year - 1, 12, 31)
-            deadline = dt.date(year, 4, 30)          # 年报截止次年 4/30
-        elif month in (4, 5, 6):
-            if month >= 5:
-                q_end, deadline = dt.date(year, 3, 31), dt.date(year, 4, 30)
-            else:
-                q_end, deadline = dt.date(year - 1, 12, 31), dt.date(year, 4, 30)
-        elif month in (7, 8):
-            q_end, deadline = dt.date(year, 6, 30), dt.date(year, 8, 31)
-        elif month == 9:
-            q_end, deadline = dt.date(year, 6, 30), dt.date(year, 8, 31)
-        elif month in (10, 11):
-            q_end, deadline = dt.date(year, 9, 30), dt.date(year, 10, 31)
-        else:  # 12
-            q_end, deadline = dt.date(year, 9, 30), dt.date(year, 10, 31)
-        if deadline <= today and q_end.isoformat() not in out:
-            out.append(q_end.isoformat())
-        # 退一季
-        month -= 3
-        if month <= 0:
-            month += 12
-            year -= 1
-    return out[:10]
-
-
-def _f10_free_holders(code: str, end_date: str) -> list[dict]:
-    """东方财富 F10 十大流通股东（PageSDLTGD）。"""
-    market = "SH" if code.startswith(("5", "6", "9")) else "SZ"
-    params = {"code": f"{market}{code}", "date": end_date}
-    payload = em_get(EMWEB_F10, params, referer="https://emweb.securities.eastmoney.com/")
-    rows = payload.get("sdltgd") or []
-    if not rows:
-        raise RuntimeError(f"{code} {end_date} 无十大流通股东数据")
-    return rows
-
-
-def _change_num(value) -> float:
-    """HOLD_NUM_CHANGE："不变"→0；数字→float。"""
-    if value is None:
-        return 0.0
-    text = str(value).strip()
-    if text in ("不变", "--", ""):
-        return 0.0
-    try:
-        return float(text)
-    except ValueError:
-        return 0.0
-
-
-def build_national_team(cfg: dict, retries: int = 2) -> dict:
-    nt_cfg = cfg.get("national_team") or {}
-    patterns = nt_cfg.get("holder_patterns") or ["中央汇金", "中国证券金融"]
-    watchlist = nt_cfg.get("watchlist") or []
-    cache_file = cache_path("national_team.json")
-    today = dt.date.today()
-
-    # 1) 探最新报告期（用 601398 做 canary）
-    as_of = ""
-    canary = next((w["code"] for w in watchlist if w["code"] == "601398"),
-                  watchlist[0]["code"] if watchlist else "601398")
-    for end_date in _quarter_candidates(today):
-        try:
-            rows = _f10_free_holders(canary, end_date)
-            if rows:
-                as_of = end_date
-                break
-        except Exception:  # noqa: BLE001
+    # 安全網：相關性去重不能把同一個「子題材」清空。
+    # 例：SOXX 與 SMH 相關性 0.99，兩者都被砍 → 簡報裡「半導體」整個消失。
+    # 分組鍵優先用 sectors.yaml 的 dedup_group，沒有則退回 category。
+    by_symbol = {r["代碼"]: r for r in theme_rows}
+    groups: dict[str, list[str]] = {}
+    for item in THEME_SECTORS:
+        if item["symbol"] not in by_symbol:
             continue
-    if not as_of:
-        cached = read_json_cache(cache_file)
-        if cached:
-            log("国家队接口失败，改用快取", "WARN")
-            return cached.get("payload") or {}
-        return {"as_of": "", "note": "十大流通股东接口暂不可用", "stocks": [], "etf_scale": None}
+        key = item.get("dedup_group") or item.get("category", "unknown")
+        groups.setdefault(key, []).append(item["symbol"])
+    restored: list[str] = []
+    for key, syms in groups.items():
+        survivors = [s for s in syms if s not in removed]
+        if not survivors and syms:
+            best = max(syms, key=lambda s: by_symbol[s]["_rel20"])
+            removed.remove(best)
+            restored.append(f"{best}[{key}]")
+    if restored:
+        log(f"相關性安全網：為避免子题材消失，保留 {'、'.join(restored)}")
 
-    # 2) 逐股扫描 watchlist
-    stocks = []
-    pattern_re = re.compile("|".join(re.escape(p) for p in patterns))
-    for item in watchlist:
-        code, name = item["code"], item["name"]
-        try:
-            rows = _f10_free_holders(code, as_of)
-        except Exception as exc:  # noqa: BLE001
-            log(f"国家队扫描 {code} {name} 失败：{exc}", "WARN")
-            continue
-        hits = [r for r in rows if pattern_re.search(str(r.get("HOLDER_NAME", "")))]
-        if not hits:
-            continue
-        total_shares = 0.0
-        total_ratio = 0.0
-        total_change = 0.0
-        holders = []
-        for r in hits:
-            hold_num = float(r.get("HOLD_NUM") or 0)
-            ratio = float(r.get("FREE_HOLDNUM_RATIO") or 0)
-            change = _change_num(r.get("HOLD_NUM_CHANGE"))
-            holder_name = str(r.get("HOLDER_NAME", ""))
-            # 归类
-            if "汇金" in holder_name:
-                category = "汇金"
-            elif "证券金融" in holder_name or "证金" in holder_name:
-                category = "证金"
-            elif "社会保障基金" in holder_name:
-                category = "社保"
-            elif "养老" in holder_name:
-                category = "养老"
-            else:
-                category = "其他"
-            total_shares += hold_num
-            total_ratio += ratio
-            total_change += change
-            holders.append({"holder": holder_name, "category": category,
-                            "ratio": round(ratio, 3), "change": change})
-        if total_change > 0:
-            change_text = f"加仓 {total_change / 1e8:+.2f}亿股"
-        elif total_change < 0:
-            change_text = f"减仓 {total_change / 1e8:+.2f}亿股"
-        else:
-            change_text = "不变"
-        stocks.append({
-            "code": code, "name": name,
-            "hold_yi": round(total_shares / 1e8, 2),
-            "ratio_pct": round(total_ratio, 3),
-            "change_text": change_text,
-            "change_shares": total_change,
-            "holders": holders,
-        })
-        time.sleep(0.2)
-
-    stocks.sort(key=lambda x: -x["ratio_pct"])
-    adds = sum(1 for s in stocks if s["change_shares"] > 0)
-    cuts = sum(1 for s in stocks if s["change_shares"] < 0)
-    note = (f"季报口径（报告期 {as_of}）· 扫描 {len(watchlist)} 只关键蓝筹 · "
-            f"汇金/证金/社保/养老在场 {len(stocks)} 只 · 较上期加仓 {adds} 只 / 减仓 {cuts} 只")
-
-    # 3) 宽基 ETF 份额/规模观察（汇金增持池；接口失败跳过）
-    etf_scale = _broad_etf_scale(nt_cfg.get("broad_etf_watch") or [], as_of)
-
-    payload = {"as_of": as_of, "note": note, "stocks": stocks, "etf_scale": etf_scale}
-    write_json_cache(cache_file, {"fetched_at": utcnow_iso(), "payload": payload})
-    return payload
-
-
-def _broad_etf_scale(codes: list[str], as_of: str):
-    """汇金增持宽基 ETF 的场内份额/规模（交易所官方口径）。
-    沪市 fund_etf_scale_sse(date) / 深市 fund_etf_scale_szse()；全部失败回 None。
-    注意：份额变化＝全市场申購赎回口径，非仅国家队。
-    """
-    try:
-        import akshare as ak
-    except ImportError:
-        return None
-    rows = []
-    today = dt.date.today().strftime("%Y%m%d")
-    try:
-        df_sse = ak.fund_etf_scale_sse(date=today)
-        for _, r in df_sse.iterrows():
-            code = str(r.get("基金代码", r.get("代码", ""))).strip()
-            if code in codes:
-                rows.append({"code": code,
-                             "name": str(r.get("基金简称", r.get("简称", ""))).strip(),
-                             "scale": str(r.get("规模(亿元)", r.get("最新规模", ""))),
-                             "market": "沪"})
-    except Exception as exc:  # noqa: BLE001
-        log(f"沪市 ETF 规模接口失败（跳过沪市）：{exc}", "WARN")
-    try:
-        df_szse = ak.fund_etf_scale_szse()
-        for _, r in df_szse.iterrows():
-            code = str(r.get("基金代码", r.get("代码", ""))).strip()
-            if code in codes:
-                rows.append({"code": code,
-                             "name": str(r.get("基金简称", r.get("简称", ""))).strip(),
-                             "scale": str(r.get("规模(亿元)", r.get("最新规模", ""))),
-                             "market": "深"})
-    except Exception as exc:  # noqa: BLE001
-        log(f"深市 ETF 规模接口失败（跳过深市）：{exc}", "WARN")
-    if not rows:
-        return None
-    return {"note": "交易所口径 · 份额/规模变化＝全市场资金，非仅国家队", "rows": rows}
+    return [r for r in theme_rows if r["代碼"] not in removed], removed
 
 
 # ──────────────────────────────────────────────
 # 主流程
 # ──────────────────────────────────────────────
-def main():
+def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--output", required=True)
-    ap.add_argument("--no-national", action="store_true", help="跳过国家队扫描（除错用）")
-    ap.add_argument("--no-north-leaders", action="store_true", help="跳过北向持股前五（除错用）")
+    ap.add_argument("--output", required=True, help="輸出 JSON 路徑")
+    ap.add_argument("--cache-dir", default=None,
+                    help="抓取快取目錄（本地重複渲染用；CI 不帶就不快取）")
+    ap.add_argument("--allow-stale", action="store_true",
+                    help="即使 report_date 距今過久也照常輸出（預設會以非零退出碼中止）")
     args = ap.parse_args()
 
-    cfg = load_config()
-    bench_code = cfg["benchmark"]["code"]
-    bench_name = cfg["benchmark"].get("name", "沪深300ETF")
-    etf_names = verify_etfs(cfg)
-    core_defs, theme_defs = filter_sectors(cfg, etf_names)
-    all_codes = sorted({bench_code} | {x["etf"] for x in core_defs + theme_defs})
+    need = required_bars()
+    history_days = max(int(API_CFG["history_days"]), need)
+    fromdate = (dt.date.today() - dt.timedelta(days=int(API_CFG["from_date_offset_days"]))).isoformat()
+    budget = FetchBudget(float(SRC_CFG.get("global_budget_seconds", 360)))
+    cache_dir = Path(args.cache_dir) if args.cache_dir else None
 
-    log(f"抓取 {len(all_codes)} 个标的日K（东方财富→yfinance→Yahoo）")
-    results = kline_fetch_all(all_codes, use_cache=True)
-    history_map = {}
-    for code in all_codes:
-        rows, src = results.get(code, ([], "none"))
-        if len(rows) >= 26:
-            history_map[code] = rows
-        else:
-            log(f"{code} K线不足（{len(rows)} 根），该板块缺席", "WARN")
+    log(f"抓取 {len(ALL_SYMBOLS)} 個標的（每檔至少 {need} 根，history_days={history_days}，"
+        f"全域預算 {budget.total:.0f}s，來源鏈 {SRC_CFG.get('order')}）")
 
-    if bench_code not in history_map:
-        raise SystemExit(f"基准 {bench_code} K线抓取失败，无法计算相对强弱（请检查网絡/源）")
-    bench_rows = history_map[bench_code]
-    bench_closes = closes_of(history_map, bench_code)
-    report_date = bench_rows[-1]["date"]
-    bench_day = pct(bench_closes[-1], bench_closes[-2]) if len(bench_closes) >= 2 else None
-    bench_5 = pct(bench_closes[-1], bench_closes[-6]) if len(bench_closes) >= 6 else None
-    bench_20 = pct(bench_closes[-1], bench_closes[-21]) if len(bench_closes) >= 21 else None
+    # sources.known_unavailable：三個來源都確定沒有這個標的（HDRO/FIVG 之類）。
+    # 直接跳過抓取，別再讓它燒掉 stooq 的 timeout 時間，也不與「當日抓取失敗」混在同一個警示裡。
+    uncovered = [s for s in SRC_CFG.get("known_unavailable", []) if s in ASSETCLASS]
+    to_fetch = [s for s in ALL_SYMBOLS if s not in uncovered]
+    fetch_errors: dict[str, str] = {
+        s: "來源無此標的（已標記於 sources.known_unavailable，本次跳過抓取）" for s in uncovered
+    }
+    if uncovered:
+        log(f"跳過已知無資料標的 {len(uncovered)} 檔：{', '.join(uncovered)}"
+            "（要恢复請從 sources.known_unavailable 移除，或換標的）", "WARN")
 
-    core_rows = sort_by_daily([
-        build_relative_row("板块", item, etf_names, history_map, bench_day, bench_5, bench_20)
-        for item in core_defs
-    ])
-    theme_rows = sort_by_daily([
-        build_relative_row("主题板块", item, etf_names, history_map, bench_day, bench_5, bench_20)
-        for item in theme_defs
-    ])
+    results = fetch_all(to_fetch, ASSETCLASS, SRC_CFG,
+                        days=history_days, fromdate=fromdate, budget=budget,
+                        cache_dir=cache_dir)
 
+    # 基準日先取 SPY；SPY 抓不到就整個中止（沒有基準，所有相對數字段都是錯的）
+    spy_rows = results.get("SPY", ([], "none"))[0]
+    if not spy_rows:
+        log("SPY 數據抓取失敗，無法計算基準 —— 中止", "ERROR")
+        return 2
+    baseline_date = spy_rows[-1]["date"]
+    max_gap = int(SRC_CFG.get("cross_source_max_date_gap_days", 5))
+
+    history_map: dict[str, list[tuple[str, float]]] = {}
+    volume_signals: dict[str, dict] = {}
+    source_used: dict[str, str] = {}
+    dropped_by_alignment: list[str] = []
+    cross_source_aligned: list[str] = []
+
+    for sym in to_fetch:
+        rows, src = results.get(sym, ([], "none"))
+        source_used[sym] = src
+        if not rows:
+            fetch_errors[sym] = "所有來源皆失敗或無此標的"
+            continue
+        if len(rows) < need:
+            fetch_errors[sym] = f"僅 {len(rows)} 根（需 {need}）"
+            continue
+        # 跨來源時基準日可能不同（例：Nasdaq 的 SPY 停在 11-25、Yahoo 的 IBIT 到 11-27）
+        # → 先把較新的來源截到基準日，而不是直接丟檔
+        if rows[-1]["date"] > baseline_date:
+            rows = [r for r in rows if r["date"] <= baseline_date]
+            cross_source_aligned.append(sym)
+            if not rows or len(rows) < need:
+                fetch_errors[sym] = f"截到基準日 {baseline_date} 後不足 {need} 根"
+                continue
+        if rows[-1]["date"] != baseline_date:
+            gap = (dt.date.fromisoformat(baseline_date) - dt.date.fromisoformat(rows[-1]["date"])).days
+            log(f"{sym} 最後交易日 {rows[-1]['date']} 落後基準 {baseline_date} 達 {gap} 天 → 排除", "WARN")
+            dropped_by_alignment.append(sym)
+            fetch_errors[sym] = f"最後交易日 {rows[-1]['date']} 落後基準 {gap} 天（> {max_gap} 容忍）"
+            continue
+        history_map[sym] = [(d["date"], d["close"]) for d in rows]
+        volume_signals[sym] = analyze_volume(rows, VOL_CFG)
+
+    if cross_source_aligned:
+        log(f"跨來源基準日對齊（已截到 {baseline_date}）：{', '.join(cross_source_aligned)}")
+
+    report_date = baseline_date
+    spy_hist = history_map["SPY"]
+    spy_closes = [c for _, c in spy_hist]
+    spy_day = pct(spy_closes[-1], spy_closes[-2])
+    spy_5 = pct(spy_closes[-1], spy_closes[-6])
+    spy_20 = pct(spy_closes[-1], spy_closes[-21])
+    log(f"report_date={report_date}  SPY 單日={spy_day:+.4f} 5日={spy_5:+.4f} 20日={spy_20:+.4f}")
+
+    valid = set(history_map)
+
+    core_rows = [build_relative_row("板塊", i["name"], i["symbol"], history_map, spy_day, spy_5, spy_20)
+                 for i in CORE_SECTORS if i["symbol"] in valid]
+    theme_raw = [build_relative_row("主題板塊", i["name"], i["symbol"], history_map, spy_day, spy_5, spy_20)
+                 for i in THEME_SECTORS if i["symbol"] in valid]
+    theme_rows, corr_removed = filter_correlated_themes(theme_raw, history_map)
+
+    macro_rows = []
+    for item in MACRO_ASSETS:
+        if not any(s in valid for s in item["symbols"]):
+            log(f"大類資產群 '{item['group']}' 全部標的不可用，跳過", "WARN")
+            continue
+        macro_rows.append(build_macro_row(item["group"], item["symbols"], item["display"],
+                                          history_map, spy_day, spy_5, spy_20,
+                                          item.get("weights")))
+
+    min_streak = int(STREAK_CFG["min_days_for_output"])
     streaks = []
-    for item in core_defs + theme_defs:
-        rows = history_map.get(item["etf"], [])
-        streaks.append({
-            "板块": item["name"],
-            "连续上涨天数": streak_vs_benchmark_aligned(rows, bench_rows) if rows else 0,
-        })
-    streaks.sort(key=lambda x: x["连续上涨天数"], reverse=True)
+    for item in CORE_SECTORS + THEME_SECTORS:
+        if item["symbol"] not in valid:
+            continue
+        s = streak_vs_spy(history_map[item["symbol"]], spy_hist)
+        if s >= min_streak:
+            streaks.append({"板塊": item["name"], "連續上漲天數": s})
+    streaks.sort(key=lambda x: x["連續上漲天數"], reverse=True)
 
-    breadth_note = core_breadth_summary(core_rows)
+    # ── 資料品質 ──
+    expected_groups = {m["group"] for m in MACRO_ASSETS}
+    missing_groups = sorted(expected_groups - {m["資產"] for m in macro_rows})
+    critical = list(SRC_CFG.get("critical_symbols", []))
+    critical_missing = [s for s in critical if s not in history_map]
+    if critical_missing:
+        log(f"關鍵標的缺檔：{critical_missing} —— 資金流向/大環境判定會失去這些輸入，"
+            "相關結論請視為不可靠", "ERROR")
+    age_days = (dt.date.today() - dt.date.fromisoformat(report_date)).days
+    stale_limit = int(REPORT_CFG.get("max_report_age_days", 4))
+    data_quality = {
+        "report_date": report_date,
+        "report_date_age_days": age_days,
+        "is_stale": age_days > stale_limit,
+        "stale_limit_days": stale_limit,
+        "expected_symbols": len(ALL_SYMBOLS),
+        "uncovered_symbols": sorted(uncovered),
+        "usable_symbols": len(history_map),
+        "missing_symbols": sorted(s for s in fetch_errors if s not in uncovered),
+        "critical_symbols": critical,
+        "critical_missing": critical_missing,
+        "fetch_errors": fetch_errors,
+        "dropped_by_alignment": dropped_by_alignment,
+        "dropped_by_correlation": corr_removed,
+        "skipped_by_budget": [s for s, e in fetch_errors.items() if "所有來源皆失敗" in e
+                              and budget.exhausted()],
+        "cross_source_aligned": cross_source_aligned,
+        "missing_macro_groups": missing_groups,
+        "sources_used": source_used,
+        "elapsed_seconds": round(budget.elapsed(), 1),
+    }
 
-    # ── 北向资金（成交额口径）──
-    nb_rows = fetch_northbound_rows()
-    nb_flow = summarize_northbound(nb_rows)
-    nb_note = ("2024-08-19 起沪深港通每日净买额停止披露，本区改用成交额口径"
-               "（方向＝较前期放量/缩量）")
-    nb_sanity = northbound_sanity_note(nb_rows)
+    if data_quality["is_stale"]:
+        log(f"report_date {report_date} 距今 {age_days} 天 > {stale_limit} 天"
+            "（休市日或來源延遲）", "WARN")
+        if not args.allow_stale:
+            log("中止（可用 --allow-stale 強制輸出）", "ERROR")
+            return 3
 
-    # ── 北向持股增减前五 ──
-    if args.no_north_leaders:
-        north_leaders = {"latest_date": "", "day_top5": [], "five_day_top5": [],
-                         "source_note": "本次跳过（--no-north-leaders）"}
-    else:
-        north_leaders = build_north_stock_leaders(cfg)
+    # ── narrative（只算一次；保留內部欄位讓 render 端不會算出不同結果）──
+    from generate_narrative import generate_narrative
+    from render_brief import prepare_data
 
-    # ── 国家队 ──
-    if args.no_national:
-        national = {"as_of": "", "note": "本次跳过（--no-national）", "stocks": [],
-                    "etf_scale": None}
-    else:
-        national = build_national_team(cfg)
-
-    # ── headline / interpretation ──
-    top_core = core_rows[0] if core_rows else None
-    top_theme = theme_rows[0] if theme_rows else None
-    headline_parts = []
-    if top_core and top_theme:
-        headline_parts.append(f"{top_core['板块']}与{top_theme['主题板块']}暂时领先")
-    headline_parts.append(breadth_note)
-    nb_today = next((r for r in nb_flow["rows"] if r["区间"] == "当日成交额"), None)
-    if nb_today and nb_today["金额"] != "N/A":
-        headline_parts.append(f"北向当日成交额 {nb_today['金额']}（{nb_today['方向']}）")
-    headline = "，".join(headline_parts) + f"。短线先看能否持续跑赢{bench_name}。"
-
-    interp_parts = []
-    if core_rows:
-        interp_parts.append(f"核心板块以{summarize([x['板块'] for x in core_rows])}较强")
-    if theme_rows:
-        interp_parts.append(f"主题方面由{summarize([x['主题板块'] for x in theme_rows])}领先")
-    if nb_today and nb_today["金额"] != "N/A":
-        nb20 = next((r for r in nb_flow["rows"] if r["区间"] == "20日成交额"), None)
-        interp_parts.append(
-            f"北向当日成交额 {nb_today['金额']}（{nb_today['方向']}）"
-            + (f"、20日 {nb20['金额']}（{nb20['方向']}）" if nb20 and nb20["金额"] != "N/A" else "")
-            + "；个股层面可同步观察北向持股增减居前股票")
-    if national.get("stocks"):
-        adds = sum(1 for s in national["stocks"] if s["change_shares"] > 0)
-        cuts = sum(1 for s in national["stocks"] if s["change_shares"] < 0)
-        interp_parts.append(
-            f"国家队（汇金/证金/社保，{national.get('as_of', '?')} 季报）扫描蓝筹中 "
-            f"加仓 {adds} 只 / 减仓 {cuts} 只")
-    interp_parts.append(f"操作上优先留意短中期同时改善、且当日仍跑赢{bench_name}的板块")
-    interpretation = "；".join(interp_parts) + "。"
+    staged = {
+        "core_sectors": core_rows,
+        "theme_sectors": theme_rows,
+        "macro_assets": macro_rows,
+        "streaks": streaks,
+        "report_date": report_date,
+        "volume_signals": volume_signals,
+        "data_quality": data_quality,
+    }
+    staged = prepare_data(staged)
+    narrative = generate_narrative(staged, SECTORS_CFG)
 
     payload = {
         "report_date": report_date,
-        "data_source": ("东方财富行情（板块ETF日K，前复权）＋东方财富北向成交额/持股"
-                        + ("＋东方财富F10十大流通股东（国家队）" if national.get("stocks") else "")),
-        "benchmark": bench_code,
-        "benchmark_name": bench_name,
-        "sector_defs": {"core": core_defs, "theme": theme_defs,
-                        "benchmark": cfg["benchmark"]},
-        "headline": headline,
-        "northbound_flow": nb_flow["rows"],
-        # 原始每日成交额（亿），供 HTML 报告画图；文字简报不使用
-        "northbound_flow_rows": [{"日期": r["日期"], "成交额": r["成交额"]} for r in nb_rows[-25:]],
-        "northbound_note": nb_note,
-        "north_stock_leaders": north_leaders,
-        "national_team": national,
-        "core_sectors": core_rows,
-        "theme_sectors": theme_rows,
+        "data_source": REPORT_CFG["data_source_template"],
+        "headline": narrative["headline"],
+        "macro_headline": narrative["macro_headline"],
+        "macro_assets": [dict(r) for r in staged["macro_assets"]],
+        "core_sectors": [dict(r) for r in staged["core_sectors"]],
+        "theme_sectors": [dict(r) for r in staged["theme_sectors"]],
         "streaks": streaks,
-        "interpretation": interpretation,
+        "interpretation": narrative["interpretation"],
+        "volume_signals": volume_signals,
+        "data_quality": data_quality,
     }
 
-    out = Path(args.output)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    log(f"WROTE {out}")
+    out_path = Path(args.output)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    log(f"WROTE {out_path}")
     log(f"REPORT_DATE={report_date}")
-    if nb_sanity:
-        log(f"北向数据提示：{nb_sanity}", "WARN")
+    log(f"資料品質：可用 {data_quality['usable_symbols']}/{data_quality['expected_symbols']}；"
+        f"缺檔 {data_quality['missing_symbols'] or '無'}；"
+        f"相關性移除 {corr_removed or '無'}；對齊排除 {dropped_by_alignment or '無'}；"
+        f"耗時 {data_quality['elapsed_seconds']}s")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

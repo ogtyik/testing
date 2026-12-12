@@ -1,147 +1,169 @@
-symbol,name,sector
-600036,招商银行,银行
-601398,工商银行,银行
-601988,中国银行,银行
-601288,农业银行,银行
-601939,建设银行,银行
-601328,交通银行,银行
-600000,浦发银行,银行
-601998,中信银行,银行
-601166,兴业银行,银行
-600016,民生银行,银行
-601169,北京银行,银行
-601009,南京银行,银行
-002142,宁波银行,银行
-600030,中信证券,券商
-601211,国泰君安,券商
-601688,华泰证券,券商
-600999,招商证券,券商
-300059,东方财富,券商
-601318,中国平安,保险
-601628,中国人寿,保险
-601601,中国太保,保险
-601336,新华保险,保险
-601319,中国人保,保险
-600519,贵州茅台,白酒
-000858,五粮液,白酒
-000568,泸州老窖,白酒
-600809,山西汾酒,白酒
-000596,古井贡酒,白酒
-603288,海天味业,食品饮料
-600887,伊利股份,食品饮料
-000895,双汇发展,食品饮料
-603345,安井食品,食品饮料
-600600,青岛啤酒,食品饮料
-000333,美的集团,家电
-600690,海尔智家,家电
-000651,格力电器,家电
-002032,苏泊尔,家电
-600276,恒瑞医药,医药生物
-603259,药明康德,医药生物
-002821,凯莱英,医药生物
-300122,智飞生物,医药生物
-603392,万泰生物,医药生物
-000538,云南白药,医药生物
-600196,复星医药,医药生物
-300760,迈瑞医疗,医疗器械
-688271,联影医疗,医疗器械
-002223,鱼跃医疗,医疗器械
-300003,乐普医疗,医疗器械
-688981,中芯国际,半导体
-688256,寒武纪,半导体
-603501,韦尔股份,半导体
-002371,北方华创,半导体
-688012,中微公司,半导体
-688082,盛美上海,半导体
-603986,兆易创新,半导体
-688008,澜起科技,半导体
-688041,海光信息,半导体
-300782,卓胜微,半导体
-002049,紫光国微,半导体
-688396,华润微,半导体
-300661,圣邦股份,半导体
-300308,中际旭创,AI算力
-300502,新易盛,AI算力
-002230,科大讯飞,AI算力
-603019,中科曙光,AI算力
-000977,浪潮信息,AI算力
-688111,金山办公,AI算力
-300474,景嘉微,AI算力
-002415,海康威视,AI算力
-600588,用友网络,软件互联网
-002410,广联达,软件互联网
-601360,三六零,软件互联网
-002475,立讯精密,消费电子
-000725,京东方A,消费电子
-002241,歌尔股份,消费电子
-300433,蓝思科技,消费电子
-603160,汇顶科技,消费电子
-000063,中兴通讯,通信
-600487,亨通光电,通信
-300394,天孚通信,通信
-002396,星网锐捷,通信
-600941,中国移动,电信运营商
-601728,中国电信,电信运营商
-600050,中国联通,电信运营商
-002594,比亚迪,新能源车
-601127,赛力斯,新能源车
-002920,德赛西威,新能源车
-601633,长城汽车,新能源车
-300750,宁德时代,电力设备
-300274,阳光电源,电力设备
-601012,隆基绿能,电力设备
-002129,TCL中环,电力设备
-600438,通威股份,电力设备
-002812,恩捷股份,电力设备
-300014,亿纬锂能,电力设备
-601615,明阳智能,电力设备
-002460,赣锋锂业,电力设备
-002466,天齐锂业,电力设备
-601899,紫金矿业,有色
-600111,北方稀土,有色
-600362,江西铜业,有色
-603993,洛阳钼业,有色
-601600,中国铝业,有色
-000630,铜陵有色,有色
-601168,西部矿业,有色
-600547,山东黄金,有色
-600988,赤峰黄金,有色
-601088,中国神华,煤炭钢铁
-600188,兖矿能源,煤炭钢铁
-601225,陕西煤业,煤炭钢铁
-601898,中煤能源,煤炭钢铁
-600019,宝钢股份,煤炭钢铁
-600760,中航沈飞,军工
-600893,航发动力,军工
-600765,中航重机,军工
-600372,中航机载,军工
-000768,中航西飞,军工
-600038,中直股份,军工
-002179,中航光电,军工
-601668,中国建筑,建筑基建
-601186,中国铁建,建筑基建
-601390,中国中铁,建筑基建
-601800,中国交建,建筑基建
-601669,中国电建,建筑基建
-600048,保利发展,地产
-001979,招商蛇口,地产
-600900,长江电力,公用事业
-600886,国投电力,公用事业
-601985,中国核电,公用事业
-600025,华能水电,公用事业
-600011,华能国际,公用事业
-002558,巨人网络,传媒游戏
-002624,完美世界,传媒游戏
-300413,芒果超媒,传媒游戏
-603444,吉比特,传媒游戏
-600031,三一重工,高端制造
-000157,中联重科,高端制造
-002008,大族激光,高端制造
-601100,恒立液压,高端制造
-688017,绿的谐波,高端制造
-601766,中国中车,高端制造
-000876,新希望,农业
-002385,大北农,农业
-300498,温氏股份,农业
-600598,北大荒,农业
-002714,牧原股份,农业
+Symbol,name,etf_symbol,sector,weight
+A,"Agilent Technologies, Inc.",PHO,水資源,4.35
+AAPL,Apple Inc.,METV,元宇宙/VR,6.29
+ABSI,Absci Corporation,ARKG,基因組學,5.89
+ACM,AECOM,PHO,水資源,3.97
+ADBE,Adobe Inc.,IGV,軟件,3.15
+ADI,"Analog Devices, Inc.",SMH,半導體設備,4.94
+ADSK,"Autodesk, Inc.",METV,元宇宙/VR,3.8
+AFRM,"Affirm Holdings, Inc.",FINX,金融科技,3.76
+ALB,Albemarle Corporation,REMX,關鍵礦產,8.62
+ALM,Almonty Industries Inc.,REMX,關鍵礦產,3.21
+AMD,"Advanced Micro Devices, Inc.",SOXX,半導體,9.54
+AMGN,Amgen Inc.,XBI,生物科技,1.7
+AMT,American Tower Corporation,SRVR,數據中心,17.4
+AMZN,"Amazon.com, Inc.",ARKX,太空概念,5.21
+ANET,"Arista Networks, Inc.",SKYY,雲計算,3.78
+APP,AppLovin Corporation,IGV,軟件,3.8
+ARQQ,Arqit Quantum Inc.,QTUM,量子計算,2.61
+ARRY,"Array Technologies, Inc.",TAN,太陽能,1.81
+ASML,ASML Holding N.V.,SMH,半導體設備,4.51
+AUR,"Aurora Innovation, Inc.",BOTZ,人工智能,1.93
+AVAV,"AeroVironment, Inc.",ARKX,太空概念,5.42
+AVGO,Broadcom Inc.,SOXX,半導體,8.51
+AWK,"American Water Works Company, Inc.",PHO,水資源,4.11
+BA,The Boeing Company,ITA,宇航國防,6.44
+BAIDF,"Baidu, Inc.",KWEB,中概互聯網,2.71
+BBIO,"BridgeBio Pharma, Inc.",XBI,生物科技,1.64
+BE,Bloom Energy Corporation,ICLN,清潔能源,6.88
+BEAM,Beam Therapeutics Inc.,ARKG,基因組學,4.09
+BIIB,Biogen Inc.,XBI,生物科技,1.97
+BLBLF,Bilibili Inc.,KWEB,中概互聯網,1.9
+BWXT,"BWX Technologies, Inc.",NLR,核電,7.41
+BZ,Kanzhun Limited,KWEB,中概互聯網,2.68
+CCI,Crown Castle Inc.,SRVR,數據中心,5.61
+CCJ,Cameco Corporation,NLR,核電,7.77
+CDNS,"Cadence Design Systems, Inc.",IGV,軟件,2.92
+CEG,Constellation Energy Corporation,NLR,核電,9.97
+CGNWF,"CGN Power Co., Ltd.",NLR,核電,7.19
+CGNX,Cognex Corporation,BOTZ,人工智能,2.47
+CRM,"Salesforce, Inc.",IGV,軟件,3.33
+CRSP,CRISPR Therapeutics AG,ARKG,基因組學,5.6
+CRWD,"CrowdStrike Holdings, Inc.",IGV,軟件,9.36
+CSCO,"Cisco Systems, Inc.",CIBR,網絡安全,7.11
+CWEN,"Clearway Energy, Inc.",TAN,太陽能,4.81
+DE,Deere &amp; Company,ARKX,太空概念,6.43
+DLR,"Digital Realty Trust, Inc.",SRVR,數據中心,15.46
+DOCN,"DigitalOcean Holdings, Inc.",SKYY,雲計算,2.77
+DQ,Daqo New Energy Corp.,TAN,太陽能,1.63
+ECL,Ecolab Inc.,PHO,水資源,8.01
+EMR,Emerson Electric Co.,ROBO,機器人自動化,1.81
+ENPH,"Enphase Energy, Inc.",TAN,太陽能,5.41
+ENS,EnerSys,LIT,鋰電池,2.58
+EQIX,"Equinix, Inc.",SRVR,數據中心,16.68
+ESTC,Elastic N.V.,QTUM,量子計算,1.75
+EXEL,"Exelixis, Inc.",XBI,生物科技,1.66
+FERG,Ferguson Enterprises Inc.,PHO,水資源,8.34
+FFIV,"F5, Inc.",CIBR,網絡安全,2.97
+FISV,"Fiserv, Inc.",FINX,金融科技,5.7
+FSLR,"First Solar, Inc.",TAN,太陽能,8.75
+FTNT,"Fortinet, Inc.",CIBR,網絡安全,7.48
+GD,General Dynamics Corporation,ITA,宇航國防,4.78
+GDS,GDS Holdings Limited,SRVR,數據中心,0.71
+GE,GE Aerospace,ITA,宇航國防,21.34
+GH,"Guardant Health, Inc.",ARKG,基因組學,4.9
+GILD,"Gilead Sciences, Inc.",XBI,生物科技,1.65
+GOOG,Alphabet Inc.,ARKQ,工業自動化,4.08
+GOOGL,Alphabet Inc.,SKYY,雲計算,3.16
+GPN,Global Payments Inc.,FINX,金融科技,5.36
+HASI,"HA Sustainable Infrastructure Capital, Inc.",TAN,太陽能,5.89
+HONA,Honeywell Aerospace Inc.,ITA,宇航國防,3.83
+HOOD,"Robinhood Markets, Inc.",FINX,金融科技,6.0
+HQ,Horizon Quantum Holdings Ltd.,QTUM,量子計算,1.57
+HWM,Howmet Aerospace Inc.,ITA,宇航國防,4.4
+IBM,International Business Machines Corporation,SKYY,雲計算,4.32
+IDXX,"IDEXX Laboratories, Inc.",PHO,水資源,8.19
+ILMN,"Illumina, Inc.",ARKG,基因組學,4.34
+INSM,Insmed Incorporated,XBI,生物科技,1.82
+INTC,Intel Corporation,SOXX,半導體,6.45
+INTU,Intuit Inc.,FINX,金融科技,3.85
+IPGP,IPG Photonics Corporation,ROBO,機器人自動化,1.67
+IPX,IperionX Limited,REMX,關鍵礦產,1.05
+IRDM,Iridium Communications Inc.,SRVR,數據中心,2.03
+IRM,Iron Mountain Incorporated,SRVR,數據中心,4.73
+ISRG,"Intuitive Surgical, Inc.",BOTZ,人工智能,9.94
+JBTM,JBT Marel Corporation,ROBO,機器人自動化,1.65
+JOYY,JOYY Inc.,KWEB,中概互聯網,1.14
+KLAC,KLA Corporation,SMH,半導體設備,4.69
+KTOS,"Kratos Defense &amp; Security Solutions, Inc.",ARKX,太空概念,5.18
+KYMR,"Kymera Therapeutics, Inc.",XBI,生物科技,1.72
+LAC,Lithium Americas Corp.,REMX,關鍵礦產,1.17
+LAR,Lithium Argentina AG,REMX,關鍵礦產,1.57
+LEU,Centrus Energy Corp.,NLR,核電,2.85
+LHX,"L3Harris Technologies, Inc.",ARKX,太空概念,8.1
+LLY,Eli Lilly and Company,ARKG,基因組學,4.37
+LMT,Lockheed Martin Corporation,ITA,宇航國防,5.35
+META,"Meta Platforms, Inc.",METV,元宇宙/VR,5.61
+MIR,"Mirion Technologies, Inc.",SRVR,數據中心,0.6
+MP,MP Materials Corp.,REMX,關鍵礦產,7.6
+MPWR,"Monolithic Power Systems, Inc.",SOXX,半導體,4.38
+MRNA,"Moderna, Inc.",XBI,生物科技,2.57
+MSFT,Microsoft Corporation,IGV,軟件,7.8
+MU,"Micron Technology, Inc.",SOXX,半導體,7.27
+NDSN,Nordson Corporation,ROBO,機器人自動化,1.69
+NET,"Cloudflare, Inc.",CIBR,網絡安全,4.52
+NOC,Northrop Grumman Corporation,ITA,宇航國防,5.09
+NOVT,Novanta Inc.,ROBO,機器人自動化,1.63
+NTES,"NetEase, Inc.",METV,元宇宙/VR,4.11
+NTRA,"Natera, Inc.",ARKG,基因組學,4.26
+NTSK,"Netskope, Inc.",SKYY,雲計算,4.45
+NVDA,NVIDIA Corporation,SMH,半導體設備,16.25
+NXPI,NXP Semiconductors N.V.,SOXX,半導體,4.69
+NXT,Nextpower Inc.,TAN,太陽能,10.92
+OKLO,Oklo Inc.,NLR,核電,3.43
+OKTA,"Okta, Inc.",CIBR,網絡安全,4.46
+ORA,"Ormat Technologies, Inc.",ICLN,清潔能源,3.17
+ORCL,Oracle Corporation,IGV,軟件,5.84
+P,"Everpure, Inc.",SKYY,雲計算,4.72
+PANW,"Palo Alto Networks, Inc.",IGV,軟件,11.87
+PDD,PDD Holdings Inc.,KWEB,中概互聯網,9.97
+PEG,Public Service Enterprise Group Incorporated,NLR,核電,10.85
+PLTR,Palantir Technologies Inc.,IGV,軟件,8.94
+PLUG,Plug Power Inc.,ICLN,清潔能源,1.28
+PNR,Pentair plc,PHO,水資源,4.26
+PTC,PTC Inc.,ROBO,機器人自動化,1.96
+PYPL,"PayPal Holdings, Inc.",FINX,金融科技,8.03
+QCOM,QUALCOMM Incorporated,SOXX,半導體,4.54
+RBLX,Roblox Corporation,METV,元宇宙/VR,10.37
+RBRK,"Rubrik, Inc.",CIBR,網絡安全,2.66
+RDNT,"RadNet, Inc.",QTUM,量子計算,1.58
+REGN,"Regeneron Pharmaceuticals, Inc.",XBI,生物科技,1.74
+RIO,Rio Tinto Group,LIT,鋰電池,19.92
+RKLB,Rocket Lab Corporation,ARKX,太空概念,6.12
+ROK,"Rockwell Automation, Inc.",ROBO,機器人自動化,1.76
+ROP,"Roper Technologies, Inc.",PHO,水資源,7.38
+RTX,RTX Corporation,ITA,宇航國防,16.97
+RUN,Sunrun Inc.,TAN,太陽能,3.93
+SBAC,SBA Communications Corporation,SRVR,數據中心,4.78
+SEDG,"SolarEdge Technologies, Inc.",TAN,太陽能,2.87
+SHLS,"Shoals Technologies Group, Inc.",TAN,太陽能,2.93
+SNAP,Snap Inc.,METV,元宇宙/VR,3.19
+SNOW,Snowflake Inc.,QTUM,量子計算,1.55
+SOFI,"SoFi Technologies, Inc.",FINX,金融科技,3.44
+SPCX,Space Exploration Technologies Corp.,ARKX,太空概念,10.91
+SQM,Sociedad Química y Minera de Chile S.A.,REMX,關鍵礦產,8.27
+SSNC,"SS&amp;C Technologies Holdings, Inc.",FINX,金融科技,3.69
+SYM,Symbotic Inc.,ROBO,機器人自動化,1.56
+TAL,TAL Education Group,KWEB,中概互聯網,2.23
+TDG,TransDigm Group Incorporated,ITA,宇航國防,4.83
+TEM,"Tempus AI, Inc.",ARKG,基因組學,8.42
+TER,"Teradyne, Inc.",ARKQ,工業自動化,3.42
+TGTX,"TG Therapeutics, Inc.",XBI,生物科技,1.78
+TME,Tencent Music Entertainment Group,KWEB,中概互聯網,2.98
+TOST,"Toast, Inc.",FINX,金融科技,3.73
+TSLA,"Tesla, Inc.",ARKQ,工業自動化,14.4
+TSM,Taiwan Semiconductor Manufacturing Company Limited,SMH,半導體設備,10.03
+TTWO,"Take-Two Interactive Software, Inc.",METV,元宇宙/VR,8.19
+TWST,Twist Bioscience Corporation,ARKG,基因組學,7.68
+TXG,"10x Genomics, Inc.",ARKG,基因組學,7.4
+TXN,Texas Instruments Incorporated,SMH,半導體設備,6.35
+U,Unity Software Inc.,METV,元宇宙/VR,5.0
+UEC,Uranium Energy Corp.,NLR,核電,3.48
+VIPS,Vipshop Holdings Limited,KWEB,中概互聯網,1.73
+VLTO,Veralto Corporation,PHO,水資源,4.39
+WAT,Waters Corporation,PHO,水資源,7.18
+XE,"X-Energy, Inc.",NLR,核電,3.28
+XYZ,"Block, Inc.",FINX,金融科技,7.65
+YCA.L,Yellow Cake PLC Ordinary Shares,NLR,核電,3.57
+YMM,Full Truck Alliance Co. Ltd.,KWEB,中概互聯網,3.69
+ZS,"Zscaler, Inc.",CIBR,網絡安全,4.95
