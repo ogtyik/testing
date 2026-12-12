@@ -16,10 +16,13 @@ L2 資金流：ETF 份額變動 → 淨申贖。
 """
 import csv
 import json
+import re
 import os
 import sys
 import time
 from datetime import datetime, timezone
+
+RE_DATE = re.compile(r"\d{1,2}-[A-Za-z]{3}-\d{4}")
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import http_get, load_universe, fmt_money, xlsx_rows, num  # noqa: E402
@@ -39,13 +42,12 @@ def parse_navhist(blob):
         raise ValueError("找不到表頭（第一欄應為 Date）")
     out = []
     for r in rows[hdr + 1:]:
-        if not r or not __import__("re").match(r"\d{1,2}-[A-Za-z]{3}-\d{4}", str(r[0]).strip()):
+        if not r or not RE_DATE.match(str(r[0]).strip()):
             continue
         try:
             d = datetime.strptime(str(r[0]).strip(), "%d-%b-%Y").date()
         except ValueError:
             continue
-        from common import num
         from common import num
         nav = num(r[1]) if len(r) > 1 else None
         sh = num(r[2]) if len(r) > 2 else None
@@ -131,10 +133,11 @@ def build_one(ticker, name):
         "aum": round(aum, 2),
         "history_days": len(clean),
         "flow_1d": round(last["flow"], 2) if last.get("flow") is not None else None,
-        "flow_5d": round(f5 or 0, 2),
-        "flow_5d_pct_aum": round((f5 or 0) / aum, 6) if aum else None,
-        "flow_20d": round(f20 or 0, 2),
-        "flow_20d_pct_aum": round((f20 or 0) / aum, 6) if aum else None,
+        # 資料不足時保留 None（＝n/a），不要偽裝成 0 流入
+        "flow_5d": round(f5, 2) if f5 is not None else None,
+        "flow_5d_pct_aum": round(f5 / aum, 6) if (f5 is not None and aum) else None,
+        "flow_20d": round(f20, 2) if f20 is not None else None,
+        "flow_20d_pct_aum": round(f20 / aum, 6) if (f20 is not None and aum) else None,
         "flow_20d_z": round(z20, 3) if z20 is not None else None,
         "flow_5d_z": round(z5, 3) if z5 is not None else None,
         "flow_streak": streak_sign(clean),

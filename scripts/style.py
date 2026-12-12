@@ -11,17 +11,23 @@ CSS = r"""
   --txt:#E6EDF3; --txt-2:#9DA7B3; --txt-3:#6E7681;
   --accent:#E3B341; --accent-dim:#9E6A03;
   --up:#E3B341; --down:#9AA4B2; --blue:#58A6FF;
+  --candle-up:#E3B341; --candle-down:#9AA4B2;
+  --bar-pos:#E3B341; --bar-neg:#9AA4B2;
   --weak1:#DB6D28; --weak2:#8B949E;
   --shadow:0 10px 40px rgba(0,0,0,.55);
 }
 html[data-theme="light"]{
+  /* 白日（清新紙感）＝ 早期 UI 設計的那套配色：#F6F6F3 紙底、白卡、#EB6834 橙、
+     漲綠 #1BAF7A / 跌紅 #E34948（A 股習慣），藍 #2A78D6 */
   --bg:#F6F6F3; --card:#FFFFFF; --card-2:#F0F0EB;
-  --line:#D8D8D0; --line-soft:#E8E8E1;
+  --line:#E4E4DE; --line-soft:#EEEAE3;
   --txt:#1C1C1A; --txt-2:#4A4A45; --txt-3:#8A8A84;
-  --accent:#B26A00; --accent-dim:#D8A55A;
-  --up:#B26A00; --down:#6B7280; --blue:#2A6FB5;
-  --weak1:#C2410C; --weak2:#6B7280;
-  --shadow:0 10px 34px rgba(0,0,0,.16);
+  --accent:#EB6834; --accent-dim:#F0DCC0;
+  --up:#1BAF7A; --down:#E34948; --blue:#2A78D6;
+  --candle-up:#F2A93B; --candle-down:#1C1C1A;
+  --bar-pos:#1BAF7A; --bar-neg:#E34948;
+  --weak1:#B03634; --weak2:#8A8A84;
+  --shadow:0 8px 24px rgba(28,28,26,.10);
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}
@@ -29,6 +35,9 @@ body{background:var(--bg);color:var(--txt);
   font-family:"Segoe UI","Microsoft JhengHei","PingFang SC","Noto Sans TC",sans-serif;
   font-size:15px;line-height:1.7;font-variant-numeric:tabular-nums;
   transition:background .2s,color .2s}
+html[data-theme="light"] .stat{background:#fff;border-color:#E4E4DE}
+html[data-theme="light"] .summary-card{box-shadow:0 2px 10px rgba(28,28,26,.05)}
+html[data-theme="light"] tr:hover td{background:#FBFBF8}
 html[data-theme="dark"] body{background-image:radial-gradient(ellipse 900px 340px at 50% -80px,rgba(227,179,65,.06),transparent 70%)}
 .wrap{max-width:1080px;margin:0 auto;padding:0 16px 40px}
 a{color:var(--accent)}
@@ -45,6 +54,11 @@ h1{font-size:28px;font-weight:700;letter-spacing:.08em;line-height:1.3}
   color:var(--accent);display:flex;align-items:center;justify-content:center;
   writing-mode:vertical-rl;letter-spacing:3px;font-size:19px;font-weight:700;line-height:1.1;
   box-shadow:0 0 14px rgba(227,179,65,.18)}
+.report-nav{display:inline-flex;gap:6px;margin-left:10px;vertical-align:middle}
+.report-nav a{font-size:12.5px;padding:2px 11px;border:1px solid var(--line);border-radius:999px;
+  color:var(--txt-2);text-decoration:none;background:var(--card-2)}
+.report-nav a:hover{color:var(--txt);border-color:var(--txt-3)}
+.report-nav a.on{color:#000;background:var(--accent);border-color:var(--accent);font-weight:600}
 .mode-badge{display:inline-block;margin-top:10px;padding:3px 12px;border:1px solid var(--accent-dim);
   color:var(--accent);border-radius:4px;font-size:13px;letter-spacing:.2em;background:rgba(227,179,65,.07)}
 .head-rule{height:1px;margin-top:18px;
@@ -173,6 +187,8 @@ function readCols(){
   COL = {bg:g('--bg'), card:g('--card'), card2:g('--card-2'), line:g('--line'), soft:g('--line-soft'),
          txt:g('--txt'), txt2:g('--txt-2'), txt3:g('--txt-3'),
          accent:g('--accent'), down:g('--down'), blue:g('--blue'),
+         candleUp:g('--candle-up'), candleDown:g('--candle-down'),
+         barPos:g('--bar-pos'), barNeg:g('--bar-neg'),
          weak1:g('--weak1'), weak2:g('--weak2')};
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -194,7 +210,7 @@ function hbar(el, rows){
     const y = top + i * rowH, h = 13;
     const x = r.v >= 0 ? zero : zero + r.v * sc;
     const w = Math.max(2, Math.abs(r.v) * sc);
-    const col = r.v >= 0 ? COL.accent : COL.down;
+    const col = r.v >= 0 ? (COL.barPos || COL.accent) : (COL.barNeg || COL.down);
     s += `<g class="hbar-row" data-sym="${esc(r.t || '')}" style="cursor:pointer">`
        + `<rect x="0" y="${y}" width="${W}" height="${rowH}" fill="transparent"/>`
        + `<rect x="${x.toFixed(1)}" y="${y+3}" width="${w.toFixed(1)}" height="${h}" rx="2" fill="${col}" opacity="${r.v>=0?0.9:0.75}"/>`;
@@ -262,15 +278,16 @@ function scatterChart(el){
   let s = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="資金流與超額四象限">`;
   s += `<line x1="${L}" y1="${cy}" x2="${W-R}" y2="${cy}" stroke="${COL.line}" stroke-width="1"/>`;
   s += `<line x1="${cx}" y1="${T}" x2="${cx}" y2="${H-B}" stroke="${COL.line}" stroke-width="1"/>`;
+  const POS = COL.barPos || COL.accent, NEG = COL.barNeg || COL.down;
   const q = [[L+8, T+14, '漲＋流出　獲利了結', COL.txt3, 'start'],
-             [W-R-8, T+14, '漲＋流入　資金追價', COL.accent, 'end'],
-             [L+8, H-B-10, '跌＋流出　撤離', COL.down, 'start'],
+             [W-R-8, T+14, '漲＋流入　資金追價', POS, 'end'],
+             [L+8, H-B-10, '跌＋流出　撤離', NEG, 'start'],
              [W-R-8, H-B-10, '跌＋流入　越跌越買', COL.blue, 'end']];
   q.forEach(([x, y, t, c, a]) => s += `<text x="${x}" y="${y}" font-size="11.5" fill="${c}" opacity=".85" text-anchor="${a}">${t}</text>`);
   const boxes = [];
   P.scatter.slice().sort((a, b) => a.x - b.x || b.y - a.y).forEach(p => {
     const X = px(p.x), Y = py(p.y);
-    s += `<circle cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="4.5" fill="${p.y>=0?COL.accent:COL.down}" opacity=".9"/>`;
+    s += `<circle cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="4.5" fill="${p.y>=0?POS:NEG}" opacity=".9"/>`;
     const tw = 12.5 * p.n.length + 6;
     let tx = X + 8, ty = Y - 4;
     for(let k = 0; k < 5; k++){
@@ -310,7 +327,7 @@ function drawCandle(){
   const sx = i => L + step * (i + 0.5);
   const sy = v => T + priceH * (1 - (v - lo) / (hi - lo));
   const vmax = Math.max(...cd.v) || 1;
-  const up = COL.accent, dn = COL.down;
+  const up = COL.candleUp || COL.accent, dn = COL.candleDown || COL.down;
   let s = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="價格走勢">`;
   [0, .25, .5, .75, 1].forEach(f => {
     const y = T + priceH * f;
@@ -347,7 +364,9 @@ function drawCandle(){
   box.innerHTML = s;
   const last = cd.c.length - 1;
   const chg = cd.c[last] / cd.c[0] - 1;
-  $('cd-meta').textContent = `${n} 根日K · 區間 ${((chg>=0?'+':'')) + (chg*100).toFixed(1)}% · 藍線 MA200 · 陽燭琥珀／陰燭淺灰`;
+  const cdl = document.documentElement.getAttribute('data-theme') === 'light'
+    ? '陽燭橘黃／陰燭黑' : '陽燭琥珀／陰燭淺灰';
+  $('cd-meta').textContent = `${n} 根日K · 區間 ${((chg>=0?'+':'')) + (chg*100).toFixed(1)}% · 藍線 MA200 · ${cdl}`;
   const idx = cdHover >= 0 && cdHover < n ? cdHover : last;
   const dt = P.dates[cd.d0 + idx] || '—';
   const pc = idx > 0 ? cd.c[idx] / cd.c[idx-1] - 1 : 0;
@@ -405,6 +424,9 @@ function applyTheme(t){
   document.documentElement.setAttribute('data-theme', t);
   try{ localStorage.setItem('sr-theme', t); }catch(e){}
   $('theme-btn').textContent = t === 'dark' ? '☀ 白日' : '☾ 黑夜';
+  document.querySelectorAll('[data-legend-cols]').forEach(el => {
+    el.textContent = t === 'dark' ? '琥珀為正、淺灰為負' : '綠色為正、紅色為負';
+  });
   readCols(); renderCharts();
 }
 function renderCharts(){

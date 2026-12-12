@@ -9,7 +9,7 @@
 
 資料源
   持倉：stockanalysis.com 的 ETF holdings 頁（前 10 大，只留美股掛牌）。
-        失敗或過期（> max_age_days）才重抓，快取在 out/.theme_holdings.json。
+        失敗或過期（> max_age_days）才重抓，快取在 data/theme_holdings.json（可 commit，CI 不必每次抓）。
   價格：由 L1 一併抓（Nasdaq 優先、Yahoo 備援），本模組不碰價格。
 
 股票→主題的歸屬規則
@@ -51,12 +51,9 @@ def theme_assetclass():
     return {t["ticker"]: t.get("assetclass", "etf") for t in themes}
 
 
-def parse_holdings(html, top_n):
-    tbl = re.search(r"<table.*?</table>", html, re.S)
-    if not tbl:
-        return []
+def _rows_of(table_html):
     out = []
-    for row in re.findall(r"<tr[^>]*>(.*?)</tr>", tbl.group(0), re.S):
+    for row in re.findall(r"<tr[^>]*>(.*?)</tr>", table_html, re.S):
         cells = [re.sub(r"<[^>]+>", "", c).strip()
                  for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", row, re.S)]
         if len(cells) < 4 or not cells[0].isdigit():
@@ -68,9 +65,18 @@ def parse_holdings(html, top_n):
         if not m:
             continue
         out.append((sym, cells[2], float(m.group(1))))
-        if len(out) >= top_n:
-            break
     return out
+
+
+def parse_holdings(html, top_n):
+    """頁面上可能有多個 table（導航表、比較表…）。取解析出最多有效持股的那張，
+    stockanalysis.com 改版加表時不會靜默變成 0 筆。"""
+    best = []
+    for tbl in re.findall(r"<table.*?</table>", html, re.S):
+        rows = _rows_of(tbl)
+        if len(rows) > len(best):
+            best = rows
+    return best[:top_n]
 
 
 def _fetch_html(url, timeout=25):
@@ -89,7 +95,7 @@ def _read_cache(path):
         return None, 10 ** 6
 
 
-def theme_holdings(outdir="out", force=False):
+def theme_holdings(force=False):
     """回傳 {"generated_on", "map": {sym: {theme, etf, weight, name}}, "ok", "failed"}。"""
     path = os.path.join(CACHE_DIR, CACHE_NAME)
     blob, age = _read_cache(path)
@@ -138,10 +144,10 @@ def theme_holdings(outdir="out", force=False):
     return blob
 
 
-def theme_symbols(outdir="out", force=False):
+def theme_symbols(force=False):
     """回傳 (etf_tickers, stock_tickers, holdings_blob)，供 L1 併入價格抓取清單。"""
     ac = theme_assetclass()
     etfs = {t: a for t, a in ac.items() if a == "etf"}
-    blob = theme_holdings(outdir, force=force)
+    blob = theme_holdings(force=force)
     stocks = set(blob["map"]) - set(ac)
     return etfs, stocks, blob

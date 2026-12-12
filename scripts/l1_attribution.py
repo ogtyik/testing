@@ -133,6 +133,8 @@ def build_window(holdings, prices, r_spy, d0, d1, tickers_meta, rsp_map):
             "missing": miss[:25],
             "missing_n": len(miss),
             "equal_weight": eq,
+            # 這檔板塊 ETF 的價格基準：close＝未調整（Nasdaq）、adjclose＝已調整（Yahoo）
+            "price_basis": (prices[t][2] if t in prices and prices[t] else None),
         })
     sectors.sort(key=lambda x: -x["excess_bp"])
     return sectors
@@ -184,7 +186,7 @@ def main():
     todo.update(u["sectors"][t]["rsp"] for t in u["sectors"])
     todo.add(bench)
     todo.update(u.get("macros", {}))
-    th_etfs, th_stocks, th_blob = theme_symbols(outdir)
+    th_etfs, th_stocks, th_blob = theme_symbols()
     todo.update(th_etfs)
     todo.update(th_stocks)
     etf_like = set(holdings) | {u["sectors"][t]["rsp"] for t in u["sectors"]} \
@@ -278,6 +280,20 @@ def main():
             paths[t] = [{"date": d.isoformat(), "rel": round(v, 6)}
                         for d, v in relative_path(prices[t][0], prices[bench][0], dates, 60)]
 
+    # 價格基準統計：混用時要講清楚偏差方向（未調整者除息被低估）
+    basis_count = {}
+    for _t in list(holdings) + [bench]:
+        _p = prices.get(_t)
+        _b = _p[2] if _p else None
+        if _b:
+            basis_count[_b] = basis_count.get(_b, 0) + 1
+    basis_mixed = len([k for k, v in basis_count.items() if v]) > 1
+    basis_note = ("混用未調整（Nasdaq close）與已調整（Yahoo adjclose）：除息日落在窗口內的高息板塊"
+                  "（XLE／XLU／XLP／XLRE）超額會被系統性低估，偏低幅度約等於窗口內股息率，"
+                  "方向是「高息板塊偏弱」。設 PRICE_PREF=yahoo 可全部改用 adjclose。"
+                  if basis_mixed else
+                  "本次全部同一基準（adjclose 已調整，或全部 close 未調整），無跨板塊基準差。")
+
     payload = {
         "layer": "L1",
         "as_of": as_of,
@@ -287,6 +303,7 @@ def main():
         "meta": {
             "benchmark": bench,
             "price_sources": src_count,
+            "price_basis": {"counts": basis_count, "mixed": basis_mixed, "note": basis_note},
             "constituents": n_const,
             "holdings_errors": hd_err,
             "method": "excess_bp = Σ wᵢ(rᵢ − r_SPY)×10000，wᵢ 對有價成分歸一化；"

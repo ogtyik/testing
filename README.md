@@ -51,7 +51,7 @@ z20    = 近 20 日累計 flow_pct 在過去 252 日同長窗口中的標準分
 **L5 個股動能**　板塊對了，買哪一檔。只做排名與觀察，不產生買賣訊號。
 
 ```
-動能序 = (20 日相對超額名次 + 60 日相對超額名次) / 2     只用名次不用分數
+總 Rank = 0.2×20R + 0.4×60R + 0.4×120R                       百分位加權，不看名次
 Watchlist 四條件（符合 ≥3 項入列）
   C1 距 200 日線 0–15%      還在均線附近，沒追高
   C2 200 日均線 20 日斜率為正 結構已翻多
@@ -79,6 +79,43 @@ Watchlist 四條件（符合 ≥3 項入列）
 
 ## 執行
 
+本 repo **不設 GitHub 內建排程**（`schedule:` 已移除），避免和外部 cron 重複觸發、同日報告互相覆蓋。CI 只保留 `workflow_dispatch` 一個入口，由外部 cronjob 呼叫 API 觸發：
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer $GH_PAT" \
+  -H "Accept: application/vnd.github+json" \
+  "https://api.github.com/repos/ogtyik/testing/actions/workflows/sector-rotation.yml/dispatches" \
+  -d '{"ref":"main","inputs":{"tickers":"","windows":""}}'
+```
+
+也可以在 Actions 頁手動 Run workflow（可填 `tickers`／`windows` 覆寫）。觸發後約 2–6 分鐘出報告；同日重跑會蓋掉同一天檔案，不會多一份。
+
+**Discord 推送（跑完自動發連結）**：報告推上 Pages 之後，`Notify Discord` 用 `scripts/post_to_discord.py --text` 發一則 ≤2000 字元的純文字訊息，內容是 `as_of`＋日報／週報連結＋最強最弱板塊＋20 日資金流頭尾。用 `--text` 而不是 embed，因為 Discord 只對訊息 content 保證 linkify，embed title 在手機端點不開。
+
+一次設定：
+
+1. repo → Settings → Secrets and variables → Actions → New repository secret，名稱 `DISCORD_WEBHOOK_URL`，值為頻道 webhook URL（Channel → Integrations → Webhooks）。
+2. 沒設 secret 時兩個通知步驟都只寫一行「跳過推送」到 Step Summary，workflow 不會失敗。
+
+失敗通知：`notify-failure` job 用 `if: failure()` 掛在 `pipeline` 後面，任何一步掛掉就發一則紅字 embed「本輪沒有新的日報／週報」。它有 `actions/checkout`，因為要拿到腳本本體。
+
+連結也可給外部工具直接用：跑完會寫 `out/publish.json`（日報／週報絕對網址、`as_of`）：
+
+```json
+{"as_of":"2026-12-11","site":"https://ussector.geminix.ccwu.cc/",
+ "daily":"https://ussector.geminix.ccwu.cc/daily-2026-12-11.html",
+ "weekly":"https://ussector.geminix.ccwu.cc/weekly-2026-12-11.html",
+ "daily_latest":"https://ussector.geminix.ccwu.cc/latest-daily.html",
+ "weekly_latest":"https://ussector.geminix.ccwu.cc/latest-weekly.html"}
+```
+
+不想抓 artifact 也可以直接拼固定路徑：`https://ussector.geminix.ccwu.cc/latest-daily.html`、`/latest-weekly.html` 永遠指向最新一期。要改域名就在 workflow 設 `SITE_BASE`。
+
+`post_to_discord.py` 另外支援（手動除錯用）：`--mode embed|plain|file`、`--file <txt>`、`--dry-run`（只驗 payload 不發）、`--thread-id`、`--webhook` 直接給 URL。發送失敗會依序退回 plain → 附件，4xx 直接把 Discord 回傳的錯誤原文打到 log。
+
+本地跑：
+
 ```bash
 python scripts/run_all.py
 ```
@@ -101,8 +138,15 @@ python scripts/build_reports.py
 | `TICKERS` | 空 | 只跑指定板塊，如 `XLK,XLE` |
 | `WINDOWS` | `5,20,60` | 覆寫 L1 窗口 |
 | `WORKERS` | `8` | 價格抓取併發數；超過 12 容易出現 URLError |
+| `PRICE_PREF` | `nasdaq` | 設 `yahoo` 則優先抓 Yahoo（有 adjclose，可消掉除息偏差），失敗才退回 Nasdaq |
+| `SR_INSECURE_SSL` | 空 | 設 `1` 才關閉 TLS 憑證驗證（企業代理／自簽環境）；預設驗證開啟 |
+| `KEEP_SNAPSHOTS` | `60` | `Commit snapshots` 只保留最近 N 個交易日的 `data/weights` 與 `data/asof-*` |
 
 首次執行需抓約 530 檔價格（兩年區間，200 日均線要用），本機約 6–8 分鐘；同日重跑走 `out/.price_cache.json`，約 1 分鐘。
+
+價格基準：Nasdaq 只有未調整收盤，Yahoo 有 adjclose。混用時高息板塊（XLE／XLU／XLP／XLRE）除息日落在窗口內會被低估，報告「來源與方法」會列出本次各基準檔數並標示是否混用；`attribution.json` 的 `meta.price_basis` 有同樣資訊。
+
+資金流：`window_sum` 資料不足時回 `None` 而不是 0，報告顯示 `n/a`，不會跟「真的零流入」混在一起。
 
 價格起抓日由 `PRICE_START` 控制，預設 `2024-11-01`（約 500 個交易日）。200 日均線要吃到完整窗口，至少需要 1 年半以上的歷史，否則 K 線圖上的 MA200 只會出現在右半段；改這個值會讓快取失效並重新抓取。
 
@@ -126,7 +170,12 @@ out/
 
 ### 報告介面
 
-- **主題**：右上工具列可切「白日／黑夜」，選擇存在 `localStorage` 的 `sr-theme`，下次開同一份檔案會沿用。預設黑夜（原版終端配色：`#0D1117` 底、`#E3B341` 琥珀強調）。
+- **主題**：右上工具列可切「白日／黑夜」，選擇存在 `localStorage` 的 `sr-theme`，下次開同一份檔案會沿用。預設黑夜。
+  - **黑夜**：原版終端配色（`#0D1117` 底、`#161B22` 卡、`#E3B341` 琥珀強調、漲琥珀／跌灰藍），維持不動。
+  - **白日**：用早期那套「清新紙感」UI 設計配置——`#F6F6F3` 紙底、白色卡片配 `#E4E4DE` 細邊、`#EB6834` 橙色強調、漲 `#1BAF7A` 綠／跌 `#E34948` 紅（A 股習慣）、藍 `#2A78D6`，KPI 卡白底浮在紙面上，表格 hover `#FBFBF8`。所有圖表顏色都走 CSS 變數，切主題時橫條、晶片、數字一起換。
+  - **陰陽燭**：用獨立變數 `--candle-up` / `--candle-down`，不跟漲跌數字共用。黑夜＝陽燭琥珀 `#E3B341`／陰燭淺灰 `#9AA4B2`（原樣不變）；白日＝陽燭橘黃 `#F2A93B`／陰燭黑 `#1C1C1A`。K 線彈窗標題的說明文字（`陽燭橘黃／陰燭黑`）也跟著主題切換。
+  - **橫條圖（棒型圖）**：用 `--bar-pos` / `--bar-neg`。黑夜＝正 `#E3B341` 琥珀／負 `#9AA4B2` 淺灰（原樣）；白日＝正 `#1BAF7A` 綠／負 `#E34948` 紅。三張橫條（20 日核心、主題、60 日核心）共用同一組色，圖下說明文字改為主題自適應：黑夜「琥珀為正、淺灰為負」／白日「綠色為正、紅色為負」。
+  - **散點圖（資金流 × 超額）**：點色與「漲＋流入／跌＋流出」兩個角標同樣吃 `--bar-pos` / `--bar-neg`，白日綠正紅負、黑夜琥珀／淺灰；「漲＋流出」角標用 `--txt-3` 灰、「跌＋流入」用 `--blue` 藍。
 - **滾動窗口**：所有長表都放在固定高度容器（`.rank-scroll` 432px、`.chart-scroll` 440px），表頭 sticky，版面不會被單一長表撐爆。
 - **走勢圖**：表格任一列、板塊 chip、動能表的代碼、**三張橫條圖（20 日核心／60 日核心／主題）的任一條**都可點，開 K 線彈窗（蠟燭＋MA200＋成交量，3M／6M／1Y 切換，hover 讀 OHLC）。資料來自報告內嵌 payload，不需要外網。
 - **深連結**：`report.html#sym=BIIB` 直接開該檔走勢圖。
@@ -168,7 +217,8 @@ payload 內嵌 250 根日 K × 90+ 檔（top30、四個類別前段、Watchlist�
 
 - 本 repo **不開 Pages**。workflow 生成 HTML 後，把成品複製到 `site/`，再 force-push 到另一個 public 倉（`vars.PAGES_REPO`），Pages 開在那邊。
 - 為什麼 repo 根要放 `CNAME`：Pages 倉每次都是整棵樹被覆蓋，CNAME 只寫在 Pages 倉會被沖走。源碼倉根的 `CNAME` 是唯一來源，`Prepare Pages site` 會 `cp CNAME site/CNAME`，跟著推送內容一起走，域名永久保留。
-- 內容結構：`site/index.html`（就是當日報，根路徑直接開報告）、`site/reports/daily-<as_of>.html`、`weekly-<as_of>.html`、`latest-daily.html`、`latest-weekly.html`；另加 `.nojekyll` 避免 Jekyll 處理。
+- 內容結構：`site/index.html`（就是當日報，根路徑直接開報告）、`site/daily-<as_of>.html`、`site/weekly-<as_of>.html`、`site/latest-daily.html`、`site/latest-weekly.html`，另有一份存檔在 `site/reports/`（同名 `daily-<as_of>.html`、`weekly-<as_of>.html`、`latest-*.html`）；另加 `.nojekyll` 避免 Jekyll 處理。
+- 日報／週報怎麼互跳：報告 header 有 `日報` / `週報` 兩個膠囊按鈕，href 用**同層檔名** `daily-<as_of>.html`、`weekly-<as_of>.html`。因此 dated 檔在 `site/` 根與 `site/reports/` 各放一份：根 `index.html`（＝日報）點「週報」命中 `/weekly-<as_of>.html`，`/reports/` 內的兩份互跳則命中同目錄檔案，本機直接開 `out/reports/*.html` 也一樣可用。舊的 `mode-badge` 標籤已由這組按鈕取代，當前頁以琥珀色高亮。
 - 需要兩個設定：`vars.PAGES_REPO`（例 `ogtyik/us-sector-pages`）、`secrets.PAGES_DEPLOY_PAT`（對該倉有 contents:write）。沒設定時這一步只寫警告、跳過推送，artifact 照樣產出。
 - `requirements.txt` 目前只有註解（整條流水線用標準庫），CI 仍會跑 `pip install -r requirements.txt`：只有註解的檔案 pip 會回報 nothing to install 而不是報錯，所以 workflow 不必為「今天裝不裝套件」改版。
 

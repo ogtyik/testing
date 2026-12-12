@@ -14,6 +14,7 @@
 import html
 import json
 import os
+import re
 import sys
 from datetime import date
 
@@ -320,13 +321,17 @@ def payload_script(payload):
 
 # ---------------------------------------------------------------- 區塊
 def header(title, as_of, mode, subtitle):
+    nav = ('<nav class="report-nav">'
+           + '<a class="%s" href="daily-%s.html">日報</a>' % ("on" if mode == "日報" else "", esc(as_of))
+           + '<a class="%s" href="weekly-%s.html">週報</a>' % ("on" if mode == "週報" else "", esc(as_of))
+           + "</nav>")
     return f"""
 <header>
   <div class="head-row">
     <div class="title-block">
       <h1>{esc(title)}</h1>
       <div class="subtitle">{subtitle}</div>
-      <span class="mode-badge">{esc(mode)}</span>
+      {nav}
     </div>
     <div class="seal" aria-hidden="true">輪動</div>
   </div>
@@ -373,16 +378,17 @@ def summary_block(spy, attr, flow, pers, mode="daily"):
         g = min(flow["rows"], key=lambda r: r["flow_20d"] or 0)
         bullets.append(f"20 日資金流：<b>{esc(f['name'])}</b> {fmt_money(f['flow_20d'])}、"
                        f"<b>{esc(g['name'])}</b> {fmt_money(g['flow_20d'])}。")
+    full = []  # pers 缺失時也要有定義（L4 失敗的降級路徑）
     if pers:
         div = [r for r in pers["sectors"]
                if (r.get("quadrant") or {}).get("tag") in ("漲＋流出", "跌＋流入")]
         if div:
             seg = "、".join(f"{esc(r['name'])}（{r['quadrant']['tag']}）" for r in div[:4])
             bullets.append(f"價格與資金背離：{seg}。背離比同向更需要解釋。")
-        full = [r for r in pers["sectors"] if r["consistency"] == "三窗口全正"]
+        full = [r for r in pers["sectors"] if r["consistency"].endswith("全正")]
     bullets.extend(rotation_bullets(attr))
     if full:
-        bullets.append("5/20/60 日三窗口全正：" + "、".join(esc(r["name"]) for r in full)
+        bullets.append("各窗口全正：" + "、".join(esc(r["name"]) for r in full)
                        + "，屬於結構性而非單日現象。")
 
     infl = max(flow["rows"], key=lambda r: r["flow_20d"] or 0) if flow and flow.get("rows") else None
@@ -504,7 +510,7 @@ def macro_strip(u, outdir, syms):
 
 def chart_block():
     return ('<div class="chart-scroll"><div id="chart-hbar"></div></div>'
-            '<div class="sub">橫條為 20 日相對 SPY 超額（%），琥珀為正、淺灰為負；'
+            '<div class="sub">橫條為 20 日相對 SPY 超額（%），<span data-legend-cols>琥珀為正、淺灰為負</span>；'
             '點任一橫條、或右側歸因表的板塊列，都可開該檔 ETF 走勢圖。</div>')
 
 
@@ -574,7 +580,8 @@ def flow_table(flow, syms, key="flow_20d", label="20 日"):
         return '<p class="sub">資金流資料不可用</p>'
     suffix = "5d" if key == "flow_5d" else "20d"
     pct_key, z_key = f"flow_{suffix}_pct_aum", f"flow_{suffix}_z"
-    rows_sorted = sorted(flow["rows"], key=lambda r: -(r.get(key) or 0))
+    rows_sorted = sorted(flow["rows"],
+                         key=lambda r: (r.get(key) is None, -(r.get(key) or 0)))
     maxabs = max(abs(r.get(key) or 0) for r in rows_sorted) or 1
     rows = []
     for r in rows_sorted:
@@ -585,7 +592,7 @@ def flow_table(flow, syms, key="flow_20d", label="20 日"):
             f'<span class="mut">{esc(r["ticker"])}</span></td>'
             f'<td class="{cls(v)}">{fmt_money(v)}</td>'
             f'<td><span class="rankbar" style="width:{abs(v or 0)/maxabs*90:.0f}px;'
-            f'background:{("var(--accent)" if (v or 0) >= 0 else "var(--down)")};opacity:.7"></span></td>'
+            f'background:{("var(--bar-pos)" if (v or 0) >= 0 else "var(--bar-neg)")};opacity:.7"></span></td>'
             f'<td>{(("%+.2f%%") % (p*100)) if p is not None else "n/a"}</td>'
             f'<td class="{cls(z)}">{("%+.2f" % z) if z is not None else "n/a"}</td>'
             f'<td class="mut">{("%+d" % st) if st is not None else "n/a"}</td></tr>')
@@ -603,8 +610,8 @@ def persistence_table(pers):
         w = r.get("windows", {})
         cells = "".join(f'<td class="{cls((w.get(str(n)) or {}).get("excess_bp"))}">'
                         f'{bp((w.get(str(n)) or {}).get("excess_bp"))}</td>' for n in (5, 20, 60))
-        tag = "a" if r["consistency"].startswith("三窗口全正") else (
-            "c" if r["consistency"].startswith("三窗口全負") else "")
+        tag = "a" if r["consistency"].endswith("全正") else (
+            "c" if r["consistency"].endswith("全負") else "")
         chg = r.get("ex20_change_bp")
         q = r.get("quadrant") or {}
         qcls = "b" if q.get("tag") in ("漲＋流入", "跌＋流入") else ""
@@ -670,8 +677,12 @@ def watchlist_table(mom, syms):
     rows = []
     for r in mom["watchlist"]:
         syms.add(r["ticker"])
-        cond = "".join(f'<span class="tag {"a" if v else "c"}">{k.split(" ")[0]}</span> '
-                       for k, v in r["cond"].items())
+        def _tag(k, v):
+            m = re.match(r"^(C\d+)", k)
+            short = m.group(1) if m else esc(k[:3])
+            return f'<span class="tag {"a" if v else "c"}" title="{esc(k)}">{short}</span> '
+
+        cond = "".join(_tag(k, v) for k, v in r["cond"].items())
         rows.append(
             f'<tr data-sym="{esc(r["ticker"])}"><td class="name">{esc(r["ticker"])}</td>'
             f'<td class="left">{esc((r["name"] or "")[:22])}</td>'
@@ -695,13 +706,28 @@ def method_block(attr, flow, spy):
         src_txt = "、".join(f"{k} {v} 檔" for k, v in sorted(src.items(), key=lambda x: -x[1]))
     else:
         src_txt = esc(src) if src else "n/a"
+    pb = (attr.get("meta") or {}).get("price_basis") or {}
+    bc = pb.get("counts") or {}
+    if bc:
+        bits = []
+        if bc.get("close"):
+            bits.append(f"Nasdaq 未調整收盤 {bc['close']} 檔")
+        if bc.get("adjclose"):
+            bits.append(f"Yahoo 調整後收盤 {bc['adjclose']} 檔")
+        basis_txt = "、".join(bits) or "n/a"
+        if pb.get("mixed"):
+            basis_txt += ("；<b>本次兩種基準混用</b>，除息落在窗口內的檔（多為 XLE／XLU／XLP／XLRE 等高息板塊）"
+                          "會少計股息，超額被系統性低估，方向是「高息板塊偏弱」")
+        basis_line = f"<li>價格基準：{basis_txt}。</li>"
+    else:
+        basis_line = ""
     return sec("來源與方法", f"""
 <div class="note">
 <b>計算口徑</b>
 <ul>
 <li>板塊超額 = Σ wᵢ × (rᵢ − r_SPY) × 10000，wᵢ 只在有價成分內歸一化（缺價不計入分母）。</li>
 <li>等權價差 = (r_RSP − r_XL) × 10000，同窗口、同價格源。</li>
-<li>資金流 =（當期份額 − 前一期份額）× 當期 NAV；z20 為近 20 日累計佔比相對過去 252 日同長窗口的標準分。</li>
+<li>資金流 =（當期份額 − 前一期份額）× 當期 NAV；z20 為近 20 日累計佔比相對過去 252 日同長窗口的標準分。252 日內是滾動窗口、彼此重疊，z 值天然偏保守，只看相對大小、不要當顯著性檢定。</li>
 <li>延續性＝5/20/60 日超額同向數；價格×資金四象限以 20 日為準。</li>
 <li>走勢圖為日 K（開高低收＋成交量）與 200 日均線，資料源同下；未調整股息。</li>
 </ul>
@@ -711,6 +737,7 @@ def method_block(attr, flow, spy):
 {esc((attr.get('meta') or {}).get('constituents', 'n/a'))} 檔去重成分股。</li>
 <li>價格：Nasdaq historical API 為主（未調整收盤）；失敗時退回 Yahoo chart API（調整後收盤）。
 本次來源分佈 {src_txt}。</li>
+{basis_line}
 <li>ETF 份額與 NAV：SSGA navhist，T+1。</li>
 </ul>
 <b>已知偏差</b>

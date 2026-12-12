@@ -31,9 +31,11 @@ from datetime import date, datetime, timezone
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+# 預設驗證憑證；只有在明確設定 SR_INSECURE_SSL=1 時才關閉（給企業代理／自簽環境用）。
 CTX = ssl.create_default_context()
-CTX.check_hostname = False
-CTX.verify_mode = ssl.CERT_NONE
+if os.environ.get("SR_INSECURE_SSL", "").strip() == "1":
+    CTX.check_hostname = False
+    CTX.verify_mode = ssl.CERT_NONE
 
 NASDAQ_URL = ("https://api.nasdaq.com/api/quote/{sym}/historical"
               "?assetclass={ac}&fromdate={start}&limit={limit}&todate={end}")
@@ -171,9 +173,27 @@ def yahoo_hist(sym, rng="1y", bars_sink=None):
     return out
 
 
+PRICE_PREF = os.environ.get("PRICE_PREF", "nasdaq").strip().lower()
+
+
 def fetch_price(sym, assetclass="stocks", start=None):
-    """回傳 (series, source, adjust)。source 用於報告的方法說明。"""
+    """回傳 (series, source, adjust)。source 用於報告的方法說明。
+
+    PRICE_PREF=yahoo 時先抓 Yahoo（有 adjclose，可消掉除息偏差），失敗才退回 Nasdaq。
+    預設 nasdaq：本機連 Yahoo 常被 403，CI 兩邊都通。
+    """
     start = start or PRICE_START
+    if PRICE_PREF == "yahoo":
+        for cand in _variants(sym):
+            bars = {}
+            try:
+                s = yahoo_hist(cand.replace(".", "-") if "." in cand else cand, rng="2y",
+                               bars_sink=bars)
+                if len(s) >= 2:
+                    _BARS[sym] = bars
+                    return s, "yahoo", "adjclose"
+            except Exception:
+                pass
     for cand in _variants(sym):
         bars = {}
         try:

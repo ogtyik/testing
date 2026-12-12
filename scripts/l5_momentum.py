@@ -93,7 +93,7 @@ def main():
                     sec_of[t] = sector
                     name_of[t] = h.get("name", "")
 
-    th = theme_holdings(outdir)
+    th = theme_holdings()
     tmap = th.get("map") or {}
     theme_ac = set(theme_meta())
 
@@ -112,7 +112,15 @@ def main():
             continue
         if t not in sec_of and t not in tmap:
             continue
-        closes = [ser[d] for d in dates if d in ser]
+        # 以 SPY 行事曆對齊：個股缺日沿用前一日收盤，避免 closes[-21] 位移成「非 20 個交易日前」。
+        closes, _last = [], None
+        for _d in dates:
+            _v = ser.get(_d)
+            if _v is not None:
+                _last = _v
+            elif _last is None:
+                continue
+            closes.append(_last)
         if len(closes) < 70:
             continue
 

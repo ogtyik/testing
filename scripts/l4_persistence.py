@@ -35,17 +35,24 @@ QUADRANT = {
 
 
 def label_consistency(signs):
+    """窗口數不固定：預設 3 個（5/20/60），WINDOWS 覆寫成 2 個或 4 個也要說得準。"""
+    n = len(signs)
+    if n == 0:
+        return "資料不足", "n/a"
     pos = sum(1 for s in signs if s > 0)
     neg = sum(1 for s in signs if s < 0)
-    if pos == 3:
-        return "三窗口全正", "結構性強勢"
-    if neg == 3:
-        return "三窗口全負", "結構性弱勢"
-    if pos == 2:
+    cn = {2: "兩", 3: "三", 4: "四"}.get(n, str(n))
+    if pos == n:
+        return f"{cn}窗口全正", "結構性強勢"
+    if neg == n:
+        return f"{cn}窗口全負", "結構性弱勢"
+    if n == 3 and pos == 2:
         return "二正一負", "中期偏強、有分歧"
-    if neg == 2:
+    if n == 3 and neg == 2:
         return "二負一正", "中期偏弱、有分歧"
-    return "方向不明", "噪音"
+    if n == 2:
+        return "一正一負", "兩個窗口互相矛盾"
+    return f"{pos}正{neg}負", "方向分歧"
 
 
 def main():
@@ -76,7 +83,8 @@ def main():
                 "spread_bp": (sec.get("equal_weight") or {}).get("spread_bp"),
                 "warn": sec["tracking_warn"],
             }
-            rec["signs"].append(1 if sec["excess_bp"] > 0 else -1)
+            # 0 超額不該算成弱：>= 0 記為正
+            rec["signs"].append(1 if sec["excess_bp"] >= 0 else -1)
 
         if rec["signs"]:
             rec["consistency"], rec["read"] = label_consistency(rec["signs"])
@@ -86,9 +94,21 @@ def main():
         # 排名動能
         roll = attr.get("rolling_ex20", {}).get(t, [])
         if len(roll) >= 2:
-            rec["rank_now"] = sorted(attr.get("rolling_ex20", {}),
-                                     key=lambda k: -(attr["rolling_ex20"][k][-1]["ex_bp"]
-                                                     if attr["rolling_ex20"][k] else -1e9)).index(t) + 1
+            # 排名基準要統一：只跟「最後一天相同」的板塊比，各檔最後日期不同就不混排
+            roll_all = attr.get("rolling_ex20", {})
+            last_map = {k: (v[-1]["date"] if v else None) for k, v in roll_all.items()}
+            dates_seen = [d for d in last_map.values() if d]
+            common = max(dates_seen) if dates_seen else None
+            same_day = {}
+            for k, v in roll_all.items():
+                if not v:
+                    continue
+                if v[-1]["date"] == common:
+                    same_day[k] = v[-1]["ex_bp"]
+            rec["rank_now"] = (sorted(same_day, key=lambda k: -same_day[k]).index(t) + 1
+                               if t in same_day else None)
+            rec["rank_basis_date"] = common
+            rec["rank_pool"] = len(same_day)
             rec["ex20_5d_ago"] = roll[-6]["ex_bp"] if len(roll) >= 6 else roll[0]["ex_bp"]
             rec["ex20_now"] = roll[-1]["ex_bp"]
             rec["ex20_change_bp"] = round(rec["ex20_now"] - rec["ex20_5d_ago"], 1)
