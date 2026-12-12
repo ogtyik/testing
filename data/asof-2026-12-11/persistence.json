@@ -17,7 +17,9 @@
         "meaning": "資金追價，趨勢最健康",
         "tag": "漲＋流入"
       },
+      "rank_basis_date": "2026-12-11",
       "rank_now": 1,
+      "rank_pool": 11,
       "read": "結構性強勢",
       "signs": [
         1,
@@ -63,7 +65,9 @@
         "meaning": "資金追價，趨勢最健康",
         "tag": "漲＋流入"
       },
+      "rank_basis_date": "2026-12-11",
       "rank_now": 2,
+      "rank_pool": 11,
       "read": "結構性強勢",
       "signs": [
         1,
@@ -109,7 +113,9 @@
         "meaning": "資金追價，趨勢最健康",
         "tag": "漲＋流入"
       },
+      "rank_basis_date": "2026-12-11",
       "rank_now": 3,
+      "rank_pool": 11,
       "read": "中期偏強、有分歧",
       "signs": [
         -1,
@@ -155,7 +161,9 @@
         "meaning": "獲利了結，漲勢缺支撐",
         "tag": "漲＋流出"
       },
+      "rank_basis_date": "2026-12-11",
       "rank_now": 4,
+      "rank_pool": 11,
       "read": "中期偏強、有分歧",
       "signs": [
         -1,
@@ -201,7 +209,9 @@
         "meaning": "資金追價，趨勢最健康",
         "tag": "漲＋流入"
       },
+      "rank_basis_date": "2026-12-11",
       "rank_now": 5,
+      "rank_pool": 11,
       "read": "中期偏強、有分歧",
       "signs": [
         -1,
@@ -247,7 +257,9 @@
         "meaning": "獲利了結，漲勢缺支撐",
         "tag": "漲＋流出"
       },
+      "rank_basis_date": "2026-12-11",
       "rank_now": 6,
+      "rank_pool": 11,
       "read": "中期偏強、有分歧",
       "signs": [
         -1,
@@ -293,7 +305,9 @@
         "meaning": "獲利了結，漲勢缺支撐",
         "tag": "漲＋流出"
       },
+      "rank_basis_date": "2026-12-11",
       "rank_now": 8,
+      "rank_pool": 11,
       "read": "中期偏強、有分歧",
       "signs": [
         -1,
@@ -339,7 +353,9 @@
         "meaning": "獲利了結，漲勢缺支撐",
         "tag": "漲＋流出"
       },
+      "rank_basis_date": "2026-12-11",
       "rank_now": 7,
+      "rank_pool": 11,
       "read": "中期偏強、有分歧",
       "signs": [
         -1,
@@ -385,7 +401,9 @@
         "meaning": "獲利了結，漲勢缺支撐",
         "tag": "漲＋流出"
       },
+      "rank_basis_date": "2026-12-11",
       "rank_now": 9,
+      "rank_pool": 11,
       "read": "中期偏強、有分歧",
       "signs": [
         -1,
@@ -431,7 +449,9 @@
         "meaning": "越跌越買，可能有承接方",
         "tag": "跌＋流入"
       },
+      "rank_basis_date": "2026-12-11",
       "rank_now": 11,
+      "rank_pool": 11,
       "read": "中期偏弱、有分歧",
       "signs": [
         1,
@@ -477,7 +497,9 @@
         "meaning": "撤離，同向確認",
         "tag": "跌＋流出"
       },
+      "rank_basis_date": "2026-12-11",
       "rank_now": 10,
+      "rank_pool": 11,
       "read": "結構性弱勢",
       "signs": [
         -1,
