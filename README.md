@@ -1,213 +1,81 @@
-# 美股板塊輪動簡報｜GitHub Actions 版
+# Sector ETF Flow — 產業 ETF 淨申贖抓取
 
-每日由外部 cronjob 觸發 `workflow_dispatch`，在 GitHub Actions 抓行情、算相對強弱與量價信號、
-生文字版簡報，並推送到 Discord。排程刻意**不在** workflow 裡（`on:` 只有 `workflow_dispatch`），
-因為每日觸發由外部 cronjob 負責。
+把「板塊輪動」從**相對價格**升級成**實際資金流**：價格告訴你誰在漲，份額（shares outstanding）告訴你錢是不是真的進去。兩者背離時（例如漲但持續贖回）通常比單純漲跌更有信息量。
 
-## 兩條 workflow
-
-| Workflow | 產出 | 觸發 |
-|---|---|---|
-| `run-brief.yml` | 文字版簡報 → Discord（下文各節） | 外部 cron |
-| `run-rotation-html.yml` | 單頁 HTML 輪動報告（板塊圖表＋股票排名＋K線） | 外部 cron / 手動 |
-
-### 板塊輪動 HTML（run-rotation-html.yml）
-
-`rotation-html/build_report.py` ＋ `template.html` 生成自包含單頁 HTML（白底水墨風）：
-
-- **總結區**：市場狀態定性（廣度→資金流向→市場標籤，移植自上游 narrative 邏輯：
-  普漲/普跌/資金離場/謹慎防禦/高低切/二八分化/防禦佔優/題材輪動/有序輪動）
-  ＋資金態度判定（HYG/TLT/IWM 交叉）＋操作基調與風險提示
-- **輪動區**：核心/主題板塊 20 日相對強弱對比圖，點任何一行展開該板塊 K 線
-  （**1 年 K 線，可切 3 個月**；明細表收折埋下拉，睇圖唔使上下移）
-- **週報區**：過去 5 個交易日滾動總結；`both` 模式下簡報＋週報同一檔案 tab 切換
-  （週六/週日休市出合一版最合理）
-- **強勢股動量排名**：類別 1–4 分組＋完整排名表＋股票 K 線（1年/3個月可選）。
-  股票表帶**板塊標籤＋板塊篩選**（來自 ETF 持倉映射）；類別4＝**貼近 200 日均線**
-  （SMA200 上方且距離 ≤ `MOMENTUM_CAT4_NEAR_MAX`%，預設 20，按貼近程度排序）
-
-**內置動量掃描引擎**（原 momentum-scanner repo 已融合，舊 repo 可退役）：
-
-- **股票池＝主題 ETF 前 10 大持倉去重**（`config/etf_universe.yaml` 邊啲 ETF；
-  `scripts/build_etf_universe.py` 由 stockanalysis.com 抓持倉，月更——池檔案舊過 25 日先重建）。
-  池檔案缺失/構建失敗時自動降級：共享池（`cybergpxsee/data-share`）→ Nasdaq Trader。
-  池産物：`data/universe/momentum_universe.csv`（掃描池）＋`etf_sector_map.json`（板塊映射→報告篩選）
-- 掃描 JSON 經 `--momentum` 帶入報告；`--sector-map` 帶入板塊映射
-- 掃描三層穩健性：
-  1. yfinance 批次下載（`yf.download`）
-  2. 失敗/被限流 → Yahoo v8 chart API 逐檔降級（帶瀏覽器 UA＋Referer）
-  3. 滾動 parquet 快取（`data/cache/yfinance`）：新鲜度按「最近交易日」判定（週末/假日跑唔會
-     全量重下載），寫入時與舊快取合併（唔會洗甩長歷史），數據舊但夠行數時只做增量更新
-
-模式（`workflow_dispatch` 輸入 `mode`）：`auto`（週六/日→both，平日→daily）/ `daily` / `weekly` / `both`。
-`skip_momentum=yes` 跳過掃描（除錯用；報告冇股票區）。
-
-需要嘅 vars / secrets（推 Pages 倉）：`vars.PAGES_REPO`、`secrets.PAGES_DEPLOY_PAT`
-（同 us-all-scanner 做法：本 repo 唔開 Pages，生成後把 `site/` 推到另一個 public 倉開 Pages）。
-`secrets.DISCORD_WEBHOOK_URL` 可選（推送總結＋**Pages 根地址**連結——index.html 自動跳最新合一版）。
-
-## 流程
+## 這個包裡有什麼
 
 ```
-build-data        抓 OHLCV（Yahoo → Nasdaq → Stooq 降級鏈）
-                  → data/live_input.json（含 data_quality）
-render-publish    render_brief.py → brief.txt
-                  ai_analysis.py  → brief-final.txt（AI 第二意見，失敗自動降級）
-                  post_to_discord.py → Discord
-notify-failure    前面任一 job 失敗 → 發一條「本輪沒有簡報」的提醒
+.github/workflows/etf-flow.yml   排程抓取（UTC 00:40，週二至週六）
+scripts/etf_flow.py              抓取 + 計算 + 輸出（純標準庫，無 pip 依賴）
+out/etf_flow.json                執行後產出（未附，跑完才有）
 ```
 
-## 快速開始
+不需要 `requirements.txt`，腳本只用 Python 標準庫（含自寫的 xlsx 解析）。
+
+## 放進 repo
+
+把 `.github/` 和 `scripts/` 兩層直接複製到你的 repo 根目錄即可：
+
+```
+your-repo/
+├─ .github/workflows/etf-flow.yml
+└─ scripts/etf_flow.py
+```
+
+推上去後到 Actions 頁面手動 **Run workflow** 先跑一次，確認綠燈再交給 cron。
+
+## 本地跑
 
 ```bash
-# 本機跑一次（.cache 会把抓到的日線存 60 天，重複渲染不再打網路）
-python3 scripts/build_market_data.py --output data/live_input.json --cache-dir .cache
-python3 scripts/render_brief.py --input data/live_input.json --output output/brief.txt
-python3 scripts/ai_analysis.py --data data/live_input.json \
-        --brief output/brief.txt --output output/brief-final.txt   # 沒金鑰會原樣輸出
-pip install -r requirements-dev.txt && python -m pytest -q          # 24 個測試，不打網路
+python scripts/etf_flow.py            # 全部 11 個板塊
+TICKERS=XLK,XLE python scripts/etf_flow.py   # 只跑兩個
 ```
 
-需要的 Secrets：
+Windows PowerShell：
 
-| Secret | 用途 | 沒設定的結果 |
-|---|---|---|
-| `DISCORD_WEBHOOK_URL` | 推送簡報 | 不推送，但在行動頁摘要標明「未推送」 |
-| `NVIDIA_API_KEY` | AI 第二意見 | 自動降級，只出規則引擎簡報 |
-
-## 目錄
-
-```
-config/assets.yaml       大類資產群、symbol → assetclass 對映
-config/sectors.yaml      核心/主題板塊定義、category、dedup_group（相關性去重保底分組）
-config/thresholds.yaml   所有門檻、來源鏈與時間預算、資金流向判定門檻
-scripts/providers.py     來源降級鏈 + 併發抓取 + 熔斷 + 時間預算 + 快取
-scripts/volume_analyzer.py  量價/OBV 計算（純計算，不做網路）
-scripts/build_market_data.py  抓取 → 相對強弱 → 資料品質 → live_input.json
-scripts/generate_narrative.py 規則引擎文案（headline / macro_headline / interpretation）
-scripts/render_brief.py  Jinja2 渲染文字版簡報
-scripts/ai_analysis.py   NVIDIA NIM 獨立第二意見（任何失敗都降級）
-scripts/post_to_discord.py  Discord webhook（embed / plain / file）
-templates/brief.j2       版面
-tests/                   24 個離線測試，守著修過的 bug 不回來
+```powershell
+$env:TICKERS="XLK,XLE"; python scripts/etf_flow.py
 ```
 
-## 欄位口徑（重要）
+## 資料源
 
-**簡報上的表格固定六欄**：名稱 / 代碼 / 漲幅 / 5日 / 20日 / 動作。
-手機上約 37 個字元寬就會折行（實測：六欄 37 寬、九欄 60 寬會整段移位），所以不加欄位。
+`https://www.ssga.com/us/en/intermediary/library-content/products/fund-data/etfs/us/navhist-us-en-{ticker}.xlsx`
 
-| 簡報欄位 | 意義 |
-|---|---|
-| 漲幅 | **相對 SPY** 的單日超額報酬（數字） |
-| 5日 | 短期狀態詞（轉強/輪入/鈍化/整理/轉弱） |
-| 20日 | 中期狀態詞（強勢/改善/中性/偏弱/弱勢） |
-| 動作 | 由短期×中期推導的觀察標籤 |
-| 連續性 | 連續**跑贏 SPY** 的天數，不是連續上漲 |
+表頭是 `Date | NAV | Shares Outstanding | Total Net Assets`。
 
-`live_input.json` 裡每一列都還有這些**未列印**的欄位，AI 第二意見與除錯讀的是它們：
-`絕對`（本身單日漲跌）、`5日`/`20日` 的**數值**（相對 SPY 超額）、`短期`/`中期`（狀態詞）、
-`_day_rel`/`_rel5`/`_rel20`/`_raw_day`（原始小數）。
+- **深度**：多數 XL* 回溯到 2003-12（約 5,169 個交易日）；XLC 自 2018-06、XLRE 自 2015-10。歷史是現成的，不用自己攢。
+- **更新**：T+1。收盤後的隔一個工作日早上才有當日值，所以週六早上跑會拿到週四的數字，屬正常。
+- **速度**：單檔約 2.4 秒、約 270 KB，11 檔約 30 秒。
 
-廣度（幾升幾跌）一律用「絕對」計數；結構（誰領漲）用「相對」。舊版把兩者混用，
-所以出現過「防禦避險」標題旁邊印「核心板塊擴散（9升/2跌）」的自相矛盾。
-
-## 資料來源與降級
-
-`config/thresholds.yaml → sources`：
-
-- `order: [yahoo, nasdaq, stooq]`。本機實測：Nasdaq 單檔常要 8–11 秒且偶發 read timeout，
-  Yahoo 帶瀏覽器 UA 約 1 秒。
-- **Yahoo 需要瀏覽器 `User-Agent`**：用預設 UA 打 `query1.finance.yahoo.com/v8/finance/chart/SPY`
-  會回 **404**，帶 UA 回 200 與 64 根日線。「Yahoo 連不好」很多时候是表頭問題，不是斷線。
-- **HTTP 200 但沒有這個標的**（Nasdaq 對 `IBIT` 就是 `rows=0`）視為「來源缺檔」，
-  立刻換下一個來源，不重試。
-- **429 / 5xx / 逾時是暫時性失敗**：同一個來源退避＋抖動後重試（讀 `Retry-After`），
-  並計入熔斷計數。舊版把 429 當成「無此標的」直接換來源，實測一次併發就讓
-  `BOTZ/CIBR/DBC/ARKG/ARKQ/ARKX/ASHR/FINX` **8 檔全軍覆沒**（同一批依序單抓卻全部成功）。
-- 第一輪失敗的標的會**依序補抓第二輪**（錯開 rate-limit 窗口）；修完兩次連跑都是 48/48。
-- 某來源連續 `circuit_breaker_errors` 次失敗 → 熔斷，後續標的直接用備援來源。
-- 全域 `global_budget_seconds`（預設 360s）：超過就用已抓到的資料出報，缺的寫進 `data_quality`。
-  舊版 30s timeout × 3 次重試 × 47 檔的最壞情況會把整個 job 拖爆。現在實際耗時 **8～9 秒**。
-- `max_workers` 預設 3：實測 4 個以上容易把 Yahoo 打到 429，反而更容易掉檔。
-- 跨來源時最後交易日可能不同（例如 Nasdaq 的 SPY 停在 11-25、Yahoo 的 IBIT 到 11-27）：
-  較新的來源會被截到基準日；落後基準超過 `cross_source_max_date_gap_days` 的標的會被排除。
-
-`HDRO`（氫能）與 `FIVG`（5G通訊）已整個移除：Yahoo 404、Nasdaq rows=0、Stooq 無 CSV，
-三個來源都查無歷史資料，留著只會每天產生缺檔噪音。
-`sources.known_unavailable` 這個機制保留：之後再遇到這種標的，先列進去可省掉每天的重試，
-決定放棄時再從 `config/sectors.yaml` 與 `config/assets.yaml` 移除。
-
-## 資料品質看得見
-
-`live_input.json` 的 `data_quality` 區塊 + 簡報開頭的「🧾 本次資料狀況」+ 行動頁的
-「📦 資料品質」摘要，會列出：缺檔、日期對齊排除、相關性去重移除、大類群缺少、
-預算跳過、抓取耗時、各來源使用了幾檔。
-
-`report_date` 距今超過 `report.max_report_age_days`（預設 4 天）時，build 会以退出碼 3 中止，
-避免休市日照樣生一份「看起來像今天」的簡報。真的要在休市日出報就加 `--allow-stale`。
-
-## AI 第二意見（只要結論）
-
-`ai_analysis.py` 把純數據（不含規則引擎結論、不含 `_` 開頭內部欄位）送給 NVIDIA NIM
-（OpenAI 相容介面、streaming、thinking）。
-
-**輸出被硬性限制成四行結論**，因為數據表格就在下面，AI 不需要復述：
+## 計算方式
 
 ```
-🤖 AI 獨立分析（第二意見）：
-- 市場定性：…
-- 資金態度：…
-- 強弱結論：…
-- 風險與觀察：…
+flow_t   = (shares_t − shares_{t−1}) × NAV_t
+flow_pct = flow_t / AUM_{t−1}
+z20      = 近 20 日累計 flow_pct，在過去 252 個交易日所有同長窗口中的標準分
+ 
 ```
 
-| 參數 | 預設 | 說明 |
-|---|---|---|
-| `--max-lines` / `AI_MAX_LINES` | 4 | 最多幾行 |
-| `--max-line-chars` / `AI_MAX_LINE_CHARS` | 60 | 每行上限（含「- 標籤：」，兼顧手機寬度） |
-| `--max-total-chars` / `AI_MAX_TOTAL_CHARS` | 260 | 整段上限 |
-| `--max-tokens` | 4096 | 生成上限（舊版 16384 對四行結論是浪費） |
+`integrity_err` 是 `|shares×NAV − AUM| / AUM`，正常應為 0 或 1e-8；一旦變大代表解析錯位，該筆應剔除。
 
-四道後處理守門（模型不聽話時仍保證長度與內容合規）：丟掉自帶標題行 → 過濾引用了
-數據中沒有的指標（均線/大盤點位/殖利率/VIX 現值/新聞事件）→ 拿掉括號內列了兩個以上
-項目的「羅列」→ 合併被拆開的子條列、依句讀截斷並清除沒閉合的括號。
-實測：同一份 11-27 的 AI 輸出 **1086 字元 → 192 字元**，簡報總長 5523 → 3432。
+## 首次跑會看到什麼（2026-12-10 實測）
 
-未設 `NVIDIA_API_KEY` / 沒裝 openai / 連線失敗 / 401/402/403/404 / 限流 / 過濾後太短
-→ 一律降級（退出碼 0，工作流不紅燈），行動頁會標明「AI 第二意見本次未啟用」。
+| 板塊 | 20 日淨申贖 | 佔 AUM | z20 |
+|---|---:|---:|---:|
+| 科技 XLK | +3.10B | +2.93% | +1.54 |
+| 必需消費 XLP | +1.06B | +6.73% | +1.92 |
+| 醫療 XLV | −1.91B | −4.14% | −2.27 |
+| 能源 XLE | −1.15B | −2.92% | −0.91 |
 
-## Discord
-
-`post_to_discord.py`，預設 `--mode embed`：
-
-- 舊版 `MAX_EMBEDS=10` 會**靜默丟掉**排不進去的區塊（11-25 那份簡報切出 17 個 section，
-  太空/國防、元宇宙、水資源、連續性、交易解讀、風險提示全部不見）。
-  現在超過 10 個 embed 會自動分成多則訊息，永不靜默截斷。
-- 表格段落保留 ```text 圍欄，在 Discord 裡是等寬字體，才不會歪掉。
-- webhook 從環境變數 `DISCORD_WEBHOOK_URL` 讀取，不放在命令列（避免 secret 進程序參數）。
-- 另有 `--mode file`（上傳完整文字檔）與 `--fail-note`（失敗提醒）。
-
-## 排程（外部 cronjob）
-
-workflow 本身不加 `on.schedule`。外部排程呼叫的方式（用 GitHub App/ PAT 皆可）：
-
-```bash
-curl -X POST \
-  -H "Authorization: Bearer $GITHUB_TOKEN" \
-  -H "Accept: application/vnd.github+json" \
-  https://api.github.com/repos/<owner>/<repo>/actions/workflows/run-brief.yml/dispatches \
-  -d '{"ref":"main"}'
-```
-
-建議在美股收盘後、隔日亞洲盤前觸發（UTC 01:00–01:30，即台北 09:00–09:30 左右），
-避開來源當日資料尚未收盤的時段。GitHub 自己的 schedule 在高峰時段會延遲甚至跳過，
-用外部 cron 打 dispatch 反而比較可控 —— 這也正是現在的做法。
+XLP 一個月被灌進自身規模的 6.7%、XLV 流出 4.1%，這是價格面看不到的東西——這兩組數字和「防禦相對佔優」的判斷方向一致，但來源完全獨立。
 
 ## 已知限制
 
-- 漲幅類數字全部是「相對 SPY」，不是絕對報酬；大盤整體漲跌要看「絕對」欄與廣度。
-- `VIXY` 是期貨 ETN，有展期損耗，只用它的變動方向，別用它的水準。
-- 相關性去重會移除高度共線的主題（例如 SOXX/SMH 相關性 0.99，留 20 日動能較強的一檔）；
-  `sectors.yaml` 的 `dedup_group` 保證同一子題材不會被全部移除。
-- 簡報與所有解讀僅反映相對表現與量價跡象，不構成投資建議。
+- **只涵蓋 ETF 的錢**。指數共同基金（Vanguard、Fidelity 那些）的申贖不在裡面，所以這是「戰術資金」的口徑，不能當成全市場資金遷徙。
+- **會被對沖行為污染**。期權做市商、槓桿/反向產品的配對交易都會造成份額變動，與產業看法無關。所以要看的是**多週累計與 z 分數**，不是單日。
+- **RSP 系列（等權重）抓不到**。Invesco 的資料在 `dng-api.invesco.com`，部分網路環境無法解析（本機實測 DNS 失敗）。等權重只需要價格做價差，用 yfinance 即可，不需要流量。
+- **T+1 延遲**。要「當日」只能等隔天，這是發行商的節奏，不是程式問題。
+
+## 接進現有報告
+
+`out/etf_flow.json` 的結構是 `{as_of, rows:[{ticker, name, flow_1d, flow_5d, flow_20d, flow_20d_pct_aum, flow_20d_z, ...}], errors:[]}`。在 `build_report.py` 讀這個檔，就能在同一張板塊表上多一欄「20 日淨申贖 / z20」，把「誰在漲」和「誰在被買」並排。缺檔時該欄顯示 `n/a`，不要用 0 代替。

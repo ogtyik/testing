@@ -1,0 +1,96 @@
+name: Sector ETF Flow
+
+# 抓 11 個核心板塊 ETF 的每日份額（shares outstanding），算出淨申贖。
+# 資料源是 SSGA 的 navhist 檔，T+1，所以排在美股收盤後約 1 小時仍可能拿到前一日；
+# 隔日再跑一次就會補上。GitHub 的 cron 常延遲 5–20 分鐘，屬正常。
+
+on:
+  schedule:
+    # UTC 00:40 = 香港 08:40，週二至週六（涵蓋美股週一至週五收盤）
+    - cron: "40 0 * * 2-6"
+  workflow_dispatch:
+    inputs:
+      tickers:
+        description: "只跑指定標的（逗號分隔，例如 XLK,XLE；留空=全部 11 個）"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: etf-flow
+  cancel-in-progress: false
+
+jobs:
+  flow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # 這支腳本只用標準庫，沒有 pip install。若日後要加 pandas 之類，
+      # 在這裡補 - run: pip install -r requirements.txt
+      - name: Fetch shares outstanding and compute flows
+        env:
+          OUT_DIR: out
+          TICKERS: ${{ github.event.inputs.tickers }}
+        run: python scripts/etf_flow.py
+
+      - name: Freshness check
+        if: always()
+        run: |
+          python - <<'PY'
+          import json, sys
+          from datetime import date
+          try:
+              p = json.load(open("out/etf_flow.json", encoding="utf-8"))
+          except Exception:
+              print("::warning::out/etf_flow.json 不存在，前一步可能失敗")
+              sys.exit(0)
+          as_of = p.get("as_of")
+          if not as_of:
+              print("::warning::沒有任何 as_of，全部標的失敗")
+              sys.exit(0)
+          gap = (date.today() - date.fromisoformat(as_of)).days
+          print(f"as_of={as_of} gap={gap} days rows={len(p['rows'])} errors={len(p['errors'])}")
+          if gap > 4:
+              print(f"::warning::資料已落後 {gap} 天（假日或來源延遲），請人工確認")
+          if p.get("errors"):
+              for e in p["errors"]:
+                  print(f"::warning::{e['ticker']} 失敗：{e['error']}")
+          PY
+
+      - name: Upload artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: etf-flow-${{ github.run_number }}
+          path: out/
+          retention-days: 90
+
+      # 想累積每日快照就留著這步；不想要 repo 每天多一個 commit 就整段刪掉。
+      - name: Commit daily snapshot
+        if: success() && github.event_name != 'pull_request'
+        run: |
+          set -e
+          d="data/$(date -u +%Y-%m-%d)"
+          mkdir -p "$d"
+          cp out/etf_flow.json "$d/etf_flow.json"
+          cp out/etf_flow.csv  "$d/etf_flow.csv"
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then
+            echo "no change"
+          else
+            git commit -m "etf-flow: snapshot $(date -u +%F)"
+            git push
+          fi
