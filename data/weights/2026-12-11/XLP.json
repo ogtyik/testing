@@ -1,0 +1,204 @@
+{
+ "as_of": "2026-12-11",
+ "ticker": "XLP",
+ "holdings": [
+  {
+   "ticker": "WMT",
+   "name": "WALMART INC",
+   "weight": 11.240866,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "COST",
+   "name": "COSTCO WHOLESALE CORP",
+   "weight": 9.590427,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "PG",
+   "name": "PROCTER + GAMBLE CO/THE",
+   "weight": 8.189744,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "KO",
+   "name": "COCA COLA CO/THE",
+   "weight": 7.474683,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "PM",
+   "name": "PHILIP MORRIS INTERNATIONAL",
+   "weight": 5.750078,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "MO",
+   "name": "ALTRIA GROUP INC",
+   "weight": 4.662259,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "CL",
+   "name": "COLGATE PALMOLIVE CO",
+   "weight": 4.565311,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "TGT",
+   "name": "TARGET CORP",
+   "weight": 4.287785,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "MDLZ",
+   "name": "MONDELEZ INTERNATIONAL INC A",
+   "weight": 4.285162,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "PEP",
+   "name": "PEPSICO INC",
+   "weight": 4.018176,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "KMB",
+   "name": "KIMBERLY CLARK CORP",
+   "weight": 3.713441,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "MNST",
+   "name": "MONSTER BEVERAGE CORP",
+   "weight": 3.571995,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "KDP",
+   "name": "KEURIG DR PEPPER INC",
+   "weight": 2.738731,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "KR",
+   "name": "KROGER CO",
+   "weight": 2.247648,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "SYY",
+   "name": "SYSCO CORP",
+   "weight": 2.20937,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "ADM",
+   "name": "ARCHER DANIELS MIDLAND CO",
+   "weight": 1.772804,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "DG",
+   "name": "DOLLAR GENERAL CORP",
+   "weight": 1.734857,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "DLTR",
+   "name": "DOLLAR TREE INC",
+   "weight": 1.620798,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "CASY",
+   "name": "CASEY S GENERAL STORES INC",
+   "weight": 1.600188,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "EL",
+   "name": "ESTEE LAUDER COMPANIES CL A",
+   "weight": 1.546871,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "CHD",
+   "name": "CHURCH + DWIGHT CO INC",
+   "weight": 1.544954,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "HSY",
+   "name": "HERSHEY CO/THE",
+   "weight": 1.52502,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "VYLR",
+   "name": "VYLOR INC",
+   "weight": 1.430536,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "KHC",
+   "name": "KRAFT HEINZ CO/THE",
+   "weight": 1.262345,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "STZ",
+   "name": "CONSTELLATION BRANDS INC A",
+   "weight": 1.250319,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "TSN",
+   "name": "TYSON FOODS INC CL A",
+   "weight": 1.040322,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "GIS",
+   "name": "GENERAL MILLS INC",
+   "weight": 0.995117,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "BG",
+   "name": "BUNGE GLOBAL SA",
+   "weight": 0.828955,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "SJM",
+   "name": "JM SMUCKER CO/THE",
+   "weight": 0.823882,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "CLX",
+   "name": "CLOROX COMPANY",
+   "weight": 0.792656,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "MKC",
+   "name": "MCCORMICK + CO NON VTG SHRS",
+   "weight": 0.713098,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "HRL",
+   "name": "HORMEL FOODS CORP",
+   "weight": 0.32427,
+   "_sector_name": "必需消費"
+  },
+  {
+   "ticker": "BF.B",
+   "name": "BROWN FORMAN CORP CLASS B",
+   "weight": 0.299327,
+   "_sector_name": "必需消費"
+  }
+ ]
+}

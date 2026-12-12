@@ -1,0 +1,150 @@
+{
+ "as_of": "2026-12-11",
+ "ticker": "XLB",
+ "holdings": [
+  {
+   "ticker": "LIN",
+   "name": "LINDE PLC",
+   "weight": 13.54127,
+   "_sector_name": "原材料"
+  },
+  {
+   "ticker": "NEM",
+   "name": "NEWMONT CORP",
+   "weight": 6.55203,
+   "_sector_name": "原材料"
+  },
+  {
+   "ticker": "VMC",
+   "name": "VULCAN MATERIALS CO",
+   "weight": 5.477636,
+   "_sector_name": "原材料"
+  },
+  {
+   "ticker": "ECL",
+   "name": "ECOLAB INC",
+   "weight": 5.368038,
+   "_sector_name": "原材料"
+  },
+  {
+   "ticker": "SHW",
+   "name": "SHERWIN WILLIAMS CO/THE",
+   "weight": 5.236243,
+   "_sector_name": "原材料"
+  },
+  {
+   "ticker": "MLM",
+   "name": "MARTIN MARIETTA MATERIALS",
+   "weight": 5.211873,
+   "_sector_name": "原材料"
+  },
+  {
+   "ticker": "APD",
+   "name": "AIR PRODUCTS + CHEMICALS INC",
+   "weight": 4.913489,
+   "_sector_name": "原材料"
+  },
+  {
+   "ticker": "CRH",
+   "name": "CRH PLC",
+   "weight": 4.880045,
+   "_sector_name": "原材料"
+  },
+  {
+   "ticker": "NUE",
+   "name": "NUCOR CORP",
+   "weight": 4.776648,
+   "_sector_name": "原材料"
+  },
+  {
+   "ticker": "STLD",
+   "name": "STEEL DYNAMICS INC",
+   "weight": 4.309285,
+   "_sector_name": "原材料"
+  },
+  {
+   "ticker": "FCX",
+   "name": "FREEPORT MCMORAN INC",
+   "weight": 4.264988,
+   "_sector_name": "原材料"
+  },
+  {
+   "ticker": "PPG",
+   "name": "PPG INDUSTRIES INC",
+   "weight": 4.197369,
+   "_sector_name": "原材料"
+  },
+  {
+   "ticker": "PKG",
+   "name": "PACKAGING CORP OF AMERICA",
+   "weight": 3.377978,
+   "_sector_name": "原材料"
+  },
+  {
+   "ticker": "IFF",
+   "name": "INTL FLAVORS + FRAGRANCES",
+   "weight": 3.308471,
+   "_sector_name": "原材料"
+  },
+  {
+   "ticker": "SW",
+   "name": "SMURFIT WESTROCK PLC",
+   "weight": 3.188994,
+   "_sector_name": "原材料"
+  },
+  {
+   "ticker": "AMCR",
+   "name": "AMCOR PLC",
+   "weight": 3.147177,
+   "_sector_name": "原材料"
+  },
+  {
+   "ticker": "DOW",
+   "name": "DOW INC",
+   "weight": 3.118275,
+   "_sector_name": "原材料"
+  },
+  {
+   "ticker": "CF",
+   "name": "CF INDUSTRIES HOLDINGS INC",
+   "weight": 2.795357,
+   "_sector_name": "原材料"
+  },
+  {
+   "ticker": "BALL",
+   "name": "BALL CORP",
+   "weight": 2.70636,
+   "_sector_name": "原材料"
+  },
+  {
+   "ticker": "IP",
+   "name": "INTERNATIONAL PAPER CO",
+   "weight": 2.498527,
+   "_sector_name": "原材料"
+  },
+  {
+   "ticker": "AVY",
+   "name": "AVERY DENNISON CORP",
+   "weight": 2.176452,
+   "_sector_name": "原材料"
+  },
+  {
+   "ticker": "LYB",
+   "name": "LYONDELLBASELL INDU CL A",
+   "weight": 2.081684,
+   "_sector_name": "原材料"
+  },
+  {
+   "ticker": "ALB",
+   "name": "ALBEMARLE CORP",
+   "weight": 1.474166,
+   "_sector_name": "原材料"
+  },
+  {
+   "ticker": "MOS",
+   "name": "MOSAIC CO/THE",
+   "weight": 1.051221,
+   "_sector_name": "原材料"
+  }
+ ]
+}
