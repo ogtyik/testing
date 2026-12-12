@@ -1,844 +1,177 @@
 {
-  "southbound_history": [
-    {
-      "date": "2026-10-30",
-      "total": -35.6,
-      "sh2hk": -22.61,
-      "sz2hk": -12.98
+  "cbbc_last": {
+    "status": "ok",
+    "bull": [
+      [
+        21800,
+        956.7
+      ],
+      [
+        21700,
+        499.5
+      ],
+      [
+        21600,
+        626.4
+      ],
+      [
+        21500,
+        648.2
+      ],
+      [
+        21400,
+        344.9
+      ],
+      [
+        21300,
+        236.4
+      ],
+      [
+        21200,
+        123.3
+      ],
+      [
+        21100,
+        113.8
+      ],
+      [
+        21000,
+        157.8
+      ],
+      [
+        20900,
+        15.8
+      ]
+    ],
+    "bear": [
+      [
+        23200,
+        211.2
+      ],
+      [
+        23100,
+        95.7
+      ],
+      [
+        23000,
+        228.6
+      ],
+      [
+        22900,
+        281.8
+      ],
+      [
+        22800,
+        346.0
+      ],
+      [
+        22700,
+        608.6
+      ],
+      [
+        22600,
+        430.6
+      ],
+      [
+        22500,
+        174.3
+      ],
+      [
+        22400,
+        4.1
+      ],
+      [
+        22300,
+        231.8
+      ]
+    ],
+    "date": "2026-12-11",
+    "history_asc": [
+      {
+        "date": "2026-12-04",
+        "bull": 6593.967199060717,
+        "bear": 8600.369141918054
+      },
+      {
+        "date": "2026-12-07",
+        "bull": 7077.084508735425,
+        "bear": 9204.506447623135
+      },
+      {
+        "date": "2026-12-08",
+        "bull": 7390.207834965986,
+        "bear": 8223.817145523935
+      },
+      {
+        "date": "2026-12-09",
+        "bull": 7053.66783973659,
+        "bear": 8661.349131167663
+      },
+      {
+        "date": "2026-12-10",
+        "bull": 7274.799833486759,
+        "bear": 8803.979132526729
+      },
+      {
+        "date": "2026-12-11",
+        "bull": 4658.941889739799,
+        "bear": 7827.575817673642
+      }
+    ],
+    "history_raw_order": "接口 sumBull/udates 的第 0 项＝最新一天",
+    "udates": [
+      "2026-12-11",
+      "2026-12-10",
+      "2026-12-09",
+      "2026-12-08",
+      "2026-12-07",
+      "2026-12-04"
+    ],
+    "ratio": "牛證 37.3% : 熊證 62.7%（數據日期 2026-12-11 收市後）",
+    "history": {
+      "order": "舊→新（最後一項＝最新交易日）",
+      "dates": [
+        "2026-12-04",
+        "2026-12-07",
+        "2026-12-08",
+        "2026-12-09",
+        "2026-12-10",
+        "2026-12-11"
+      ],
+      "bull": [
+        6593.967199060717,
+        7077.084508735425,
+        7390.207834965986,
+        7053.66783973659,
+        7274.799833486759,
+        4658.941889739799
+      ],
+      "bear": [
+        8600.369141918054,
+        9204.506447623135,
+        8223.817145523935,
+        8661.349131167663,
+        8803.979132526729,
+        7827.575817673642
+      ]
     },
-    {
-      "date": "2026-11-02",
-      "total": -44.69,
-      "sh2hk": -28.37,
-      "sz2hk": -16.32
+    "bull_heavy": {
+      "band": "21800-21899",
+      "count": 956.7
     },
-    {
-      "date": "2026-11-03",
-      "total": 234.2,
-      "sh2hk": 149.14,
-      "sz2hk": 85.06
+    "bear_heavy": {
+      "band": "22700-22799",
+      "count": 608.6
     },
-    {
-      "date": "2026-11-04",
-      "total": -32.77,
-      "sh2hk": -31.63,
-      "sz2hk": -1.15
-    },
-    {
-      "date": "2026-11-05",
-      "total": -213.26,
-      "sh2hk": -133.39,
-      "sz2hk": -79.87
-    },
-    {
-      "date": "2026-11-06",
-      "total": 24.15,
-      "sh2hk": 39.08,
-      "sz2hk": -14.93
-    },
-    {
-      "date": "2026-11-09",
-      "total": 18.56,
-      "sh2hk": 10.49,
-      "sz2hk": 8.07
-    },
-    {
-      "date": "2026-11-10",
-      "total": -27.39,
-      "sh2hk": -11.44,
-      "sz2hk": -15.96
-    },
-    {
-      "date": "2026-11-11",
-      "total": 45.72,
-      "sh2hk": 23.78,
-      "sz2hk": 21.95
-    },
-    {
-      "date": "2026-11-12",
-      "total": 58.46,
-      "sh2hk": 57.8,
-      "sz2hk": 0.67
-    },
-    {
-      "date": "2026-11-13",
-      "total": 23.33,
-      "sh2hk": 36.63,
-      "sz2hk": -13.3
-    },
-    {
-      "date": "2026-11-16",
-      "total": -42.27,
-      "sh2hk": -13.34,
-      "sz2hk": -28.93
-    },
-    {
-      "date": "2026-11-17",
-      "total": 22.04,
-      "sh2hk": 26.86,
-      "sz2hk": -4.83
-    },
-    {
-      "date": "2026-11-18",
-      "total": 27.51,
-      "sh2hk": 22.99,
-      "sz2hk": 4.51
-    },
-    {
-      "date": "2026-11-19",
-      "total": 39.59,
-      "sh2hk": 19.73,
-      "sz2hk": 19.86
-    },
-    {
-      "date": "2026-11-20",
-      "total": 118.11,
-      "sh2hk": 65.62,
-      "sz2hk": 52.49
-    },
-    {
-      "date": "2026-11-23",
-      "total": -96.27,
-      "sh2hk": -24.47,
-      "sz2hk": -71.8
-    },
-    {
-      "date": "2026-11-24",
-      "total": 62.03,
-      "sh2hk": 35.05,
-      "sz2hk": 26.99
-    },
-    {
-      "date": "2026-11-25",
-      "total": 64.34,
-      "sh2hk": 40.1,
-      "sz2hk": 24.24
-    },
-    {
-      "date": "2026-11-26",
-      "total": -213.51,
-      "sh2hk": -105.98,
-      "sz2hk": -107.53
-    },
-    {
-      "date": "2026-11-27",
-      "total": 45.87,
-      "sh2hk": 11.93,
-      "sz2hk": 33.94
-    },
-    {
-      "date": "2026-11-30",
-      "total": 52.96,
-      "sh2hk": 18.28,
-      "sz2hk": 34.69
-    },
-    {
-      "date": "2026-12-01",
-      "total": 13.0,
-      "sh2hk": 10.15,
-      "sz2hk": 2.85
-    },
-    {
-      "date": "2026-12-02",
-      "total": 75.02,
-      "sh2hk": 52.38,
-      "sz2hk": 22.64
-    },
-    {
-      "date": "2026-12-03",
-      "total": 12.12,
-      "sh2hk": 9.4,
-      "sz2hk": 2.72
-    },
-    {
-      "date": "2026-12-04",
-      "total": 37.81,
-      "sh2hk": 37.11,
-      "sz2hk": 0.7
-    },
-    {
-      "date": "2026-12-07",
-      "total": -96.34,
-      "sh2hk": -47.55,
-      "sz2hk": -48.79
-<<<<<<< HEAD
-=======
-    },
-    {
-      "date": "2026-12-10",
-      "total": -76.36,
-      "sh2hk": -23.31,
-      "sz2hk": -53.05
-    },
-    {
-      "date": "2026-12-11",
-      "total": 88.19,
-      "sh2hk": 64.98,
-      "sz2hk": 23.2
->>>>>>> e17c098ce574805f0ca428f5b3fdb485a6cb0c2e
-    }
-  ],
-  "last_run": "2026-12-08",
+    "unit": "相對期指張數（恒生銀行官網口徑；按恒指期貨合約歸一，唔係牛熊證實際張數）",
+    "cadence": "收市後更新嘅 T-1 結算值（唔係即時）：盤前 08:30 觸發時能拿到嘅最新值就係「對上一交易日收市後」。實測 2026-11-20 03:00 要求 sdate=2026-11-20 → 返回 sdate=2026-11-19。",
+    "coverage": "全市場口徑（所有發行商合併），由恒生銀行「認股證及牛熊證超級市場」發布，資訊由財經智珠網／港交所資訊服務提供。",
+    "note": "牛證 37.3% : 熊證 62.7%（數據日期 2026-12-11 收市後）",
+    "source_url": "https://www.hangseng.com/warrants/zh-hk/data/cbbcBandChart",
+    "attempts": [],
+    "saved_on": "2026-12-11"
+  },
   "retail_signals": [
-    {
-      "date": "2026-11-02",
-      "target_date": "2026-11-02",
-      "crowd": "偏空",
-      "votes": {
-        "cbbc": "偏空",
-        "south": "偏空"
-      },
-      "watch": {
-        "li_etf": "偏多"
-      },
-      "n_votes": 2,
-      "agree": 2,
-      "contrarian_side": "偏多（反指：做多/避低开）",
-      "bull_oi": 6290.7,
-      "bear_oi": 5069.2,
-      "oi_ratio": 1.241,
-      "south_latest": -35.6,
-      "li": "turnover_ratio_vs_5d",
-      "li_formal": false,
-      "evaluated": true,
-      "actual_change_pct": 0.42,
-      "contrarian_hit": true
-    },
-    {
-      "date": "2026-11-03",
-      "target_date": "2026-11-03",
-      "crowd": "偏空",
-      "votes": {
-        "cbbc": "偏空",
-        "south": "偏空",
-        "li_etf": "中性"
-      },
-      "watch": {},
-      "n_votes": 3,
-      "agree": 2,
-      "contrarian_side": "偏多（反指：做多/避低开）",
-      "bull_oi": 5973.0,
-      "bear_oi": 4699.9,
-      "oi_ratio": 1.271,
-      "south_latest": -44.69,
-      "li": "units_chg_pct",
-      "li_formal": true,
-      "evaluated": true,
-      "actual_change_pct": 0.57,
-      "contrarian_hit": true
-    },
-    {
-      "date": "2026-11-04",
-      "target_date": "2026-11-04",
-      "crowd": "偏空",
-      "votes": {
-        "cbbc": "偏空",
-        "south": "偏多",
-        "li_etf": "偏空"
-      },
-      "watch": {},
-      "n_votes": 3,
-      "agree": 2,
-      "contrarian_side": "偏多（反指：做多/避低开）",
-      "bull_oi": 5973.0,
-      "bear_oi": 4699.9,
-      "oi_ratio": 1.271,
-      "south_latest": 234.2,
-      "li": "units_chg_pct",
-      "li_formal": true,
-      "evaluated": true,
-      "actual_change_pct": 1.67,
-      "contrarian_hit": true
-    },
-    {
-      "date": "2026-11-05",
-      "target_date": "2026-11-05",
-      "crowd": "偏空",
-      "votes": {
-        "cbbc": "偏空",
-        "south": "偏空",
-        "li_etf": "中性"
-      },
-      "watch": {},
-      "n_votes": 3,
-      "agree": 2,
-      "contrarian_side": "偏多（反指：做多/避低开）",
-      "bull_oi": 5879.6,
-      "bear_oi": 4245.8,
-      "oi_ratio": 1.385,
-      "south_latest": -32.77,
-      "li": "units_chg_pct",
-      "li_formal": true,
-      "evaluated": true,
-      "actual_change_pct": 3.67,
-      "contrarian_hit": true
-    },
-    {
-      "date": "2026-11-06",
-      "target_date": "2026-11-06",
-      "crowd": "偏空",
-      "votes": {
-        "cbbc": "偏空",
-        "south": "偏空",
-        "li_etf": "偏空"
-      },
-      "watch": {},
-      "n_votes": 3,
-      "agree": 3,
-      "contrarian_side": "偏多（反指：做多/避低开）",
-      "street_as_of": "2026-11-05",
-      "street_stale": false,
-      "bull_oi": 4199.5,
-      "bear_oi": 4881.2,
-      "oi_ratio": 0.86,
-      "south_latest": -213.26,
-      "li": "units_chg_pct",
-      "li_formal": true,
-      "evaluated": true,
-      "actual_change_pct": -1.27,
-      "contrarian_hit": false
-    },
-    {
-      "date": "2026-11-09",
-      "target_date": "2026-11-09",
-      "crowd": "偏空",
-      "votes": {
-        "cbbc": "偏空",
-        "south": "偏多",
-        "li_etf": "偏空"
-      },
-      "watch": {},
-      "n_votes": 3,
-      "agree": 2,
-      "contrarian_side": "偏多（反指：做多/避低开）",
-      "street_as_of": "2026-11-06",
-      "street_stale": false,
-      "bull_oi": 4087.7,
-      "bear_oi": 4703.8,
-      "oi_ratio": 0.869,
-      "south_latest": 24.15,
-      "li": "units_chg_pct",
-      "li_formal": true,
-      "evaluated": true,
-      "actual_change_pct": -0.13,
-      "contrarian_hit": false
-    },
-    {
-      "date": "2026-11-10",
-      "target_date": "2026-11-10",
-      "crowd": "偏多",
-      "votes": {
-        "cbbc": "偏多",
-        "south": "偏多",
-        "li_etf": "中性"
-      },
-      "watch": {},
-      "n_votes": 3,
-      "agree": 2,
-      "contrarian_side": "偏空（反指：做空/避高开）",
-      "street_as_of": "2026-11-09",
-      "street_stale": false,
-      "bull_oi": 2610.6,
-      "bear_oi": 3691.7,
-      "oi_ratio": 0.707,
-      "south_latest": 18.56,
-      "li": "units_chg_pct",
-      "li_formal": true,
-      "evaluated": true,
-      "actual_change_pct": 0.44,
-      "contrarian_hit": false
-    },
-    {
-      "date": "2026-11-11",
-      "target_date": "2026-11-11",
-      "crowd": "偏空",
-      "votes": {
-        "cbbc": "偏多",
-        "south": "偏空",
-        "li_etf": "偏空"
-      },
-      "watch": {},
-      "n_votes": 3,
-      "agree": 2,
-      "contrarian_side": "偏多（反指：做多/避低开）",
-      "street_as_of": "2026-11-10",
-      "street_stale": false,
-      "bull_oi": 2034.1,
-      "bear_oi": 4200.2,
-      "oi_ratio": 0.484,
-      "south_latest": -27.39,
-      "li": "units_chg_pct",
-      "li_formal": true,
-      "evaluated": true,
-      "actual_change_pct": -0.98,
-      "contrarian_hit": false
-    },
-    {
-      "date": "2026-11-12",
-      "target_date": "2026-11-12",
-      "crowd": "偏多",
-      "votes": {
-        "cbbc": "偏多",
-        "south": "偏多",
-        "li_etf": "中性"
-      },
-      "watch": {},
-      "n_votes": 3,
-      "agree": 2,
-      "contrarian_side": "偏空（反指：做空/避高开）",
-      "street_as_of": "2026-11-11",
-      "street_stale": false,
-      "bull_oi": 2503.3,
-      "bear_oi": 3606.7,
-      "oi_ratio": 0.694,
-      "south_latest": 45.72,
-      "li": "units_chg_pct",
-      "li_formal": true,
-      "evaluated": true,
-      "actual_change_pct": -1.26,
-      "contrarian_hit": true
-    },
-    {
-      "date": "2026-11-13",
-      "target_date": "2026-11-13",
-      "crowd": "偏多",
-      "votes": {
-        "cbbc": "偏多",
-        "south": "偏多",
-        "li_etf": "偏多"
-      },
-      "watch": {},
-      "n_votes": 3,
-      "agree": 3,
-      "contrarian_side": "偏空（反指：做空/避高开）",
-      "street_as_of": "2026-11-12",
-      "street_stale": false,
-      "bull_oi": 3184.3,
-      "bear_oi": 3302.4,
-      "oi_ratio": 0.964,
-      "south_latest": 58.46,
-      "li": "units_chg_pct",
-      "li_formal": true,
-      "evaluated": true,
-      "actual_change_pct": -1.55,
-      "contrarian_hit": true
-    },
-    {
-      "date": "2026-11-16",
-      "target_date": "2026-11-16",
-      "crowd": "偏多",
-      "votes": {
-        "cbbc": "偏多",
-        "south": "偏多",
-        "li_etf": "偏多"
-      },
-      "watch": {},
-      "n_votes": 3,
-      "agree": 3,
-      "contrarian_side": "偏空（反指：做空/避高开）",
-      "street_as_of": "2026-11-13",
-      "street_stale": false,
-      "bull_oi": 5626.6,
-      "bear_oi": 2311.9,
-      "oi_ratio": 2.434,
-      "south_latest": 23.33,
-      "li": "units_chg_pct",
-      "li_formal": true,
-      "evaluated": true,
-      "actual_change_pct": 0.49,
-      "contrarian_hit": false
-    },
-    {
-      "date": "2026-11-17",
-      "target_date": "2026-11-17",
-      "crowd": "偏多",
-      "votes": {
-        "cbbc": "偏多",
-        "south": "偏空",
-        "li_etf": "偏多"
-      },
-      "watch": {},
-      "n_votes": 3,
-      "agree": 2,
-      "contrarian_side": "偏空（反指：做空/避高开）",
-      "street_as_of": "2026-11-16",
-      "street_stale": false,
-      "bull_oi": 5192.3,
-      "bear_oi": 3518.7,
-      "oi_ratio": 1.476,
-      "south_latest": -42.27,
-      "li": "units_chg_pct",
-      "li_formal": true,
-      "evaluated": true,
-      "actual_change_pct": -1.03,
-      "contrarian_hit": true
-    },
-    {
-      "date": "2026-11-18",
-      "target_date": "2026-11-18",
-      "crowd": "偏多",
-      "votes": {
-        "cbbc": "偏多",
-        "south": "偏多",
-        "li_etf": "偏多"
-      },
-      "watch": {},
-      "n_votes": 3,
-      "agree": 3,
-      "contrarian_side": "偏空（反指：做空/避高开）",
-      "street_as_of": "2026-11-17",
-      "street_stale": false,
-      "bull_oi": 6004.5,
-      "bear_oi": 3020.9,
-      "oi_ratio": 1.988,
-      "south_latest": 22.04,
-      "li": "units_chg_pct",
-      "li_formal": true,
-      "evaluated": true,
-      "actual_change_pct": -0.91,
-      "contrarian_hit": true
-    },
-    {
-      "date": "2026-11-19",
-      "target_date": "2026-11-19",
-      "crowd": "偏多",
-      "votes": {
-        "cbbc": "偏多",
-        "south": "偏多",
-        "li_etf": "偏多"
-      },
-      "watch": {},
-      "n_votes": 3,
-      "agree": 3,
-      "contrarian_side": "偏空（反指：做空/避高开）",
-      "street_as_of": "2026-11-18",
-      "street_stale": false,
-      "bull_oi": 6785.0,
-      "bear_oi": 2364.4,
-      "oi_ratio": 2.87,
-      "south_latest": 27.51,
-      "li": "units_chg_pct",
-      "li_formal": true,
-      "evaluated": true,
-      "actual_change_pct": -1.95,
-      "contrarian_hit": true
-    },
-    {
-      "date": "2026-11-20",
-      "target_date": "2026-11-20",
-      "crowd": "偏多",
-      "votes": {
-        "cbbc": "偏多",
-        "south": "偏多",
-        "li_etf": "中性"
-      },
-      "watch": {},
-      "n_votes": 3,
-      "agree": 2,
-      "contrarian_side": "偏空（反指：做空/避高开）",
-      "street_as_of": "2026-11-19",
-      "street_stale": false,
-      "bull_oi": 6069.1,
-      "bear_oi": 1786.0,
-      "oi_ratio": 3.398,
-      "south_latest": 39.59,
-      "li": "units_chg_pct",
-      "li_formal": true,
-      "evaluated": true,
-      "actual_change_pct": -1.89,
-      "contrarian_hit": true
-    },
-    {
-      "date": "2026-11-23",
-      "target_date": "2026-11-23",
-      "crowd": "偏多",
-      "votes": {
-        "cbbc": "偏空",
-        "south": "偏多",
-        "li_etf": "偏多"
-      },
-      "watch": {},
-      "n_votes": 3,
-      "agree": 2,
-      "contrarian_side": "偏空（反指：做空/避高开）",
-      "street_as_of": "2026-11-20",
-      "street_stale": false,
-      "bull_oi": 4558.2,
-      "bear_oi": 1572.0,
-      "oi_ratio": 2.9,
-      "south_latest": 118.11,
-      "li": "units_chg_pct",
-      "li_formal": true,
-      "evaluated": true,
-      "actual_change_pct": -0.12,
-      "contrarian_hit": true
-    },
-    {
-      "date": "2026-11-24",
-      "target_date": "2026-11-24",
-      "crowd": "中性",
-      "votes": {
-        "cbbc": "偏多",
-        "south": "偏空",
-        "li_etf": "中性"
-      },
-      "watch": {},
-      "n_votes": 3,
-      "agree": 1,
-      "contrarian_side": null,
-      "street_as_of": "2026-11-23",
-      "street_stale": false,
-      "bull_oi": 5024.0,
-      "bear_oi": 1275.8,
-      "oi_ratio": 3.938,
-      "south_latest": -96.27,
-      "li": "units_chg_pct",
-      "li_formal": true,
-      "evaluated": false
-    },
-    {
-      "date": "2026-11-25",
-      "target_date": "2026-11-25",
-      "crowd": "偏多",
-      "votes": {
-        "cbbc": "偏空",
-        "south": "偏多",
-        "li_etf": "偏多"
-      },
-      "watch": {},
-      "n_votes": 3,
-      "agree": 2,
-      "contrarian_side": "偏空（反指：做空/避高开）",
-      "street_as_of": "2026-11-24",
-      "street_stale": false,
-      "bull_oi": 4865.9,
-      "bear_oi": 2193.2,
-      "oi_ratio": 2.219,
-      "south_latest": 62.03,
-      "li": "units_chg_pct",
-      "li_formal": true,
-      "evaluated": true,
-      "actual_change_pct": -1.14,
-      "contrarian_hit": true
-    },
-    {
-      "date": "2026-11-26",
-      "target_date": "2026-11-26",
-      "crowd": "偏空",
-      "votes": {
-        "cbbc": "偏空",
-        "south": "偏多",
-        "li_etf": "偏空"
-      },
-      "watch": {},
-      "n_votes": 3,
-      "agree": 2,
-      "contrarian_side": "偏多（反指：做多/避低开）",
-      "street_as_of": "2026-11-25",
-      "street_stale": false,
-      "bull_oi": 3298.5,
-      "bear_oi": 2743.9,
-      "oi_ratio": 1.202,
-      "south_latest": 64.34,
-      "li": "units_chg_pct",
-      "li_formal": true,
-      "evaluated": true,
-      "actual_change_pct": 1.19,
-      "contrarian_hit": true
-    },
-    {
-      "date": "2026-11-27",
-      "target_date": "2026-11-27",
-      "crowd": "偏空",
-      "votes": {
-        "cbbc": "偏空",
-        "south": "偏空",
-        "li_etf": "偏多"
-      },
-      "watch": {},
-      "n_votes": 3,
-      "agree": 2,
-      "contrarian_side": "偏多（反指：做多/避低开）",
-      "street_as_of": "2026-11-26",
-      "street_stale": false,
-      "bull_oi": 3918.6,
-      "bear_oi": 3312.4,
-      "oi_ratio": 1.183,
-      "south_latest": -213.51,
-      "li": "units_chg_pct",
-      "li_formal": true,
-      "evaluated": true,
-      "actual_change_pct": 2.11,
-      "contrarian_hit": true
-    },
-    {
-      "date": "2026-11-30",
-      "target_date": "2026-11-30",
-      "crowd": "偏多",
-      "votes": {
-        "south": "偏多",
-        "li_etf": "偏多"
-      },
-      "watch": {},
-      "n_votes": 2,
-      "agree": 2,
-      "contrarian_side": "偏空（反指：做空/避高开）",
-      "street_as_of": null,
-      "street_stale": false,
-      "bull_oi": 0,
-      "bear_oi": 0,
-      "oi_ratio": null,
-      "south_latest": 45.87,
-      "li": "units_chg_pct",
-      "li_formal": true,
-      "evaluated": true,
-      "actual_change_pct": 0.92,
-      "contrarian_hit": false
-    },
-    {
-      "date": "2026-12-01",
-      "target_date": "2026-12-01",
-      "crowd": "偏多",
-      "votes": {
-        "cbbc": "偏空",
-        "south": "偏多",
-        "li_etf": "偏多"
-      },
-      "watch": {},
-      "n_votes": 3,
-      "agree": 2,
-      "contrarian_side": "偏空（反指：做空/避高开）",
-      "street_as_of": "2026-11-30",
-      "street_stale": false,
-      "bull_oi": 5635.0,
-      "bear_oi": 2100.2,
-      "oi_ratio": 2.683,
-      "south_latest": 52.96,
-      "li": "units_chg_pct",
-      "li_formal": true,
-      "evaluated": true,
-      "actual_change_pct": -0.44,
-      "contrarian_hit": true
-    },
-    {
-      "date": "2026-12-02",
-      "target_date": "2026-12-02",
-      "crowd": "中性",
-      "votes": {
-        "cbbc": "偏空",
-        "south": "偏多",
-        "li_etf": "中性"
-      },
-      "watch": {},
-      "n_votes": 3,
-      "agree": 1,
-      "contrarian_side": null,
-      "street_as_of": "2026-12-01",
-      "street_stale": false,
-      "bull_oi": 5537.0,
-      "bear_oi": 2843.4,
-      "oi_ratio": 1.947,
-      "south_latest": 13.0,
-      "li": "units_chg_pct",
-      "li_formal": true,
-      "evaluated": false
-    },
-    {
-      "date": "2026-12-03",
-      "target_date": "2026-12-03",
-      "crowd": "中性",
-      "votes": {
-        "cbbc": "偏空",
-        "south": "偏多",
-        "li_etf": "中性"
-      },
-      "watch": {},
-      "n_votes": 3,
-      "agree": 1,
-      "contrarian_side": null,
-      "street_as_of": "2026-12-02",
-      "street_stale": false,
-      "bull_oi": 5894.1,
-      "bear_oi": 3175.4,
-      "oi_ratio": 1.856,
-      "south_latest": 75.02,
-      "li": "units_chg_pct",
-      "li_formal": true,
-      "evaluated": false
-    },
-    {
-      "date": "2026-12-04",
-      "target_date": "2026-12-04",
-      "crowd": "中性",
-      "votes": {
-        "cbbc": "偏空",
-        "south": "偏多",
-        "li_etf": "中性"
-      },
-      "watch": {},
-      "n_votes": 3,
-      "agree": 1,
-      "contrarian_side": null,
-      "street_as_of": "2026-12-03",
-      "street_stale": false,
-      "bull_oi": 5901.2,
-      "bear_oi": 3304.5,
-      "oi_ratio": 1.786,
-      "south_latest": 12.12,
-      "li": "units_chg_pct",
-      "li_formal": true,
-      "evaluated": false
-    },
-    {
-      "date": "2026-12-07",
-      "target_date": "2026-12-07",
-      "crowd": "中性",
-      "votes": {
-        "cbbc": "偏空",
-        "south": "偏多",
-        "li_etf": "中性"
-      },
-      "watch": {},
-      "n_votes": 3,
-      "agree": 1,
-      "contrarian_side": null,
-      "street_as_of": "2026-12-04",
-      "street_stale": false,
-      "bull_oi": 5146.5,
-      "bear_oi": 3651.9,
-      "oi_ratio": 1.409,
-      "south_latest": 37.81,
-      "li": "units_chg_pct",
-      "li_formal": true,
-      "evaluated": false
-    },
-    {
-      "date": "2026-12-08",
-      "target_date": "2026-12-08",
-      "crowd": "偏空",
-      "votes": {
-        "cbbc": "偏空",
-        "south": "偏空",
-        "li_etf": "中性"
-      },
-      "watch": {},
-      "n_votes": 3,
-      "agree": 2,
-      "contrarian_side": "偏多（反指：做多/避低开）",
-      "street_as_of": "2026-12-07",
-      "street_stale": false,
-      "bull_oi": 5669.1,
-      "bear_oi": 3729.4,
-      "oi_ratio": 1.52,
-      "south_latest": -96.34,
-      "li": "units_chg_pct",
-      "li_formal": true,
-<<<<<<< HEAD
-=======
-      "evaluated": true,
-      "actual_change_pct": 0.9,
-      "contrarian_hit": true
-    },
     {
       "date": "2026-12-11",
       "target_date": "2026-12-14",
@@ -853,1557 +186,1358 @@
       "n_votes": 2,
       "agree": 1,
       "contrarian_side": null,
-      "street_as_of": "2026-12-10",
-      "street_stale": true,
-      "bull_oi": 5625.0,
-      "bear_oi": 3354.6,
-      "oi_ratio": 1.677,
+      "street_as_of": "2026-12-11",
+      "street_stale": false,
+      "bull_oi": 3722.8,
+      "bear_oi": 2612.7,
+      "oi_ratio": 1.425,
       "south_latest": 88.19,
       "li": "turnover_ratio_vs_5d",
       "li_formal": false,
->>>>>>> e17c098ce574805f0ca428f5b3fdb485a6cb0c2e
       "evaluated": false
     }
   ],
-  "predictions": [
+  "basis_hist": [
     {
-      "date": "2026-11-02",
-      "direction": "高開",
-      "intraday_path": "區間震盪",
-      "reversal_prob": 0.35,
-      "osc_prob": 0.3,
-      "gap_low": -20.0,
-      "gap_high": 80.0,
-      "base_low": 23050.0,
-      "base_high": 23550.0,
-      "path_probs": {
-        "高開高走": 0.15,
-        "高開低走": 0.25,
-        "低開高走": 0.1,
-        "低開低走": 0.2,
-        "區間震盪": 0.3
-      },
-      "prob": 0.3,
-      "key_signal": "night_futures",
-      "ref_close": 23294.42,
-      "evaluated": true,
-      "run_phase": "pre_open",
-      "run_target_date": "2026-11-02",
-      "actual_open": 23301.74,
-      "actual_close": 23393.32,
-      "actual_high": 23543.3,
-      "actual_low": 23271.26,
-      "actual_gap": 7.32,
-      "actual_direction": "平開",
-      "direction_hit": false,
-      "gap_range_hit": true,
-      "day_range_hit": true,
-      "actual_path": "高開高走",
-      "actual_reversal": false,
-      "path_hit": false,
-      "reversal_brier": 0.1225,
-      "reversal_call_hit": true,
-      "actual_oscillation": false,
-      "osc_brier": 0.09,
-      "osc_call_hit": true
-    },
+      "date": "2026-12-11",
+      "basis": 54.07
+    }
+  ],
+  "southbound_history": [
     {
-      "date": "2026-11-03",
-      "direction": "高開",
-      "intraday_path": "區間震盪",
-      "reversal_prob": 0.35,
-      "osc_prob": 0.4,
-      "gap_low": 100.0,
-      "gap_high": 180.0,
-      "base_low": 23104.0,
-      "base_high": 23682.0,
-      "path_probs": {
-        "高開高走": 0.15,
-        "高開低走": 0.3,
-        "低開高走": 0.05,
-        "低開低走": 0.05,
-        "區間震盪": 0.4
-      },
-      "prob": 0.4,
-      "key_signal": "night_futures",
-      "ref_close": 23393.32,
-      "evaluated": true,
-      "run_phase": "pre_open",
-      "run_target_date": "2026-11-03",
-      "actual_open": 23469.64,
-      "actual_close": 23525.97,
-      "actual_high": 23549.31,
-      "actual_low": 23347.03,
-      "actual_gap": 76.32,
-      "actual_direction": "高開",
-      "direction_hit": true,
-      "gap_range_hit": false,
-      "day_range_hit": true,
-      "actual_path": "高開高走",
-      "actual_reversal": false,
-      "path_hit": false,
-      "reversal_brier": 0.1225,
-      "reversal_call_hit": true,
-      "actual_oscillation": false,
-      "osc_brier": 0.16,
-      "osc_call_hit": true
-    },
-    {
-      "date": "2026-11-04",
-      "direction": "低開",
-      "intraday_path": "低開低走",
-      "reversal_prob": 0.4,
-      "osc_prob": 0.2,
-      "gap_low": -150.0,
-      "gap_high": -50.0,
-      "base_low": 23110.0,
-      "base_high": 23650.0,
-      "path_probs": {
-        "高開高走": 0.05,
-        "高開低走": 0.1,
-        "低開高走": 0.3,
-        "低開低走": 0.35,
-        "區間震盪": 0.2
-      },
-      "prob": 0.35,
-      "key_signal": "nq_futures",
-      "ref_close": 23525.97,
-      "evaluated": true,
-      "run_phase": "pre_open",
-      "run_target_date": "2026-11-04",
-      "actual_open": 23451.79,
-      "actual_close": 23919.5,
-      "actual_high": 23919.5,
-      "actual_low": 23385.29,
-      "actual_gap": -74.18,
-      "actual_direction": "低開",
-      "direction_hit": true,
-      "gap_range_hit": true,
-      "day_range_hit": false,
-      "actual_path": "低開高走",
-      "actual_reversal": true,
-      "path_hit": false,
-      "reversal_brier": 0.36,
-      "reversal_call_hit": false,
-      "actual_oscillation": false,
-      "osc_brier": 0.04,
-      "osc_call_hit": true
-    },
-    {
-      "date": "2026-11-05",
-      "direction": "高開",
-      "intraday_path": "高開低走",
-      "reversal_prob": 0.45,
-      "osc_prob": 0.25,
-      "gap_low": 450.0,
-      "gap_high": 550.0,
-      "base_low": 23700.0,
-      "base_high": 24500.0,
-      "path_probs": {
-        "高開高走": 0.25,
-        "高開低走": 0.4,
-        "低開高走": 0.05,
-        "低開低走": 0.05,
-        "區間震盪": 0.25
-      },
-      "prob": 0.4,
-      "key_signal": "night_futures",
-      "ref_close": 23919.5,
-      "evaluated": true,
-      "run_phase": "pre_open",
-      "run_target_date": "2026-11-05",
-      "actual_open": 24316.94,
-      "actual_close": 24796.98,
-      "actual_high": 24871.92,
-      "actual_low": 24281.77,
-      "actual_gap": 397.44,
-      "actual_direction": "高開",
-      "direction_hit": true,
-      "gap_range_hit": false,
-      "day_range_hit": false,
-      "actual_path": "高開高走",
-      "actual_reversal": false,
-      "path_hit": false,
-      "reversal_brier": 0.2025,
-      "reversal_call_hit": true,
-      "actual_oscillation": false,
-      "osc_brier": 0.0625,
-      "osc_call_hit": true
-    },
-    {
-      "date": "2026-11-06",
-      "direction": "低開",
-      "intraday": "低開低走",
-      "intraday_path": "低開低走",
-      "reversal_prob": 0.3,
-      "osc_prob": 0.15,
-      "gap_low": -350.0,
-      "gap_high": -250.0,
-      "base_low": 24350.0,
-      "base_high": 24950.0,
-      "path_probs": {
-        "高開高走": 0.05,
-        "高開低走": 0.05,
-        "低開高走": 0.25,
-        "低開低走": 0.5,
-        "區間震盪": 0.15
-      },
-      "prob": 0.55,
-      "key_signal": "night_futures",
-      "ref_close": 24796.98,
-      "evaluated": true,
-      "run_phase": "pre_open",
-      "run_target_date": "2026-11-06",
-      "filled_by_program": [],
-      "missing_required": [],
-      "actual_open": 24404.62,
-      "actual_close": 24481.86,
-      "actual_high": 24740.18,
-      "actual_low": 24349.3,
-      "actual_gap": -392.36,
-      "actual_direction": "低開",
-      "direction_hit": true,
-      "gap_range_hit": false,
-      "day_range_hit": true,
-      "actual_path": "低開高走",
-      "actual_reversal": true,
-      "path_hit": false,
-      "reversal_brier": 0.49,
-      "reversal_call_hit": false,
-      "actual_oscillation": false,
-      "osc_brier": 0.0225,
-      "osc_call_hit": true
-    },
-    {
-      "date": "2026-11-09",
-      "direction": "高開",
-      "intraday": "高開低走",
-      "intraday_path": "高開低走",
-      "reversal_prob": 0.5,
-      "osc_prob": 0.1,
-      "gap_low": -120.0,
-      "gap_high": -40.0,
-      "base_low": 22850.0,
-      "base_high": 23100.0,
-      "path_probs": {
-        "高開高走": 0.1,
-        "高開低走": 0.3,
-        "低開高走": 0.2,
-        "低開低走": 0.3,
-        "區間震盪": 0.1
-      },
-      "prob": 0.3,
-      "key_signal": "nq_futures",
-      "ref_close": 24481.86,
-      "evaluated": true,
-      "run_phase": "pre_open",
-      "run_target_date": "2026-11-09",
-      "filled_by_program": [],
-      "missing_required": [],
-      "actual_open": 24625.71,
-      "actual_close": 24448.95,
-      "actual_high": 24738.88,
-      "actual_low": 24421.11,
-      "actual_gap": 143.85,
-      "actual_direction": "高開",
-      "direction_hit": true,
-      "gap_range_hit": false,
-      "day_range_hit": false,
-      "actual_path": "高開低走",
-      "actual_reversal": true,
-      "path_hit": true,
-      "reversal_brier": 0.25,
-      "reversal_call_hit": true,
-      "actual_oscillation": false,
-      "osc_brier": 0.01,
-      "osc_call_hit": true
-    },
-    {
-      "date": "2026-11-10",
-      "direction": "高開",
-      "intraday": "高開低走",
-      "intraday_path": "高開低走",
-      "reversal_prob": 0.45,
-      "osc_prob": 0.35,
-      "gap_low": -50.0,
-      "gap_high": 150.0,
-      "base_low": 24250.0,
-      "base_high": 24750.0,
-      "path_probs": {
-        "高開高走": 0.1,
-        "高開低走": 0.35,
-        "低開高走": 0.1,
-        "低開低走": 0.1,
-        "區間震盪": 0.35
-      },
-      "prob": 0.65,
-      "key_signal": "night_futures",
-      "ref_close": 24448.95,
-      "evaluated": true,
-      "run_phase": "pre_open",
-      "run_target_date": "2026-11-10",
-      "filled_by_program": [],
-      "missing_required": [],
-      "consistency_notes": [
-        "prob=0.65 与 path_probs[高開低走]=0.35 不一致（口径：prob 就是基准情景 intraday 那条路径的概率）"
-      ],
-      "actual_open": 24621.13,
-      "actual_close": 24557.04,
-      "actual_high": 24675.53,
-      "actual_low": 24471.5,
-      "actual_gap": 172.18,
-      "actual_direction": "高開",
-      "direction_hit": true,
-      "gap_range_hit": false,
-      "day_range_hit": true,
-      "actual_path": "高開低走",
-      "actual_reversal": true,
-      "path_hit": true,
-      "reversal_brier": 0.3025,
-      "reversal_call_hit": false,
-      "actual_oscillation": false,
-      "osc_brier": 0.1225,
-      "osc_call_hit": true
-    },
-    {
-      "date": "2026-11-11",
-      "direction": "低開",
-      "intraday": "區間震盪",
-      "intraday_path": "區間震盪",
-      "reversal_prob": 0.4,
-      "osc_prob": 0.35,
-      "gap_low": -220.0,
-      "gap_high": -120.0,
-      "base_low": 24150.0,
-      "base_high": 24960.0,
-      "path_probs": {
-        "高開高走": 0.1,
-        "高開低走": 0.25,
-        "低開高走": 0.15,
-        "低開低走": 0.15,
-        "區間震盪": 0.35
-      },
-      "prob": 0.35,
-      "key_signal": "nq_futures",
-      "ref_close": 24557.04,
-      "evaluated": true,
-      "run_phase": "pre_open",
-      "run_target_date": "2026-11-11",
-      "filled_by_program": [],
-      "missing_required": [],
-      "line_normalized": true,
-      "actual_open": 24354.19,
-      "actual_close": 24315.92,
-      "actual_high": 24430.69,
-      "actual_low": 24268.96,
-      "actual_gap": -202.85,
-      "actual_direction": "低開",
-      "direction_hit": true,
-      "gap_range_hit": true,
-      "day_range_hit": true,
-      "actual_path": "低開低走",
-      "actual_reversal": false,
-      "path_hit": false,
-      "reversal_brier": 0.16,
-      "reversal_call_hit": true,
-      "actual_oscillation": false,
-      "osc_brier": 0.1225,
-      "osc_call_hit": true
-    },
-    {
-      "date": "2026-11-12",
-      "direction": "低開",
-      "intraday": "低開低走",
-      "intraday_path": "低開低走",
-      "reversal_prob": 0.25,
-      "osc_prob": 0.2,
-      "gap_low": -250.0,
-      "gap_high": -180.0,
-      "base_low": 23980.0,
-      "base_high": 24650.0,
-      "path_probs": {
-        "高開高走": 0.05,
-        "高開低走": 0.05,
-        "低開高走": 0.2,
-        "低開低走": 0.5,
-        "區間震盪": 0.2
-      },
-      "prob": 0.5,
-      "key_signal": "nq_futures",
-      "ref_close": 24315.92,
-      "evaluated": true,
-      "run_phase": "pre_open",
-      "run_target_date": "2026-11-12",
-      "filled_by_program": [],
-      "missing_required": [],
-      "line_normalized": true,
-      "actual_open": 24121.4,
-      "actual_close": 24008.55,
-      "actual_high": 24132.2,
-      "actual_low": 23942.74,
-      "actual_gap": -194.52,
-      "actual_direction": "低開",
-      "direction_hit": true,
-      "gap_range_hit": true,
-      "day_range_hit": true,
-      "actual_path": "低開低走",
-      "actual_reversal": false,
-      "path_hit": true,
-      "reversal_brier": 0.0625,
-      "reversal_call_hit": true,
-      "actual_oscillation": false,
-      "osc_brier": 0.04,
-      "osc_call_hit": true
-    },
-    {
-      "date": "2026-11-13",
-      "direction": "低開",
-      "intraday": "低開高走",
-      "intraday_path": "低開高走",
-      "reversal_prob": 0.4,
-      "osc_prob": 0.25,
-      "gap_low": -120.0,
-      "gap_high": -40.0,
-      "base_low": 23750.0,
-      "base_high": 24250.0,
-      "path_probs": {
-        "高開高走": 0.1,
-        "高開低走": 0.1,
-        "低開高走": 0.3,
-        "低開低走": 0.25,
-        "區間震盪": 0.25
-      },
-      "prob": 0.3,
-      "key_signal": "nq_futures",
-      "ref_close": 24008.55,
-      "evaluated": true,
-      "run_phase": "pre_open",
-      "run_target_date": "2026-11-13",
-      "filled_by_program": [],
-      "missing_required": [],
-      "line_normalized": true,
-      "actual_open": 23871.91,
-      "actual_close": 23637.6,
-      "actual_high": 23930.13,
-      "actual_low": 23595.36,
-      "actual_gap": -136.64,
-      "actual_direction": "低開",
-      "direction_hit": true,
-      "gap_range_hit": false,
-      "day_range_hit": false,
-      "actual_path": "低開低走",
-      "actual_reversal": false,
-      "path_hit": false,
-      "reversal_brier": 0.16,
-      "reversal_call_hit": true,
-      "actual_oscillation": false,
-      "osc_brier": 0.0625,
-      "osc_call_hit": true
-    },
-    {
-      "date": "2026-11-16",
-      "direction": "區間震盪",
-      "intraday": "區間震盪",
-      "intraday_path": "區間震盪",
-      "reversal_prob": 0.45,
-      "osc_prob": 0.3,
-      "gap_low": -50.0,
-      "gap_high": 100.0,
-      "base_low": 23400.0,
-      "base_high": 23900.0,
-      "path_probs": {
-        "高開高走": 0.15,
-        "高開低走": 0.25,
-        "低開高走": 0.2,
-        "低開低走": 0.1,
-        "區間震盪": 0.3
-      },
-      "prob": 0.3,
-      "key_signal": "nq_futures",
-      "ref_close": 23637.6,
-      "evaluated": true,
-      "run_phase": "pre_open",
-      "run_target_date": "2026-11-16",
-      "filled_by_program": [],
-      "missing_required": [],
-      "line_normalized": true,
-      "consistency_notes": [
-        "正文出现了与 gap_range（-50~100 點）不同的点数区间：['-50~-100']（同一份简报的开盘缺口只应有一个区间，其他模块引用必须与之一致）"
-      ],
-      "actual_open": 23708.6,
-      "actual_close": 23753.84,
-      "actual_high": 23894.01,
-      "actual_low": 23649.1,
-      "actual_gap": 71.0,
-      "actual_direction": "高開",
-      "direction_hit": true,
-      "gap_range_hit": true,
-      "day_range_hit": true,
-      "actual_path": "高開高走",
-      "actual_reversal": false,
-      "path_hit": false,
-      "reversal_brier": 0.2025,
-      "reversal_call_hit": true,
-      "actual_oscillation": false,
-      "osc_brier": 0.09,
-      "osc_call_hit": true
-    },
-    {
-      "date": "2026-11-17",
-      "direction": "低開",
-      "intraday": "低開高走",
-      "intraday_path": "低開高走",
-      "reversal_prob": 0.5,
-      "osc_prob": 0.15,
-      "gap_low": -120.0,
-      "gap_high": -40.0,
-      "base_low": 23400.0,
-      "base_high": 23950.0,
-      "path_probs": {
-        "高開高走": 0.05,
-        "高開低走": 0.15,
-        "低開高走": 0.35,
-        "低開低走": 0.3,
-        "區間震盪": 0.15
-      },
-      "prob": 0.35,
-      "key_signal": "night_futures",
-      "ref_close": 23753.84,
-      "evaluated": true,
-      "run_phase": "pre_open",
-      "run_target_date": "2026-11-17",
-      "filled_by_program": [],
-      "missing_required": [],
-      "line_normalized": true,
-      "actual_open": 23521.16,
-      "actual_close": 23508.17,
-      "actual_high": 23626.02,
-      "actual_low": 23369.32,
-      "actual_gap": -232.68,
-      "actual_direction": "低開",
-      "direction_hit": true,
-      "gap_range_hit": false,
-      "day_range_hit": true,
-      "actual_path": "區間震盪",
-      "actual_reversal": false,
-      "path_hit": false,
-      "reversal_brier": 0.25,
-      "reversal_call_hit": false,
-      "actual_oscillation": true,
-      "osc_brier": 0.7225,
-      "osc_call_hit": false
-    },
-    {
-      "date": "2026-11-18",
-      "direction": "低開",
-      "intraday": "低開低走",
-      "intraday_path": "低開低走",
-      "reversal_prob": 0.35,
-      "osc_prob": 0.15,
-      "gap_low": -150.0,
-      "gap_high": -50.0,
-      "base_low": 23250.0,
-      "base_high": 23750.0,
-      "path_probs": {
-        "高開高走": 0.1,
-        "高開低走": 0.1,
-        "低開高走": 0.25,
-        "低開低走": 0.4,
-        "區間震盪": 0.15
-      },
-      "prob": 0.4,
-      "key_signal": "nq_futures",
-      "ref_close": 23508.17,
-      "evaluated": true,
-      "run_phase": "pre_open",
-      "run_target_date": "2026-11-18",
-      "filled_by_program": [],
-      "missing_required": [],
-      "line_normalized": true,
-      "actual_open": 23428.72,
-      "actual_close": 23294.75,
-      "actual_high": 23436.97,
-      "actual_low": 23208.13,
-      "actual_gap": -79.45,
-      "actual_direction": "低開",
-      "direction_hit": true,
-      "gap_range_hit": true,
-      "day_range_hit": true,
-      "actual_path": "低開低走",
-      "actual_reversal": false,
-      "path_hit": true,
-      "reversal_brier": 0.1225,
-      "reversal_call_hit": true,
-      "actual_oscillation": false,
-      "osc_brier": 0.0225,
-      "osc_call_hit": true
-    },
-    {
-      "date": "2026-11-19",
-      "direction": "低開",
-      "intraday": "低開低走",
-      "intraday_path": "低開低走",
-      "reversal_prob": 0.45,
-      "osc_prob": 0.1,
-      "gap_low": -180.0,
-      "gap_high": -100.0,
-      "base_low": 22950.0,
-      "base_high": 23450.0,
-      "path_probs": {
-        "高開高走": 0.1,
-        "高開低走": 0.15,
-        "低開高走": 0.3,
-        "低開低走": 0.35,
-        "區間震盪": 0.1
-      },
-      "prob": 0.35,
-      "key_signal": "night_futures",
-      "ref_close": 23294.75,
-      "evaluated": true,
-      "run_phase": "pre_open",
-      "run_target_date": "2026-11-19",
-      "filled_by_program": [],
-      "missing_required": [],
-      "line_normalized": true,
-      "actual_open": 23049.65,
-      "actual_close": 22841.62,
-      "actual_high": 23049.65,
-      "actual_low": 22772.21,
-      "actual_gap": -245.1,
-      "actual_direction": "低開",
-      "direction_hit": true,
-      "gap_range_hit": false,
-      "day_range_hit": false,
-      "actual_path": "低開低走",
-      "actual_reversal": false,
-      "path_hit": true,
-      "reversal_brier": 0.2025,
-      "reversal_call_hit": true,
-      "actual_oscillation": false,
-      "osc_brier": 0.01,
-      "osc_call_hit": true
-    },
-    {
-      "date": "2026-11-20",
-      "direction": "低開",
-      "intraday": "低開低走",
-      "intraday_path": "低開低走",
-      "reversal_prob": 0.35,
-      "osc_prob": 0.2,
-      "gap_low": -120.0,
-      "gap_high": -40.0,
-      "base_low": 22600.0,
-      "base_high": 23100.0,
-      "path_probs": {
-        "高開高走": 0.05,
-        "高開低走": 0.05,
-        "低開高走": 0.3,
-        "低開低走": 0.4,
-        "區間震盪": 0.2
-      },
-      "prob": 0.4,
-      "key_signal": "night_futures",
-      "ref_close": 22841.62,
-      "evaluated": true,
-      "run_phase": "pre_open",
-      "run_target_date": "2026-11-20",
-      "filled_by_program": [],
-      "missing_required": [],
-      "line_normalized": true,
-      "actual_open": 22482.39,
-      "actual_close": 22410.8,
-      "actual_high": 22593.51,
-      "actual_low": 22307.42,
-      "actual_gap": -359.23,
-      "actual_direction": "低開",
-      "direction_hit": true,
-      "gap_range_hit": false,
-      "day_range_hit": false,
-      "actual_path": "低開低走",
-      "actual_reversal": false,
-      "path_hit": true,
-      "reversal_brier": 0.1225,
-      "reversal_call_hit": true,
-      "actual_oscillation": false,
-      "osc_brier": 0.04,
-      "osc_call_hit": true
-    },
-    {
-      "date": "2026-11-23",
-      "direction": "低開",
-      "intraday": "低開低走",
-      "intraday_path": "低開低走",
-      "reversal_prob": 0.4,
-      "osc_prob": 0.1,
-      "gap_low": -220.0,
-      "gap_high": -150.0,
-      "base_low": 22150.0,
-      "base_high": 22650.0,
-      "path_probs": {
-        "高開高走": 0.1,
-        "高開低走": 0.1,
-        "低開高走": 0.3,
-        "低開低走": 0.4,
-        "區間震盪": 0.1
-      },
-      "prob": 0.4,
-      "key_signal": "nq_futures",
-      "ref_close": 22410.8,
-      "evaluated": true,
-      "run_phase": "pre_open",
-      "run_target_date": "2026-11-23",
-      "filled_by_program": [],
-      "missing_required": [],
-      "line_normalized": true,
-      "actual_open": 22168.19,
-      "actual_close": 22383.74,
-      "actual_high": 22436.18,
-      "actual_low": 21998.05,
-      "actual_gap": -242.61,
-      "actual_direction": "低開",
-      "direction_hit": true,
-      "gap_range_hit": false,
-      "day_range_hit": true,
-      "actual_path": "低開高走",
-      "actual_reversal": true,
-      "path_hit": false,
-      "reversal_brier": 0.36,
-      "reversal_call_hit": false,
-      "actual_oscillation": false,
-      "osc_brier": 0.01,
-      "osc_call_hit": true
-    },
-    {
-      "date": "2026-11-24",
-      "direction": "高開",
-      "intraday": "高開高走",
-      "intraday_path": "高開高走",
-      "reversal_prob": 0.2,
-      "osc_prob": 0.2,
-      "gap_low": 100.0,
-      "gap_high": 200.0,
-      "base_low": 22100.0,
-      "base_high": 22650.0,
-      "path_probs": {
-        "高開高走": 0.55,
-        "高開低走": 0.1,
-        "低開高走": 0.1,
-        "低開低走": 0.05,
-        "區間震盪": 0.2
-      },
-      "prob": 0.55,
-      "key_signal": "night_futures",
-      "ref_close": 22383.74,
-      "evaluated": true,
-      "run_phase": "pre_open",
-      "run_target_date": "2026-11-24",
-      "filled_by_program": [],
-      "missing_required": [],
-      "line_normalized": true,
-      "actual_open": 22627.29,
-      "actual_close": 22219.65,
-      "actual_high": 22647.5,
-      "actual_low": 22183.16,
-      "actual_gap": 243.55,
-      "actual_direction": "高開",
-      "direction_hit": true,
-      "gap_range_hit": false,
-      "day_range_hit": true,
-      "actual_path": "高開低走",
-      "actual_reversal": true,
-      "path_hit": false,
-      "reversal_brier": 0.64,
-      "reversal_call_hit": false,
-      "actual_oscillation": false,
-      "osc_brier": 0.04,
-      "osc_call_hit": true
-    },
-    {
-      "date": "2026-11-25",
-      "direction": "高開",
-      "intraday": "高開低走",
-      "intraday_path": "高開低走",
-      "reversal_prob": 0.45,
-      "osc_prob": 0.15,
-      "gap_low": 80.0,
-      "gap_high": 150.0,
-      "base_low": 22050.0,
-      "base_high": 22400.0,
-      "path_probs": {
-        "高開高走": 0.2,
-        "高開低走": 0.35,
-        "低開高走": 0.1,
-        "低開低走": 0.2,
-        "區間震盪": 0.15
-      },
-      "prob": 0.35,
-      "key_signal": "night_futures",
-      "ref_close": 22219.65,
-      "evaluated": true,
-      "run_phase": "pre_open",
-      "run_target_date": "2026-11-25",
-      "filled_by_program": [],
-      "missing_required": [],
-      "line_normalized": true,
-      "actual_open": 22252.81,
-      "actual_close": 21966.01,
-      "actual_high": 22507.83,
-      "actual_low": 21915.88,
-      "actual_gap": 33.16,
-      "actual_direction": "高開",
-      "direction_hit": true,
-      "gap_range_hit": false,
-      "day_range_hit": false,
-      "actual_path": "高開低走",
-      "actual_reversal": true,
-      "path_hit": true,
-      "reversal_brier": 0.3025,
-      "reversal_call_hit": false,
-      "actual_oscillation": false,
-      "osc_brier": 0.0225,
-      "osc_call_hit": true
-    },
-    {
-      "date": "2026-11-26",
-      "direction": "高開",
-      "intraday": "高開低走",
-      "intraday_path": "高開低走",
-      "reversal_prob": 0.55,
-      "osc_prob": 0.1,
-      "gap_low": 100.0,
-      "gap_high": 250.0,
-      "base_low": 21700.0,
-      "base_high": 22200.0,
-      "path_probs": {
-        "高開高走": 0.1,
-        "高開低走": 0.3,
-        "低開高走": 0.25,
-        "低開低走": 0.25,
-        "區間震盪": 0.1
-      },
-      "prob": 0.3,
-      "key_signal": "night_futures",
-      "ref_close": 21966.01,
-      "evaluated": false,
-      "run_phase": "pre_open",
-      "run_target_date": "2026-11-26",
-      "filled_by_program": [],
-      "missing_required": [],
-      "line_normalized": true
+      "date": "2026-12-11",
+      "total": 88.19,
+      "sh2hk": 64.98,
+      "sz2hk": 23.2
     }
   ],
   "ccass_prev": {
     "status": "ok",
-    "date": "2026-12-07",
+    "date": "2026-12-11",
     "data": {
       "00700": {
         "top": [
           {
             "participant": "THE HONGKONG AND SHANGHAI BANKING",
             "id": "C00019",
-            "shares": "2936886597",
-            "pct": "32.30%"
+            "shares": "2940564286",
+            "pct": "41.6779",
+            "pct_issued": "32.34%"
           },
           {
             "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
             "id": "A00003",
-            "shares": "627267986",
-            "pct": "6.90%"
+            "shares": "628832289",
+            "pct": "8.9127",
+            "pct_issued": "6.91%"
           },
           {
             "participant": "CITIBANK N.A.",
             "id": "C00010",
-            "shares": "598362729",
-            "pct": "6.58%"
+            "shares": "597244317",
+            "pct": "8.4650",
+            "pct_issued": "6.56%"
           },
           {
             "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
             "id": "A00004",
-            "shares": "483015411",
-            "pct": "5.31%"
+            "shares": "484572247",
+            "pct": "6.8681",
+            "pct_issued": "5.33%"
           },
           {
             "participant": "GOLDMAN SACHS (ASIA) SECURITIES LTD",
             "id": "B01451",
-            "shares": "365109773",
-            "pct": "4.01%"
+            "shares": "363011859",
+            "pct": "5.1451",
+            "pct_issued": "3.99%"
           },
           {
             "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
             "id": "C00039",
-            "shares": "350933913",
-            "pct": "3.86%"
+            "shares": "349639545",
+            "pct": "4.9556",
+            "pct_issued": "3.84%"
           },
           {
             "participant": "MORGAN STANLEY HONG KONG SECURITIES LTD",
             "id": "B01274",
-            "shares": "318466786",
-            "pct": "3.50%"
+            "shares": "317173257",
+            "pct": "4.4954",
+            "pct_issued": "3.48%"
           },
           {
             "participant": "UBS SECURITIES HONG KONG LTD",
             "id": "B01161",
-            "shares": "313991833",
-            "pct": "3.45%"
+            "shares": "314498440",
+            "pct": "4.4575",
+            "pct_issued": "3.45%"
           },
           {
             "participant": "BOCI SECURITIES LTD",
             "id": "B01130",
-            "shares": "220733241",
-            "pct": "2.42%"
+            "shares": "220685077",
+            "pct": "3.1279",
+            "pct_issued": "2.42%"
+          },
+          {
+            "participant": "INDUSTRIAL AND COMMERCIAL BANK OF CHINA",
+            "id": "C00040",
+            "shares": "105054815",
+            "pct": "1.4890",
+            "pct_issued": "1.15%"
           },
           {
             "participant": "BANK OF CHINA (HONG KONG) LTD",
             "id": "C00033",
-            "shares": "105501831",
-            "pct": "1.16%"
+            "shares": "104965725",
+            "pct": "1.4877",
+            "pct_issued": "1.15%"
+          },
+          {
+            "participant": "BNP PARIBAS",
+            "id": "C00093",
+            "shares": "89318202",
+            "pct": "1.2659",
+            "pct_issued": "0.98%"
+          },
+          {
+            "participant": "FUTU SECURITIES INTERNATIONAL",
+            "id": "B01955",
+            "shares": "79055889",
+            "pct": "1.1205",
+            "pct_issued": "0.86%"
+          },
+          {
+            "participant": "INTERACTIVE BROKERS HONG KONG LTD",
+            "id": "B01590",
+            "shares": "75364650",
+            "pct": "1.0682",
+            "pct_issued": "0.82%"
+          },
+          {
+            "participant": "DEUTSCHE BANK AG",
+            "id": "C00074",
+            "shares": "36242216",
+            "pct": "0.5137",
+            "pct_issued": "0.39%"
+          },
+          {
+            "participant": "DBS BANK LTD",
+            "id": "C00016",
+            "shares": "25902953",
+            "pct": "0.3671",
+            "pct_issued": "0.28%"
+          },
+          {
+            "participant": "CMB WING LUNG BANK LTD",
+            "id": "C00042",
+            "shares": "23786638",
+            "pct": "0.3371",
+            "pct_issued": "0.26%"
+          },
+          {
+            "participant": "GUOTAI JUNAN SECURITIES (HONG KONG) LTD",
+            "id": "B01565",
+            "shares": "21821379",
+            "pct": "0.3093",
+            "pct_issued": "0.24%"
+          },
+          {
+            "participant": "HANG SENG BANK LTD",
+            "id": "C00018",
+            "shares": "20526123",
+            "pct": "0.2909",
+            "pct_issued": "0.22%"
+          },
+          {
+            "participant": "CMB INTERNATIONAL SECURITIES LTD",
+            "id": "B01901",
+            "shares": "16111043",
+            "pct": "0.2283",
+            "pct_issued": "0.17%"
+          },
+          {
+            "participant": "MERRILL LYNCH FAR EAST LTD",
+            "id": "B01224",
+            "shares": "11567339",
+            "pct": "0.1639",
+            "pct_issued": "0.12%"
+          },
+          {
+            "participant": "HANG SENG SECURITIES LTD",
+            "id": "B01284",
+            "shares": "10593694",
+            "pct": "0.1501",
+            "pct_issued": "0.11%"
+          },
+          {
+            "participant": "THE BANK OF EAST ASIA LTD",
+            "id": "C00003",
+            "shares": "9857731",
+            "pct": "0.1397",
+            "pct_issued": "0.10%"
+          },
+          {
+            "participant": "DBS BANK (HONG KONG) LTD",
+            "id": "C00015",
+            "shares": "9402046",
+            "pct": "0.1333",
+            "pct_issued": "0.10%"
+          },
+          {
+            "participant": "NANYANG COMMERCIAL BANK LTD",
+            "id": "C00028",
+            "shares": "8003105",
+            "pct": "0.1134",
+            "pct_issued": "0.08%"
+          },
+          {
+            "participant": "PUBLIC BANK (HONG KONG) LTD",
+            "id": "C00011",
+            "shares": "7652230",
+            "pct": "0.1085",
+            "pct_issued": "0.08%"
+          },
+          {
+            "participant": "UOB KAY HIAN (HONG KONG) LTD",
+            "id": "B01353",
+            "shares": "7403266",
+            "pct": "0.1049",
+            "pct_issued": "0.08%"
+          },
+          {
+            "participant": "PHILLIP SECURITIES (HONG KONG) LTD",
+            "id": "B01345",
+            "shares": "7256266",
+            "pct": "0.1028",
+            "pct_issued": "0.07%"
+          },
+          {
+            "participant": "CHINA MERCHANTS BANK CO LTD",
+            "id": "C00088",
+            "shares": "6999129",
+            "pct": "0.0992",
+            "pct_issued": "0.07%"
+          },
+          {
+            "participant": "TIGER BROKERS (HK) GLOBAL LTD",
+            "id": "B02142",
+            "shares": "6985528",
+            "pct": "0.0990",
+            "pct_issued": "0.07%"
           }
         ],
-        "total_rows": 424
+        "total_rows": 426,
+        "northbound": {
+          "shares": 1113404536,
+          "pct_issued": 15.7808
+        }
       },
       "09988": {
         "top": [
           {
             "participant": "THE HONGKONG AND SHANGHAI BANKING",
             "id": "C00019",
-            "shares": "6588177398",
-            "pct": "33.07%"
+            "shares": "6597508038",
+            "pct": "40.0512",
+            "pct_issued": "33.12%"
           },
           {
             "participant": "CITIBANK N.A.",
             "id": "C00010",
-            "shares": "4128477223",
-            "pct": "20.72%"
+            "shares": "4105230558",
+            "pct": "24.9215",
+            "pct_issued": "20.61%"
           },
           {
             "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
             "id": "A00003",
-            "shares": "1029475456",
-            "pct": "5.16%"
+            "shares": "1029868236",
+            "pct": "6.2520",
+            "pct_issued": "5.17%"
           },
           {
             "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
             "id": "A00004",
-            "shares": "923665436",
-            "pct": "4.63%"
+            "shares": "925646536",
+            "pct": "5.6193",
+            "pct_issued": "4.64%"
           },
           {
             "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
             "id": "C00039",
-            "shares": "649153699",
-            "pct": "3.25%"
+            "shares": "645256577",
+            "pct": "3.9171",
+            "pct_issued": "3.23%"
           },
           {
             "participant": "UBS SECURITIES HONG KONG LTD",
             "id": "B01161",
-            "shares": "562071895",
-            "pct": "2.82%"
+            "shares": "569707438",
+            "pct": "3.4585",
+            "pct_issued": "2.86%"
           },
           {
             "participant": "BANK OF CHINA (HONG KONG) LTD",
             "id": "C00033",
-            "shares": "381946507",
-            "pct": "1.91%"
+            "shares": "382403072",
+            "pct": "2.3214",
+            "pct_issued": "1.92%"
           },
           {
             "participant": "INDUSTRIAL AND COMMERCIAL BANK OF CHINA",
             "id": "C00040",
-            "shares": "310461429",
-            "pct": "1.55%"
+            "shares": "317582429",
+            "pct": "1.9279",
+            "pct_issued": "1.59%"
           },
           {
             "participant": "BNP PARIBAS",
             "id": "C00093",
-            "shares": "199067905",
-            "pct": "0.99%"
+            "shares": "191758283",
+            "pct": "1.1641",
+            "pct_issued": "0.96%"
           },
           {
             "participant": "FUTU SECURITIES INTERNATIONAL",
             "id": "B01955",
-            "shares": "140770369",
-            "pct": "0.70%"
+            "shares": "140389691",
+            "pct": "0.8523",
+            "pct_issued": "0.70%"
+          },
+          {
+            "participant": "BOCI SECURITIES LTD",
+            "id": "B01130",
+            "shares": "139072692",
+            "pct": "0.8443",
+            "pct_issued": "0.69%"
+          },
+          {
+            "participant": "DBS BANK LTD",
+            "id": "C00016",
+            "shares": "125942500",
+            "pct": "0.7646",
+            "pct_issued": "0.63%"
+          },
+          {
+            "participant": "GOLDMAN SACHS (ASIA) SECURITIES LTD",
+            "id": "B01451",
+            "shares": "112845867",
+            "pct": "0.6850",
+            "pct_issued": "0.56%"
+          },
+          {
+            "participant": "MORGAN STANLEY HONG KONG SECURITIES LTD",
+            "id": "B01274",
+            "shares": "104942638",
+            "pct": "0.6371",
+            "pct_issued": "0.52%"
+          },
+          {
+            "participant": "INTERACTIVE BROKERS HONG KONG LTD",
+            "id": "B01590",
+            "shares": "80715921",
+            "pct": "0.4900",
+            "pct_issued": "0.40%"
+          },
+          {
+            "participant": "HANG SENG SECURITIES LTD",
+            "id": "B01284",
+            "shares": "75117413",
+            "pct": "0.4560",
+            "pct_issued": "0.37%"
+          },
+          {
+            "participant": "DEUTSCHE BANK AG",
+            "id": "C00074",
+            "shares": "58488457",
+            "pct": "0.3551",
+            "pct_issued": "0.29%"
+          },
+          {
+            "participant": "HANG SENG BANK LTD",
+            "id": "C00018",
+            "shares": "48104006",
+            "pct": "0.2920",
+            "pct_issued": "0.24%"
+          },
+          {
+            "participant": "CMB WING LUNG BANK LTD",
+            "id": "C00042",
+            "shares": "45468089",
+            "pct": "0.2760",
+            "pct_issued": "0.22%"
+          },
+          {
+            "participant": "UOB KAY HIAN (HONG KONG) LTD",
+            "id": "B01353",
+            "shares": "42247097",
+            "pct": "0.2565",
+            "pct_issued": "0.21%"
+          },
+          {
+            "participant": "PUBLIC BANK (HONG KONG) LTD",
+            "id": "C00011",
+            "shares": "39728100",
+            "pct": "0.2412",
+            "pct_issued": "0.19%"
+          },
+          {
+            "participant": "PHILLIP SECURITIES (HONG KONG) LTD",
+            "id": "B01345",
+            "shares": "39371947",
+            "pct": "0.2390",
+            "pct_issued": "0.19%"
+          },
+          {
+            "participant": "DBS BANK (HONG KONG) LTD",
+            "id": "C00015",
+            "shares": "36943970",
+            "pct": "0.2243",
+            "pct_issued": "0.18%"
+          },
+          {
+            "participant": "MERRILL LYNCH FAR EAST LTD",
+            "id": "B01224",
+            "shares": "31852138",
+            "pct": "0.1934",
+            "pct_issued": "0.15%"
+          },
+          {
+            "participant": "THE BANK OF EAST ASIA LTD",
+            "id": "C00003",
+            "shares": "28499905",
+            "pct": "0.1730",
+            "pct_issued": "0.14%"
+          },
+          {
+            "participant": "EVERBRIGHT SECURITIES INVESTMENT",
+            "id": "B01086",
+            "shares": "24238842",
+            "pct": "0.1471",
+            "pct_issued": "0.12%"
+          },
+          {
+            "participant": "ICBC (ASIA) SECURITIES LTD",
+            "id": "B01727",
+            "shares": "23471523",
+            "pct": "0.1425",
+            "pct_issued": "0.11%"
+          },
+          {
+            "participant": "DAH SING SECURITIES LTD",
+            "id": "B01695",
+            "shares": "21286007",
+            "pct": "0.1292",
+            "pct_issued": "0.10%"
+          },
+          {
+            "participant": "BRIGHT SMART SECURITIES INTERNATIONAL",
+            "id": "B01668",
+            "shares": "20837031",
+            "pct": "0.1265",
+            "pct_issued": "0.10%"
+          },
+          {
+            "participant": "CGS INTERNATIONAL SECURITIES HK LTD",
+            "id": "B01347",
+            "shares": "20334681",
+            "pct": "0.1234",
+            "pct_issued": "0.10%"
           }
         ],
-        "total_rows": 438
+        "total_rows": 438,
+        "northbound": {
+          "shares": 1955514772,
+          "pct_issued": 11.8713
+        }
       },
       "00941": {
         "top": [
           {
             "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
             "id": "A00003",
-            "shares": "2000727161",
-            "pct": "9.21%"
+            "shares": "2000147650",
+            "pct": "35.3895",
+            "pct_issued": "9.21%"
           },
           {
             "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
             "id": "A00004",
-            "shares": "869229093",
-            "pct": "4.00%"
+            "shares": "869639093",
+            "pct": "15.3869",
+            "pct_issued": "4.00%"
           },
           {
             "participant": "THE HONGKONG AND SHANGHAI BANKING",
             "id": "C00019",
-            "shares": "758596832",
-            "pct": "3.49%"
+            "shares": "755758041",
+            "pct": "13.3719",
+            "pct_issued": "3.48%"
           },
           {
             "participant": "BANK OF CHINA (HONG KONG) LTD",
             "id": "C00033",
-            "shares": "319946564",
-            "pct": "1.47%"
+            "shares": "321632280",
+            "pct": "5.6908",
+            "pct_issued": "1.48%"
           },
           {
             "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
             "id": "C00039",
-            "shares": "230130234",
-            "pct": "1.06%"
+            "shares": "224749360",
+            "pct": "3.9766",
+            "pct_issued": "1.03%"
           },
           {
             "participant": "CITIBANK N.A.",
             "id": "C00010",
-            "shares": "175515531",
-            "pct": "0.80%"
+            "shares": "179054256",
+            "pct": "3.1681",
+            "pct_issued": "0.82%"
           },
           {
             "participant": "UBS SECURITIES HONG KONG LTD",
             "id": "B01161",
-            "shares": "136246752",
-            "pct": "0.62%"
+            "shares": "135983661",
+            "pct": "2.4060",
+            "pct_issued": "0.62%"
           },
           {
             "participant": "HANG SENG SECURITIES LTD",
             "id": "B01284",
-            "shares": "113296632",
-            "pct": "0.52%"
+            "shares": "113943132",
+            "pct": "2.0160",
+            "pct_issued": "0.52%"
           },
           {
             "participant": "HANG SENG BANK LTD",
             "id": "C00018",
-            "shares": "74183410",
-            "pct": "0.34%"
+            "shares": "74184910",
+            "pct": "1.3126",
+            "pct_issued": "0.34%"
+          },
+          {
+            "participant": "BNP PARIBAS",
+            "id": "C00093",
+            "shares": "73466628",
+            "pct": "1.2999",
+            "pct_issued": "0.33%"
           },
           {
             "participant": "INDUSTRIAL AND COMMERCIAL BANK OF CHINA",
             "id": "C00040",
-            "shares": "71740550",
-            "pct": "0.33%"
+            "shares": "70718550",
+            "pct": "1.2513",
+            "pct_issued": "0.32%"
+          },
+          {
+            "participant": "BOCI SECURITIES LTD",
+            "id": "B01130",
+            "shares": "53166211",
+            "pct": "0.9407",
+            "pct_issued": "0.24%"
+          },
+          {
+            "participant": "ICBC (ASIA) SECURITIES LTD",
+            "id": "B01727",
+            "shares": "53161144",
+            "pct": "0.9406",
+            "pct_issued": "0.24%"
+          },
+          {
+            "participant": "HSBC BROKING SECURITIES (ASIA) LTD",
+            "id": "B01089",
+            "shares": "44350942",
+            "pct": "0.7847",
+            "pct_issued": "0.20%"
+          },
+          {
+            "participant": "THE BANK OF EAST ASIA LTD",
+            "id": "C00003",
+            "shares": "42349485",
+            "pct": "0.7493",
+            "pct_issued": "0.19%"
+          },
+          {
+            "participant": "FUTU SECURITIES INTERNATIONAL",
+            "id": "B01955",
+            "shares": "42039932",
+            "pct": "0.7438",
+            "pct_issued": "0.19%"
+          },
+          {
+            "participant": "INTERACTIVE BROKERS HONG KONG LTD",
+            "id": "B01590",
+            "shares": "37192326",
+            "pct": "0.6581",
+            "pct_issued": "0.17%"
+          },
+          {
+            "participant": "CMB WING LUNG BANK LTD",
+            "id": "C00042",
+            "shares": "36022566",
+            "pct": "0.6374",
+            "pct_issued": "0.16%"
+          },
+          {
+            "participant": "BANK OF COMMUNICATIONS TRUSTEE LTD",
+            "id": "C00002",
+            "shares": "29475549",
+            "pct": "0.5215",
+            "pct_issued": "0.13%"
+          },
+          {
+            "participant": "DBS BANK (HONG KONG) LTD",
+            "id": "C00015",
+            "shares": "25389324",
+            "pct": "0.4492",
+            "pct_issued": "0.11%"
+          },
+          {
+            "participant": "SHANGHAI COMMERCIAL BANK LTD",
+            "id": "C00037",
+            "shares": "24501436",
+            "pct": "0.4335",
+            "pct_issued": "0.11%"
+          },
+          {
+            "participant": "DBS BANK LTD",
+            "id": "C00016",
+            "shares": "24355948",
+            "pct": "0.4309",
+            "pct_issued": "0.11%"
+          },
+          {
+            "participant": "MORGAN STANLEY HONG KONG SECURITIES LTD",
+            "id": "B01274",
+            "shares": "18741720",
+            "pct": "0.3316",
+            "pct_issued": "0.08%"
+          },
+          {
+            "participant": "CHINA CONSTRUCTION BANK (ASIA)",
+            "id": "C00036",
+            "shares": "18461968",
+            "pct": "0.3267",
+            "pct_issued": "0.08%"
+          },
+          {
+            "participant": "NANYANG COMMERCIAL BANK LTD",
+            "id": "C00028",
+            "shares": "18244825",
+            "pct": "0.3228",
+            "pct_issued": "0.08%"
+          },
+          {
+            "participant": "UOB KAY HIAN (HONG KONG) LTD",
+            "id": "B01353",
+            "shares": "17372723",
+            "pct": "0.3074",
+            "pct_issued": "0.08%"
+          },
+          {
+            "participant": "BRIGHT SMART SECURITIES INTERNATIONAL",
+            "id": "B01668",
+            "shares": "17280797",
+            "pct": "0.3058",
+            "pct_issued": "0.07%"
+          },
+          {
+            "participant": "DAH SING SECURITIES LTD",
+            "id": "B01695",
+            "shares": "16497045",
+            "pct": "0.2919",
+            "pct_issued": "0.07%"
+          },
+          {
+            "participant": "OCBC BANK (HONG KONG) LTD",
+            "id": "C00041",
+            "shares": "15644438",
+            "pct": "0.2768",
+            "pct_issued": "0.07%"
+          },
+          {
+            "participant": "CCB INTERNATIONAL SECURITIES LTD",
+            "id": "B01813",
+            "shares": "14676360",
+            "pct": "0.2597",
+            "pct_issued": "0.06%"
           }
         ],
-        "total_rows": 390
+        "total_rows": 389,
+        "northbound": {
+          "shares": 2869786743,
+          "pct_issued": 50.7764
+        }
       },
       "00005": {
         "top": [
           {
             "participant": "THE HONGKONG AND SHANGHAI BANKING",
             "id": "C00019",
-            "shares": "1684295372",
-            "pct": "9.84%"
+            "shares": "1697146558",
+            "pct": "26.6448",
+            "pct_issued": "9.91%"
           },
           {
             "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
             "id": "A00003",
-            "shares": "1442476126",
-            "pct": "8.42%"
+            "shares": "1443189726",
+            "pct": "22.6577",
+            "pct_issued": "8.43%"
           },
           {
             "participant": "HANG SENG BANK LTD",
             "id": "C00018",
-            "shares": "504276842",
-            "pct": "2.94%"
+            "shares": "504128182",
+            "pct": "7.9147",
+            "pct_issued": "2.94%"
           },
           {
             "participant": "BANK OF CHINA (HONG KONG) LTD",
             "id": "C00033",
-            "shares": "442053239",
-            "pct": "2.58%"
+            "shares": "442473472",
+            "pct": "6.9467",
+            "pct_issued": "2.58%"
           },
           {
             "participant": "CITIBANK N.A.",
             "id": "C00010",
-            "shares": "376094616",
-            "pct": "2.19%"
+            "shares": "364123777",
+            "pct": "5.7167",
+            "pct_issued": "2.12%"
           },
           {
             "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
             "id": "C00039",
-            "shares": "241656743",
-            "pct": "1.41%"
+            "shares": "242109903",
+            "pct": "3.8011",
+            "pct_issued": "1.41%"
           },
           {
             "participant": "UBS SECURITIES HONG KONG LTD",
             "id": "B01161",
-            "shares": "211640108",
-            "pct": "1.23%"
-          },
-          {
-            "participant": "BNP PARIBAS",
-            "id": "C00093",
-            "shares": "96357012",
-            "pct": "0.56%"
+            "shares": "210982642",
+            "pct": "3.3124",
+            "pct_issued": "1.23%"
           },
           {
             "participant": "DBS BANK (HONG KONG) LTD",
             "id": "C00015",
-            "shares": "95977732",
-            "pct": "0.56%"
+            "shares": "96045359",
+            "pct": "1.5079",
+            "pct_issued": "0.56%"
           },
           {
             "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
             "id": "A00004",
-            "shares": "94068043",
-            "pct": "0.54%"
+            "shares": "93456224",
+            "pct": "1.4672",
+            "pct_issued": "0.54%"
+          },
+          {
+            "participant": "BNP PARIBAS",
+            "id": "C00093",
+            "shares": "91053350",
+            "pct": "1.4295",
+            "pct_issued": "0.53%"
+          },
+          {
+            "participant": "INDUSTRIAL AND COMMERCIAL BANK OF CHINA",
+            "id": "C00040",
+            "shares": "82822878",
+            "pct": "1.3003",
+            "pct_issued": "0.48%"
+          },
+          {
+            "participant": "THE BANK OF EAST ASIA LTD",
+            "id": "C00003",
+            "shares": "70113932",
+            "pct": "1.1008",
+            "pct_issued": "0.40%"
+          },
+          {
+            "participant": "CMB WING LUNG BANK LTD",
+            "id": "C00042",
+            "shares": "68640312",
+            "pct": "1.0776",
+            "pct_issued": "0.40%"
+          },
+          {
+            "participant": "SHANGHAI COMMERCIAL BANK LTD",
+            "id": "C00037",
+            "shares": "64015808",
+            "pct": "1.0050",
+            "pct_issued": "0.37%"
+          },
+          {
+            "participant": "UOB KAY HIAN (HONG KONG) LTD",
+            "id": "B01353",
+            "shares": "57720171",
+            "pct": "0.9062",
+            "pct_issued": "0.33%"
+          },
+          {
+            "participant": "BOCI SECURITIES LTD",
+            "id": "B01130",
+            "shares": "57612011",
+            "pct": "0.9045",
+            "pct_issued": "0.33%"
+          },
+          {
+            "participant": "BANK OF COMMUNICATIONS TRUSTEE LTD",
+            "id": "C00002",
+            "shares": "44950149",
+            "pct": "0.7057",
+            "pct_issued": "0.26%"
+          },
+          {
+            "participant": "MORGAN STANLEY HONG KONG SECURITIES LTD",
+            "id": "B01274",
+            "shares": "44506541",
+            "pct": "0.6987",
+            "pct_issued": "0.26%"
+          },
+          {
+            "participant": "HSBC BROKING SECURITIES (ASIA) LTD",
+            "id": "B01089",
+            "shares": "40421722",
+            "pct": "0.6346",
+            "pct_issued": "0.23%"
+          },
+          {
+            "participant": "NANYANG COMMERCIAL BANK LTD",
+            "id": "C00028",
+            "shares": "38407583",
+            "pct": "0.6030",
+            "pct_issued": "0.22%"
+          },
+          {
+            "participant": "OCBC BANK (HONG KONG) LTD",
+            "id": "C00041",
+            "shares": "37459060",
+            "pct": "0.5881",
+            "pct_issued": "0.21%"
+          },
+          {
+            "participant": "GOLDMAN SACHS (ASIA) SECURITIES LTD",
+            "id": "B01451",
+            "shares": "34225553",
+            "pct": "0.5373",
+            "pct_issued": "0.20%"
+          },
+          {
+            "participant": "EAST ASIA SECURITIES CO LTD",
+            "id": "B01118",
+            "shares": "33531739",
+            "pct": "0.5264",
+            "pct_issued": "0.19%"
+          },
+          {
+            "participant": "DAH SING SECURITIES LTD",
+            "id": "B01695",
+            "shares": "30785790",
+            "pct": "0.4833",
+            "pct_issued": "0.17%"
+          },
+          {
+            "participant": "FUTU SECURITIES INTERNATIONAL",
+            "id": "B01955",
+            "shares": "29131157",
+            "pct": "0.4574",
+            "pct_issued": "0.17%"
+          },
+          {
+            "participant": "DBS BANK LTD",
+            "id": "C00016",
+            "shares": "27566530",
+            "pct": "0.4328",
+            "pct_issued": "0.16%"
+          },
+          {
+            "participant": "ICBC (ASIA) SECURITIES LTD",
+            "id": "B01727",
+            "shares": "25556545",
+            "pct": "0.4012",
+            "pct_issued": "0.14%"
+          },
+          {
+            "participant": "CHINA CITIC BANK INTERNATIONAL LTD",
+            "id": "C00058",
+            "shares": "24432589",
+            "pct": "0.3836",
+            "pct_issued": "0.14%"
+          },
+          {
+            "participant": "CHINA CONSTRUCTION BANK (ASIA)",
+            "id": "C00036",
+            "shares": "23599889",
+            "pct": "0.3705",
+            "pct_issued": "0.13%"
+          },
+          {
+            "participant": "CHONG HING SECURITIES LTD",
+            "id": "B01183",
+            "shares": "22157240",
+            "pct": "0.3479",
+            "pct_issued": "0.12%"
           }
         ],
-        "total_rows": 447
+        "total_rows": 446,
+        "northbound": {
+          "shares": 1536645950,
+          "pct_issued": 24.1249
+        }
       },
       "02800": {
         "top": [
           {
             "participant": "THE HONGKONG AND SHANGHAI BANKING",
             "id": "C00019",
-            "shares": "1458797610",
-            "pct": "25.67%"
+            "shares": "1456377318",
+            "pct": "26.5468",
+            "pct_issued": "25.20%"
           },
           {
             "participant": "CITIBANK N.A.",
             "id": "C00010",
-            "shares": "903974006",
-            "pct": "15.91%"
+            "shares": "862913996",
+            "pct": "15.7291",
+            "pct_issued": "14.93%"
           },
           {
             "participant": "BANK OF CHINA (HONG KONG) LTD",
             "id": "C00033",
-            "shares": "387450023",
-            "pct": "6.82%"
+            "shares": "389742768",
+            "pct": "7.1042",
+            "pct_issued": "6.74%"
           },
           {
             "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
             "id": "C00039",
-            "shares": "320853419",
-            "pct": "5.64%"
+            "shares": "291049562",
+            "pct": "5.3052",
+            "pct_issued": "5.03%"
           },
           {
             "participant": "BNP PARIBAS",
             "id": "C00093",
-            "shares": "282034689",
-            "pct": "4.96%"
-          },
-          {
-            "participant": "BANK CONSORTIUM TRUST CO LTD",
-            "id": "C00083",
-            "shares": "208504550",
-            "pct": "3.67%"
-          },
-          {
-            "participant": "HANG SENG BANK LTD",
-            "id": "C00018",
-            "shares": "168697244",
-            "pct": "2.96%"
+            "shares": "280147067",
+            "pct": "5.1065",
+            "pct_issued": "4.84%"
           },
           {
             "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
             "id": "A00003",
-            "shares": "153320000",
-            "pct": "2.69%"
+            "shares": "239934000",
+            "pct": "4.3735",
+            "pct_issued": "4.15%"
+          },
+          {
+            "participant": "BANK CONSORTIUM TRUST CO LTD",
+            "id": "C00083",
+            "shares": "208926450",
+            "pct": "3.8083",
+            "pct_issued": "3.61%"
+          },
+          {
+            "participant": "HANG SENG BANK LTD",
+            "id": "C00018",
+            "shares": "168838276",
+            "pct": "3.0776",
+            "pct_issued": "2.92%"
+          },
+          {
+            "participant": "BANK OF EAST ASIA (TRUSTEES) LTD",
+            "id": "C00101",
+            "shares": "103856500",
+            "pct": "1.8931",
+            "pct_issued": "1.79%"
           },
           {
             "participant": "UBS SECURITIES HONG KONG LTD",
             "id": "B01161",
-            "shares": "98516620",
-            "pct": "1.73%"
+            "shares": "101908874",
+            "pct": "1.8576",
+            "pct_issued": "1.76%"
           },
           {
             "participant": "HANG SENG SECURITIES LTD",
             "id": "B01284",
-            "shares": "97880553",
-            "pct": "1.72%"
+            "shares": "98369788",
+            "pct": "1.7931",
+            "pct_issued": "1.70%"
+          },
+          {
+            "participant": "FUTU SECURITIES INTERNATIONAL",
+            "id": "B01955",
+            "shares": "81677969",
+            "pct": "1.4888",
+            "pct_issued": "1.41%"
+          },
+          {
+            "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+            "id": "A00004",
+            "shares": "80034873",
+            "pct": "1.4589",
+            "pct_issued": "1.38%"
+          },
+          {
+            "participant": "CCB INTERNATIONAL SECURITIES LTD",
+            "id": "B01813",
+            "shares": "76514920",
+            "pct": "1.3947",
+            "pct_issued": "1.32%"
+          },
+          {
+            "participant": "ABN AMRO CLEARING BANK N.V.",
+            "id": "C00113",
+            "shares": "76414811",
+            "pct": "1.3929",
+            "pct_issued": "1.32%"
+          },
+          {
+            "participant": "INTERACTIVE BROKERS HONG KONG LTD",
+            "id": "B01590",
+            "shares": "73512336",
+            "pct": "1.3400",
+            "pct_issued": "1.27%"
+          },
+          {
+            "participant": "CMB WING LUNG BANK LTD",
+            "id": "C00042",
+            "shares": "66403750",
+            "pct": "1.2104",
+            "pct_issued": "1.14%"
+          },
+          {
+            "participant": "BOCI SECURITIES LTD",
+            "id": "B01130",
+            "shares": "53233994",
+            "pct": "0.9703",
+            "pct_issued": "0.92%"
+          },
+          {
+            "participant": "DBS BANK (HONG KONG) LTD",
+            "id": "C00015",
+            "shares": "47783425",
+            "pct": "0.8710",
+            "pct_issued": "0.82%"
+          },
+          {
+            "participant": "MERRILL LYNCH FAR EAST LTD",
+            "id": "B01224",
+            "shares": "40319570",
+            "pct": "0.7349",
+            "pct_issued": "0.69%"
+          },
+          {
+            "participant": "THE BANK OF EAST ASIA LTD",
+            "id": "C00003",
+            "shares": "39932153",
+            "pct": "0.7279",
+            "pct_issued": "0.69%"
+          },
+          {
+            "participant": "CHONG HING SECURITIES LTD",
+            "id": "B01183",
+            "shares": "37139430",
+            "pct": "0.6770",
+            "pct_issued": "0.64%"
+          },
+          {
+            "participant": "SHANGHAI COMMERCIAL BANK LTD",
+            "id": "C00037",
+            "shares": "35794302",
+            "pct": "0.6525",
+            "pct_issued": "0.61%"
+          },
+          {
+            "participant": "BANK OF COMMUNICATIONS TRUSTEE LTD",
+            "id": "C00002",
+            "shares": "33220449",
+            "pct": "0.6055",
+            "pct_issued": "0.57%"
+          },
+          {
+            "participant": "HSBC BROKING SECURITIES (ASIA) LTD",
+            "id": "B01089",
+            "shares": "31482071",
+            "pct": "0.5739",
+            "pct_issued": "0.54%"
+          },
+          {
+            "participant": "NANYANG COMMERCIAL BANK LTD",
+            "id": "C00028",
+            "shares": "28195091",
+            "pct": "0.5139",
+            "pct_issued": "0.48%"
+          },
+          {
+            "participant": "CHINA CONSTRUCTION BANK (ASIA)",
+            "id": "C00036",
+            "shares": "26327663",
+            "pct": "0.4799",
+            "pct_issued": "0.45%"
+          },
+          {
+            "participant": "DAH SING SECURITIES LTD",
+            "id": "B01695",
+            "shares": "24842999",
+            "pct": "0.4528",
+            "pct_issued": "0.42%"
+          },
+          {
+            "participant": "ICBC (ASIA) SECURITIES LTD",
+            "id": "B01727",
+            "shares": "24737314",
+            "pct": "0.4509",
+            "pct_issued": "0.42%"
+          },
+          {
+            "participant": "EAST ASIA SECURITIES CO LTD",
+            "id": "B01118",
+            "shares": "22870912",
+            "pct": "0.4169",
+            "pct_issued": "0.39%"
           }
         ],
-        "total_rows": 356
+        "total_rows": 356,
+        "northbound": {
+          "shares": 319968873,
+          "pct_issued": 5.8324
+        }
+      },
+      "07300": {
+        "top": [
+          {
+            "participant": "ABN AMRO CLEARING BANK N.V.",
+            "id": "C00113",
+            "shares": "8686900",
+            "pct": "33.1435",
+            "pct_issued": "32.90%"
+          },
+          {
+            "participant": "FUTU SECURITIES INTERNATIONAL",
+            "id": "B01955",
+            "shares": "2723500",
+            "pct": "10.3911",
+            "pct_issued": "10.31%"
+          },
+          {
+            "participant": "THE HONGKONG AND SHANGHAI BANKING",
+            "id": "C00019",
+            "shares": "2054613",
+            "pct": "7.8390",
+            "pct_issued": "7.78%"
+          },
+          {
+            "participant": "EVERBRIGHT SECURITIES INVESTMENT",
+            "id": "B01086",
+            "shares": "2044700",
+            "pct": "7.8012",
+            "pct_issued": "7.74%"
+          },
+          {
+            "participant": "CITIBANK N.A.",
+            "id": "C00010",
+            "shares": "1358081",
+            "pct": "5.1815",
+            "pct_issued": "5.14%"
+          },
+          {
+            "participant": "BANK OF CHINA (HONG KONG) LTD",
+            "id": "C00033",
+            "shares": "986800",
+            "pct": "3.7650",
+            "pct_issued": "3.73%"
+          },
+          {
+            "participant": "ORIENT SECURITIES (HONG KONG) LTD",
+            "id": "B01900",
+            "shares": "865100",
+            "pct": "3.3006",
+            "pct_issued": "3.27%"
+          },
+          {
+            "participant": "HANG SENG SECURITIES LTD",
+            "id": "B01284",
+            "shares": "759400",
+            "pct": "2.8974",
+            "pct_issued": "2.87%"
+          },
+          {
+            "participant": "INTERACTIVE BROKERS HONG KONG LTD",
+            "id": "B01590",
+            "shares": "695600",
+            "pct": "2.6539",
+            "pct_issued": "2.63%"
+          },
+          {
+            "participant": "BRIGHT SMART SECURITIES INTERNATIONAL",
+            "id": "B01668",
+            "shares": "679800",
+            "pct": "2.5937",
+            "pct_issued": "2.57%"
+          },
+          {
+            "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
+            "id": "C00039",
+            "shares": "650650",
+            "pct": "2.4824",
+            "pct_issued": "2.46%"
+          },
+          {
+            "participant": "CMB WING LUNG BANK LTD",
+            "id": "C00042",
+            "shares": "379400",
+            "pct": "1.4475",
+            "pct_issued": "1.43%"
+          },
+          {
+            "participant": "YUANTA SECURITIES (HONG KONG) CO LTD",
+            "id": "B01858",
+            "shares": "355800",
+            "pct": "1.3575",
+            "pct_issued": "1.34%"
+          },
+          {
+            "participant": "BOCI SECURITIES LTD",
+            "id": "B01130",
+            "shares": "337600",
+            "pct": "1.2881",
+            "pct_issued": "1.27%"
+          },
+          {
+            "participant": "OCBC SECURITIES BROKERAGE (HK) LTD",
+            "id": "B01265",
+            "shares": "296300",
+            "pct": "1.1305",
+            "pct_issued": "1.12%"
+          },
+          {
+            "participant": "DAH SING SECURITIES LTD",
+            "id": "B01695",
+            "shares": "280700",
+            "pct": "1.0710",
+            "pct_issued": "1.06%"
+          },
+          {
+            "participant": "ICBC (ASIA) SECURITIES LTD",
+            "id": "B01727",
+            "shares": "216200",
+            "pct": "0.8249",
+            "pct_issued": "0.81%"
+          },
+          {
+            "participant": "BANK OF COMMUNICATIONS TRUSTEE LTD",
+            "id": "C00002",
+            "shares": "175900",
+            "pct": "0.6711",
+            "pct_issued": "0.66%"
+          },
+          {
+            "participant": "CHINA MERCHANTS SECURITIES (HK) CO LTD",
+            "id": "B01148",
+            "shares": "158000",
+            "pct": "0.6028",
+            "pct_issued": "0.59%"
+          },
+          {
+            "participant": "IFAST SECURITIES (HK) LTD",
+            "id": "B01459",
+            "shares": "158000",
+            "pct": "0.6028",
+            "pct_issued": "0.59%"
+          },
+          {
+            "participant": "CITIC SECURITIES BROKERAGE (HK) LTD",
+            "id": "B01228",
+            "shares": "157000",
+            "pct": "0.5990",
+            "pct_issued": "0.59%"
+          },
+          {
+            "participant": "CHINA CITIC BANK INTERNATIONAL LTD",
+            "id": "C00058",
+            "shares": "148800",
+            "pct": "0.5677",
+            "pct_issued": "0.56%"
+          },
+          {
+            "participant": "UBS SECURITIES HONG KONG LTD",
+            "id": "B01161",
+            "shares": "129100",
+            "pct": "0.4926",
+            "pct_issued": "0.48%"
+          },
+          {
+            "participant": "WELL LINK SECURITIES LTD",
+            "id": "B01814",
+            "shares": "112200",
+            "pct": "0.4281",
+            "pct_issued": "0.42%"
+          },
+          {
+            "participant": "HSBC BROKING SECURITIES (ASIA) LTD",
+            "id": "B01089",
+            "shares": "110000",
+            "pct": "0.4197",
+            "pct_issued": "0.41%"
+          },
+          {
+            "participant": "SINOPAC SECURITIES (ASIA) LTD",
+            "id": "B01497",
+            "shares": "100000",
+            "pct": "0.3815",
+            "pct_issued": "0.37%"
+          },
+          {
+            "participant": "CHIEF SECURITIES LTD",
+            "id": "B01584",
+            "shares": "95100",
+            "pct": "0.3628",
+            "pct_issued": "0.36%"
+          },
+          {
+            "participant": "CHIYU BANKING CORPORATION LTD",
+            "id": "C00048",
+            "shares": "91500",
+            "pct": "0.3491",
+            "pct_issued": "0.34%"
+          },
+          {
+            "participant": "YICKO SECURITIES LTD",
+            "id": "B01458",
+            "shares": "87400",
+            "pct": "0.3335",
+            "pct_issued": "0.33%"
+          },
+          {
+            "participant": "EAST ASIA SECURITIES CO LTD",
+            "id": "B01118",
+            "shares": "86200",
+            "pct": "0.3289",
+            "pct_issued": "0.32%"
+          }
+        ],
+        "total_rows": 109
       }
     }
   },
   "li_etf_prev": {
-    "date": "2026-12-07",
+    "date": "2026-12-11",
     "units": {
       "07552": 642200000.0,
       "07500": 1086400000.0,
-      "07200": 610400000.0
+      "07200": 623200000.0
     }
   },
-  "source_streak": {
-    "us": 0,
-    "us_futures": 0,
-    "us_afterhours": 0,
-    "rates": 0,
-    "adr": 0,
-    "futures": 0,
-    "southbound": 0,
-    "global": 0,
-    "hsi_history": 0,
-    "ccass": 0,
-    "cbbc": 0,
-    "systems": 0,
-    "hsi_30m": 0,
-    "hsi_5m": 0,
-    "cbbc_bands_hist": 0,
-    "intraday": 0,
-    "options_pos": 0,
-    "futures_oi": 0
-  },
+  "predictions": [],
   "sys_signals": [],
   "cbbc_bands": {
-<<<<<<< HEAD
-    "2026-09-11": {
-      "as_of": "2026-09-11",
-      "bull": [
-        [
-          -99,
-          0.0
-        ],
-        [
-          -199,
-          0.0
-        ],
-        [
-          -299,
-          0.0
-        ],
-        [
-          -399,
-          0.0
-        ],
-        [
-          -499,
-          0.0
-        ],
-        [
-          -599,
-          0.0
-        ],
-        [
-          -699,
-          0.0
-        ],
-        [
-          -799,
-          0.0
-        ],
-        [
-          -899,
-          0.0
-        ],
-        [
-          -999,
-          0.0
-        ]
-      ],
-      "bear": [
-        [
-          900,
-          0.0
-        ],
-        [
-          800,
-          0.0
-        ],
-        [
-          700,
-          0.0
-        ],
-        [
-          600,
-          0.0
-        ],
-        [
-          500,
-          0.0
-        ],
-        [
-          400,
-          0.0
-        ],
-        [
-          300,
-          0.0
-        ],
-        [
-          200,
-          0.0
-        ],
-        [
-          100,
-          0.0
-        ],
-        [
-          0,
-          0.0
-        ]
-      ]
-    },
-    "2026-09-14": {
-      "as_of": "2026-09-14",
-      "bull": [
-        [
-          -99,
-          0.0
-        ],
-        [
-          -199,
-          0.0
-        ],
-        [
-          -299,
-          0.0
-        ],
-        [
-          -399,
-          0.0
-        ],
-        [
-          -499,
-          0.0
-        ],
-        [
-          -599,
-          0.0
-        ],
-        [
-          -699,
-          0.0
-        ],
-        [
-          -799,
-          0.0
-        ],
-        [
-          -899,
-          0.0
-        ],
-        [
-          -999,
-          0.0
-        ]
-      ],
-      "bear": [
-        [
-          900,
-          0.0
-        ],
-        [
-          800,
-          0.0
-        ],
-        [
-          700,
-          0.0
-        ],
-        [
-          600,
-          0.0
-        ],
-        [
-          500,
-          0.0
-        ],
-        [
-          400,
-          0.0
-        ],
-        [
-          300,
-          0.0
-        ],
-        [
-          200,
-          0.0
-        ],
-        [
-          100,
-          0.0
-        ],
-        [
-          0,
-          0.0
-        ]
-      ]
-    },
-    "2026-09-15": {
-      "as_of": "2026-09-15",
-      "bull": [
-        [
-          -99,
-          0.0
-        ],
-        [
-          -199,
-          0.0
-        ],
-        [
-          -299,
-          0.0
-        ],
-        [
-          -399,
-          0.0
-        ],
-        [
-          -499,
-          0.0
-        ],
-        [
-          -599,
-          0.0
-        ],
-        [
-          -699,
-          0.0
-        ],
-        [
-          -799,
-          0.0
-        ],
-        [
-          -899,
-          0.0
-        ],
-        [
-          -999,
-          0.0
-        ]
-      ],
-      "bear": [
-        [
-          900,
-          0.0
-        ],
-        [
-          800,
-          0.0
-        ],
-        [
-          700,
-          0.0
-        ],
-        [
-          600,
-          0.0
-        ],
-        [
-          500,
-          0.0
-        ],
-        [
-          400,
-          0.0
-        ],
-        [
-          300,
-          0.0
-        ],
-        [
-          200,
-          0.0
-        ],
-        [
-          100,
-          0.0
-        ],
-        [
-          0,
-          0.0
-        ]
-      ]
-    },
-    "2026-09-16": {
-      "as_of": "2026-09-16",
-      "bull": [
-        [
-          -99,
-          0.0
-        ],
-        [
-          -199,
-          0.0
-        ],
-        [
-          -299,
-          0.0
-        ],
-        [
-          -399,
-          0.0
-        ],
-        [
-          -499,
-          0.0
-        ],
-        [
-          -599,
-          0.0
-        ],
-        [
-          -699,
-          0.0
-        ],
-        [
-          -799,
-          0.0
-        ],
-        [
-          -899,
-          0.0
-        ],
-        [
-          -999,
-          0.0
-        ]
-      ],
-      "bear": [
-        [
-          900,
-          0.0
-        ],
-        [
-          800,
-          0.0
-        ],
-        [
-          700,
-          0.0
-        ],
-        [
-          600,
-          0.0
-        ],
-        [
-          500,
-          0.0
-        ],
-        [
-          400,
-          0.0
-        ],
-        [
-          300,
-          0.0
-        ],
-        [
-          200,
-          0.0
-        ],
-        [
-          100,
-          0.0
-        ],
-        [
-          0,
-          0.0
-        ]
-      ]
-    },
-=======
->>>>>>> e17c098ce574805f0ca428f5b3fdb485a6cb0c2e
     "2026-09-17": {
       "as_of": "2026-09-17",
       "bull": [
@@ -5714,86 +4848,86 @@
       "as_of": "2026-11-12",
       "bull": [
         [
-          23900,
-          322.8
+          -99,
+          0.0
         ],
         [
-          23800,
-          360.7
+          -199,
+          0.0
         ],
         [
-          23700,
-          244.8
+          -299,
+          0.0
         ],
         [
-          23600,
-          394.0
+          -399,
+          0.0
         ],
         [
-          23500,
-          590.3
+          -499,
+          0.0
         ],
         [
-          23400,
-          335.3
+          -599,
+          0.0
         ],
         [
-          23300,
-          353.4
+          -699,
+          0.0
         ],
         [
-          23200,
-          147.9
+          -799,
+          0.0
         ],
         [
-          23100,
-          301.8
+          -899,
+          0.0
         ],
         [
-          23000,
-          133.3
+          -999,
+          0.0
         ]
       ],
       "bear": [
         [
-          25300,
-          158.1
+          900,
+          0.0
         ],
         [
-          25200,
-          151.6
+          800,
+          0.0
         ],
         [
-          25100,
-          278.8
+          700,
+          0.0
         ],
         [
-          25000,
-          416.2
+          600,
+          0.0
         ],
         [
-          24900,
-          576.7
+          500,
+          0.0
         ],
         [
-          24800,
-          345.7
+          400,
+          0.0
         ],
         [
-          24700,
-          243.9
+          300,
+          0.0
         ],
         [
-          24600,
-          352.6
+          200,
+          0.0
         ],
         [
-          24500,
-          113.8
+          100,
+          0.0
         ],
         [
-          24400,
-          665.0
+          0,
+          0.0
         ]
       ]
     },
@@ -5801,86 +4935,86 @@
       "as_of": "2026-11-13",
       "bull": [
         [
-          23500,
-          992.8
+          -99,
+          0.0
         ],
         [
-          23400,
-          630.6
+          -199,
+          0.0
         ],
         [
-          23300,
-          545.5
+          -299,
+          0.0
         ],
         [
-          23200,
-          340.7
+          -399,
+          0.0
         ],
         [
-          23100,
-          401.0
+          -499,
+          0.0
         ],
         [
-          23000,
-          322.2
+          -599,
+          0.0
         ],
         [
-          22900,
-          564.6
+          -699,
+          0.0
         ],
         [
-          22800,
-          580.8
+          -799,
+          0.0
         ],
         [
-          22700,
-          614.4
+          -899,
+          0.0
         ],
         [
-          22600,
-          634.0
+          -999,
+          0.0
         ]
       ],
       "bear": [
         [
-          25300,
-          99.8
+          900,
+          0.0
         ],
         [
-          25200,
-          91.9
+          800,
+          0.0
         ],
         [
-          25100,
-          160.4
+          700,
+          0.0
         ],
         [
-          25000,
-          260.8
+          600,
+          0.0
         ],
         [
-          24900,
-          400.6
+          500,
+          0.0
         ],
         [
-          24800,
-          192.6
+          400,
+          0.0
         ],
         [
-          24700,
-          153.7
+          300,
+          0.0
         ],
         [
-          24600,
-          149.5
+          200,
+          0.0
         ],
         [
-          24500,
-          146.0
+          100,
+          0.0
         ],
         [
-          24400,
-          656.6
+          0,
+          0.0
         ]
       ]
     },
@@ -5888,86 +5022,86 @@
       "as_of": "2026-11-16",
       "bull": [
         [
-          23500,
-          629.6
+          -99,
+          0.0
         ],
         [
-          23400,
-          696.0
+          -199,
+          0.0
         ],
         [
-          23300,
-          507.4
+          -299,
+          0.0
         ],
         [
-          23200,
-          347.6
+          -399,
+          0.0
         ],
         [
-          23100,
-          361.6
+          -499,
+          0.0
         ],
         [
-          23000,
-          313.2
+          -599,
+          0.0
         ],
         [
-          22900,
-          551.8
+          -699,
+          0.0
         ],
         [
-          22800,
-          562.3
+          -799,
+          0.0
         ],
         [
-          22700,
-          617.6
+          -899,
+          0.0
         ],
         [
-          22600,
-          605.2
+          -999,
+          0.0
         ]
       ],
       "bear": [
         [
-          25200,
-          88.7
+          900,
+          0.0
         ],
         [
-          25100,
-          132.8
+          800,
+          0.0
         ],
         [
-          25000,
-          270.7
+          700,
+          0.0
         ],
         [
-          24900,
-          392.6
+          600,
+          0.0
         ],
         [
-          24800,
-          272.9
+          500,
+          0.0
         ],
         [
-          24700,
-          210.1
+          400,
+          0.0
         ],
         [
-          24600,
-          171.3
+          300,
+          0.0
         ],
         [
-          24500,
-          267.7
+          200,
+          0.0
         ],
         [
-          24400,
-          1109.1
+          100,
+          0.0
         ],
         [
-          24300,
-          602.8
+          0,
+          0.0
         ]
       ]
     },
@@ -5975,86 +5109,86 @@
       "as_of": "2026-11-17",
       "bull": [
         [
-          23300,
-          374.8
+          -99,
+          0.0
         ],
         [
-          23200,
-          522.1
+          -199,
+          0.0
         ],
         [
-          23100,
-          662.1
+          -299,
+          0.0
         ],
         [
-          23000,
-          490.0
+          -399,
+          0.0
         ],
         [
-          22900,
-          646.0
+          -499,
+          0.0
         ],
         [
-          22800,
-          694.4
+          -599,
+          0.0
         ],
         [
-          22700,
-          703.6
+          -699,
+          0.0
         ],
         [
-          22600,
-          671.0
+          -799,
+          0.0
         ],
         [
-          22500,
-          703.1
+          -899,
+          0.0
         ],
         [
-          22400,
-          537.4
+          -999,
+          0.0
         ]
       ],
       "bear": [
         [
-          24900,
-          303.3
+          900,
+          0.0
         ],
         [
-          24800,
-          216.9
+          800,
+          0.0
         ],
         [
-          24700,
-          165.5
+          700,
+          0.0
         ],
         [
-          24600,
-          134.1
+          600,
+          0.0
         ],
         [
-          24500,
-          214.1
+          500,
+          0.0
         ],
         [
-          24400,
-          666.4
+          400,
+          0.0
         ],
         [
-          24300,
-          486.4
+          300,
+          0.0
         ],
         [
-          24200,
-          25.4
+          200,
+          0.0
         ],
         [
-          24100,
-          73.4
+          100,
+          0.0
         ],
         [
-          24000,
-          735.4
+          0,
+          0.0
         ]
       ]
     },
@@ -6062,86 +5196,86 @@
       "as_of": "2026-11-18",
       "bull": [
         [
-          23200,
-          201.9
+          -99,
+          0.0
         ],
         [
-          23100,
-          705.8
+          -199,
+          0.0
         ],
         [
-          23000,
-          656.2
+          -299,
+          0.0
         ],
         [
-          22900,
-          795.6
+          -399,
+          0.0
         ],
         [
-          22800,
-          896.5
+          -499,
+          0.0
         ],
         [
-          22700,
-          823.4
+          -599,
+          0.0
         ],
         [
-          22600,
-          790.7
+          -699,
+          0.0
         ],
         [
-          22500,
-          874.6
+          -799,
+          0.0
         ],
         [
-          22400,
-          619.2
+          -899,
+          0.0
         ],
         [
-          22300,
-          421.1
+          -999,
+          0.0
         ]
       ],
       "bear": [
         [
-          24500,
-          174.3
+          900,
+          0.0
         ],
         [
-          24400,
-          512.3
+          800,
+          0.0
         ],
         [
-          24300,
-          260.4
+          700,
+          0.0
         ],
         [
-          24200,
-          25.5
+          600,
+          0.0
         ],
         [
-          24100,
-          52.4
+          500,
+          0.0
         ],
         [
-          24000,
-          598.9
+          400,
+          0.0
         ],
         [
-          23900,
-          66.7
+          300,
+          0.0
         ],
         [
-          23800,
-          172.4
+          200,
+          0.0
         ],
         [
-          23700,
-          12.5
+          100,
+          0.0
         ],
         [
-          23600,
-          489.0
+          0,
+          0.0
         ]
       ]
     },
@@ -6149,86 +5283,86 @@
       "as_of": "2026-11-19",
       "bull": [
         [
-          22700,
-          855.2
+          -99,
+          0.0
         ],
         [
-          22600,
-          885.2
+          -199,
+          0.0
         ],
         [
-          22500,
-          1134.9
+          -299,
+          0.0
         ],
         [
-          22400,
-          766.8
+          -399,
+          0.0
         ],
         [
-          22300,
-          706.9
+          -499,
+          0.0
         ],
         [
-          22200,
-          378.8
+          -599,
+          0.0
         ],
         [
-          22100,
-          422.7
+          -699,
+          0.0
         ],
         [
-          22000,
-          510.9
+          -799,
+          0.0
         ],
         [
-          21900,
-          247.3
+          -899,
+          0.0
         ],
         [
-          21800,
-          160.4
+          -999,
+          0.0
         ]
       ],
       "bear": [
         [
-          24500,
-          113.7
+          900,
+          0.0
         ],
         [
-          24400,
-          336.5
+          800,
+          0.0
         ],
         [
-          24300,
-          120.3
+          700,
+          0.0
         ],
         [
-          24200,
-          16.7
+          600,
+          0.0
         ],
         [
-          24100,
-          32.1
+          500,
+          0.0
         ],
         [
-          24000,
-          414.0
+          400,
+          0.0
         ],
         [
-          23900,
-          31.8
+          300,
+          0.0
         ],
         [
-          23800,
-          99.4
+          200,
+          0.0
         ],
         [
-          23700,
-          37.6
+          100,
+          0.0
         ],
         [
-          23600,
-          583.9
+          0,
+          0.0
         ]
       ]
     },
@@ -6236,86 +5370,86 @@
       "as_of": "2026-11-20",
       "bull": [
         [
-          22300,
-          333.9
+          -99,
+          0.0
         ],
         [
-          22200,
-          728.4
+          -199,
+          0.0
         ],
         [
-          22100,
-          983.9
+          -299,
+          0.0
         ],
         [
-          22000,
-          835.7
+          -399,
+          0.0
         ],
         [
-          21900,
-          501.4
+          -499,
+          0.0
         ],
         [
-          21800,
-          500.5
+          -599,
+          0.0
         ],
         [
-          21700,
-          157.6
+          -699,
+          0.0
         ],
         [
-          21600,
-          119.6
+          -799,
+          0.0
         ],
         [
-          21500,
-          326.0
+          -899,
+          0.0
         ],
         [
-          21400,
-          71.2
+          -999,
+          0.0
         ]
       ],
       "bear": [
         [
-          24400,
-          257.0
+          900,
+          0.0
         ],
         [
-          24300,
-          74.8
+          800,
+          0.0
         ],
         [
-          24200,
-          9.6
+          700,
+          0.0
         ],
         [
-          24100,
-          16.8
+          600,
+          0.0
         ],
         [
-          24000,
-          303.6
+          500,
+          0.0
         ],
         [
-          23900,
-          22.0
+          400,
+          0.0
         ],
         [
-          23800,
-          59.2
+          300,
+          0.0
         ],
         [
-          23700,
-          27.7
+          200,
+          0.0
         ],
         [
-          23600,
-          554.4
+          100,
+          0.0
         ],
         [
-          23500,
-          246.9
+          0,
+          0.0
         ]
       ]
     },
@@ -6323,86 +5457,86 @@
       "as_of": "2026-11-23",
       "bull": [
         [
-          21900,
-          1213.3
+          -99,
+          0.0
         ],
         [
-          21800,
-          1392.2
+          -199,
+          0.0
         ],
         [
-          21700,
-          687.2
+          -299,
+          0.0
         ],
         [
-          21600,
-          487.7
+          -399,
+          0.0
         ],
         [
-          21500,
-          630.2
+          -499,
+          0.0
         ],
         [
-          21400,
-          181.3
+          -599,
+          0.0
         ],
         [
-          21300,
-          150.2
+          -699,
+          0.0
         ],
         [
-          21200,
-          59.2
+          -799,
+          0.0
         ],
         [
-          21100,
-          34.4
+          -899,
+          0.0
         ],
         [
-          21000,
-          188.3
+          -999,
+          0.0
         ]
       ],
       "bear": [
         [
-          24100,
-          10.7
+          900,
+          0.0
         ],
         [
-          24000,
-          105.3
+          800,
+          0.0
         ],
         [
-          23900,
-          15.3
+          700,
+          0.0
         ],
         [
-          23800,
-          37.4
+          600,
+          0.0
         ],
         [
-          23700,
-          21.2
+          500,
+          0.0
         ],
         [
-          23600,
-          213.5
+          400,
+          0.0
         ],
         [
-          23500,
-          284.9
+          300,
+          0.0
         ],
         [
-          23400,
-          28.1
+          200,
+          0.0
         ],
         [
-          23300,
-          2.9
+          100,
+          0.0
         ],
         [
-          23200,
-          556.5
+          0,
+          0.0
         ]
       ]
     },
@@ -6410,86 +5544,86 @@
       "as_of": "2026-11-24",
       "bull": [
         [
-          22100,
-          122.5
+          -99,
+          0.0
         ],
         [
-          22000,
-          19.9
+          -199,
+          0.0
         ],
         [
-          21900,
-          1244.6
+          -299,
+          0.0
         ],
         [
-          21800,
-          1204.9
+          -399,
+          0.0
         ],
         [
-          21700,
-          616.0
+          -499,
+          0.0
         ],
         [
-          21600,
-          508.4
+          -599,
+          0.0
         ],
         [
-          21500,
-          749.9
+          -699,
+          0.0
         ],
         [
-          21400,
-          187.0
+          -799,
+          0.0
         ],
         [
-          21300,
-          150.1
+          -899,
+          0.0
         ],
         [
-          21200,
-          62.6
+          -999,
+          0.0
         ]
       ],
       "bear": [
         [
-          23700,
-          24.9
+          900,
+          0.0
         ],
         [
-          23600,
-          193.8
+          800,
+          0.0
         ],
         [
-          23500,
-          307.8
+          700,
+          0.0
         ],
         [
-          23400,
-          52.4
+          600,
+          0.0
         ],
         [
-          23300,
-          17.2
+          500,
+          0.0
         ],
         [
-          23200,
-          758.3
+          400,
+          0.0
         ],
         [
-          23100,
-          69.7
+          300,
+          0.0
         ],
         [
-          23000,
-          98.1
+          200,
+          0.0
         ],
         [
-          22900,
-          24.6
+          100,
+          0.0
         ],
         [
-          22800,
-          646.4
+          0,
+          0.0
         ]
       ]
     },
@@ -6497,86 +5631,86 @@
       "as_of": "2026-11-25",
       "bull": [
         [
-          21900,
-          202.9
+          -99,
+          0.0
         ],
         [
-          21800,
-          690.9
+          -199,
+          0.0
         ],
         [
-          21700,
-          361.1
+          -299,
+          0.0
         ],
         [
-          21600,
-          474.6
+          -399,
+          0.0
         ],
         [
-          21500,
-          678.6
+          -499,
+          0.0
         ],
         [
-          21400,
-          251.0
+          -599,
+          0.0
         ],
         [
-          21300,
-          220.5
+          -699,
+          0.0
         ],
         [
-          21200,
-          102.3
+          -799,
+          0.0
         ],
         [
-          21100,
-          50.4
+          -899,
+          0.0
         ],
         [
-          21000,
-          266.2
+          -999,
+          0.0
         ]
       ],
       "bear": [
         [
-          23400,
-          52.0
+          900,
+          0.0
         ],
         [
-          23300,
-          20.1
+          800,
+          0.0
         ],
         [
-          23200,
-          289.2
+          700,
+          0.0
         ],
         [
-          23100,
-          71.1
+          600,
+          0.0
         ],
         [
-          23000,
-          215.2
+          500,
+          0.0
         ],
         [
-          22900,
-          35.6
+          400,
+          0.0
         ],
         [
-          22800,
-          1052.5
+          300,
+          0.0
         ],
         [
-          22700,
-          288.3
+          200,
+          0.0
         ],
         [
-          22600,
-          192.8
+          100,
+          0.0
         ],
         [
-          22500,
-          527.1
+          0,
+          0.0
         ]
       ]
     },
@@ -6584,94 +5718,175 @@
       "as_of": "2026-11-26",
       "bull": [
         [
-          22200,
-          45.3
+          -99,
+          0.0
         ],
         [
-          22100,
-          145.7
+          -199,
+          0.0
         ],
         [
-          22000,
-          145.3
+          -299,
+          0.0
         ],
         [
-          21900,
-          483.9
+          -399,
+          0.0
         ],
         [
-          21800,
-          919.8
+          -499,
+          0.0
         ],
         [
-          21700,
-          464.7
+          -599,
+          0.0
         ],
         [
-          21600,
-          485.1
+          -699,
+          0.0
         ],
         [
-          21500,
-          691.6
+          -799,
+          0.0
         ],
         [
-          21400,
-          239.0
+          -899,
+          0.0
         ],
         [
-          21300,
-          298.2
+          -999,
+          0.0
         ]
       ],
       "bear": [
         [
-          23400,
-          47.1
+          900,
+          0.0
         ],
         [
-          23300,
-          18.0
+          800,
+          0.0
         ],
         [
-          23200,
-          326.4
+          700,
+          0.0
         ],
         [
-          23100,
-          70.4
+          600,
+          0.0
         ],
         [
-          23000,
-          254.5
+          500,
+          0.0
         ],
         [
-          22900,
-          70.0
+          400,
+          0.0
         ],
         [
-          22800,
-          683.3
+          300,
+          0.0
         ],
         [
-          22700,
-          263.2
+          200,
+          0.0
         ],
         [
-          22600,
-          782.6
+          100,
+          0.0
         ],
         [
-          22500,
-          796.9
+          0,
+          0.0
         ]
       ]
     },
     "2026-11-27": {
-      "as_of": null,
-      "bull": [],
-      "bear": [],
-      "note": "牛熊街貨數據源暫不可用，本期暫缺"
+      "as_of": "2026-11-27",
+      "bull": [
+        [
+          22200,
+          382.6
+        ],
+        [
+          22100,
+          392.3
+        ],
+        [
+          22000,
+          422.1
+        ],
+        [
+          21900,
+          642.0
+        ],
+        [
+          21800,
+          908.5
+        ],
+        [
+          21700,
+          481.8
+        ],
+        [
+          21600,
+          432.1
+        ],
+        [
+          21500,
+          593.6
+        ],
+        [
+          21400,
+          183.2
+        ],
+        [
+          21300,
+          254.4
+        ]
+      ],
+      "bear": [
+        [
+          23700,
+          47.2
+        ],
+        [
+          23600,
+          246.0
+        ],
+        [
+          23500,
+          256.6
+        ],
+        [
+          23400,
+          66.4
+        ],
+        [
+          23300,
+          46.9
+        ],
+        [
+          23200,
+          594.8
+        ],
+        [
+          23100,
+          172.5
+        ],
+        [
+          23000,
+          298.1
+        ],
+        [
+          22900,
+          159.2
+        ],
+        [
+          22800,
+          401.7
+        ]
+      ]
     },
     "2026-11-30": {
       "as_of": "2026-11-30",
@@ -7194,8 +6409,6 @@
           445.1
         ]
       ]
-<<<<<<< HEAD
-=======
     },
     "2026-12-08": {
       "as_of": "2026-12-08",
@@ -7459,95 +6672,96 @@
       ]
     },
     "2026-12-11": {
-      "as_of": "2026-12-10",
+      "as_of": "2026-12-11",
       "bull": [
         [
-          22300,
-          37.0
-        ],
-        [
-          22200,
-          622.5
-        ],
-        [
-          22100,
-          790.4
-        ],
-        [
-          22000,
-          629.9
-        ],
-        [
-          21900,
-          704.4
-        ],
-        [
           21800,
-          861.6
+          956.7
         ],
         [
           21700,
-          587.7
+          499.5
         ],
         [
           21600,
-          461.9
+          626.4
         ],
         [
           21500,
-          626.1
+          648.2
         ],
         [
           21400,
-          303.5
+          344.9
+        ],
+        [
+          21300,
+          236.4
+        ],
+        [
+          21200,
+          123.3
+        ],
+        [
+          21100,
+          113.8
+        ],
+        [
+          21000,
+          157.8
+        ],
+        [
+          20900,
+          15.8
         ]
       ],
       "bear": [
         [
-          23400,
-          141.3
-        ],
-        [
-          23300,
-          118.9
-        ],
-        [
           23200,
-          394.8
+          211.2
         ],
         [
           23100,
-          245.2
+          95.7
         ],
         [
           23000,
-          469.7
+          228.6
         ],
         [
           22900,
-          444.2
+          281.8
         ],
         [
           22800,
-          378.1
+          346.0
         ],
         [
           22700,
-          776.9
+          608.6
         ],
         [
           22600,
-          337.0
+          430.6
         ],
         [
           22500,
-          48.5
+          174.3
+        ],
+        [
+          22400,
+          4.1
+        ],
+        [
+          22300,
+          231.8
         ]
       ]
->>>>>>> e17c098ce574805f0ca428f5b3fdb485a6cb0c2e
     }
   },
-  "streak_base": {
+  "streak_base": {},
+  "streak_date": "2026-12-11",
+  "source_streak": {
     "us": 0,
     "us_futures": 0,
     "us_afterhours": 0,
@@ -7567,188 +6781,5 @@
     "options_pos": 0,
     "futures_oi": 0
   },
-  "streak_date": "2026-12-08",
-  "cbbc_last": {
-    "status": "ok",
-    "bull": [
-      [
-        22200,
-        289.7
-      ],
-      [
-        22100,
-        701.8
-      ],
-      [
-        22000,
-        622.9
-      ],
-      [
-        21900,
-        769.9
-      ],
-      [
-        21800,
-        1009.1
-      ],
-      [
-        21700,
-        600.1
-      ],
-      [
-        21600,
-        484.5
-      ],
-      [
-        21500,
-        654.3
-      ],
-      [
-        21400,
-        314.9
-      ],
-      [
-        21300,
-        221.9
-      ]
-    ],
-    "bear": [
-      [
-        23400,
-        73.5
-      ],
-      [
-        23300,
-        78.1
-      ],
-      [
-        23200,
-        374.4
-      ],
-      [
-        23100,
-        318.1
-      ],
-      [
-        23000,
-        483.1
-      ],
-      [
-        22900,
-        442.0
-      ],
-      [
-        22800,
-        541.0
-      ],
-      [
-        22700,
-        892.7
-      ],
-      [
-        22600,
-        81.4
-      ],
-      [
-        22500,
-        445.1
-      ]
-    ],
-    "date": "2026-12-07",
-    "history_asc": [
-      {
-        "date": "2026-11-30",
-        "bull": 6942.716513024061,
-        "bear": 6999.549173411651
-      },
-      {
-        "date": "2026-12-01",
-        "bull": 7052.355845081911,
-        "bear": 7725.638483008515
-      },
-      {
-        "date": "2026-12-02",
-        "bull": 7691.613836783654,
-        "bear": 8198.709800121287
-      },
-      {
-        "date": "2026-12-03",
-        "bull": 7719.546511513909,
-        "bear": 8323.414474724268
-      },
-      {
-        "date": "2026-12-04",
-        "bull": 6593.967199060717,
-        "bear": 8600.369141918054
-      },
-      {
-        "date": "2026-12-07",
-        "bull": 7077.084508735425,
-        "bear": 9204.506447623135
-      }
-    ],
-    "history_raw_order": "接口 sumBull/udates 的第 0 项＝最新一天",
-    "udates": [
-      "2026-12-07",
-      "2026-12-04",
-      "2026-12-03",
-      "2026-12-02",
-      "2026-12-01",
-      "2026-11-30"
-    ],
-    "ratio": "牛證 43.5% : 熊證 56.5%（數據日期 2026-12-07 收市後）",
-    "history": {
-      "order": "舊→新（最後一項＝最新交易日）",
-      "dates": [
-        "2026-11-30",
-        "2026-12-01",
-        "2026-12-02",
-        "2026-12-03",
-        "2026-12-04",
-        "2026-12-07"
-      ],
-      "bull": [
-        6942.716513024061,
-        7052.355845081911,
-        7691.613836783654,
-        7719.546511513909,
-        6593.967199060717,
-        7077.084508735425
-      ],
-      "bear": [
-        6999.549173411651,
-        7725.638483008515,
-        8198.709800121287,
-        8323.414474724268,
-        8600.369141918054,
-        9204.506447623135
-      ]
-    },
-    "bull_heavy": {
-      "band": "21800-21899",
-      "count": 1009.1
-    },
-    "bear_heavy": {
-      "band": "22700-22799",
-      "count": 892.7
-    },
-    "unit": "相對期指張數（恒生銀行官網口徑；按恒指期貨合約歸一，唔係牛熊證實際張數）",
-    "cadence": "收市後更新嘅 T-1 結算值（唔係即時）：盤前 08:30 觸發時能拿到嘅最新值就係「對上一交易日收市後」。實測 2026-11-20 03:00 要求 sdate=2026-11-20 → 返回 sdate=2026-11-19。",
-    "coverage": "全市場口徑（所有發行商合併），由恒生銀行「認股證及牛熊證超級市場」發布，資訊由財經智珠網／港交所資訊服務提供。",
-    "note": "牛證 43.5% : 熊證 56.5%（數據日期 2026-12-07 收市後）",
-    "source_url": "https://www.hangseng.com/warrants/zh-hk/data/cbbcBandChart",
-    "attempts": [],
-<<<<<<< HEAD
-    "saved_on": "2026-12-08"
-  }
-=======
-    "saved_on": "2026-12-11"
-  },
-  "basis_hist": [
-    {
-      "date": "2026-12-11",
-      "basis": 57.77
-    }
-  ]
->>>>>>> e17c098ce574805f0ca428f5b3fdb485a6cb0c2e
+  "last_run": "2026-12-11"
 }
