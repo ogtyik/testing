@@ -42,7 +42,13 @@ jobs:
         with:
           python-version: "3.12"
 
-      # 全部只用標準庫，沒有 pip install。若日後要加 pandas，在這裡補 requirements.txt。
+      # 依賴集中寫在 requirements.txt（目前只有註解＝0 個必要套件），
+      # 日後要加 pandas 只改那個檔，這一步不用動。
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
       - name: Run L1/L2/L4/L5 and build reports
         env:
           OUT_DIR: out
@@ -116,6 +122,7 @@ jobs:
           retention-days: 90
 
       # 只 commit 去時間戳的穩定快照：同一交易日重跑不會多一個 commit。
+      # data/theme_holdings.json 也在 data/ 內，主題持倉每 25 天自動更新一次。
       - name: Commit snapshots
         if: success() && github.event_name != 'pull_request'
         run: |
@@ -136,3 +143,48 @@ jobs:
             git commit -m "rotation: snapshot $asof"
             git push
           fi
+
+      # ── 推成品到另一個 public 倉（喺嗰邊開 Pages；本 repo 唔開）─────────
+      # 需要的設定：vars.PAGES_REPO（例如 ogtyik/us-sector-pages）
+      #             secrets.PAGES_DEPLOY_PAT（對該倉有 contents:write 的 PAT）
+      # 沒設定就只留 artifact，不會讓 workflow 失敗。
+      - name: Prepare Pages site
+        if: success()
+        run: |
+          set -e
+          asof=$(python -c "import json;print(json.load(open('out/attribution.json'))['as_of'])")
+          mkdir -p site/reports
+          cp "out/reports/daily-$asof.html"  "site/reports/daily-$asof.html"
+          cp "out/reports/weekly-$asof.html" "site/reports/weekly-$asof.html"
+          cp "out/reports/daily-$asof.html"  "site/reports/latest-daily.html"
+          cp "out/reports/weekly-$asof.html" "site/reports/latest-weekly.html"
+          # 根路徑直接就是日報，少一次跳轉
+          cp "out/reports/daily-$asof.html" site/index.html
+          touch site/.nojekyll
+          # CNAME 跟著推送樹走：Pages 倉每次都被 force-push 整個 tree 覆蓋，
+          # 只放在 Pages 倉根會被沖掉；源倉根的 CNAME 是唯一來源，複製進 site/ 才留得住。
+          if [ -f CNAME ]; then cp CNAME site/CNAME; fi
+          echo "site 大小 $(du -sh site | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Push site to Pages repo
+        if: success()
+        env:
+          PAGES_REPO: ${{ vars.PAGES_REPO }}
+          DEPLOY_TOKEN: ${{ secrets.PAGES_DEPLOY_PAT }}
+          PAGES_BRANCH: main
+        run: |
+          if [ -z "$PAGES_REPO" ] || [ -z "$DEPLOY_TOKEN" ]; then
+            echo "⚠️ 未設置 vars.PAGES_REPO / secrets.PAGES_DEPLOY_PAT，跳過推送（HTML 已存 artifact）" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          REMOTE="https://x-access-token:${DEPLOY_TOKEN}@github.com/${PAGES_REPO}.git"
+          WORK=$(mktemp -d)/site-deploy
+          mkdir -p "$WORK"
+          git init -q "$WORK"
+          cp -R site/. "$WORK"/
+          git -C "$WORK" -c user.name="sector-rotation-ci" -c user.email="github-actions@users.noreply.github.com" add -A
+          git -C "$WORK" -c user.name="sector-rotation-ci" -c user.email="github-actions@users.noreply.github.com" \
+            commit -q -m "sector rotation $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git -C "$WORK" push -f "$REMOTE" "HEAD:${PAGES_BRANCH}"
+          rm -rf "$(dirname "$WORK")"
+          echo "已推送 site/ → ${PAGES_REPO}（自訂域名見 CNAME）" >> "$GITHUB_STEP_SUMMARY"

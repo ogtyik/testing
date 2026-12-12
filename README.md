@@ -164,6 +164,14 @@ payload 內嵌 250 根日 K × 90+ 檔（top30、四個類別前段、Watchlist�
 
 ---
 
+## 部署到 GitHub Pages（自訂域名 ussector.geminix.ccwu.cc）
+
+- 本 repo **不開 Pages**。workflow 生成 HTML 後，把成品複製到 `site/`，再 force-push 到另一個 public 倉（`vars.PAGES_REPO`），Pages 開在那邊。
+- 為什麼 repo 根要放 `CNAME`：Pages 倉每次都是整棵樹被覆蓋，CNAME 只寫在 Pages 倉會被沖走。源碼倉根的 `CNAME` 是唯一來源，`Prepare Pages site` 會 `cp CNAME site/CNAME`，跟著推送內容一起走，域名永久保留。
+- 內容結構：`site/index.html`（就是當日報，根路徑直接開報告）、`site/reports/daily-<as_of>.html`、`weekly-<as_of>.html`、`latest-daily.html`、`latest-weekly.html`；另加 `.nojekyll` 避免 Jekyll 處理。
+- 需要兩個設定：`vars.PAGES_REPO`（例 `ogtyik/us-sector-pages`）、`secrets.PAGES_DEPLOY_PAT`（對該倉有 contents:write）。沒設定時這一步只寫警告、跳過推送，artifact 照樣產出。
+- `requirements.txt` 目前只有註解（整條流水線用標準庫），CI 仍會跑 `pip install -r requirements.txt`：只有註解的檔案 pip 會回報 nothing to install 而不是報錯，所以 workflow 不必為「今天裝不裝套件」改版。
+
 ## 上 CI 後先看這三件事
 
 1. `Health check` 步驟的 `as_of` 與 `gap`。gap > 5 天代表來源延遲。

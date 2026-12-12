@@ -1,5 +1,13 @@
-# 核心執行依賴（GitHub Actions 的 build / render 步驟只装這個檔案）
-# 依賴拆成三個檔案：CI 裝什麼就寫什麼，不會再出現
-# 「requirements.txt 列了 openai/pytest，但 workflow 只用 pip install -q pyyaml jinja2」的脫節。
-pyyaml>=6.0
-jinja2>=3.1
+# 這條流水線只用 Python 標準庫（urllib / json / csv / re / subprocess），
+# 在乾淨的 actions/setup-python 上不需要任何第三方套件，所以下面沒有必要依賴。
+#
+# CI 仍然會跑 `pip install -r requirements.txt`：只有註解的檔案是合法的，
+# pip 會直接回報「nothing to install」而不報錯。這樣做的好處是
+# workflow 不必因為「今天要不要裝套件」而改，未來真的需要 pandas 之類，
+# 只要往下面加一行，CI 自動就裝上。
+#
+# 目前狀態：0 個必要依賴。以下為選用（本機除錯、或改成 DataFrame 版才需要），
+# 取消註解即可：
+# pandas>=2.2,<3.0
+# numpy>=1.26,<3.0
+# pyyaml>=6.0,<7.0
