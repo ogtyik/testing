@@ -1,0 +1,186 @@
+{
+ "as_of": "2026-12-11",
+ "ticker": "XLRE",
+ "holdings": [
+  {
+   "ticker": "WELL",
+   "name": "WELLTOWER INC",
+   "weight": 12.06975,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "PLD",
+   "name": "PROLOGIS INC",
+   "weight": 7.903995,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "EQIX",
+   "name": "EQUINIX INC",
+   "weight": 6.44722,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "AMT",
+   "name": "AMERICAN TOWER CORP",
+   "weight": 5.850919,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "PSA",
+   "name": "PUBLIC STORAGE",
+   "weight": 5.043825,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "SPG",
+   "name": "SIMON PROPERTY GROUP INC",
+   "weight": 4.970855,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "VMRK",
+   "name": "VIVMARK RESIDENTIAL",
+   "weight": 4.549548,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "VTR",
+   "name": "VENTAS INC",
+   "weight": 4.433738,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "O",
+   "name": "REALTY INCOME CORP",
+   "weight": 4.381896,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "CBRE",
+   "name": "CBRE GROUP INC   A",
+   "weight": 4.22146,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "CCI",
+   "name": "CROWN CASTLE INC",
+   "weight": 4.09253,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "DLR",
+   "name": "DIGITAL REALTY TRUST INC",
+   "weight": 3.845392,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "EXR",
+   "name": "EXTRA SPACE STORAGE INC",
+   "weight": 3.717105,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "IRM",
+   "name": "IRON MOUNTAIN INC",
+   "weight": 3.39474,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "VICI",
+   "name": "VICI PROPERTIES INC",
+   "weight": 2.93619,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "SBAC",
+   "name": "SBA COMMUNICATIONS CORP",
+   "weight": 2.134203,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "HST",
+   "name": "HOST HOTELS + RESORTS INC",
+   "weight": 1.933391,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "ESS",
+   "name": "ESSEX PROPERTY TRUST INC",
+   "weight": 1.927286,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "KIM",
+   "name": "KIMCO REALTY CORP",
+   "weight": 1.871971,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "INVH",
+   "name": "INVITATION HOMES INC",
+   "weight": 1.619352,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "WY",
+   "name": "WEYERHAEUSER CO",
+   "weight": 1.603491,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "DOC",
+   "name": "HEALTHPEAK PROPERTIES INC",
+   "weight": 1.517921,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "MAA",
+   "name": "MID AMERICA APARTMENT COMM",
+   "weight": 1.489999,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "CSGP",
+   "name": "COSTAR GROUP INC",
+   "weight": 1.455166,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "REG",
+   "name": "REGENCY CENTERS CORP",
+   "weight": 1.385748,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "UDR",
+   "name": "UDR INC",
+   "weight": 1.187354,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "BXP",
+   "name": "BXP INC",
+   "weight": 1.109468,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "CPT",
+   "name": "CAMDEN PROPERTY TRUST",
+   "weight": 1.085263,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "FRT",
+   "name": "FEDERAL REALTY INVS TRUST",
+   "weight": 0.984698,
+   "_sector_name": "房地產"
+  },
+  {
+   "ticker": "ARE",
+   "name": "ALEXANDRIA REAL ESTATE EQUIT",
+   "weight": 0.654863,
+   "_sector_name": "房地產"
+  }
+ ]
+}

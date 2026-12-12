@@ -1,0 +1,360 @@
+{
+ "as_of": "2026-12-11",
+ "ticker": "XLV",
+ "holdings": [
+  {
+   "ticker": "LLY",
+   "name": "ELI LILLY + CO",
+   "weight": 16.873791,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "JNJ",
+   "name": "JOHNSON + JOHNSON",
+   "weight": 9.540647,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "ABBV",
+   "name": "ABBVIE INC",
+   "weight": 7.971085,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "MRK",
+   "name": "MERCK + CO. INC.",
+   "weight": 5.297084,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "UNH",
+   "name": "UNITEDHEALTH GROUP INC",
+   "weight": 4.780879,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "AMGN",
+   "name": "AMGEN INC",
+   "weight": 3.925247,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "TMO",
+   "name": "THERMO FISHER SCIENTIFIC INC",
+   "weight": 3.835412,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "GILD",
+   "name": "GILEAD SCIENCES INC",
+   "weight": 3.233082,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "ABT",
+   "name": "ABBOTT LABORATORIES",
+   "weight": 2.748289,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "PFE",
+   "name": "PFIZER INC",
+   "weight": 2.46098,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "ISRG",
+   "name": "INTUITIVE SURGICAL INC",
+   "weight": 2.151476,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "DHR",
+   "name": "DANAHER CORP",
+   "weight": 2.139471,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "VRTX",
+   "name": "VERTEX PHARMACEUTICALS INC",
+   "weight": 2.046658,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "MCK",
+   "name": "MCKESSON CORP",
+   "weight": 1.94115,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "BMY",
+   "name": "BRISTOL MYERS SQUIBB CO",
+   "weight": 1.91806,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "MDT",
+   "name": "MEDTRONIC PLC",
+   "weight": 1.693207,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "CVS",
+   "name": "CVS HEALTH CORP",
+   "weight": 1.615339,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "SYK",
+   "name": "STRYKER CORP",
+   "weight": 1.584856,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "REGN",
+   "name": "REGENERON PHARMACEUTICALS",
+   "weight": 1.562775,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "MRNA",
+   "name": "MODERNA INC",
+   "weight": 1.364222,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "ELV",
+   "name": "ELEVANCE HEALTH INC",
+   "weight": 1.260616,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "HCA",
+   "name": "HCA HEALTHCARE INC",
+   "weight": 1.081282,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "CI",
+   "name": "THE CIGNA GROUP",
+   "weight": 1.079058,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "COR",
+   "name": "CENCORA INC",
+   "weight": 1.053679,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "CAH",
+   "name": "CARDINAL HEALTH INC",
+   "weight": 0.958857,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "BSX",
+   "name": "BOSTON SCIENTIFIC CORP",
+   "weight": 0.953004,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "EW",
+   "name": "EDWARDS LIFESCIENCES CORP",
+   "weight": 0.932146,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "BDX",
+   "name": "BECTON DICKINSON AND CO",
+   "weight": 0.860807,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "IDXX",
+   "name": "IDEXX LABORATORIES INC",
+   "weight": 0.858101,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "HUM",
+   "name": "HUMANA INC",
+   "weight": 0.786041,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "A",
+   "name": "AGILENT TECHNOLOGIES INC",
+   "weight": 0.767891,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "WAT",
+   "name": "WATERS CORP",
+   "weight": 0.689991,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "BIIB",
+   "name": "BIOGEN INC",
+   "weight": 0.685517,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "IQV",
+   "name": "IQVIA HOLDINGS INC",
+   "weight": 0.64606,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "VEEV",
+   "name": "VEEVA SYSTEMS INC CLASS A",
+   "weight": 0.62201,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "GEHC",
+   "name": "GE HEALTHCARE TECHNOLOGY",
+   "weight": 0.541211,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "ZTS",
+   "name": "ZOETIS INC",
+   "weight": 0.520444,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "RMD",
+   "name": "RESMED INC",
+   "weight": 0.513669,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "MTD",
+   "name": "METTLER TOLEDO INTERNATIONAL",
+   "weight": 0.51358,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "LH",
+   "name": "LABCORP HOLDINGS INC",
+   "weight": 0.472009,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "CNC",
+   "name": "CENTENE CORP",
+   "weight": 0.470314,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "ILMN",
+   "name": "ILLUMINA INC",
+   "weight": 0.4686,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "DGX",
+   "name": "QUEST DIAGNOSTICS INC",
+   "weight": 0.451803,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "DXCM",
+   "name": "DEXCOM INC",
+   "weight": 0.441936,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "WST",
+   "name": "WEST PHARMACEUTICAL SERVICES",
+   "weight": 0.395405,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "STE",
+   "name": "STERIS PLC",
+   "weight": 0.37391,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "VTRS",
+   "name": "VIATRIS INC",
+   "weight": 0.341406,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "ZBH",
+   "name": "ZIMMER BIOMET HOLDINGS INC",
+   "weight": 0.307035,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "INCY",
+   "name": "INCYTE CORP",
+   "weight": 0.305212,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "RVTY",
+   "name": "REVVITY INC",
+   "weight": 0.253371,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "CRL",
+   "name": "CHARLES RIVER LABORATORIES",
+   "weight": 0.240771,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "BAX",
+   "name": "BAXTER INTERNATIONAL INC",
+   "weight": 0.199832,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "SOLV",
+   "name": "SOLVENTUM CORP",
+   "weight": 0.18748,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "COO",
+   "name": "COOPER COS INC/THE",
+   "weight": 0.181686,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "ALGN",
+   "name": "ALIGN TECHNOLOGY INC",
+   "weight": 0.147414,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "PODD",
+   "name": "INSULET CORP",
+   "weight": 0.142941,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "UHS",
+   "name": "UNIVERSAL HEALTH SERVICES B",
+   "weight": 0.141858,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "HSIC",
+   "name": "HENRY SCHEIN INC",
+   "weight": 0.125278,
+   "_sector_name": "醫療"
+  },
+  {
+   "ticker": "DVA",
+   "name": "DAVITA INC",
+   "weight": 0.083534,
+   "_sector_name": "醫療"
+  }
+ ]
+}
