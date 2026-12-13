@@ -1,0 +1,18 @@
+{
+  "rows": [
+    {
+      "as_of": "2026-12-11",
+      "pct_ma": 50.6,
+      "pct_ma50": 42.7,
+      "adv": 395,
+      "dec": 397,
+      "ad_line": 3564,
+      "mcclellan": -34.3,
+      "nh": 3,
+      "nl": 13,
+      "n_latest": 785,
+      "market_adv": 273,
+      "market_dec": 2908
+    }
+  ]
+}
