@@ -1,0 +1,25 @@
+{
+  "window_days": 260,
+  "workers": 5,
+  "hk": {
+    "ma_long": 250,
+    "universe_cap": 400,
+    "min_amount": 5000000,
+    "indices": [
+      { "sym": "^HSI", "name": "恒生指數", "fallbacks": ["hk:hkHSI"] },
+      { "sym": "^HSCE", "name": "國企指數", "fallbacks": ["hk:hkHSCEI"] },
+      { "sym": "^HSTECH", "name": "恒生科技", "fallbacks": ["hk:hkHSTECH"] }
+    ]
+  },
+  "us": {
+    "ma_long": 200,
+    "universe_cap": 800,
+    "min_price": 3,
+    "min_mcap": 200000000,
+    "indices": [
+      { "sym": "^GSPC", "name": "S&P 500", "fallbacks": ["etf:SPY"] },
+      { "sym": "^NDX", "name": "Nasdaq 100", "fallbacks": ["idx:NDX", "etf:QQQ"] },
+      { "sym": "^RUT", "name": "Russell 2000", "fallbacks": ["etf:IWM"] }
+    ]
+  }
+}

@@ -1,11 +1,14 @@
-﻿__pycache__/
-*.pyc
+# 執行產物
+out/
+!out/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
 .venv/
 venv/
-rotation-html/_cache/
-rotation-html/output/
-data/_cache/
-output/*
-!output/.gitkeep
-site/
+
+# 快取
+*.bars_cache.gz
 .DS_Store
+Thumbs.db

@@ -1,0 +1,155 @@
+# -*- coding: utf-8 -*-
+"""
+合成資料，用來在沒有網路（或 Yahoo 被 403）的環境檢查版面與圖表。
+產生的 payload 結構與 run_all.py 完全一致，走同一套 breadth.compute_market。
+"""
+import random
+from datetime import date, timedelta
+
+import breadth
+from sources import ymd_int
+
+US_NAMES = [
+    ("AAPL", "Apple Inc.", "Technology"), ("MSFT", "Microsoft Corp.", "Technology"),
+    ("NVDA", "NVIDIA Corp.", "Technology"), ("AVGO", "Broadcom Inc.", "Technology"),
+    ("ORCL", "Oracle Corp.", "Technology"), ("CRM", "Salesforce Inc.", "Technology"),
+    ("ADBE", "Adobe Inc.", "Technology"), ("AMD", "Adv Micro Devices", "Technology"),
+    ("QCOM", "Qualcomm Inc.", "Technology"), ("CSCO", "Cisco Systems", "Technology"),
+    ("AMZN", "Amazon.com Inc.", "Consumer Cyclical"), ("TSLA", "Tesla Inc.", "Consumer Cyclical"),
+    ("HD", "Home Depot", "Consumer Cyclical"), ("MCD", "McDonald's Corp.", "Consumer Cyclical"),
+    ("NKE", "Nike Inc.", "Consumer Cyclical"), ("SBUX", "Starbucks Corp.", "Consumer Cyclical"),
+    ("GOOGL", "Alphabet Inc.", "Communication Services"), ("META", "Meta Platforms", "Communication Services"),
+    ("NFLX", "Netflix Inc.", "Communication Services"), ("DIS", "Walt Disney Co.", "Communication Services"),
+    ("JPM", "JPMorgan Chase", "Financial Services"), ("BAC", "Bank of America", "Financial Services"),
+    ("V", "Visa Inc.", "Financial Services"), ("MA", "Mastercard Inc.", "Financial Services"),
+    ("GS", "Goldman Sachs", "Financial Services"), ("BLK", "BlackRock Inc.", "Financial Services"),
+    ("LLY", "Eli Lilly & Co.", "Healthcare"), ("UNH", "UnitedHealth", "Healthcare"),
+    ("JNJ", "Johnson & Johnson", "Healthcare"), ("MRK", "Merck & Co.", "Healthcare"),
+    ("ABBV", "AbbVie Inc.", "Healthcare"), ("TMO", "Thermo Fisher", "Healthcare"),
+    ("XOM", "Exxon Mobil", "Energy"), ("CVX", "Chevron Corp.", "Energy"),
+    ("COP", "ConocoPhillips", "Energy"), ("SLB", "SLB", "Energy"),
+    ("CAT", "Caterpillar Inc.", "Industrials"), ("GE", "GE Aerospace", "Industrials"),
+    ("UNP", "Union Pacific", "Industrials"), ("HON", "Honeywell", "Industrials"),
+    ("BA", "Boeing Co.", "Industrials"), ("LMT", "Lockheed Martin", "Industrials"),
+    ("PG", "Procter & Gamble", "Consumer Defensive"), ("KO", "Coca-Cola Co.", "Consumer Defensive"),
+    ("PEP", "PepsiCo Inc.", "Consumer Defensive"), ("WMT", "Walmart Inc.", "Consumer Defensive"),
+    ("COST", "Costco Wholesale", "Consumer Defensive"), ("PM", "Philip Morris", "Consumer Defensive"),
+    ("LIN", "Linde plc", "Basic Materials"), ("SHW", "Sherwin-Williams", "Basic Materials"),
+    ("FCX", "Freeport-McMoRan", "Basic Materials"), ("NEM", "Newmont Corp.", "Basic Materials"),
+    ("NEE", "NextEra Energy", "Utilities"), ("DUK", "Duke Energy", "Utilities"),
+    ("SO", "Southern Co.", "Utilities"), ("AEP", "American Electric", "Utilities"),
+    ("AMT", "American Tower", "Real Estate"), ("PLD", "Prologis Inc.", "Real Estate"),
+    ("SPG", "Simon Property", "Real Estate"), ("O", "Realty Income", "Real Estate"),
+]
+
+HK_NAMES = [
+    ("00700", "騰訊控股"), ("09988", "阿里巴巴-W"), ("03690", "美團-W"), ("01810", "小米集團-W"),
+    ("09618", "京東集團-SW"), ("09999", "網易-S"), ("01024", "快手-W"), ("09888", "百度集團-SW"),
+    ("00005", "滙豐控股"), ("00939", "建設銀行"), ("01398", "工商銀行"), ("03988", "中國銀行"),
+    ("02318", "中國平安"), ("01299", "友邦保險"), ("00388", "香港交易所"), ("00011", "恒生銀行"),
+    ("00016", "新鴻基地產"), ("01109", "華潤置地"), ("00688", "中國海外發展"), ("00001", "長和"),
+    ("00386", "中國石油化工"), ("00857", "中國石油股份"), ("00883", "中國海洋石油"), ("01211", "比亞迪股份"),
+    ("02020", "安踏體育"), ("02331", "李寧"), ("06690", "海爾智家"), ("06862", "海底撈"),
+    ("00291", "華潤啤酒"), ("00175", "吉利汽車"), ("00981", "中芯國際"), ("00992", "聯想集團"),
+    ("02382", "舜宇光學科技"), ("02015", "理想汽車-W"), ("09961", "攜程集團-S"), ("09633", "農夫山泉"),
+    ("00241", "阿里健康"), ("02269", "藥明生物"), ("01177", "中國生物製藥"), ("02359", "藥明康德"),
+    ("02628", "中國人壽"), ("02688", "新奧能源"), ("02899", "紫金礦業"), ("01378", "中國宏橋"),
+    ("00868", "信義玻璃"), ("00968", "信義光能"), ("00322", "康師傅控股"), ("00101", "恒隆地產"),
+    ("00006", "電能實業"), ("00002", "中電控股"), ("00003", "香港中華煤氣"), ("00012", "恒基地產"),
+    ("00017", "新世界發展"), ("00027", "銀河娛樂"), ("01928", "金沙中國"), ("01929", "周大福"),
+    ("02313", "申洲國際"), ("02388", "中銀香港"), ("03968", "招商銀行"), ("01288", "農業銀行"),
+    ("01658", "郵儲銀行"), ("06618", "京東健康"), ("06098", "碧桂園服務"), ("01044", "恒安國際"),
+    ("01876", "百威亞太"), ("00267", "中信股份"), ("00288", "萬洲國際"), ("00316", "東方海外國際"),
+    ("03692", "翰森製藥"), ("09901", "新東方-S"), ("01209", "華潤萬象生活"), ("01113", "長實集團"),
+]
+
+
+def _dates(n, end=date(2026, 12, 11)):
+    out, d = [], end
+    while len(out) < n:
+        if d.weekday() < 5:
+            out.append(d)
+        d -= timedelta(days=1)
+    return out[::-1]
+
+
+def _drift(i, n, phase=0.0):
+    """前半段普漲、後半段轉弱，讓寬度指標有故事可看。"""
+    x = i / max(1, n - 1)
+    if x < 0.55:
+        return 0.0011
+    if x < 0.75:
+        return -0.0006
+    return 0.0002 + 0.0004 * __import__("math").sin(i / 9.0 + phase)
+
+
+def _walk(n, base, seed, phase=0.0, vol=0.016):
+    r = random.Random(seed)
+    p, closes = base, []
+    for i in range(n):
+        p *= (1 + _drift(i, n, phase) + r.gauss(0, vol))
+        p = max(p, base * 0.2)
+        closes.append(round(p, 3))
+    o, h, l, v = [], [], [], []
+    for i, c in enumerate(closes):
+        op = closes[i - 1] * (1 + r.gauss(0, vol * 0.25)) if i else c
+        hi = max(op, c) * (1 + abs(r.gauss(0, vol * 0.35)))
+        lo = min(op, c) * (1 - abs(r.gauss(0, vol * 0.35)))
+        o.append(round(op, 3))
+        h.append(round(hi, 3))
+        l.append(round(lo, 3))
+        v.append(int(abs(r.gauss(1.0, 0.35)) * 1e7))
+    return closes, o, h, l, v
+
+
+def _market(key, label, ma_long, calendar, names, sectors, listed_total, cap):
+    bars, name_map, sector_map = {}, {}, {}
+    for i, row in enumerate(names[:cap]):
+        sym, nm = row[0], row[1]
+        sec = row[2] if len(row) > 2 else None
+        closes, *_ = _walk(len(calendar), 40 + (i * 7) % 300,
+                           seed=sum(map(ord, sym)) * 7 + i, phase=i / 11.0)
+        bars[sym] = ([ymd_int(d) for d in calendar], closes)
+        name_map[sym] = nm
+        if sec:
+            sector_map[sym] = sec
+    cfg = {"ma_long": ma_long, "window": len(calendar),
+           "indices": []}
+    raises = {"hk": [("^HSI", "恒生指數", 26000), ("^HSCE", "國企指數", 9200), ("^HSTECH", "恒生科技", 5600)],
+              "us": [("^GSPC", "S&P 500", 6800), ("^NDX", "Nasdaq 100", 24500), ("^RUT", "Russell 2000", 2500)]}
+    candles = {}
+    for j, (sym, nm, base) in enumerate(raises[key]):
+        closes, o, h, l, v = _walk(len(calendar), base, seed=1000 + j, phase=0.4, vol=0.009)
+        candles[sym] = {"d": [ymd_int(d) for d in calendar], "o": o, "h": h, "l": l,
+                        "c": closes, "v": v}
+        cfg["indices"].append({"sym": sym, "name": nm})
+    res = breadth.compute_market(key, label, cfg, bars, candles, name_map, sector_map,
+                                 listed_total=listed_total)
+    s = res["stats"]
+    s["market_adv"] = int(listed_total * 0.46)
+    s["market_dec"] = int(listed_total * 0.51)
+    s["market_total"] = listed_total
+    s["adv_ratio"] = round(s["market_adv"] / (s["market_adv"] + s["market_dec"]) * 100, 1)
+    s["sector_note"] = ("合成資料，僅供版面檢查。" if key == "us"
+                        else "港交所清單無行業欄，港股不做行業拆分。")
+    return res
+
+
+def build_payload(cfg=None):
+    calendar = _dates(560)
+    hk = _market("hk", "港股", 250, calendar, HK_NAMES, None, 2600, 200)
+    us = _market("us", "美股", 200, calendar, US_NAMES, {}, 5100, 200)
+    return {
+        "meta": {
+            "as_of": hk["stats"]["as_of"],
+            "generated": "mock 模式（合成資料）",
+            "markets": ["hk", "us"],
+            "sources": {"yahoo": 0, "nasdaq": 0, "tencent": 0, "cache": 0, "fail": 0},
+            "warnings": [],
+            "site": "",
+            "nav_sector": "",
+            "mock": True,
+        },
+        "hk": hk,
+        "us": us,
+    }

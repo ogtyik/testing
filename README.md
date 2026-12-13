@@ -1,162 +1,213 @@
-# A股板块轮动简报｜GitHub 自动执行模板
+# 市場寬度 · 港股／美股（Market Breadth）
 
-港股板块轮动模板（`hk-sector-rotation`）的 A 股適配版。可直接上传到 GitHub：
+自動抓取港股與美股全市場報價，計算市場寬度，產出一頁式報告並發佈到另一個倉庫的 GitHub Pages。
+**港股用 MA250、美股用 MA200**，兩邊各自成頁、不共用時間軸。
 
-- 在 GitHub Actions 自动生成手机版 A股板块轮动简报（文字版）
-- 在 GitHub Actions 生成**单页互动 HTML 报告**（深色终端风，与港股/美股版同一套视覺），
-  并推送到另一个开了 GitHub Pages 的仓库
-- 支援手动执行（`workflow_dispatch`；如需自动排程见下文「内建 GitHub Actions 行为」）
-- 数据全部来自免费接口（东方财富行情/北向/持股/F10 ＋ akshare），可选发送到 Discord Webhook
-- 自动保存 `brief.txt` / `live_input.json` / HTML 报告为 GitHub Actions artifact
+視覺沿用 `us sector rotation` 那套深色終端風：深底、琥珀主色、SVG 陰陽燭 + 藍色均線 + 成交量，
+四套主題（黑夜／暗金／霓虹／白日）可用同一個下拉切換。
 
-## 目录
+---
 
-- `.github/workflows/run-brief.yml`：文字版简报工作流
-- `.github/workflows/run-rotation-html.yml`：HTML 报告工作流（生成＋推 Pages 仓）
-- `scripts/build_market_data.py`：抓取 A股数据并生成 `live_input.json`
-- `scripts/render_brief.py`：根据 JSON 资料生成文字简报
-- `scripts/post_to_discord.py`：可选的 Discord webhook 发送器
-- `scripts/cn_kline.py`：A股日K抓取降级链（共享模块）
-- `scripts/build_etf_universe.py`：ETF 股票池构建器（月更，各板块 ETF 前10大持股去重）
-- `scripts/momentum_scanner.py`：动量排名扫描器（股票池→排名＋个股K线）
-- `scripts/build_broad_etf.py`：宽基ETF护盘雷达（上交所份额×不复权收盘价→净申购→护盘/赎回信号）
-- `config/sectors.json`：基准＋核心/主题板块 ETF 配置＋国家队监控清单（单一数据源）
-- `data/universe/momentum_universe.csv`：动量股票池（committed 后备池，约 147 档；月更重建产物同格式覆盖）
-- `data/universe/etf_sector_map.json`：股票→多重板块标签映射（月更产物，报告筛选用；构建失败时用后备）
-- `rotation-html/build_report.py`：HTML 报告产生器（读 live_input.json＋补抓日K）
-- `rotation-html/template.html`：HTML 报告模板（深色终端风）
-- `data/sample_input.json`：示例输入资料（离线测试用）
-- `docs/data-sources.md`：数据口径与来源笔记（北向/国家队查证结果）
-- `docs/status-glossary.md`：状态词库规格
-- `docs/template.md`：最终固定模板
+## 這個倉庫做什麼
 
-## A股 vs 港股版的关键差异
-
-1. **板块全部用 ETF**：港股版核心/主题用「4 股篮子」；A股版直接用各板块代表 ETF
-   （核心 11 只＋主题 16 只，代码已逐一经东方财富行情接口验证，见 `config/sectors.json`）。
-   基准＝`510300`（沪深300ETF），涨幅口径＝相对基准超额。
-2. **北向资金口径改变**：2024-08-19 起沪深港通每日**净买额停止披露**
-   （东方财富 `NET_DEAL_AMT=null`，已实测确认）。本项目改用：
-   - **成交额**（`DEAL_AMT`，单位千万元→亿）：当日/5日/20日＋较前期放量/缩量
-   - **个股持股增减**（`RPT_MUTUAL_STOCK_NORTHSTA`，akshare 同源）：
-     1日/5日持股市值变化前五（增持比排序）＝北向加减仓雷达
-3. **国家队板块（已按用户要求移除报告展示）**：数据层代码仍在 `build_market_data.py`
-   （东方财富 F10 十大流通股东，季报口径），但 workflow 默认 `--no-national` 跳过，
-   HTML 报告不再显示国家队持仓/加减仓区。想恢复：去掉 workflow 的 `--no-national`
-   并在 `rotation-html/template.html` 恢复 `sec-national` 区块。
-4. **K线来源降级链**：东方财富 push2his（主源，fqt=1 前复权）→ yfinance（.SS/.SZ）
-   → Yahoo v8 chart API。港股版系 yfinance 主源；A股东方财富更稳，故换序。
-5. **动量股票池（月更＋去重，与港股版同机制）**：`scripts/build_etf_universe.py`
-   读 `config/sectors.json` 的 27 只板块 ETF，由东方财富 fundf10 抓各 ETF **最新一期前 10 大持股**
-   （季报披露口径），跨 ETF **去重**（跨板块股票保留多重板块标签→`etf_sector_map.json`）后覆盖
-   `data/universe/momentum_universe.csv`。workflow 用 `--if-stale-days 25` 控制月更频率；
-   构建失败（或池档案太新）自动降级用 **committed 后备池**（约 147 档大中盘，已入 repo）。
-   想扩池：改 config 加 ETF，或直接改后备 CSV。
-
-## 你需要设置的 Secrets / Variables
-
-到 GitHub Repo → `Settings` → `Secrets and variables` → `Actions`：
-
-| 类型 | 名称 | 用途 |
-|---|---|---|
-| secret | `PAGES_DEPLOY_PAT` | 对 Pages 仓有 push 权限的 PAT（classic 需 `repo` scope） |
-| variable | `PAGES_REPO` | Pages 仓，格式 `owner/repo` |
-| secret | `DISCORD_WEBHOOK_URL`（可选） | 推送总结 embed＋Pages 根地址纯文字链接 |
-
-Pages 仓设定：Settings → Pages → Source 拣「Deploy from a branch」→ Branch 拣 `main` / `(root)`。
-`site/index.html` 直接就是最新报告；`site/rotation/` 保留当日存档；`site/north_stock_top5/`
-保留北向持股快照（append-only）。如在源仓根放 `CNAME` 文件，推送时会自动带入 `site/`，
-Pages 仓被 force-push 覆蓋都不会冲走自订域名。
-
-## 本地测试
-
-```bash
-python -m pip install -r requirements.txt
-# 离线（不连数据源）：用示例数据验证 HTML／简报生成
-python rotation-html/build_report.py --input data/sample_input.json --no-candles --summary-out output/rotation-summary.txt
-python scripts/render_brief.py --input data/sample_input.json --output output/brief.txt
-python tests/test_all.py          # 29 个离线单元测试，不打网络
-# 线上（需能连东方财富/akshare/上交所）
-python scripts/build_market_data.py --output data/live_input.json
-python scripts/build_etf_universe.py --force   # 月更股票池（27 只 ETF 前10大持股去重）
-python scripts/build_broad_etf.py --output output/broad_etf.json   # 宽基ETF护盘雷达数据
-python rotation-html/build_report.py --input data/live_input.json --broad output/broad_etf.json --summary-out output/rotation-summary.txt
-python scripts/momentum_scanner.py --universe data/universe/momentum_universe.csv --benchmark 510300 --output output/momentum_rank_output.json
+```
+外部 cronjob ──POST──▶ GitHub Actions（本倉庫）
+                          │
+                          ├─ 抓 HKEX 清單 + 新浪批次報價（港股全市場）
+                          ├─ 抓 Nasdaq screener（美股全市場＋行業）
+                          ├─ 對樣本池抓 Yahoo 日線，算寬度指標
+                          ├─ 產出 out/reports/latest.html + data/latest.json
+                          ├─ force-push 到 Pages 倉庫 ──▶ GitHub Pages
+                          └─ 發一則純文字到 Discord
 ```
 
-`build_market_data.py` 除错开关：`--no-national`（跳过国家队扫描）、`--no-north-leaders`（跳过北向持股前五）。
-`run-rotation-html.yml` 提供 `no_candles` / `skip_momentum` / `mode`（auto/daily/weekly/both）inputs。
+本倉庫**不設 `schedule:`**，只保留 `workflow_dispatch`，排程完全交給外部 cron。
 
-## 内建 GitHub Actions 行为
+---
 
-- 事件：两条 workflow 都只有 `workflow_dispatch`（手动执行）
-- Run CN Brief：装依赖 → `build_market_data.py` → `render_brief.py` → 上传 artifact → 可选发 Discord
-- Run CN Rotation HTML：装依赖 → 解析 mode（周六/日→both，用 Asia/Shanghai 时区）→
-  K线快取 → `build_market_data.py` → ETF 股票池月更（旧过 25 日才重建，失败降级 committed 池）→
-  动量扫描（失败只没动量区，不报红）→ 宽基ETF护盘数据（失败只没护盘雷达区，不报红）→
-  `build_report.py` 生成 HTML＋summary → 准备 `site/` → 上传 artifact →
-  append-only 推送 Pages 仓 → 可选发 Discord（总结 embed＋根地址链接）→ 失败告警
-- 数据过旧（长假期）只在页脚标示「数据可能过旧」，不会令 workflow 报红
-  （A股最长自然休市约 9-10 个日历日，stale threshold 设 12 日）
+## 快速開始
 
-> 如需自动排程：在 workflow 的 `on:` 加 `schedule: - cron: "40 7 * * 1-5"`（UTC 07:40＝A股 15:40，
-> 收市后），或用外部 cronjob 打 `workflow_dispatch` API。GitHub 自己的 schedule 在高峰时段会延迟甚至跳过。
+### 1. 建立 Pages 倉庫
 
-## 目前覆蓋範圍
+另開一個公開倉庫（例如 `market-breadth-pages`），Settings → Pages → Source 選 **Deploy from a branch**，
+分支 `main`、目錄 `/ (root)`。第一次推送後才有內容，網址通常是
+`https://<owner>.github.io/market-breadth-pages/`。
 
-### 基准
-- `510300` 沪深300ETF（华泰柏瑞）
+> 想用自訂域名：在本倉庫根目錄放 `CNAME`（例如 `breadth.example.com`），
+> workflow 會把它一起複製進 Pages 倉庫，不會被 force-push 沖掉。
 
-### 核心板块（11个；各 1 只代表 ETF）
-- 银行 `512800` · 券商 `512880` · 证券保险 `512070` · 医药 `512010` · 医疗 `512170`
-- 消费 `159928` · 地产 `512200` · 军工 `512660` · 煤炭 `515220` · 有色 `512400` · 汽车 `515030`
+### 2. 產生部署憑證
 
-### 主题板块（16个；各 1 只代表 ETF）
-- 人工智能 `515070` · 半导体 `512480` · 计算机 `512720` · 通信 `515880` · 机器人 `562500`
-- 游戏 `159869` · 传媒 `512980` · 创新药 `159992` · 白酒 `512690` · 光伏 `515790`
-- 新能源 `516160` · 黄金 `518880` · 红利 `510880` · 农业 `159825` · 稀土 `516780` · 家电 `159996`
+GitHub → Settings → Developer settings → **Fine-grained personal access tokens** → 新建：
 
-### 北向资金
-- 来源：东方财富 `RPT_MUTUAL_DEAL_HISTORY`（MUTUAL_TYPE=005）
-- 输出：`当日成交额 / 5日成交额 / 20日成交额`＋方向（较前期放量/缩量/持平）
-- 注意：**净买额已停披露**，不要当净流量用；每日成交额长条图供 HTML 报告
+- Repository access：只選 `market-breadth-pages`
+- Permissions：**Contents → Read and write**
+- 有效期建議 90 天，到期前輪換
 
-### 北向持股加减仓（前五）
-- 来源：东方财富 `RPT_MUTUAL_STOCK_NORTHSTA`（akshare `stock_hsgt_hold_stock_em` 同源）
-- 门槛：持股占流通比 ≥ 1%（`config/sectors.json` 可改 `hold_ratio_min_pct`）
-- 输出：1日/5日持股市值变化前五（按增持比排序）＋持股占比/变化金额；行可点击看个股 K 线
+### 3. 設定本倉庫的 Secrets / Variables
 
-### 国家队持仓＋加减仓（已移除报告展示）
-- 按用户要求取消：workflow 默认 `--no-national`（跳过 F10 扫描），HTML 报告不再显示该区
-- 数据层代码保留在 `build_market_data.py`（来源：东方财富 F10 十大流通股东，季报口径，
-  监控 28 只关键蓝筹的汇金/证金/社保/养老持股与加减仓），需要时可恢复
+| 類型 | 名稱 | 內容 |
+|---|---|---|
+| Secret | `PAGES_DEPLOY_PAT` | 上一步的 PAT |
+| Secret | `DISCORD_WEBHOOK_URL` | 頻道 webhook（Channel → Integrations → Webhooks） |
+| Variable | `PAGES_REPO` | `owner/market-breadth-pages` |
+| Variable | `SITE_BASE` | `https://breadth.example.com`（或 Pages 預設網址，結尾不加斜線） |
+| Variable | `NAV_SECTOR_URL` | 選填，報告頁左上「板塊輪動」連到哪 |
 
-### 动量排名（可选区）
-- 池：`data/universe/momentum_universe.csv`——**月更**（workflow 每次 run 检查 `built_at`，
-  旧过 25 日就由 `build_etf_universe.py` 重建：27 只板块 ETF 各取前 10 大持股→去重→覆盖 CSV；
-  构建失败降级用 committed 后备池，约 147 档大中盘）
-- 多重板块标签：`etf_sector_map.json`（一只股票可同时属于多个板块 ETF，筛选时跨板块匹配）
-- 排名口径：20R/60R/120R＝相对 510300 超额报酬的池内百分位；总Rank = 0.5×20R+0.3×60R+0.2×120R
-- 三个 tab：超强势（Rank≥85）／贴近250日线／**完整排名＝全部有效股票**（按总Rank 降冪；
-  原本前60上限已放开——扫描有效档数即表内档数，K线内嵌仍封顶60档控制 HTML 体积）；点击行展开个股 K 线
+沒設定 `PAGES_REPO` / `PAGES_DEPLOY_PAT` 時，workflow 只留 artifact、不會失敗；
+沒設定 `DISCORD_WEBHOOK_URL` 時，通知步驟寫一行「跳過推送」就結束。
 
-### 宽基ETF护盘雷达（可选区）
-- 来源：`scripts/build_broad_etf.py`——上交所官方份额接口（`query.sse.com.cn`）× 东方财富不复权日K（fqt=0）
-- 标的：8 只沪市宽基 ETF（510300/510310/510330 沪深300、510050 上证50、510500 中证500、512100/560010 中证1000、588000 科创50）
-- 净申购＝份额变化 × 当日不复权收盘价；清洗：份额环比 0.72~1.40 之外＝份额折算（置空）、单只单日 >400 亿＝异常（置空）
-- **护盘信号**：沪深300 当日跌超 1% 且 8 只合计净申购 ≥ +100 亿（回测：次日超额 +106bp、胜率 69%，有效期约 20 个交易日）→ 横幅＋紫色量柱
-- **大额赎回警示**：合计净申购 ≤ -100 亿（回测：60日 -535bp、胜率 22%，赎回侧更稳健）→ 浅蓝量柱
-- 图表：8 只 ETF 阴阳烛 tab **单张全宽大图**（按用户要求去掉右侧 60 日长条/信号表），
-  成交量附 **20 日均线**（青色）；量柱配色：紫＝护盘、浅蓝＝赎回警示、橙＝平常净申购为正、灰＝平常净申购为负
-- 单位口径：`TOT_VOL` 原始单位用 2026-01-21 510300 锚点自检（万份×1 / 亿份×1e4 换算成万份）；
-  全窗口净申购峰值 <1 亿时 sanity check 告警（防单位错一个量级令信号永不触发）
-- 注意：净申购≠国家队（代理指标）；样本集中于 2024/2026 政策周期，只作定性过滤器，详见 `docs/data-sources.md`
+### 4. 外部 cron 觸發
 
-## Discord 发送说明
+```bash
+curl -X POST \
+  -H "Authorization: Bearer $GH_PAT" \
+  -H "Accept: application/vnd.github+json" \
+  "https://api.github.com/repos/<owner>/<repo>/actions/workflows/breadth.yml/dispatches" \
+  -d '{"ref":"main","inputs":{"markets":"hk,us"}}'
+```
 
-workflow 内检测到 `DISCORD_WEBHOOK_URL` 就会发：总结 embed＋Pages 根地址纯文字链接；
-run 失败时发告警。文字版 workflow 直接发 `brief.txt`。
+`GH_PAT` 需要對本倉庫有 **Actions: write**。`inputs` 可省略，預設跑 `hk,us`。
 
-## 风险提示固定文案
+建議時間（UTC，GitHub cron 只認 UTC）：
 
-本简报只反映板块相对表现与资金轮动迹象，不构成投资建议。
+| 市場 | 建議 | 說明 |
+|---|---|---|
+| 港股 | `0 9 * * 1-5` | 香港 17:00，收盤一小時後 |
+| 美股 | `30 21 * * 1-5` | 夏令時收盤後 1.5 小時、冬令時 0.5 小時，一條 cron 覆蓋全年 |
+
+想一次跑完兩個市場，就在美股收盤後觸發 `hk,us`，港股那半會用到當日較新的資料。
+
+---
+
+## 本地執行
+
+```bash
+python scripts/run_all.py            # 兩個市場，需連網
+python scripts/run_all.py --markets hk
+python scripts/run_all.py --mock     # 不連網，合成資料驗版面
+```
+
+打開 `out/reports/latest.html` 即可預覽。
+
+本機連 Yahoo 常被 403（GitHub runner 通常正常）。抓不到時按 `settings.json` 裡每個指數的 `fallbacks` 逐級退：
+
+| 指數 | 主來源 | 備援鏈 |
+|---|---|---|
+| 恒生指數／國企／恒生科技 | Yahoo `^HSI` 等 | 騰訊 `hkHSI` / `hkHSCEI` / `hkHSTECH` |
+| S&P 500 | Yahoo `^GSPC` | `SPY` ETF（Nasdaq，卡片會標「ETF 代理」） |
+| Nasdaq 100 | Yahoo `^NDX` | Nasdaq 指數 API `NDX` → `QQQ` ETF |
+| Russell 2000 | Yahoo `^RUT` | `IWM` ETF |
+
+港股個股日線備援是騰訊前復權接口（`hkfqkline`），欄位順序是 date, open, close, high, low, volume，程式已按此解析。
+備援鏈的寫法：`hk:<騰訊代碼>`、`idx:<Nasdaq 指數代碼>`、`etf:<代號>`，直接改 `settings.json` 即可增減。
+報告的「方法」頁會列出各來源檔數與失敗數。真的全部抓不到時，用 `--mock` 先看版面。
+
+耗時參考（本機實測，5 併發）：港股 137 檔 + 美股 150 檔約 200 秒；預設 400 + 800 全量約 10–14 分鐘，
+workflow 的 `timeout-minutes: 45` 留了充足餘量。若想快一點，把 `CAP_HK` / `CAP_US` 調低比調高 `WORKERS` 有效。
+
+環境變數：
+
+| 變數 | 預設 | 說明 |
+|---|---|---|
+| `MARKETS` | `hk,us` | 跑哪些市場 |
+| `CAP_HK` / `CAP_US` | 400 / 800 | 樣本池上限 |
+| `WORKERS` | 5 | 併發抓取數，超過 8 容易 429 |
+| `SITE_BASE` | 空 | 寫進 `publish.json` 的對外網址 |
+| `NAV_SECTOR_URL` | 空 | 報告頁的跨頁連結 |
+| `BREADTH_CACHE` | `1` | 設 `0` 關掉當日快取 |
+| `BREADTH_INSECURE_SSL` | 空 | 企業代理／自簽環境才設 `1` |
+
+---
+
+## 指標
+
+| 指標 | 定義 | 怎麼讀 |
+|---|---|---|
+| 站上長均線比例 | 收盤 > SMA(N)，港股 250、美股 200 | 最核心的寬度指標；60% 以上普漲、40% 以下普跌 |
+| 站上 MA50 | 同上，N=50 | 中短線參與度，和長均線交叉看轉折 |
+| 漲跌家數 | 收盤對比自己上一根 K 線 | 全市場用批次報價算，樣本池用日線算 |
+| A/D Line | 累計（上漲 − 下跌） | 看斜率；指數新高但 A/D 走平 = 參與度收窄 |
+| McClellan | (adv−dec)/(adv+dec)×1000，EMA19 − EMA39 | 零軸上方動能偏多 |
+| 52 週新高／低 | 收盤創近 250 根新高／新低 | 新高家數萎縮通常領先於指數轉弱 |
+
+均線一律用**復權收盤**（Yahoo `adjclose`、騰訊 `qfq`），除息日不會造成假跌破；
+Nasdaq 與 ETF 代理只有原始收盤，報告會標示來源分佈與「ETF 代理」標籤。
+
+---
+
+## 樣本池怎麼選
+
+全市場漲跌家數很便宜（一次批次報價），所以覆蓋全部掛牌股本證券。
+但均線寬度要逐檔抓 200／250 根日線，成本高，因此只取：
+
+- **港股**：HKEX 證券清單 → 當日成交額排序，取前 400 檔（低於 500 萬港元剔除）＋ `config/hk_core.json` 保底名單
+- **美股**：Nasdaq screener → 市值排序，取前 800 檔（股價低於 3 美元剔除）＋ `config/us_core.json` 保底名單
+
+要改規模就調 `config/settings.json` 的 `universe_cap` / `min_amount` / `min_mcap`。
+
+---
+
+## 產物
+
+```
+out/reports/breadth-YYYY-MM-DD.html   當期報告（含全部資料，可直接寄或存檔）
+out/reports/latest.html               固定檔名，永遠指向最新一期
+out/data/latest.json                  同一份資料的 JSON，供外部工具取用
+out/publish.json                      as_of + 絕對網址
+out/discord-note.txt                  推送用的純文字
+data/history/hk.json, us.json         每日寬度摘要（append，留 750 筆）
+```
+
+Pages 倉庫收到的檔案：
+
+```
+index.html            latest.html
+breadth-YYYY-MM-DD.html
+data/latest.json
+.nojekyll
+CNAME（若本倉庫根目錄有）
+```
+
+---
+
+## 已知限制
+
+- **港股沒有行業拆分**。HKEX 證券清單沒有行業欄，硬要做得自己維護一份對照表；目前只做指數與全市場寬度。
+- 免費行情源會延遲、會改版。失敗檔數過多時，寬度比例會偏向仍有報價的個股，`Health check` 會在樣本不足 30 檔時直接讓 workflow 失敗，不會把半成品推上 Pages。
+- Yahoo 對同一 IP 有速率限制，`WORKERS` 開太大反而更慢。
+- 樣本池按流動性篩選，天然偏大型股；中小型股的寬度要另外建池。
+- 本頁只描述市場結構，不構成投資建議。
+
+---
+
+## 檔案結構
+
+```
+market-breadth/
+├── .github/workflows/breadth.yml   只有 workflow_dispatch，外部 cron 觸發
+├── config/
+│   ├── settings.json               樣本池上限、均線週期、指數清單
+│   ├── hk_core.json                港股保底名單
+│   └── us_core.json                美股保底名單
+├── scripts/
+│   ├── common.py                   HTTP／xlsx／JSON／日誌
+│   ├── sources.py                  各資料源與併發抓取
+│   ├── breadth.py                  寬度指標計算
+│   ├── style.py                    CSS + SVG 圖表 JS
+│   ├── build_report.py             HTML 組裝
+│   ├── post_to_discord.py          Discord 推送
+│   ├── mock_data.py                合成資料（--mock）
+│   └── run_all.py                  總控
+├── data/history/                   每日摘要歸檔（CI 自動 commit）
+└── requirements.txt                空的：全標準庫，無第三方依賴
+```
+
+---
+
+## 之後要加什麼
+
+- 港股行業寬度：`config/hk_sectors.json` 維護「代碼 → 行業」，`breadth.py` 已經支援傳入 `sectors`
+- 中小型股寬度：複製一組 settings，把 `universe_cap` 換成按市值升序取
+- 寬度百分位：`data/history/*.json` 累積三個月後，就能算「今天的寬度在過去一年的位置」
+- 更多指數：往 `settings.json` 的 `indices` 加，Yahoo 有對應代碼即可；再加 `fallbacks` 保證本機也能跑

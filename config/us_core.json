@@ -1,0 +1,10 @@
+{
+  "_comment": "大型權值股保底名單，避免 screener 市值欄缺值時把權值股漏掉。可自由增刪。",
+  "symbols": [
+    "AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "GOOG", "META", "TSLA", "AVGO", "BRK-B",
+    "JPM", "LLY", "V", "UNH", "XOM", "MA", "JNJ", "PG", "HD", "COST",
+    "ABBV", "WMT", "NFLX", "BAC", "KO", "CRM", "ORCL", "CVX", "MRK", "AMD",
+    "ADBE", "PEP", "TMO", "LIN", "ACN", "MCD", "CSCO", "ABT", "WFC", "INTC",
+    "QCOM", "TXN", "DHR", "VZ", "DIS", "PM", "NEE", "IBM", "CAT", "GE"
+  ]
+}

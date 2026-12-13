@@ -1,95 +1,267 @@
 # -*- coding: utf-8 -*-
 """
-一鍵執行：L2 資金流 → L1 歸因 → L4 延續性 → 日報 / 週報。
+總控：抓數 → 計算 → 出報告 → 寫 JSON／publish／Discord 文案。
 
-設計
-  價格只抓一次（L1 負責），結果寫入 out/.price_cache.json，L4 直接讀取；
-  重跑同一日不會重新打 500 檔。
+執行
+  python scripts/run_all.py                # 兩個市場都跑（依 settings.json）
+  python scripts/run_all.py --markets hk   # 只跑港股
+  python scripts/run_all.py --mock         # 不連網，用合成資料驗版面
 
-輸出
-  out/etf_flow.json / .csv           L2
-  out/attribution.json               L1（含 5/20/60 日窗口與等權價差）
-  out/persistence.json               L4
-  out/reports/daily-<as_of>.html     日報
-  out/reports/weekly-<as_of>.html    週報
-  out/weights/<as_of>/<ticker>.json  PIT 權重快照
-  out/snapshot/<as_of>/              去時間戳的穩定快照（供 repo commit）
+環境變數（CI 用）
+  MARKETS=hk,us       覆寫市場
+  CAP_HK / CAP_US     覆寫樣本池上限
+  WORKERS             併發數
+  SITE_BASE           報告對外網址，寫進 publish.json
+  OUT_DIR             輸出目錄（預設 out）
 """
+import argparse
 import json
 import os
-import subprocess
 import sys
 from datetime import datetime, timezone
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
-from common import load_universe, stable_json_write  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-PY = sys.executable
+import breadth
+import build_report
+import sources
+from common import (ensure_dir, load_config, log, read_json, root_dir, utc_today,
+                    warn, write_json, write_text)
 
 
-def run(script, label):
-    print(f"\n=== {label} ===")
-    r = subprocess.run([PY, os.path.join(HERE, script)], cwd=os.path.dirname(HERE))
-    return r.returncode
+def settings():
+    cfg = load_config("settings.json", {}) or {}
+    cfg.setdefault("window_days", 260)
+    cfg.setdefault("workers", 5)
+    cfg.setdefault("hk", {}).setdefault("ma_long", 250)
+    cfg.setdefault("us", {}).setdefault("ma_long", 200)
+    cfg["hk"]["window"] = cfg["window_days"]
+    cfg["us"]["window"] = cfg["window_days"]
+    return cfg
+
+
+def _cap(cfg, market, override):
+    if override:
+        return int(override)
+    env = os.environ.get(f"CAP_{market.upper()}")
+    if env:
+        return int(env)
+    return int(cfg[market].get("universe_cap", 400))
+
+
+def fetch_index_candles(fetcher, specs):
+    out = {}
+    for spec in specs:
+        cd, src = fetcher.candles(spec["sym"], spec.get("fallbacks"))
+        if cd:
+            out[spec["sym"]] = cd
+            tag = cd.get("proxy")
+            log(f"  指數 {spec['name']}（{spec['sym']}）{len(cd['c'])} 根，來源 {src}"
+                + (f"，{tag}" if tag else ""))
+        else:
+            warn(f"指數 {spec['name']} 抓取失敗，報告中略過")
+    return out
+
+
+# ================================================================ 港股
+def build_hk(cfg, fetcher, cap):
+    mcfg = cfg["hk"]
+    core = (load_config("hk_core.json", {}) or {}).get("codes", [])
+    try:
+        listing = sources.hk_listing()
+    except Exception as e:  # noqa: BLE001
+        warn(f"HKEX 證券清單抓取失敗（{e}），改用 config/hk_core.json 的名單")
+        listing = [{"code": c, "name": c} for c in core]
+    codes = [x["code"] for x in listing]
+    names = {x["code"]: x["name"] for x in listing}
+    log(f"港股掛牌股本證券 {len(codes)} 檔")
+
+    snap = sources.hk_snapshot(codes)
+    log(f"港股快照成功 {len(snap)}/{len(codes)} 檔")
+    for c, v in snap.items():
+        if v.get("name"):
+            names[c] = v["name"]
+
+    min_amt = float(mcfg.get("min_amount", 0))
+    ranked = sorted(codes, key=lambda c: (snap.get(c) or {}).get("amount") or 0, reverse=True)
+    universe = [c for c in ranked if ((snap.get(c) or {}).get("amount") or 0) >= min_amt][:cap]
+    universe += [c for c in core if c not in universe]
+    log(f"港股寬度樣本池 {len(universe)} 檔（成交額 ≥ {min_amt:,.0f} 取前 {cap}，另加保底名單）")
+
+    bars = fetcher.many([(f"hk:{c}", "hk", c) for c in universe], "港股")
+    bars = {k.split(":", 1)[1]: v for k, v in bars.items()}
+    if len(bars) < 20:
+        raise RuntimeError(f"港股只有 {len(bars)} 檔有歷史價，無法計算寬度")
+
+    candles = fetch_index_candles(fetcher, mcfg.get("indices", []))
+    res = breadth.compute_market("hk", "港股", mcfg, bars, candles, names, None,
+                                 listed_total=len(codes))
+
+    adv = sum(1 for v in snap.values() if v["last"] > v["prev"])
+    dec = sum(1 for v in snap.values() if v["last"] < v["prev"])
+    res["stats"].update({"market_adv": adv, "market_dec": dec, "market_total": len(snap)})
+    if adv + dec:
+        res["stats"]["adv_ratio"] = round(adv / (adv + dec) * 100, 1)
+    res["stats"]["sector_note"] = "港股未提供行業拆分（HKEX 清單無行業欄），以指數與全市場寬度呈現。"
+    return res
+
+
+# ================================================================ 美股
+def build_us(cfg, fetcher, cap):
+    mcfg = cfg["us"]
+    core = (load_config("us_core.json", {}) or {}).get("symbols", [])
+    rows = sources.us_snapshot(min_price=float(mcfg.get("min_price", 3)),
+                               min_mcap=float(mcfg.get("min_mcap", 0)))
+    log(f"美股 screener 有效標的 {len(rows)} 檔")
+    rows.sort(key=lambda r: -(r.get("mcap") or 0))
+    names = {r["symbol"]: r["name"] for r in rows}
+    sectors = {r["symbol"]: r["sector"] for r in rows}
+
+    universe = [r["symbol"] for r in rows[:cap]]
+    universe += [s for s in core if s not in universe]
+    log(f"美股寬度樣本池 {len(universe)} 檔（市值前 {cap} + 保底名單）")
+
+    bars = fetcher.many([(f"us:{s}", "us", s) for s in universe], "美股")
+    bars = {k.split(":", 1)[1]: v for k, v in bars.items()}
+    if len(bars) < 20:
+        raise RuntimeError(f"美股只有 {len(bars)} 檔有歷史價，無法計算寬度")
+
+    candles = fetch_index_candles(fetcher, mcfg.get("indices", []))
+    res = breadth.compute_market("us", "美股", mcfg, bars, candles, names, sectors,
+                                 listed_total=len(rows))
+
+    adv = sum(1 for r in rows if (r.get("pct") or 0) > 0)
+    dec = sum(1 for r in rows if (r.get("pct") or 0) < 0)
+    res["stats"].update({"market_adv": adv, "market_dec": dec, "market_total": len(rows)})
+    if adv + dec:
+        res["stats"]["adv_ratio"] = round(adv / (adv + dec) * 100, 1)
+    res["stats"]["sector_note"] = "行業為 Nasdaq screener 的分類，僅覆蓋樣本池個股。"
+    return res
+
+
+# ================================================================ 歸檔
+def archive(markets):
+    path = os.path.join(root_dir(), "data", "history")
+    ensure_dir(path)
+    for key, m in markets.items():
+        fp = os.path.join(path, f"{key}.json")
+        blob = read_json(fp, {"rows": []}) or {"rows": []}
+        rows = blob.get("rows") or []
+        s = m["stats"]
+        row = {k: s.get(k) for k in ("as_of", "pct_ma", "pct_ma50", "adv", "dec",
+                                     "ad_line", "mcclellan", "nh", "nl", "n_latest",
+                                     "market_adv", "market_dec")}
+        rows = [r for r in rows if r.get("as_of") != row["as_of"]] + [row]
+        rows.sort(key=lambda r: r.get("as_of") or "")
+        blob["rows"] = rows[-750:]
+        write_json(fp, blob)
+
+
+# ================================================================ 輸出
+def discord_note(payload, publish):
+    """一則 ≤2000 字元的純文字，Discord 才會自動 linkify（embed 標題在手機端點不開）。"""
+    lines = [f"📊 市場寬度 · {payload['meta']['as_of']}"]
+    for key in ("hk", "us"):
+        m = payload.get(key)
+        if not m:
+            continue
+        s = m["stats"]
+        idx = (m.get("indices") or [{}])[0]
+        bits = []
+        if idx.get("name") and idx.get("last") is not None:
+            bits.append(f"{idx.get('display') or idx['name']} {idx['last']:,.2f}")
+        if idx.get("dist") is not None:
+            bits.append(f"距 MA{m['ma_long']} {idx['dist']:+.1f}%")
+        bits.append(f"站上 MA{m['ma_long']} {s.get('pct_ma')}%")
+        if s.get("pct_ma_chg20") is not None:
+            bits.append(f"20日 {s['pct_ma_chg20']:+.1f}pp")
+        lines.append(f"{m['label']}｜" + "｜".join(bits))
+        adv, dec = s.get("market_adv"), s.get("market_dec")
+        if adv is not None and dec is not None:
+            lines.append(f"　全市場 漲 {adv:,} / 跌 {dec:,}；樣本池 {s.get('n_latest')} 檔")
+    if publish.get("latest"):
+        lines.append(publish["latest"])
+    return "\n".join(lines)[:1900]
 
 
 def main():
-    outdir = os.environ.get("OUT_DIR", "out")
-    os.makedirs(outdir, exist_ok=True)
-    t0 = datetime.now(timezone.utc)
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--mock", action="store_true", help="不連網，用合成資料驗版面")
+    ap.add_argument("--markets", default="", help="hk / us / hk,us")
+    ap.add_argument("--cap-hk", type=int, default=0)
+    ap.add_argument("--cap-us", type=int, default=0)
+    ap.add_argument("--out", default=os.environ.get("OUT_DIR", "out"))
+    args = ap.parse_args()
 
-    codes = {
-        "l2_flow.py": run("l2_flow.py", "L2 資金流"),
-        "l1_attribution.py": run("l1_attribution.py", "L1 歸因"),
-        "l4_persistence.py": run("l4_persistence.py", "L4 延續性"),
-        "l5_momentum.py": run("l5_momentum.py", "L5 個股動能"),
-        "build_reports.py": run("build_reports.py", "日報 / 週報"),
+    cfg = settings()
+    out_dir = args.out
+    ensure_dir(out_dir)
+
+    if args.mock:
+        from mock_data import build_payload
+        payload = build_payload(cfg)
+        log("已用合成資料產生 payload（mock 模式）")
+    else:
+        want = (args.markets or os.environ.get("MARKETS", "hk,us")).lower()
+        keys = [k for k in ("hk", "us") if k in want] or ["hk", "us"]
+        workers = int(os.environ.get("WORKERS", cfg.get("workers", 5)))
+        cache = os.path.join(out_dir, ".bars_cache.gz")
+        use_cache = os.environ.get("BREADTH_CACHE", "1") != "0"
+        fetcher = sources.Fetcher(workers=workers, cache_path=cache, use_cache=use_cache)
+
+        markets = {}
+        for key in keys:
+            log(f"=== {'港股' if key == 'hk' else '美股'} ===")
+            cap = _cap(cfg, key, args.cap_hk if key == "hk" else args.cap_us)
+            markets[key] = build_hk(cfg, fetcher, cap) if key == "hk" else build_us(cfg, fetcher, cap)
+            log(f"完成：樣本池 {markets[key]['stats'].get('n_latest')} 檔，"
+                f"站上 MA{markets[key]['ma_long']} {markets[key]['stats'].get('pct_ma')}%")
+
+        as_of = max(m["stats"]["as_of"] for m in markets.values())
+        warnings = [f"{f['key']}：{f['err']}" for f in fetcher.failures[:8]]
+        if fetcher.stats["fail"]:
+            warnings.insert(0, f"共 {fetcher.stats['fail']} 檔價格抓取失敗，已從樣本池剔除")
+
+        payload = {
+            "meta": {
+                "as_of": as_of,
+                "generated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+                "markets": list(markets.keys()),
+                "sources": fetcher.summary(),
+                "warnings": warnings,
+                "site": os.environ.get("SITE_BASE", "").rstrip("/"),
+                "nav_sector": os.environ.get("NAV_SECTOR_URL", ""),
+            },
+            **markets,
+        }
+
+    # ---- 產物
+    as_of = payload["meta"]["as_of"]
+    html = build_report.render(payload)
+    rep_dir = os.path.join(out_dir, "reports")
+    dated = os.path.join(rep_dir, f"breadth-{as_of}.html")
+    write_text(dated, html)
+    write_text(os.path.join(rep_dir, "latest.html"), html)
+    write_json(os.path.join(out_dir, "data", "latest.json"), payload, indent=1)
+
+    base = os.environ.get("SITE_BASE", "").rstrip("/")
+    publish = {
+        "as_of": as_of,
+        "site": base + "/" if base else "",
+        "latest": f"{base}/latest.html" if base else "latest.html",
+        "dated": f"{base}/breadth-{as_of}.html" if base else f"breadth-{as_of}.html",
     }
+    write_json(os.path.join(out_dir, "publish.json"), publish)
+    note = discord_note(payload, publish)
+    write_text(os.path.join(out_dir, "discord-note.txt"), note)
 
-    attr = None
-    try:
-        with open(os.path.join(outdir, "attribution.json"), encoding="utf-8") as f:
-            attr = json.load(f)
-    except (OSError, ValueError):
-        pass
-
-    # 穩定快照：欄位與順序固定、不含時間戳，重跑不會產生多餘 commit
-    if attr:
-        as_of = attr["as_of"]
-        snap = os.path.join(outdir, "snapshot", as_of)
-        for name in ("etf_flow.json", "attribution.json", "persistence.json", "momentum.json"):
-            p = os.path.join(outdir, name)
-            if os.path.exists(p):
-                with open(p, encoding="utf-8") as f:
-                    stable_json_write(os.path.join(snap, name), json.load(f))
-        print(f"\n[snapshot] {snap}")
-
-    # Actions 摘要
-    summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    if summary and attr:
-        w20 = attr["windows"].get("20", {})
-        lines = [f"## 板塊輪動（as of {attr['as_of']}）", "",
-                 f"SPY 20 日 {w20.get('spy_ret', 0)*100:+.2f}%；"
-                 f"超額＝Σ wᵢ(rᵢ−r_SPY)，價差＝RSP−XL", "",
-                 "| 板塊 | 5日 | 20日 | 60日 | 20日廣度 | 等權價差 |", "|---|---:|---:|---:|---:|---:|"]
-        s5 = {s["ticker"]: s for s in attr["windows"].get("5", {}).get("sectors", [])}
-        s60 = {s["ticker"]: s for s in attr["windows"].get("60", {}).get("sectors", [])}
-        for s in w20.get("sectors", []):
-            sp = (s.get("equal_weight") or {}).get("spread_bp")
-            lines.append(
-                f"| {s['name']} {s['ticker']} | {s5.get(s['ticker'], {}).get('excess_bp', 0):+.0f} | "
-                f"{s['excess_bp']:+.0f} | {s60.get(s['ticker'], {}).get('excess_bp', 0):+.0f} | "
-                f"{s['breadth_pct']:.0f}% | {('n/a' if sp is None else f'{sp:+.0f}')} |")
-        lines.append("")
-        lines.append("> 權重為當日快照套用整個窗口，長窗口有漂移偏差，詳見報告方法頁。")
-        with open(summary, "a", encoding="utf-8") as f:
-            f.write("\n".join(lines) + "\n")
-
-    hard_fail = codes["l1_attribution.py"] != 0 or codes["build_reports.py"] != 0
-    print(f"\n[run_all] 耗時 {(datetime.now(timezone.utc)-t0).total_seconds():.0f}s  "
-          f"exit={'FAIL' if hard_fail else 'OK'}  {codes}")
-    return 1 if hard_fail else 0
+    # mock 是合成資料，不進歷史檔；真實執行才累積，供日後算百分位
+    if not args.mock:
+        archive({k: payload[k] for k in ("hk", "us") if payload.get(k)})
+    log("---- Discord 文案 ----")
+    log(note)
+    log(f"報告：{dated}（{len(html) / 1024:.0f} KB）")
+    return 0
 
 
 if __name__ == "__main__":
