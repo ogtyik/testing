@@ -189,10 +189,11 @@ def market_pane(mkey, m):
       </div>
 
       <div class="grid-2" style="margin-top:16px">
-        <div class="panel"><div class="sub" style="margin:0 0 6px">每日上漲／下跌家數</div>
+        <div class="panel"><div class="sub" style="margin:0 0 6px">每日上漲家數佔比（上漲 ÷ 上漲＋下跌）</div>
           <div id="chart-{mkey}-adv"></div>
-          <div class="legend"><span><i style="background:var(--bar-pos)"></i>上漲</span>
-            <span><i style="background:var(--bar-neg)"></i>下跌</span></div></div>
+          <div class="legend"><span><i style="background:var(--accent)"></i>50% 以上＝上漲家數佔優</span>
+            <span><i style="background:var(--down);opacity:.55"></i>50% 以下＝下跌家數佔優</span>
+            <span>虛線 80% 偏強、20% 偏弱；50% 為漲跌持平</span></div></div>
         <div class="panel"><div class="sub" style="margin:0 0 6px">A/D Line（累計漲跌差）</div>
           <div id="chart-{mkey}-ad"></div>
           <div class="legend"><span>窗口第一天為 0，向上代表上漲家數持續多於下跌</span></div></div>

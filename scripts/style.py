@@ -397,11 +397,15 @@ function lineChart(host, dates, series, opt){
   (opt.bands || []).forEach(b => {
     const y = sy(b.v);
     s += '<line x1="' + L + '" y1="' + y.toFixed(1) + '" x2="' + (W - R) + '" y2="' + y.toFixed(1) +
-         '" stroke="' + COL.txt3 + '" stroke-dasharray="4 3" opacity=".55"/>';
-    s += '<text x="' + (W - R) + '" y="' + (y - 4).toFixed(1) + '" font-size="10.5" text-anchor="end" fill="' +
-         COL.txt3 + '">' + b.label + '</text>';
+         '" stroke="' + (b.color || COL.txt3) + '" stroke-width="' + (b.width || 1) +
+         '" stroke-dasharray="' + (b.dash || '4 3') + '" opacity="' + (b.opacity != null ? b.opacity : .55) + '"/>';
+    if (b.label) {
+      s += '<text x="' + (W - R) + '" y="' + (y - 4).toFixed(1) + '" font-size="10.5" text-anchor="end" fill="' +
+           (b.color || COL.txt3) + '">' + b.label + '</text>';
+    }
   });
-  if (lo < 0 && hi > 0) {
+  const bandAt0 = (opt.bands || []).some(b => Math.abs((+b.v) || 0) < 1e-9);
+  if (lo < 0 && hi > 0 && !bandAt0) {
     s += '<line x1="' + L + '" y1="' + sy(0).toFixed(1) + '" x2="' + (W - R) + '" y2="' + sy(0).toFixed(1) +
          '" stroke="' + COL.line + '"/>';
   }
@@ -425,32 +429,107 @@ function lineChart(host, dates, series, opt){
   host.innerHTML = s;
 }
 
-/* ============ 漲跌家數柱 ============ */
+/* ============ 漲跌家數佔比：上漲 ÷ (上漲＋下跌)，0–100%，50% 為中軸 ============ */
+/* 50% ＝ 漲跌家數持平；80% / 20% 兩條彩色虛線為強弱分界。 */
 function advChart(host, dates, adv, dec){
-  if (!host || !dates.length) return;
-  const W = 1000, H = 210, L = 44, R = 14, T = 12, B = 24;
+  if (!host || !dates || !dates.length) return;
+  if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+  const W = 1000, H = 210, L = 52, R = 62, T = 14, B = 26;
   const pw = W - L - R, ph = H - T - B;
-  const mx = Math.max(1, Math.max.apply(null, adv), Math.max.apply(null, dec));
-  const n = dates.length, step = pw / n, bw = Math.max(1, step * 0.7);
-  const zero = T + ph / 2;
-  const sc = ph / 2 / mx;
-  let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="chart" role="img">';
-  s += '<line x1="' + L + '" y1="' + zero + '" x2="' + (W - R) + '" y2="' + zero + '" stroke="' + COL.line + '"/>';
-  s += '<text x="' + (L - 6) + '" y="' + (T + 10) + '" font-size="10.5" text-anchor="end" fill="' + COL.txt3 + '">' + mx + '</text>';
-  s += '<text x="' + (L - 6) + '" y="' + (H - B - 2) + '" font-size="10.5" text-anchor="end" fill="' + COL.txt3 + '">' + mx + '</text>';
+  const n = dates.length;
+  const r = [];
   for (let i = 0; i < n; i++) {
-    const x = L + step * (i + 0.15);
-    if (adv[i]) s += '<rect x="' + x.toFixed(1) + '" y="' + (zero - adv[i] * sc).toFixed(1) + '" width="' + bw.toFixed(1) +
-      '" height="' + (adv[i] * sc).toFixed(1) + '" fill="' + (COL.pos || COL.accent) + '" opacity=".85"/>';
-    if (dec[i]) s += '<rect x="' + x.toFixed(1) + '" y="' + zero.toFixed(1) + '" width="' + bw.toFixed(1) +
-      '" height="' + (dec[i] * sc).toFixed(1) + '" fill="' + (COL.neg || COL.down) + '" opacity=".7"/>';
+    const a = +adv[i] || 0, d = +dec[i] || 0;
+    r.push(a + d > 0 ? a / (a + d) * 100 : null);
   }
-  s += '<text x="' + (L - 6) + '" y="' + (zero + 4) + '" font-size="10.5" text-anchor="end" fill="' + COL.txt3 + '">0</text>';
+  const sx = i => L + pw * i / Math.max(1, n - 1);
+  const sy = v => T + ph * (1 - v / 100);          // 固定 0–100%
+  const colAt = v => (v >= 50 ? (COL.pos || COL.accent) : (COL.neg || COL.down));
+  const y50 = sy(50);
+  const UP = COL.pos || COL.accent, DN = COL.neg || COL.down;
+
+  let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="chart" role="img">';
+  [0, 20, 40, 60, 80, 100].forEach(v => {
+    const y = sy(v);
+    if (v !== 20 && v !== 50 && v !== 80) {        // 20/50/80 由下面的虛線負責
+      s += '<line x1="' + L + '" y1="' + y.toFixed(1) + '" x2="' + (W - R) + '" y2="' + y.toFixed(1) +
+           '" stroke="' + COL.soft + '"/>';
+    }
+    s += '<text x="' + (L - 8) + '" y="' + (y + 4).toFixed(1) + '" font-size="10.5" text-anchor="end" fill="' +
+         COL.txt3 + '">' + v + '%</text>';
+  });
+
+  // 棒型圖：每根從 0% 基線往上長到當日佔比，50% 以上琥珀、以下灰藍
+  const y0 = sy(0);
+  const slot = pw / Math.max(1, n);
+  const barW = Math.max(1, slot * 0.72);
+  for (let i = 0; i < n; i++) {
+    if (r[i] === null) continue;
+    const y = sy(r[i]);
+    s += '<rect x="' + (sx(i) - barW / 2).toFixed(2) + '" y="' + y.toFixed(1) +
+         '" width="' + barW.toFixed(2) + '" height="' + Math.max(0.8, y0 - y).toFixed(1) +
+         '" fill="' + colAt(r[i]) + '" opacity=".86"/>';
+  }
+
+  // 三條虛線：80%（偏強）、50%（持平，中性）、20%（偏弱）
+  const dash = (v, color, label, w, op) => {
+    const y = sy(v);
+    s += '<line x1="' + L + '" y1="' + y.toFixed(1) + '" x2="' + (W - R) + '" y2="' + y.toFixed(1) +
+         '" stroke="' + color + '" stroke-width="' + w + '" stroke-dasharray="6 4" opacity="' + op + '"/>';
+    if (label) {
+      s += '<text x="' + (W - R + 6) + '" y="' + (y + 3.5).toFixed(1) + '" font-size="10" fill="' +
+           color + '">' + label + '</text>';
+    }
+  };
+  dash(80, UP, '80% 偏強', 1.4, .95);
+  dash(50, COL.txt3, '', 1.2, 1);
+  dash(20, DN, '20% 偏弱', 1.6, 1);
+
+  s += '<rect class="hbar" x="0" y="0" width="0" height="0" fill="' + COL.txt +
+       '" opacity="0"/>';
+  s += '<line class="cross" x1="0" y1="' + T + '" x2="0" y2="' + (H - B) + '" stroke="' + COL.txt3 +
+       '" stroke-dasharray="3 3" opacity="0"/>';
   s += '<text x="' + L + '" y="' + (H - 6) + '" font-size="10.5" fill="' + COL.txt3 + '">' + esc(dates[0]) + '</text>';
-  s += '<text x="' + (W - R) + '" y="' + (H - 6) + '" font-size="10.5" text-anchor="end" fill="' + COL.txt3 + '">' +
-       esc(dates[n - 1]) + '</text>';
-  s += '</svg>';
+  s += '<text x="' + (W - R) + '" y="' + (H - 6) + '" font-size="10.5" text-anchor="end" fill="' +
+       COL.txt3 + '">' + esc(dates[n - 1]) + '</text>';
+  s += '</svg><div class="cd-tip"></div>';
   host.innerHTML = s;
+
+  const svg = host.querySelector('svg'), tip = host.querySelector('.cd-tip'),
+        cross = host.querySelector('.cross');
+  if (!svg) return;
+  const hover = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  hover.setAttribute('x', L); hover.setAttribute('y', T);
+  hover.setAttribute('width', pw); hover.setAttribute('height', ph);
+  hover.setAttribute('fill', 'transparent');
+  svg.appendChild(hover);
+  hover.addEventListener('mousemove', e => {
+    const box = svg.getBoundingClientRect();
+    const rel = (e.clientX - box.left) / box.width * W;
+    let i = Math.round((rel - L) / pw * Math.max(1, n - 1));
+    i = Math.max(0, Math.min(n - 1, i));
+    if (r[i] === null) { tip.style.opacity = '0'; cross.setAttribute('opacity', '0'); return; }
+    cross.setAttribute('x1', sx(i).toFixed(1)); cross.setAttribute('x2', sx(i).toFixed(1));
+    cross.setAttribute('opacity', '.55');
+    const hb = svg.querySelector('.hbar');
+    const yv = sy(r[i]), bw = Math.max(barW, 3);
+    hb.setAttribute('x', (sx(i) - bw / 2).toFixed(2));
+    hb.setAttribute('y', yv.toFixed(1));
+    hb.setAttribute('width', bw.toFixed(2));
+    hb.setAttribute('height', Math.max(1, y0 - yv).toFixed(1));
+    hb.setAttribute('opacity', '.35');
+    const a = +adv[i] || 0, d = +dec[i] || 0;
+    tip.innerHTML = '<b>' + esc(dates[i]) + '</b><br>上漲 ' + a.toLocaleString() +
+      '　下跌 ' + d.toLocaleString() +
+      '<br>上漲佔比 <b style="color:' + colAt(r[i]) + '">' + r[i].toFixed(1) + '%</b>';
+    const left = Math.min(Math.max(e.clientX - box.left + 14, 8), box.width - 150);
+    tip.style.left = left + 'px'; tip.style.top = '8px'; tip.style.opacity = '1';
+  });
+  svg.addEventListener('mouseleave', () => {
+    tip.style.opacity = '0'; cross.setAttribute('opacity', '0');
+    const hb = svg.querySelector('.hbar');
+    if (hb) hb.setAttribute('opacity', '0');
+  });
 }
 
 /* ============ 橫條：行業寬度 ============ */
@@ -549,7 +628,9 @@ function renderAll(){
 
     lineChart($('#chart-' + k + '-mcc'), d, [
       { name: 'McClellan', values: sr.mcclellan, color: COL.blue, width: 1.8 }
-    ], { h: 190, zero: true, fmt: v => v.toFixed(0) });
+    ], { h: 190, zero: true,
+         bands: [{ v: 0, color: COL.accent, width: 1.2, opacity: .95, dash: '6 4' }],
+         fmt: v => v.toFixed(0) });
 
     hbar($('#chart-' + k + '-sector'), m.sectors);
     sbar($('#chart-' + k + '-secetf'), m.sector_etf);
