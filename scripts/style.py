@@ -29,6 +29,124 @@ html[data-theme="light"]{
   --weak1:#B03634; --weak2:#8A8A84;
   --shadow:0 8px 24px rgba(28,28,26,.10);
 }
+
+html[data-theme="gold"]{
+  /* 暗金（玻璃光感）：琥珀主色不變，加深底、玻璃卡、柔光。
+     漲跌維持原版語義（漲琥珀金、跌灰藍），不放綠紅。 */
+  --bg:#090B0F; --card:#101319; --card-2:#151A21;
+  --line:rgba(227,179,65,.16); --line-soft:rgba(227,179,65,.09);
+  --txt:#ECE9E1; --txt-2:#A9A293; --txt-3:#6E6A60;
+  --accent:#E3B341; --accent-dim:rgba(227,179,65,.42);
+  --up:#E9BE55; --down:#7C86A8; --blue:#6FA8FF;
+  --candle-up:#E3B341; --candle-down:#7C86A8;
+  --bar-pos:#E3B341; --bar-neg:#7C86A8;
+  --weak1:#DB6D28; --weak2:#8B949E;
+  --shadow:0 24px 60px -46px rgba(227,179,65,.45);
+}
+html[data-theme="gold"] body{
+  background:radial-gradient(820px 380px at 96% -8%,rgba(227,179,65,.16),transparent 62%),
+    radial-gradient(700px 420px at 4% 108%,rgba(111,168,255,.10),transparent 66%),var(--bg)}
+html[data-theme="gold"] h1{text-shadow:0 0 30px rgba(227,179,65,.20)}
+html[data-theme="gold"] .seal{border-color:rgba(227,179,65,.45);color:#F3D688;border-radius:14px;
+  background:radial-gradient(circle at 30% 20%,rgba(227,179,65,.16),transparent 70%);
+  box-shadow:0 0 22px rgba(227,179,65,.18),inset 0 0 16px rgba(227,179,65,.10)}
+html[data-theme="gold"] .report-nav a{background:rgba(255,255,255,.025);border-color:rgba(227,179,65,.16)}
+html[data-theme="gold"] .report-nav a.on{background:linear-gradient(92deg,rgba(227,179,65,.22),rgba(255,138,61,.14));
+  color:#FFE7AE;border-color:rgba(227,179,65,.44);box-shadow:0 0 16px rgba(227,179,65,.22)}
+html[data-theme="gold"] .mode-badge{color:#F3D688;border-color:rgba(227,179,65,.35);background:rgba(227,179,65,.08)}
+html[data-theme="gold"] .panel,
+html[data-theme="gold"] .summary-card,
+html[data-theme="gold"] .rank-scroll,
+html[data-theme="gold"] .chart-scroll,
+html[data-theme="gold"] .note{border-radius:12px;border-color:rgba(227,179,65,.13);
+  background:linear-gradient(180deg,rgba(227,179,65,.055),transparent 46%),var(--card);
+  box-shadow:0 24px 60px -46px rgba(227,179,65,.45),inset 0 1px 0 rgba(255,255,255,.03)}
+html[data-theme="gold"] .stat{border-radius:10px;border-color:rgba(227,179,65,.14);
+  background:linear-gradient(180deg,rgba(227,179,65,.07),transparent 72%)}
+html[data-theme="gold"] .stat .v{text-shadow:0 0 18px rgba(227,179,65,.28)}
+html[data-theme="gold"] .stat .v.down{text-shadow:0 0 18px rgba(124,134,168,.35)}
+html[data-theme="gold"] .sec-head h2::before{background:linear-gradient(180deg,#F3D688,#B7862A);border-radius:2px}
+html[data-theme="gold"] th{background:transparent;border-bottom-color:rgba(227,179,65,.22);letter-spacing:.1em}
+html[data-theme="gold"] tbody tr:hover{background:rgba(227,179,65,.06)}
+html[data-theme="gold"] tbody tr.active{background:rgba(227,179,65,.10);box-shadow:inset 3px 0 0 #E3B341}
+html[data-theme="gold"] .chip.pos{background:rgba(227,179,65,.12);border-color:rgba(227,179,65,.36);color:#F3D688}
+html[data-theme="gold"] .tag.a{background:rgba(227,179,65,.12);border-color:rgba(227,179,65,.36);color:#F3D688}
+html[data-theme="gold"] .btn{border-color:rgba(227,179,65,.22)}
+html[data-theme="gold"] .btn.accent{color:#F3D688;border-color:rgba(227,179,65,.42)}
+
+html[data-theme="neon"]{
+  /* 霓虹（青春炫酷）：白底、電光青 #00D1C1 + 螢光紫 #7C3AED、粗黑邊 + 實心硬陰影。
+     漲綠跌紅維持白日口徑，陰陽燭同白日（陽燭橘黃／陰燭黑）。 */
+  --bg:#FFFFFF; --card:#FFFFFF; --card-2:#F6FEFF;
+  --line:#12141A; --line-soft:#E3E6EC;
+  --txt:#0C0E14; --txt-2:#454B57; --txt-3:#8A909C;
+  --accent:#00B8AC; --accent-dim:#C6F5F1;
+  --up:#0FA958; --down:#F0355A; --blue:#6D3BE8;
+  --candle-up:#F2A93B; --candle-down:#1C1C1A;
+  --bar-pos:#0FA958; --bar-neg:#F0355A;
+  --weak1:#F0355A; --weak2:#8A909C;
+  --shadow:5px 5px 0 #12141A;
+}
+html[data-theme="neon"] body{background:
+  radial-gradient(620px 300px at 100% -6%,rgba(0,209,193,.13),transparent 62%),
+  radial-gradient(560px 280px at -6% 0%,rgba(124,58,237,.10),transparent 66%),#fff}
+html[data-theme="neon"] h1{font-weight:900;letter-spacing:-.01em;color:#0C0E14}
+html[data-theme="neon"] h1::after{content:"";display:inline-block;width:34px;height:10px;margin-left:12px;
+  vertical-align:middle;border-radius:2px;background:linear-gradient(90deg,#00D1C1,#7C3AED)}
+html[data-theme="neon"] .seal{border:2px solid #12141A;border-radius:10px;color:#0C0E14;background:#E6FF3D;
+  box-shadow:3px 3px 0 #12141A}
+html[data-theme="neon"] .report-nav a{background:#fff;border:2px solid #12141A;border-radius:10px;color:#454B57}
+html[data-theme="neon"] .report-nav a.on{background:#12141A;color:#E6FF3D;border-color:#12141A;
+  box-shadow:3px 3px 0 #00D1C1}
+html[data-theme="neon"] .mode-badge{background:#F0FFFC;border-color:#00B8AC;color:#00706A;border-radius:6px;
+  letter-spacing:.18em}
+html[data-theme="neon"] .head-rule{height:4px;border-radius:2px;
+  background:linear-gradient(90deg,#00D1C1 0,#7C3AED 170px,#E3E6EC 170px,#E3E6EC 100%)}
+html[data-theme="neon"] .panel,
+html[data-theme="neon"] .summary-card,
+html[data-theme="neon"] .rank-scroll,
+html[data-theme="neon"] .chart-scroll{border:2px solid #12141A;border-radius:14px;background:#fff;
+  box-shadow:5px 5px 0 #12141A}
+html[data-theme="neon"] .note{border:2px solid #12141A;border-radius:10px;background:#F0FFFC;
+  box-shadow:3px 3px 0 #12141A}
+html[data-theme="neon"] .summary-card{padding:18px 20px}
+html[data-theme="neon"] .stat{background:#fff;border:2px solid #E3E6EC;border-radius:12px;padding:10px 12px 8px;
+  box-shadow:none}
+html[data-theme="neon"] .stat .k{letter-spacing:.10em;color:#8A909C;font-weight:700;font-size:10.5px}
+html[data-theme="neon"] .stat .v{font-weight:900;letter-spacing:-.01em}
+html[data-theme="neon"] .sec-head{border-bottom:2px solid #12141A}
+html[data-theme="neon"] .sec-head h2{font-weight:900;letter-spacing:.01em;color:#0C0E14}
+html[data-theme="neon"] .sec-head h2::before{width:10px;height:10px;border-radius:3px;margin-right:11px;
+  background:linear-gradient(135deg,#00D1C1,#7C3AED)}
+html[data-theme="neon"] th{background:#F6FEFF;border-bottom:2px solid #12141A;color:#454B57;
+  letter-spacing:.08em;font-weight:800}
+html[data-theme="neon"] tr:hover td{background:#F6FEFF}
+html[data-theme="neon"] tbody tr.active td{background:#E6FF3D}
+html[data-theme="neon"] tbody tr.active{box-shadow:inset 4px 0 0 #12141A}
+html[data-theme="neon"] .chip.pos{background:#F0FFFC;border-color:#00B8AC;color:#00706A;border-radius:6px}
+html[data-theme="neon"] .tag.a{background:#F0FFFC;border-color:#00B8AC;color:#00706A;border-radius:6px}
+html[data-theme="neon"] .btn{background:#fff;border:2px solid #12141A;border-radius:10px;color:#0C0E14;
+  font-weight:700;box-shadow:2px 2px 0 #12141A}
+html[data-theme="neon"] .btn.accent{color:#00706A;border-color:#00B8AC;background:#F0FFFC}
+html[data-theme="neon"] .toolbar{background:#fff;border:2px solid #12141A;border-radius:10px}
+html[data-theme="neon"] .theme-pick select{border:2px solid #12141A;border-radius:10px;background-color:#fff;
+  color:#0C0E14;font-weight:700}
+
+/* ===== 主題選擇下拉 ===== */
+.theme-pick{display:inline-flex;align-items:center;gap:6px}
+.theme-pick select{
+  appearance:none;-webkit-appearance:none;-moz-appearance:none;
+  min-width:118px;
+  font:inherit;font-size:13px;line-height:1.2;padding:7px 32px 7px 12px;cursor:pointer;
+  background-color:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:6px;
+  background-image:linear-gradient(45deg,transparent 50%,var(--txt-2) 50%),
+                   linear-gradient(135deg,var(--txt-2) 50%,transparent 50%);
+  background-position:calc(100% - 17px) 53%,calc(100% - 12px) 53%;
+  background-size:5px 5px,5px 5px;background-repeat:no-repeat}
+.theme-pick select:hover{border-color:var(--accent)}
+.theme-pick select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.theme-pick select option{background:var(--card);color:var(--txt)}
+
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}
 body{background:var(--bg);color:var(--txt);
@@ -364,8 +482,9 @@ function drawCandle(){
   box.innerHTML = s;
   const last = cd.c.length - 1;
   const chg = cd.c[last] / cd.c[0] - 1;
-  const cdl = document.documentElement.getAttribute('data-theme') === 'light'
-    ? '陽燭橘黃／陰燭黑' : '陽燭琥珀／陰燭淺灰';
+  const _th = document.documentElement.getAttribute('data-theme');
+  const cdl = (_th === 'light' || _th === 'neon') ? '陽燭橘黃／陰燭黑'
+    : (_th === 'gold' ? '陽燭琥珀／陰燭灰藍' : '陽燭琥珀／陰燭淺灰');
   $('cd-meta').textContent = `${n} 根日K · 區間 ${((chg>=0?'+':'')) + (chg*100).toFixed(1)}% · 藍線 MA200 · ${cdl}`;
   const idx = cdHover >= 0 && cdHover < n ? cdHover : last;
   const dt = P.dates[cd.d0 + idx] || '—';
@@ -419,14 +538,20 @@ if(mask){
   mask.addEventListener('mouseleave', () => { if(cdSym){ cdHover = -1; drawCandle(); } });
 }
 
-/* ============ 主題切換 ============ */
+/* ============ 主題切換（下拉選單） ============ */
+const THEME_ORDER = ['dark', 'gold', 'neon', 'light'];
+const THEME_LABEL = {dark:'☾ 黑夜', gold:'✦ 暗金', neon:'⚡ 霓虹', light:'☀ 白日'};
 function applyTheme(t){
+  if(THEME_ORDER.indexOf(t) < 0) t = 'dark';
   document.documentElement.setAttribute('data-theme', t);
   try{ localStorage.setItem('sr-theme', t); }catch(e){}
-  $('theme-btn').textContent = t === 'dark' ? '☀ 白日' : '☾ 黑夜';
-  document.querySelectorAll('[data-legend-cols]').forEach(el => {
-    el.textContent = t === 'dark' ? '琥珀為正、淺灰為負' : '綠色為正、紅色為負';
-  });
+  const sel = $('theme-sel');
+  if(sel && sel.value !== t) sel.value = t;
+  const btn = $('theme-btn');
+  if(btn) btn.textContent = THEME_LABEL[t];
+  const cols = (t === 'light' || t === 'neon') ? '綠色為正、紅色為負'
+    : (t === 'gold' ? '琥珀金為正、灰藍為負' : '琥珀為正、淺灰為負');
+  document.querySelectorAll('[data-legend-cols]').forEach(el => { el.textContent = cols; });
   readCols(); renderCharts();
 }
 function renderCharts(){
@@ -439,11 +564,35 @@ function renderCharts(){
 }
 let THEME = 'dark';
 try{ THEME = localStorage.getItem('sr-theme') || 'dark'; }catch(e){}
+/* 網址帶 ?theme=neon 可強制指定（給 Discord／外部連結、或主頁跳轉用），並寫回 localStorage */
+try{
+  const _q = new URLSearchParams(location.search).get('theme');
+  if(_q && THEME_ORDER.indexOf(_q) >= 0) THEME = _q;
+}catch(e){}
 readCols();
 applyTheme(THEME);
+/* 同一網域下跨分頁同步：在分頁 A 切主題，已開著的分頁 B 會即時跟上（storage 事件只在其他分頁觸發） */
+window.addEventListener('storage', e => {
+  if(e.key === 'sr-theme' && e.newValue && THEME_ORDER.indexOf(e.newValue) >= 0) applyTheme(e.newValue);
+});
+/* 被入口主頁以 iframe 內嵌時，由主頁 postMessage 切換主題（跨來源只能用這個方式） */
+const HUB_ORIGINS = ['https://hub.geminix.ccwu.cc', 'https://ogtyik.github.io', location.origin];
+window.addEventListener('message', e => {
+  if(HUB_ORIGINS.indexOf(e.origin) < 0) return;
+  const d = e.data;
+  const t = (typeof d === 'string') ? d : (d && (d.theme || d.value));
+  if(!t || THEME_ORDER.indexOf(t) < 0) return;
+  if(document.documentElement.getAttribute('data-theme') !== t) applyTheme(t);
+});
 const dm = location.hash.match(/#sym=([A-Za-z.\-]+)/);
 if(dm) openCandle(dm[1].toUpperCase());
-$('theme-btn').addEventListener('click', () => applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'));
+const _tsel = $('theme-sel');
+if(_tsel){ _tsel.addEventListener('change', e => applyTheme(e.target.value)); }
+const _tbtn = $('theme-btn');
+if(_tbtn){ _tbtn.addEventListener('click', () => {
+  const cur = document.documentElement.getAttribute('data-theme') || 'dark';
+  applyTheme(THEME_ORDER[(THEME_ORDER.indexOf(cur) + 1) % THEME_ORDER.length]);
+}); }
 renderCharts();
 
 /* ============ 板塊明細（核心／主題） ============ */

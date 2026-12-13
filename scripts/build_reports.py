@@ -337,7 +337,14 @@ def header(title, as_of, mode, subtitle):
   </div>
   <div class="head-rule" aria-hidden="true"></div>
   <div class="toolbar">
-    <button class="btn" id="theme-btn" type="button">☀ 白日</button>
+    <label class="theme-pick" title="主題：黑夜／暗金／霓虹／白日">
+      <select id="theme-sel" aria-label="選擇主題">
+        <option value="dark">☾ 黑夜</option>
+        <option value="gold">✦ 暗金</option>
+        <option value="neon">⚡ 霓虹</option>
+        <option value="light">☀ 白日</option>
+      </select>
+    </label>
     <span class="sub">表格任一行、貢獻 chip、板塊代碼都可點開走勢圖（K 線 + MA200 + 量）</span>
     <span class="spacer"></span>
     <span class="sub">資料截止 {esc(as_of)}</span>
