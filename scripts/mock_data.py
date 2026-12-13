@@ -7,7 +7,7 @@ import random
 from datetime import date, timedelta
 
 import breadth
-from sources import ymd_int
+from sources import dstr, ymd_int
 
 US_NAMES = [
     ("AAPL", "Apple Inc.", "Technology"), ("MSFT", "Microsoft Corp.", "Technology"),
@@ -64,6 +64,31 @@ HK_NAMES = [
 ]
 
 
+CN_NAMES = [
+    ("sh600519", "貴州茅台"), ("sz000858", "五糧液"), ("sh601318", "中國平安"),
+    ("sh600036", "招商銀行"), ("sh601398", "工商銀行"), ("sh601288", "農業銀行"),
+    ("sh601988", "中國銀行"), ("sh600030", "中信證券"), ("sh601166", "興業銀行"),
+    ("sh600000", "浦發銀行"), ("sz000001", "平安銀行"), ("sz000002", "萬科A"),
+    ("sh600048", "保利發展"), ("sh601668", "中國建築"), ("sh601390", "中國中鐵"),
+    ("sh600028", "中國石化"), ("sh601857", "中國石油"), ("sh600019", "寶鋼股份"),
+    ("sh601899", "紫金礦業"), ("sh603993", "洛陽鉬業"), ("sz300750", "寧德時代"),
+    ("sz300760", "邁瑞醫療"), ("sz300124", "匯川技術"), ("sz300059", "東方財富"),
+    ("sz300015", "愛爾眼科"), ("sz300274", "陽光電源"), ("sz300308", "中際旭創"),
+    ("sz300502", "新易盛"), ("sh688981", "中芯國際"), ("sh688111", "金山辦公"),
+    ("sh688036", "傳音控股"), ("sh600276", "恒瑞醫藥"), ("sh603259", "藥明康德"),
+    ("sh600887", "伊利股份"), ("sz000568", "瀘州老窖"), ("sz000333", "美的集團"),
+    ("sz000651", "格力電器"), ("sz000063", "中興通訊"), ("sh600050", "中國聯通"),
+    ("sh601728", "中國電信"), ("sh600941", "中國移動"), ("sh601088", "中國神華"),
+    ("sh601225", "陝西煤業"), ("sh600900", "長江電力"), ("sh601985", "中國核電"),
+    ("sh600031", "三一重工"), ("sh601766", "中國中車"), ("sh600104", "上汽集團"),
+    ("sz002594", "比亞迪"), ("sz002415", "海康威視"), ("sz002475", "立訊精密"),
+    ("sz002304", "洋河股份"), ("sh603288", "海天味業"), ("sh600690", "海爾智家"),
+    ("sh601012", "隆基綠能"), ("sh600438", "通威股份"), ("sh601601", "中國太保"),
+    ("sh601628", "中國人壽"), ("sh600016", "民生銀行"), ("sz000725", "京東方A"),
+    ("sh600585", "海螺水泥"),
+]
+
+
 def _dates(n, end=date(2026, 12, 11)):
     out, d = [], end
     while len(out) < n:
@@ -116,7 +141,9 @@ def _market(key, label, ma_long, calendar, names, sectors, listed_total, cap):
     cfg = {"ma_long": ma_long, "window": len(calendar),
            "indices": []}
     raises = {"hk": [("^HSI", "恒生指數", 26000), ("^HSCE", "國企指數", 9200), ("^HSTECH", "恒生科技", 5600)],
-              "us": [("^GSPC", "S&P 500", 6800), ("^NDX", "Nasdaq 100", 24500), ("^RUT", "Russell 2000", 2500)]}
+              "us": [("^GSPC", "S&P 500", 6800), ("^NDX", "Nasdaq 100", 24500), ("^RUT", "Russell 2000", 2500)],
+              "cn": [("000001.SS", "上證指數", 3350), ("399001.SZ", "深證成指", 10600),
+                     ("399006.SZ", "創業板指", 2200)]}
     candles = {}
     for j, (sym, nm, base) in enumerate(raises[key]):
         closes, o, h, l, v = _walk(len(calendar), base, seed=1000 + j, phase=0.4, vol=0.009)
@@ -131,19 +158,72 @@ def _market(key, label, ma_long, calendar, names, sectors, listed_total, cap):
     s["market_total"] = listed_total
     s["adv_ratio"] = round(s["market_adv"] / (s["market_adv"] + s["market_dec"]) * 100, 1)
     s["sector_note"] = ("合成資料，僅供版面檢查。" if key == "us"
-                        else "港交所清單無行業欄，港股不做行業拆分。")
-    return res
+                        else ("合成資料；A 股行業強度用行業 ETF 代理。"
+                              if key == "cn" else "合成資料；港股無行業拆分。"))
+    _mock_detail_candles(res, calendar, bars)
+    return breadth.refresh_interpret(res)
+
+
+def _mock_detail_candles(res, calendar, bars):
+    """給表格前後 15 名補上合成 OHLCV，讓彈窗在離線模式也能驗。"""
+    r = random.Random(7)
+    rows = (res.get("table") or []) + (res.get("table_bottom") or [])
+    for row in rows:
+        sym = row["sym"]
+        d, c = bars.get(sym) or ([], [])
+        if not c:
+            continue
+        keep = min(res["ma_long"] + 130, len(c))
+        d, c = [dstr(x) for x in d[-keep:]], c[-keep:]
+        o, h, l, v = [], [], [], []
+        for i, cl in enumerate(c):
+            op = c[i - 1] if i else cl
+            o.append(round(op, 3))
+            h.append(round(max(op, cl) * (1 + abs(r.gauss(0, .012))), 3))
+            l.append(round(min(op, cl) * (1 - abs(r.gauss(0, .012))), 3))
+            v.append(int(abs(r.gauss(1.0, .3)) * 1e7))
+        n = len(c)
+        ma, run = [None] * n, 0.0
+        for i, x in enumerate(c):
+            run += x
+            if i >= res["ma_long"]:
+                run -= c[i - res["ma_long"]]
+            if i >= res["ma_long"] - 1:
+                ma[i] = round(run / res["ma_long"], 4)
+        keep = min(120, n)
+        res["candles"][sym] = {"d": d[-keep:], "o": o[-keep:], "h": h[-keep:], "l": l[-keep:],
+                               "c": c[-keep:], "v": v[-keep:], "ma": ma[-keep:],
+                               "ma_n": res["ma_long"], "name": row["name"]}
+
+
+def _mock_sector_etfs(seed=11):
+    """A 股行業 ETF 代理的合成資料，讓離線模式也能看到這個區塊。"""
+    names = ["證券", "銀行", "非銀金融", "半導體", "芯片", "醫藥", "醫療", "創新藥", "酒",
+             "消費", "新能源車", "光伏", "軍工", "房地產", "煤炭", "有色金屬", "鋼鐵",
+             "科技", "計算機", "通信", "人工智能", "機器人", "傳媒", "雲計算", "汽車",
+             "化工", "農業", "環保", "黃金股", "紅利"]
+    r = random.Random(seed)
+    rows = []
+    for i, nm in enumerate(names):
+        dist = round(r.gauss(0, 22) - i * 0.6, 1)
+        rows.append({"sym": f"etf{i:02d}", "name": nm, "close": 1.0,
+                     "pct": round(r.gauss(0, 1.6), 2),
+                     "pct20": round(r.gauss(0, 6), 1), "dist": dist})
+    rows.sort(key=lambda x: -x["dist"])
+    return rows
 
 
 def build_payload(cfg=None):
     calendar = _dates(560)
     hk = _market("hk", "港股", 250, calendar, HK_NAMES, None, 2600, 200)
     us = _market("us", "美股", 200, calendar, US_NAMES, {}, 5100, 200)
+    cn = _market("cn", "A股", 250, calendar, CN_NAMES, None, 5300, 200)
+    cn["sector_etf"] = _mock_sector_etfs()
     return {
         "meta": {
-            "as_of": hk["stats"]["as_of"],
+            "as_of": max(hk["stats"]["as_of"], us["stats"]["as_of"], cn["stats"]["as_of"]),
             "generated": "mock 模式（合成資料）",
-            "markets": ["hk", "us"],
+            "markets": ["hk", "us", "cn"],
             "sources": {"yahoo": 0, "nasdaq": 0, "tencent": 0, "cache": 0, "fail": 0},
             "warnings": [],
             "site": "",
@@ -152,4 +232,5 @@ def build_payload(cfg=None):
         },
         "hk": hk,
         "us": us,
+        "cn": cn,
     }

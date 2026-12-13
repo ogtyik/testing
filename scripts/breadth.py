@@ -56,6 +56,106 @@ def _ema(values, n):
     return out
 
 
+def interpret(market, ma_long, stats, divergence, sectors, table, table_bottom):
+    """規則式生成寬度解讀：一段結論 + 3–5 條依據，全部可由 payload 數字覆核。"""
+    p = stats.get("pct_ma")
+    if p is None:
+        return {"tone": "neutral", "verdict": "寬度數據不足，本期不做解讀。", "points": []}
+
+    chg = stats.get("pct_ma_chg20")
+    adv, dec = stats.get("market_adv"), stats.get("market_dec")
+    adv_ratio = stats.get("adv_ratio")
+    mcc = stats.get("mcclellan")
+    nh, nl = stats.get("nh"), stats.get("nl")
+    n = stats.get("n_latest")
+    points = []
+
+    if p >= 60:
+        band, tone = "偏寬（普漲區間）", "pos"
+    elif p >= 50:
+        band, tone = "中性偏多", "up"
+    elif p >= 40:
+        band, tone = "中性偏弱", "down"
+    else:
+        band, tone = "偏窄（普跌區間）", "neg"
+
+    if chg is None:
+        trend = "20 日對照不足"
+    elif chg >= 5:
+        trend = f"20 日明顯改善 {chg:+.1f}pp"
+    elif chg >= 1:
+        trend = f"20 日小幅回升 {chg:+.1f}pp"
+    elif chg <= -5:
+        trend = f"20 日明顯惡化 {chg:+.1f}pp"
+    elif chg <= -1:
+        trend = f"20 日小幅走弱 {chg:+.1f}pp"
+    else:
+        trend = f"20 日大致持平（{chg:+.1f}pp）"
+    points.append(f"位置：站上 MA{ma_long} 的樣本佔 {p:.1f}%，落在{band}；{trend}。")
+
+    if adv is not None and dec is not None and adv_ratio is not None:
+        if adv_ratio >= 60:
+            day = "當日買盤全面，短線情緒偏熱"
+        elif adv_ratio >= 52:
+            day = "當日買盤略佔上風"
+        elif adv_ratio >= 48:
+            day = "當日漲跌接近五五波"
+        elif adv_ratio >= 40:
+            day = "當日賣壓略重"
+        else:
+            day = "當日賣壓全面，屬於恐慌式普跌"
+        points.append(f"當日廣度：全市場漲 {adv:,} / 跌 {dec:,}，上漲占比 {adv_ratio:.1f}%，{day}。")
+
+    if divergence:
+        points.append("背離：基準指數仍在長期均線之上，但站上均線的個股不到一半，"
+                      "漲勢集中在少數權值股，參與度正在收窄。")
+    elif mcc is not None:
+        points.append(f"動能：McClellan {mcc:+.1f}，"
+                      + ("短線動能偏多，賣壓正在消化。" if mcc >= 0
+                         else "短線動能偏空，賣壓尚未消化。"))
+
+    if nh is not None and nl is not None and n:
+        if nh >= nl * 1.5 and nh >= 5:
+            points.append(f"極值：52 週新高 {nh} 檔、新低 {nl} 檔，新高持續擴張，屬於健康輪動。")
+        elif nl >= max(nh, 1) * 1.5 and nl >= 5:
+            points.append(f"極值：52 週新低 {nl} 檔多於新高 {nh} 檔，個股層面仍在破底。")
+        else:
+            points.append(f"極值：新高 {nh} / 新低 {nl}，兩端都不極端，方向未定。")
+
+    if sectors:
+        top, bot = sectors[0], sectors[-1]
+        points.append(f"行業：最強 {top['name']}（{top['pct_ma']:.0f}% 站上均線）、"
+                      f"最弱 {bot['name']}（{bot['pct_ma']:.0f}%），"
+                      + ("資金明顯集中在少數行業。" if top["pct_ma"] - bot["pct_ma"] >= 30
+                         else "行業之間差距不大，屬於全面性行情。"))
+    elif table and table_bottom:
+        hi = sum(r["dist"] for r in table) / len(table)
+        lo = sum(r["dist"] for r in table_bottom) / len(table_bottom)
+        points.append(f"分化：最強 15 檔平均距均線 {hi:+.1f}%、最弱 15 檔 {lo:+.1f}%，"
+                      f"兩端相差 {hi - lo:.0f} 個百分點，"
+                      + ("個股走勢非常分裂。" if hi - lo >= 60 else "分化程度屬正常範圍。"))
+
+    if tone == "neg":
+        verdict = ("寬度在低位" + ("繼續收窄" if (chg or 0) < 0 else "開始修復")
+                   + "，屬於「指數撐住、個股走弱」的結構；"
+                   + ("在站上均線比例回到 40% 以上之前，右側訊號不成立，反彈先當修復看待。"
+                      if (chg or 0) < 0 else
+                      "這是築底階段常見的型態，需要站上 50% 並維持 3–5 個交易日才算確認。"))
+    elif tone == "down":
+        verdict = ("參與度偏弱，指數上行缺乏廣度支撐；"
+                   "適合以防守部位應對，等寬度重回 50% 以上再考慮加風險。")
+    elif tone == "up":
+        verdict = ("參與度中性偏多，屬健康但未過熱的狀態；"
+                   "留意 60% 能否被突破，那是行情加速的訊號。")
+    else:
+        verdict = ("普漲結構，超過六成個股站在長期均線上；這種環境回檔通常較淺，"
+                   "但若寬度從高位開始連續回落，要先減碼漲多的強勢股。")
+    if divergence and tone != "neg":
+        verdict += " 目前指數與寬度背離，追高要更謹慎。"
+
+    return {"tone": tone, "verdict": verdict, "points": points[:5]}
+
+
 def compute_market(market, label, cfg, bars, candles, names, sectors, listed_total=None):
     ma_long = int(cfg.get("ma_long", 250 if market == "hk" else 200))
     window = int(cfg.get("window", 260))
@@ -269,6 +369,9 @@ def compute_market(market, label, cfg, bars, candles, names, sectors, listed_tot
 
     divergence = bool(indices and indices[0]["above"] and latest_pct is not None and latest_pct < 50)
 
+    top15, bot15 = table[:15], table[-15:][::-1]
+    reading = interpret(market, ma_long, stats, divergence, sector_rows, top15, bot15)
+
     return {
         "key": market,
         "label": label,
@@ -285,8 +388,19 @@ def compute_market(market, label, cfg, bars, candles, names, sectors, listed_tot
         "stats": stats,
         "indices": indices,
         "sectors": sector_rows,
-        "table": table[:15],
-        "table_bottom": table[-15:][::-1],
+        "table": top15,
+        "table_bottom": bot15,
         "candles": candle_out,
         "divergence": divergence,
+        "interpret": reading,
     }
+
+
+def refresh_interpret(res):
+    """全市場漲跌等欄位是抓取層補進來的，補完後重算一次解讀。"""
+    res["interpret"] = interpret(res["key"], res["ma_long"], res["stats"],
+                                 res.get("divergence"),
+                                 res.get("sectors") or [],
+                                 res.get("table") or [],
+                                 res.get("table_bottom") or [])
+    return res

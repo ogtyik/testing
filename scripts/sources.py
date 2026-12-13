@@ -42,8 +42,11 @@ SINA_HK = "http://hq.sinajs.cn/list={syms}"
 TENCENT_HK = "http://qt.gtimg.cn/q={syms}"
 TENCENT_KLINE = ("https://web.ifzq.gtimg.cn/appstock/app/hkfqkline/get"
                  "?param=hk{code},day,,,{n},qfq")
-TENCENT_KLINE_ANY = ("https://web.ifzq.gtimg.cn/appstock/app/hkfqkline/get"
+TENCENT_KLINE_ANY = ("https://web.ifzq.gtimg.cn/appstock/app/{host}/get"
                      "?param={tsym},day,,,{n},qfq")
+SINA_A_LIST = ("http://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/"
+               "Market_Center.getHQNodeData?page={page}&num=100&sort=amount&asc=0&node=hs_a")
+TENCENT_A_PREFIX = ("sh", "sz")
 
 YAHOO_GAP = 0.10          # 全域最小請求間隔（秒），避免 429
 SKIP_NAME = re.compile(r"(etf|warrant|right(s)?\b|unit(s)?\b|preferred|depositary share|"
@@ -70,6 +73,14 @@ def ymd_int(d):
 def int_to_iso(v):
     v = int(v)
     return f"{v // 10000:04d}-{(v // 100) % 100:02d}-{v % 100:02d}"
+
+
+def dstr(v):
+    """日期統一成 'YYYY-MM-DD'：Yahoo 回 int、騰訊回字串，前端只吃字串。"""
+    s = str(v).strip()
+    if len(s) == 8 and s.isdigit():
+        return f"{s[:4]}-{s[4:6]}-{s[6:]}"
+    return s[:10]
 
 
 def hk_yahoo(code):
@@ -299,8 +310,12 @@ def nasdaq_series(sym, years=3, assetclass="stocks"):
 
 
 def _tencent_kline(tsym, n=700):
-    """騰訊日 K；tsym 需帶市場前綴（hk00700 / hkHSI）。回傳 (ds,O,H,L,C,V)。"""
-    url = TENCENT_KLINE_ANY.format(tsym=tsym, n=n)
+    """騰訊日 K；tsym 需帶市場前綴（hk00700 / sh600519 / sh000001）。
+
+    A 股與港股用不同端點：港股 hkfqkline，A 股 fqkline；用錯端點會回空。
+    """
+    host = "fqkline" if tsym[:2] in ("sh", "sz") else "hkfqkline"
+    url = TENCENT_KLINE_ANY.format(host=host, tsym=tsym, n=n)
     js = json.loads(http_get(url, referer="https://gu.qq.com/",
                              accept="*/*", timeout=25))
     node = ((js.get("data") or {}).get(tsym)) or {}
@@ -334,9 +349,59 @@ def tencent_hk_series(code, n=700):
 
 
 def tencent_index_series(tsym, n=700):
-    """騰訊指數日 K，tsym 如 hkHSI / hkHSCEI / hkHSTECH。"""
+    """騰訊指數日 K，tsym 如 hkHSI / hkHSCEI / hkHSTECH / sh000001。"""
     d, o, h, l, c, v = _tencent_kline(tsym, n)
     return d, o, h, l, c, v, c
+
+
+def tencent_cn_series(sym, n=700):
+    """騰訊 A 股前復權日 K；sym 需帶 sh／sz 前綴（sh600000）。"""
+    d, o, h, l, c, v = _tencent_kline(sym, n)
+    return d, o, h, l, c, v, c
+
+
+def cn_listing(max_pages=80):
+    """新浪 A 股全市場快照（按成交額排序分頁），回傳 list[dict]。
+
+    欄位：symbol(sh600000) / code / name / price / prev / pct / amount(元) / mcap(元)
+    """
+    out, seen = [], set()
+    for page in range(1, max_pages + 1):
+        try:
+            js = json.loads(http_get(SINA_A_LIST.format(page=page),
+                                     referer="https://finance.sina.com.cn/",
+                                     accept="*/*", timeout=25))
+        except Exception as e:  # noqa: BLE001
+            warn(f"新浪 A 股第 {page} 頁失敗（{e}）")
+            break
+        if not js:
+            break
+        for r in js:
+            sym = str(r.get("symbol") or "").strip()
+            name = str(r.get("name") or "").strip()
+            if not sym or sym in seen or not sym.startswith(TENCENT_A_PREFIX):
+                continue
+            if "ST" in name.upper() or "退" in name:
+                continue
+            price, prev = num(r.get("trade")), num(r.get("settlement"))
+            if not price or not prev:
+                continue
+            seen.add(sym)
+            out.append({
+                "symbol": sym,
+                "code": str(r.get("code") or sym[2:]),
+                "name": name or sym,
+                "price": price,
+                "prev": prev,
+                "pct": num(r.get("changepercent")),
+                "amount": num(r.get("amount")) or 0.0,
+                "mcap": (num(r.get("mktcap")) or 0.0) * 1e4,
+            })
+        if len(js) < 100:
+            break
+    if not out:
+        raise ValueError("新浪 A 股清單回傳 0 筆")
+    return out
 
 
 def nasdaq_index_series(sym, rng="4y"):
@@ -438,6 +503,12 @@ class Fetcher:
                     ds, cs, src = d, c, "nasdaq"
                 except Exception as e:  # noqa: BLE001
                     errors.append(f"nasdaq:{e}")
+        elif market == "cn":
+            try:
+                d, _, _, _, c, _, _ = tencent_cn_series(code, 700)
+                ds, cs, src = d, c, "tencent"
+            except Exception as e:  # noqa: BLE001
+                errors.append(f"tx:{e}")
         else:  # hk
             ys = hk_yahoo(code)
             if ys:
@@ -481,7 +552,7 @@ class Fetcher:
         for fb in (fallbacks or []):
             kind, _, target = str(fb).partition(":")
             try:
-                if kind == "hk":
+                if kind in ("hk", "tx"):
                     cd = pack(tencent_index_series(target, 700))
                     return {**cd, "proxy": None}, "tencent"
                 if kind == "idx":
@@ -493,6 +564,28 @@ class Fetcher:
             except Exception as e:  # noqa: BLE001
                 warn(f"指數 {sym} 備援 {fb} 失敗：{e}")
         return None, None
+
+    def detail(self, market, sym, bars=180):
+        """單檔完整 OHLCV，只給彈窗 K 線圖用；失敗回 None。"""
+        try:
+            if market == "cn":
+                d, o, h, l, c, v, _ = tencent_cn_series(sym, bars + 60)
+            elif market == "hk":
+                d, o, h, l, c, v, _ = tencent_hk_series(sym, bars + 60)
+            else:
+                d, o, h, l, c, v, _ = yahoo_series(sym, "2y")
+        except Exception:  # noqa: BLE001
+            if market != "us":
+                return None
+            try:
+                d, o, h, l, c, v, _ = nasdaq_series(sym, 2)
+            except Exception:  # noqa: BLE001
+                return None
+        keep = min(bars, len(d))
+        if keep < 20:
+            return None
+        return {"d": [dstr(x) for x in d[-keep:]], "o": o[-keep:], "h": h[-keep:],
+                "l": l[-keep:], "c": c[-keep:], "v": v[-keep:]}
 
     # ------------------------------------------------ 批量
     def many(self, items, label=""):

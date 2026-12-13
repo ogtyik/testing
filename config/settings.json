@@ -21,5 +21,47 @@
       { "sym": "^NDX", "name": "Nasdaq 100", "fallbacks": ["idx:NDX", "etf:QQQ"] },
       { "sym": "^RUT", "name": "Russell 2000", "fallbacks": ["etf:IWM"] }
     ]
+  },
+  "cn": {
+    "ma_long": 250,
+    "universe_cap": 500,
+    "min_amount": 50000000,
+    "indices": [
+      { "sym": "000001.SS", "name": "上證指數", "fallbacks": ["tx:sh000001"] },
+      { "sym": "399001.SZ", "name": "深證成指", "fallbacks": ["tx:sz399001"] },
+      { "sym": "399006.SZ", "name": "創業板指", "fallbacks": ["tx:sz399006"] }
+    ],
+    "sector_etfs": [
+      { "sym": "sh512880", "name": "證券" },
+      { "sym": "sh512800", "name": "銀行" },
+      { "sym": "sh512070", "name": "非銀金融" },
+      { "sym": "sh512480", "name": "半導體" },
+      { "sym": "sz159995", "name": "芯片" },
+      { "sym": "sh512010", "name": "醫藥" },
+      { "sym": "sh512170", "name": "醫療" },
+      { "sym": "sz159992", "name": "創新藥" },
+      { "sym": "sh512690", "name": "酒" },
+      { "sym": "sz159928", "name": "消費" },
+      { "sym": "sh515030", "name": "新能源車" },
+      { "sym": "sh515790", "name": "光伏" },
+      { "sym": "sh512660", "name": "軍工" },
+      { "sym": "sh512200", "name": "房地產" },
+      { "sym": "sh515220", "name": "煤炭" },
+      { "sym": "sh512400", "name": "有色金屬" },
+      { "sym": "sh515210", "name": "鋼鐵" },
+      { "sym": "sh515000", "name": "科技" },
+      { "sym": "sh512720", "name": "計算機" },
+      { "sym": "sh515880", "name": "通信" },
+      { "sym": "sh515070", "name": "人工智能" },
+      { "sym": "sh562500", "name": "機器人" },
+      { "sym": "sh512980", "name": "傳媒" },
+      { "sym": "sh516510", "name": "雲計算" },
+      { "sym": "sh516110", "name": "汽車" },
+      { "sym": "sh516020", "name": "化工" },
+      { "sym": "sz159825", "name": "農業" },
+      { "sym": "sh512580", "name": "環保" },
+      { "sym": "sh517400", "name": "黃金股" },
+      { "sym": "sh510880", "name": "紅利" }
+    ]
   }
 }

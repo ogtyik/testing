@@ -1,7 +1,7 @@
-# 市場寬度 · 港股／美股（Market Breadth）
+# 市場寬度 · 港股／美股／A股（Market Breadth）
 
-自動抓取港股與美股全市場報價，計算市場寬度，產出一頁式報告並發佈到另一個倉庫的 GitHub Pages。
-**港股用 MA250、美股用 MA200**，兩邊各自成頁、不共用時間軸。
+自動抓取港股、美股、A 股全市場報價，計算市場寬度，產出一頁式報告並發佈到另一個倉庫的 GitHub Pages。
+**港股用 MA250、美股用 MA200、A 股用 MA250**，三個市場各自成頁、不共用時間軸（交易日不同，硬湊一張圖只會失真）。
 
 視覺沿用 `us sector rotation` 那套深色終端風：深底、琥珀主色、SVG 陰陽燭 + 藍色均線 + 成交量，
 四套主題（黑夜／暗金／霓虹／白日）可用同一個下拉切換。
@@ -13,9 +13,10 @@
 ```
 外部 cronjob ──POST──▶ GitHub Actions（本倉庫）
                           │
-                          ├─ 抓 HKEX 清單 + 新浪批次報價（港股全市場）
-                          ├─ 抓 Nasdaq screener（美股全市場＋行業）
-                          ├─ 對樣本池抓 Yahoo 日線，算寬度指標
+                          ├─ 港股：HKEX 清單 + 新浪批次報價
+                          ├─ 美股：Nasdaq screener（全市場＋行業）
+                          ├─ A 股：新浪節點行情（hs_a 分頁，按成交額）
+                          ├─ 對樣本池抓日線（Yahoo / 騰訊），算寬度指標
                           ├─ 產出 out/reports/latest.html + data/latest.json
                           ├─ force-push 到 Pages 倉庫 ──▶ GitHub Pages
                           └─ 發一則純文字到 Discord
@@ -64,10 +65,11 @@ curl -X POST \
   -H "Authorization: Bearer $GH_PAT" \
   -H "Accept: application/vnd.github+json" \
   "https://api.github.com/repos/<owner>/<repo>/actions/workflows/breadth.yml/dispatches" \
-  -d '{"ref":"main","inputs":{"markets":"hk,us"}}'
+  -d '{"ref":"main","inputs":{"markets":"hk,us,cn"}}'
 ```
 
-`GH_PAT` 需要對本倉庫有 **Actions: write**。`inputs` 可省略，預設跑 `hk,us`。
+`GH_PAT` 需要對本倉庫有 **Actions: write**。`inputs` 可省略，預設跑 `hk,us,cn`；
+只想補跑某一邊就傳 `{"markets":"cn"}`。
 
 建議時間（UTC，GitHub cron 只認 UTC）：
 
@@ -75,17 +77,18 @@ curl -X POST \
 |---|---|---|
 | 港股 | `0 9 * * 1-5` | 香港 17:00，收盤一小時後 |
 | 美股 | `30 21 * * 1-5` | 夏令時收盤後 1.5 小時、冬令時 0.5 小時，一條 cron 覆蓋全年 |
+| A 股 | `0 8 * * 1-5` | 北京 16:00，收盤一小時後 |
 
-想一次跑完兩個市場，就在美股收盤後觸發 `hk,us`，港股那半會用到當日較新的資料。
+三個市場要一起出圖，就在美股收盤後觸發 `hk,us,cn`；港股與 A 股那兩半會用到當日較新的資料。
 
 ---
 
 ## 本地執行
 
 ```bash
-python scripts/run_all.py            # 兩個市場，需連網
-python scripts/run_all.py --markets hk
-python scripts/run_all.py --mock     # 不連網，合成資料驗版面
+python scripts/run_all.py                 # 三個市場，需連網
+python scripts/run_all.py --markets cn --cap-cn 40
+python scripts/run_all.py --mock           # 不連網，合成資料驗版面
 ```
 
 打開 `out/reports/latest.html` 即可預覽。
@@ -98,20 +101,23 @@ python scripts/run_all.py --mock     # 不連網，合成資料驗版面
 | S&P 500 | Yahoo `^GSPC` | `SPY` ETF（Nasdaq，卡片會標「ETF 代理」） |
 | Nasdaq 100 | Yahoo `^NDX` | Nasdaq 指數 API `NDX` → `QQQ` ETF |
 | Russell 2000 | Yahoo `^RUT` | `IWM` ETF |
+| 上證指數／深證成指／創業板指 | Yahoo `000001.SS` / `399001.SZ` / `399006.SZ` | 騰訊 `tx:sh000001` / `tx:sz399001` / `tx:sz399006` |
 
-港股個股日線備援是騰訊前復權接口（`hkfqkline`），欄位順序是 date, open, close, high, low, volume，程式已按此解析。
-備援鏈的寫法：`hk:<騰訊代碼>`、`idx:<Nasdaq 指數代碼>`、`etf:<代號>`，直接改 `settings.json` 即可增減。
+港股與 A 股個股日線備援都是騰訊前復權接口，欄位順序是 date, open, close, high, low, volume，程式已按此解析。
+**騰訊兩個端點不能混用**：港股走 `hkfqkline`，A 股走 `fqkline`；用錯端點會回空節點，程式按代碼前綴（`hk` / `sh` / `sz`）自動選。
+備援鏈的寫法：`hk:<騰訊代碼>`、`tx:<騰訊代碼>`、`idx:<Nasdaq 指數代碼>`、`etf:<代號>`，直接改 `settings.json` 即可增減。
 報告的「方法」頁會列出各來源檔數與失敗數。真的全部抓不到時，用 `--mock` 先看版面。
 
-耗時參考（本機實測，5 併發）：港股 137 檔 + 美股 150 檔約 200 秒；預設 400 + 800 全量約 10–14 分鐘，
-workflow 的 `timeout-minutes: 45` 留了充足餘量。若想快一點，把 `CAP_HK` / `CAP_US` 調低比調高 `WORKERS` 有效。
+耗時參考（本機實測，5 併發）：港股 137 檔 + 美股 150 檔約 200 秒；A 股清單要翻約 52 頁新浪節點（約 1 分鐘），
+40 檔樣本池加 30 檔明細 K 線約 40 秒。預設 400 + 800 + 500 全量約 12–16 分鐘，workflow 的 `timeout-minutes: 45` 留了餘量。
+想快一點，把 `CAP_HK` / `CAP_US` / `CAP_CN` 調低比調高 `WORKERS` 有效。
 
 環境變數：
 
 | 變數 | 預設 | 說明 |
 |---|---|---|
-| `MARKETS` | `hk,us` | 跑哪些市場 |
-| `CAP_HK` / `CAP_US` | 400 / 800 | 樣本池上限 |
+| `MARKETS` | `hk,us,cn` | 跑哪些市場 |
+| `CAP_HK` / `CAP_US` / `CAP_CN` | 400 / 800 / 500 | 樣本池上限 |
 | `WORKERS` | 5 | 併發抓取數，超過 8 容易 429 |
 | `SITE_BASE` | 空 | 寫進 `publish.json` 的對外網址 |
 | `NAV_SECTOR_URL` | 空 | 報告頁的跨頁連結 |
@@ -120,11 +126,25 @@ workflow 的 `timeout-minutes: 45` 留了充足餘量。若想快一點，把 `C
 
 ---
 
+## 頁面結構
+
+- **總覽**：三個市場各一張卡（指數、站上長均線比例、20 日變化、52 週新高低、McClellan、一句結論 + 迷你走勢），點「查看明細」進該市場分頁。
+- **港股／美股／A 股**三個分頁，每頁由上而下：
+  1. **寬度解讀**卡：一段結論 + 最多 5 條依據（位置、當日廣度、動能、極值、分化），完全由 payload 數字生成，可覆核。
+  2. 指數位置：二至三張陰陽燭卡，含長均線與距離。
+  3. 關鍵讀數、站上長均線比例（含 MA50 對照）、每日上漲／下跌家數、A/D Line、McClellan、樣本池分布。
+  4. **行業強度（A 股）**：30 檔行業／主題 ETF 的復權收盤，以距 MA250 的正負偏離畫條，右側固定「距 MA／當日／20 日」三欄，由強到弱排序。美股這一塊仍是真正的行業寬度（各行業站上均線比例）。
+  5. 個股距離均線：距長均線最遠 15 檔、最接近（跌破最多）15 檔。
+- **個股 K 線彈窗**：點表格任一行，彈出該檔 120 根日 K（陰陽燭 + 長均線 + 成交量），滑鼠移過看 OHLC／量／均線，`Esc` 或點背景關閉。
+  也可以用深連結直接開：`.../latest.html?k=cn:sh600519`、`?k=hk:00700`、`?k=us:AAPL`。
+
+---
+
 ## 指標
 
 | 指標 | 定義 | 怎麼讀 |
 |---|---|---|
-| 站上長均線比例 | 收盤 > SMA(N)，港股 250、美股 200 | 最核心的寬度指標；60% 以上普漲、40% 以下普跌 |
+| 站上長均線比例 | 收盤 > SMA(N)，港股 250、美股 200、A 股 250 | 最核心的寬度指標；60% 以上普漲、40% 以下普跌 |
 | 站上 MA50 | 同上，N=50 | 中短線參與度，和長均線交叉看轉折 |
 | 漲跌家數 | 收盤對比自己上一根 K 線 | 全市場用批次報價算，樣本池用日線算 |
 | A/D Line | 累計（上漲 − 下跌） | 看斜率；指數新高但 A/D 走平 = 參與度收窄 |
@@ -143,6 +163,7 @@ Nasdaq 與 ETF 代理只有原始收盤，報告會標示來源分佈與「ETF �
 
 - **港股**：HKEX 證券清單 → 當日成交額排序，取前 400 檔（低於 500 萬港元剔除）＋ `config/hk_core.json` 保底名單
 - **美股**：Nasdaq screener → 市值排序，取前 800 檔（股價低於 3 美元剔除）＋ `config/us_core.json` 保底名單
+- **A 股**：新浪 `hs_a` 節點 → 成交額排序，取前 500 檔（成交額低於 5,000 萬人民幣剔除，ST／退市剔除）
 
 要改規模就調 `config/settings.json` 的 `universe_cap` / `min_amount` / `min_mcap`。
 
@@ -156,8 +177,11 @@ out/reports/latest.html               固定檔名，永遠指向最新一期
 out/data/latest.json                  同一份資料的 JSON，供外部工具取用
 out/publish.json                      as_of + 絕對網址
 out/discord-note.txt                  推送用的純文字
-data/history/hk.json, us.json         每日寬度摘要（append，留 750 筆）
+data/history/hk.json, us.json, cn.json 每日寬度摘要（append，留 750 筆）
 ```
+
+明細 K 線只給表格前後各 15 名（三個市場合計約 90 檔），每檔多抓 `ma_long + 130` 根算均線、
+只輸出最後 120 根，單檔約 3 KB，全頁 HTML 約 1 MB 上下。
 
 Pages 倉庫收到的檔案：
 
@@ -173,9 +197,11 @@ CNAME（若本倉庫根目錄有）
 
 ## 已知限制
 
-- **港股沒有行業拆分**。HKEX 證券清單沒有行業欄，硬要做得自己維護一份對照表；目前只做指數與全市場寬度。
+- **行業寬度只有美股是真的按行業聚合**。港股清單沒有行業欄；A 股改用 30 檔行業／主題 ETF 代理（`config/settings.json` 的 `cn.sector_etfs`），
+  給的是「行業指數相對 MA250 的位置」與當日／20 日動能，**不是該行業內部個股站上均線的比例**。想換代理就改那張清單，抓不到或歷史不足 250 根的自動跳過。
 - 免費行情源會延遲、會改版。失敗檔數過多時，寬度比例會偏向仍有報價的個股，`Health check` 會在樣本不足 30 檔時直接讓 workflow 失敗，不會把半成品推上 Pages。
 - Yahoo 對同一 IP 有速率限制，`WORKERS` 開太大反而更慢。
+- 新浪 A 股清單是**當日快照**，只能拿來做當日漲跌與流動性排序，歷史寬度仍要靠逐檔 K 線。
 - 樣本池按流動性篩選，天然偏大型股；中小型股的寬度要另外建池。
 - 本頁只描述市場結構，不構成投資建議。
 
@@ -187,14 +213,14 @@ CNAME（若本倉庫根目錄有）
 market-breadth/
 ├── .github/workflows/breadth.yml   只有 workflow_dispatch，外部 cron 觸發
 ├── config/
-│   ├── settings.json               樣本池上限、均線週期、指數清單
+│   ├── settings.json               樣本池上限、均線週期、指數清單（hk / us / cn）
 │   ├── hk_core.json                港股保底名單
 │   └── us_core.json                美股保底名單
 ├── scripts/
 │   ├── common.py                   HTTP／xlsx／JSON／日誌
-│   ├── sources.py                  各資料源與併發抓取
-│   ├── breadth.py                  寬度指標計算
-│   ├── style.py                    CSS + SVG 圖表 JS
+│   ├── sources.py                  各資料源與併發抓取（新浪／騰訊／Yahoo／Nasdaq）
+│   ├── breadth.py                  寬度指標計算 + 寬度解讀
+│   ├── style.py                    CSS + SVG 圖表 JS + K 線彈窗
 │   ├── build_report.py             HTML 組裝
 │   ├── post_to_discord.py          Discord 推送
 │   ├── mock_data.py                合成資料（--mock）
@@ -207,7 +233,7 @@ market-breadth/
 
 ## 之後要加什麼
 
-- 港股行業寬度：`config/hk_sectors.json` 維護「代碼 → 行業」，`breadth.py` 已經支援傳入 `sectors`
+- 港股／A 股行業寬度：港股要 `config/hk_sectors.json` 維護「代碼 → 行業」；A 股若拿到行業欄，可把 `sector_etfs` 換成真正的行業成分股聚合，`breadth.py` 已經支援傳入 `sectors`
 - 中小型股寬度：複製一組 settings，把 `universe_cap` 換成按市值升序取
 - 寬度百分位：`data/history/*.json` 累積三個月後，就能算「今天的寬度在過去一年的位置」
-- 更多指數：往 `settings.json` 的 `indices` 加，Yahoo 有對應代碼即可；再加 `fallbacks` 保證本機也能跑
+- 200 日均線版的 A 股對照：`settings.json` 的 `cn.ma_long` 改 200 即可，解讀文字會跟著換

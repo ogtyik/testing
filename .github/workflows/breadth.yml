@@ -1,4 +1,4 @@
-name: Market Breadth (HK/US)
+name: Market Breadth (HK/US/CN)
 
 # 刻意不設 schedule：排程由外部 cronjob 呼叫 GitHub API 觸發，
 # 免得內外兩套排程各跑一次、互相覆蓋同一天的報告。
@@ -7,21 +7,25 @@ name: Market Breadth (HK/US)
 #   curl -X POST -H "Authorization: Bearer $GH_PAT" \
 #     -H "Accept: application/vnd.github+json" \
 #     https://api.github.com/repos/<owner>/<repo>/actions/workflows/breadth.yml/dispatches \
-#     -d '{"ref":"main","inputs":{"markets":"hk,us"}}'
+#     -d '{"ref":"main","inputs":{"markets":"hk,us,cn"}}'
 
 on:
   workflow_dispatch:
     inputs:
       markets:
-        description: "hk / us / hk,us（預設兩個都跑）"
+        description: "hk / us / cn / hk,us,cn（預設三個都跑）"
         required: false
-        default: "hk,us"
+        default: "hk,us,cn"
       cap_hk:
         description: "港股樣本池上限（留空用 config/settings.json）"
         required: false
         default: ""
       cap_us:
         description: "美股樣本池上限（留空用 config/settings.json）"
+        required: false
+        default: ""
+      cap_cn:
+        description: "A 股樣本池上限（留空用 config/settings.json）"
         required: false
         default: ""
 
@@ -56,6 +60,7 @@ jobs:
           MARKETS: ${{ github.event.inputs.markets }}
           CAP_HK: ${{ github.event.inputs.cap_hk }}
           CAP_US: ${{ github.event.inputs.cap_us }}
+          CAP_CN: ${{ github.event.inputs.cap_cn }}
           WORKERS: "5"
           OUT_DIR: out
           SITE_BASE: ${{ vars.SITE_BASE }}
@@ -71,7 +76,7 @@ jobs:
           meta = d.get("meta", {})
           print("as_of =", meta.get("as_of"), "sources =", meta.get("sources"))
           bad = []
-          for k in ("hk", "us"):
+          for k in ("hk", "us", "cn"):
               m = d.get(k)
               if not m:
                   continue

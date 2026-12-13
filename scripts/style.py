@@ -165,6 +165,39 @@ h3{font-size:15px;font-weight:700;margin:16px 0 8px;letter-spacing:.03em}
 .cd-tip b{color:var(--txt)}
 .up{color:var(--up)} .down{color:var(--down)} .mut{color:var(--txt-3)}
 
+/* ===== 寬度解讀 ===== */
+.read-card{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--accent);
+  border-radius:8px;padding:14px 18px 12px;margin:0 0 18px}
+.read-card.pos{border-left-color:var(--up)}
+.read-card.up{border-left-color:var(--blue)}
+.read-card.down{border-left-color:var(--weak1)}
+.read-card.neg{border-left-color:#E5534B}
+.rc-head{display:flex;flex-wrap:wrap;gap:10px;align-items:baseline}
+.rc-tag{font-size:11px;letter-spacing:.14em;font-weight:700;color:var(--accent)}
+.read-card.pos .rc-tag{color:var(--up)}
+.read-card.up .rc-tag{color:var(--blue)}
+.read-card.neg .rc-tag{color:#E5534B}
+.rc-verdict{font-size:14.5px;line-height:1.65;color:var(--txt);flex:1 1 460px}
+.rc-list{margin:8px 0 0;padding-left:18px;color:var(--txt-2);font-size:12.8px;line-height:1.8}
+.rc-line{margin-top:9px;padding-top:8px;border-top:1px dashed var(--line);
+  font-size:12.5px;line-height:1.65;color:var(--txt-2)}
+
+/* ===== K 線彈窗 ===== */
+tr.rowk{cursor:pointer}
+tr.rowk:hover td{background:var(--card-2)}
+.modal{position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;
+  padding:24px;background:rgba(1,4,9,.76)}
+.modal.on{display:flex}
+.modal-box{width:min(1180px,100%);max-height:90vh;overflow:auto;background:var(--card);
+  border:1px solid var(--line);border-radius:12px;padding:16px 20px 12px;box-shadow:var(--shadow)}
+.modal-head{display:flex;align-items:baseline;gap:10px;margin-bottom:8px}
+.modal-head b{font-size:16px;color:var(--txt)}
+.modal-head .mut{font-size:12px;color:var(--txt-3)}
+.modal-x{margin-left:auto;background:none;border:1px solid var(--line);color:var(--txt-2);
+  border-radius:6px;padding:3px 10px;cursor:pointer;font-size:13px}
+.modal-x:hover{color:var(--txt);border-color:var(--accent-dim)}
+body.lock{overflow:hidden}
+
 /* ===== 表格 ===== */
 .tbl-scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:13px}
@@ -450,13 +483,52 @@ function hbar(host, rows){
   host.innerHTML = s;
 }
 
+/* 行業 ETF 代理：以 0 為中心的正負偏離條，右側固定三欄（距均線／當日／20 日） */
+function sbar(host, rows){
+  if (!host || !rows || !rows.length) return;
+  const labelW = 148, barL = 160, barR = 600, rowH = 26, top = 24;
+  const colD = 618, colP = 742, colP20 = 872;
+  const W = 1000, H = rows.length * rowH + top + 18;
+  const span = barR - barL;
+  const hi = Math.max(0, ...rows.map(r => r.dist || 0)) * 1.08 || 8;
+  const lo = Math.min(0, ...rows.map(r => r.dist || 0)) * 1.08 || -8;
+  const sx = v => barL + ((v || 0) - lo) / (hi - lo) * span;
+  const xz = sx(0);
+  const tone = v => (v || 0) >= 0 ? (COL.pos || COL.accent) : (COL.neg || COL.down);
+  let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="chart" role="img">';
+  s += '<line x1="' + xz.toFixed(1) + '" y1="' + (top - 8) + '" x2="' + xz.toFixed(1) + '" y2="' + (H - 16) +
+       '" stroke="' + COL.line + '"/>';
+  [['距 MA', colD], ['當日', colP], ['20 日', colP20]].forEach(c => {
+    s += '<text x="' + c[1] + '" y="' + (top - 10) + '" font-size="10.5" fill="' + COL.txt3 + '">' + c[0] + '</text>';
+  });
+  rows.forEach((r, i) => {
+    const y = top + i * rowH, cy = y + rowH / 2;
+    const xv = sx(r.dist);
+    s += '<rect x="' + Math.min(xz, xv).toFixed(1) + '" y="' + (cy - 5).toFixed(1) +
+         '" width="' + Math.max(1.5, Math.abs(xv - xz)).toFixed(1) + '" height="10" rx="2" fill="' + tone(r.dist) +
+         '" opacity="' + ((r.dist || 0) >= 0 ? .92 : .72) + '"/>';
+    s += '<text x="' + (labelW - 10) + '" y="' + (cy + 4).toFixed(1) + '" font-size="12" fill="' + COL.txt2 +
+         '" text-anchor="end">' + esc(r.name) + '</text>';
+    s += '<text x="' + colD + '" y="' + (cy + 4).toFixed(1) + '" font-size="11.5" fill="' + tone(r.dist) +
+         '">' + pct(r.dist, 1) + '</text>';
+    s += '<text x="' + colP + '" y="' + (cy + 4).toFixed(1) + '" font-size="11.5" fill="' + tone(r.pct) +
+         '">' + pct(r.pct, 2) + '</text>';
+    s += '<text x="' + colP20 + '" y="' + (cy + 4).toFixed(1) + '" font-size="11.5" fill="' + tone(r.pct20) +
+         '">' + pct(r.pct20, 1) + '</text>';
+  });
+  s += '<text x="' + xz.toFixed(1) + '" y="' + (H - 4) + '" font-size="10.5" text-anchor="middle" fill="' +
+       COL.txt3 + '">MA 基準 0%</text>';
+  s += '</svg>';
+  host.innerHTML = s;
+}
+
 /* ============ 繪製全部 ============ */
 function renderAll(){
   readCols();
   /* 主題切換後重畫 SVG（顏色來自 CSS 變數） */
   $$('.cd-host').forEach(h => drawCandle(h));
 
-  ['hk', 'us'].forEach(k => {
+  ['hk', 'us', 'cn'].filter(k => P[k]).forEach(k => {
     const m = P[k]; if (!m) return;
     const d = m.dates, sr = m.series;
 
@@ -480,8 +552,38 @@ function renderAll(){
     ], { h: 190, zero: true, fmt: v => v.toFixed(0) });
 
     hbar($('#chart-' + k + '-sector'), m.sectors);
+    sbar($('#chart-' + k + '-secetf'), m.sector_etf);
   });
 }
+
+/* ============ 個股 K 線彈窗 ============ */
+function openKline(mkey, sym){
+  const m = P[mkey]; if (!m) return;
+  const cd = (m.candles || {})[sym]; if (!cd || !cd.c || !cd.c.length) return;
+  const box = $('#kline-modal'); if (!box) return;
+  $('#km-title').textContent = cd.name || sym;
+  $('#km-sub').textContent = (m.label || '') + ' · ' + sym + (cd.ma_n ? ' · MA' + cd.ma_n : '');
+  const host = $('#km-host');
+  host.dataset.market = mkey; host.dataset.sym = sym;
+  box.classList.add('on');
+  box.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('lock');
+  try { drawCandle(host); } catch (err) { console.error('kline', err); }
+}
+function closeKline(){
+  const box = $('#kline-modal'); if (!box) return;
+  box.classList.remove('on');
+  box.setAttribute('aria-hidden', 'true');
+  document.body.classList.remove('lock');
+}
+document.addEventListener('click', e => {
+  const tr = e.target.closest ? e.target.closest('tr[data-sym]') : null;
+  if (tr) { openKline(tr.dataset.market, tr.dataset.sym); return; }
+  if (e.target.id === 'km-close' || e.target.id === 'kline-modal') closeKline();
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeKline();
+});
 
 /* ============ 主題 ============ */
 const THEMES = ['dark', 'gold', 'neon', 'light'];
@@ -498,10 +600,23 @@ try { saved = localStorage.getItem('mb-theme') || 'dark'; } catch (e) {}
 if ($('#theme-sel')) $('#theme-sel').addEventListener('change', e => applyTheme(e.target.value));
 applyTheme(saved);
 
-/* 支援以網址锚點直接開某一頁：#hk / #us / #method */
+/* 支援以網址锚點直接開某一頁：#hk / #us / #cn / #method */
 const initTab = (location.hash || '').replace('#', '');
 if (initTab) {
   const b = document.querySelector('.tab[data-tab="' + initTab + '"]');
   if (b) b.click();
 }
+/* 深連結直接打開某檔 K 線：?k=cn:sh600519 */
+try {
+  const kv = new URLSearchParams(location.search).get('k');
+  if (kv) {
+    const i = kv.indexOf(':');
+    if (i > 0) {
+      const mk = kv.slice(0, i), sy = kv.slice(i + 1);
+      const tb = document.querySelector('.tab[data-tab="' + mk + '"]');
+      if (tb) tb.click();
+      openKline(mk, sy);
+    }
+  }
+} catch (e) {}
 """

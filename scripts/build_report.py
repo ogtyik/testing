@@ -76,17 +76,20 @@ SECTOR_SHORT = {
 }
 
 
-def table(rows, ma_long):
+def table(rows, ma_long, mkey=None, clickable=None):
     if not rows:
         return '<div class="sub">沒有可用樣本</div>'
     has_sec = any(r.get("sector") for r in rows)
     body = []
     for r in rows:
+        can = bool(clickable and r["sym"] in clickable)
+        attrs = (f' class="rowk" data-market="{esc(mkey)}" data-sym="{esc(r["sym"])}"'
+                 if can else "")
         sec_cell = (f'<td class="mut sec">'
                     f'{esc(SECTOR_SHORT.get(r.get("sector") or "", r.get("sector") or ""))}</td>'
                     if has_sec else "")
         body.append(
-            "<tr>"
+            f"<tr{attrs}>"
             f'<td class="name">{esc(r["name"])}<span class="mut"> · {esc(r["sym"])}</span></td>'
             f"{sec_cell}"
             f'<td>{num(r["close"])}</td>'
@@ -100,9 +103,23 @@ def table(rows, ma_long):
             "</tr></thead><tbody>" + "".join(body) + "</tbody></table></div>")
 
 
+def reading_card(m):
+    rd = m.get("interpret") or {}
+    if not rd.get("verdict"):
+        return ""
+    pts = "".join(f"<li>{esc(x)}</li>" for x in (rd.get("points") or []))
+    return f"""
+    <div class="read-card {esc(rd.get('tone') or 'neutral')}">
+      <div class="rc-head"><span class="rc-tag">寬度解讀</span>
+        <span class="rc-verdict">{esc(rd['verdict'])}</span></div>
+      <ul class="rc-list">{pts}</ul>
+    </div>"""
+
+
 def market_pane(mkey, m):
     s = m["stats"]
     ma = m["ma_long"]
+    candle_syms = set((m.get("candles") or {}).keys())
     idx_cards = "".join(candle_card(mkey, m, i) for i in m["indices"]) or \
         '<div class="sub">指數走勢抓取失敗，只顯示寬度數據。</div>'
 
@@ -130,6 +147,13 @@ def market_pane(mkey, m):
       <div class="sec-head"><h2>行業寬度</h2>
         <span class="note">各行業樣本中站上 MA{ma} 的比例，右側為 50% 分界</span></div>
       <div class="panel"><div id="chart-{mkey}-sector"></div></div>"""
+    elif m.get("sector_etf"):
+        n_etf = len(m["sector_etf"])
+        sector_block = f"""
+      <div class="sec-head"><h2>行業強度（ETF 代理）</h2>
+        <span class="note">A 股沒有穩定行業欄，改用 {n_etf} 檔行業／主題 ETF 的復權收盤；
+          條長為距 MA{ma} 的偏離，右側為當日與 20 日漲跌，由上而下由強到弱</span></div>
+      <div class="panel"><div id="chart-{mkey}-secetf"></div></div>"""
     else:
         sector_block = f"""
       <div class="note">港交所證券清單沒有行業欄，港股不做行業拆分；
@@ -143,6 +167,8 @@ def market_pane(mkey, m):
 
     return f"""
     <section class="pane" id="pane-{mkey}">
+      {reading_card(m)}
+
       <div class="sec-head"><h2>{esc(m['label'])} · 指數位置</h2>
         <span class="note">陰陽燭為原始價，藍線為 MA{ma}；資料截止 {esc(s.get('as_of'))}</span></div>
       <div class="grid-3">{idx_cards}</div>
@@ -189,12 +215,12 @@ def market_pane(mkey, m):
       {sector_block}
 
       <div class="sec-head" style="margin-top:30px"><h2>個股距離均線</h2>
-        <span class="note">以復權收盤計算，僅列樣本池</span></div>
+        <span class="note">以復權收盤計算，僅列樣本池；點擊任一列可看該檔 K 線</span></div>
       <div class="grid-2">
         <div class="panel"><div class="sub" style="margin:0 0 8px">最強 15 檔（距 MA{ma} 最遠）</div>
-          {table(m.get('table'), ma)}</div>
+          {table(m.get('table'), ma, mkey, candle_syms)}</div>
         <div class="panel"><div class="sub" style="margin:0 0 8px">最弱 15 檔（跌破 MA{ma} 最遠）</div>
-          {table(m.get('table_bottom'), ma)}</div>
+          {table(m.get('table_bottom'), ma, mkey, candle_syms)}</div>
       </div>
     </section>"""
 
@@ -211,6 +237,7 @@ def overview_card(mkey, m):
         ｜ 站上 MA{m['ma_long']} <b>{pct(s.get('pct_ma'), 1, False)}</b>
         ｜ 全市場漲 {intc(s.get('market_adv'))} / 跌 {intc(s.get('market_dec'))}
       </div>
+      <div class="rc-line">{esc((m.get('interpret') or {}).get('verdict') or '')}</div>
       <div id="spark-{mkey}" style="margin-top:10px"></div>
       <div class="stat-row">
         {stat('寬度 20 日變化',
@@ -229,6 +256,7 @@ def overview_card(mkey, m):
 def method_pane(payload):
     meta = payload["meta"]
     src = meta.get("sources") or {}
+    n_etf = len((payload.get("cn") or {}).get("sector_etf") or [])
     return f"""
     <section class="pane" id="pane-method">
       <div class="sec-head"><h2>方法與限制</h2><span class="note">資料截止 {esc(meta.get('as_of'))}</span></div>
@@ -239,7 +267,8 @@ def method_pane(payload):
           <span>港股清單 <b>HKEX ListOfSecurities</b></span>
           <span>港股報價 <b>新浪財經（騰訊備援）</b></span>
           <span>美股清單 <b>Nasdaq screener</b></span>
-          <span>歷史日線 <b>Yahoo chart</b></span>
+          <span>A 股清單／報價 <b>新浪財經 A 股節點行情</b></span>
+          <span>歷史日線 <b>Yahoo chart／騰訊 A 股前復權</b></span>
           <span>備援 <b>Nasdaq historical／騰訊港股 K 線</b></span>
         </div>
         <div class="sub">
@@ -255,24 +284,29 @@ def method_pane(payload):
           全市場漲跌家數用批次報價一次算完，涵蓋全部掛牌股本證券。
           均線寬度需要 200／250 根日線，逐檔抓成本高，所以只取「流動性前 N + 保底名單」：
           港股按當日成交額排序（預設前 400 檔，成交額低於 500 萬港元剔除），
-          美股按市值排序（預設前 800 檔，股價低於 3 美元剔除）。
-          兩邊都可透過 <b>config/settings.json</b> 或環境變數 <b>CAP_HK / CAP_US</b> 調整。
+          美股按市值排序（預設前 800 檔，股價低於 3 美元剔除），
+          A 股按成交額排序（預設前 500 檔，成交額低於 5,000 萬人民幣剔除）。
+          三邊都可透過 <b>config/settings.json</b> 或環境變數 <b>CAP_HK / CAP_US / CAP_CN</b> 調整。
         </div>
       </div>
 
       <div class="panel" style="margin-top:14px">
         <h3>指標定義</h3>
         <div class="sub">
-          <b>站上長均線比例</b>：收盤 &gt; SMA(N)，港股 N=250、美股 N=200，分母是當日有均線值的樣本。<br>
+          <b>站上長均線比例</b>：收盤 &gt; SMA(N)，港股 N=250、美股 N=200、A 股 N=250，分母是當日有均線值的樣本。<br>
           <b>漲跌家數</b>：收盤對比自己上一根 K 線，只統計當日有報價的樣本。<br>
           <b>A/D Line</b>：累計（上漲家數 − 下跌家數），窗口第一天設為 0，看斜率比看絕對值有用。<br>
           <b>McClellan</b>：(adv−dec)/(adv+dec)×1000，取 EMA19 − EMA39；正值代表短線動能偏多。<br>
-          <b>52 週新高／低</b>：收盤創近 250 根新高或新低；上市不足 250 根不計入分母。
+          <b>52 週新高／低</b>：收盤創近 250 根新高或新低；上市不足 250 根不計入分母。<br>
+          <b>寬度解讀</b>：以 40%／50%／60% 分檔，加上 20 日變化、當日廣度、新高新低與行業離散度，規則式生成，可逐條對照數字覆核。<br>
+          <b>行業強度（A 股）</b>：A 股沒有穩定行業欄，改用 {n_etf} 檔行業／主題 ETF 的復權收盤當代理，
+          每條給「距 MA250」「當日」「20 日」三個數；這是行業指數的位置，不是該行業內部個股站上均線的比例。
         </div>
       </div>
 
       <div class="note" style="margin-top:14px">
-        <b>已知限制：</b>港股沒有穩定的公開行業分類，所以只做指數與全市場寬度，不做行業拆分；
+        <b>已知限制：</b>港股沒有穩定的公開行業分類，只做指數與全市場寬度、不做行業拆分；
+        A 股改用行業／主題 ETF 代理（見「行業強度」），給的是行業指數位置而非行業內部寬度；
         免費行情源可能延遲或改版，報告頁會標示抓取失敗檔數，失敗過多時寬度比例會偏向仍有報價的個股。
         本頁只描述市場結構，不構成任何投資建議。
       </div>
@@ -281,7 +315,7 @@ def method_pane(payload):
 
 def render(payload):
     meta = payload["meta"]
-    keys = [k for k in ("hk", "us") if k in payload]
+    keys = [k for k in ("hk", "us", "cn") if k in payload]
     nav_sector = meta.get("nav_sector") or ""
     nav = ('<span class="report-nav">'
            + (f'<a href="{esc(nav_sector)}">板塊輪動</a>' if nav_sector else "")
@@ -308,7 +342,7 @@ def render(payload):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>市場寬度 · 港股／美股 · {esc(meta.get('as_of'))}</title>
+<title>市場寬度 · 港股／美股／A股 · {esc(meta.get('as_of'))}</title>
 <style>{CSS}</style>
 </head>
 <body>
@@ -318,7 +352,7 @@ def render(payload):
       <div class="seal">寬度</div>
       <div class="title-block">
         <h1>市場寬度{nav}</h1>
-        <div class="subtitle">港股 MA250 · 美股 MA200　｜　資料截止 <b>{esc(meta.get('as_of'))}</b>
+        <div class="subtitle">港股 MA250 · 美股 MA200 · A股 MA250　｜　資料截止 <b>{esc(meta.get('as_of'))}</b>
           　｜　產生於 {esc(meta.get('generated') or '')}</div>
         <div class="mode-badge">MARKET BREADTH</div>
       </div>
@@ -340,9 +374,9 @@ def render(payload):
 
   <main>
     <section class="pane on" id="pane-overview">
-      <div class="sec-head"><h2>兩個市場一起看</h2>
-        <span class="note">港股與美股交易日不同，圖表分開繪製，不共用時間軸</span></div>
-      <div class="grid-2">{cards}</div>
+      <div class="sec-head"><h2>三個市場一起看</h2>
+        <span class="note">港股、美股、A 股交易日不同，圖表分開繪製，不共用時間軸</span></div>
+      <div class="grid-3">{cards}</div>
       {warns}
       <div class="note">
         <b>怎麼讀：</b>先看「站上長均線比例」的方向，再看 A/D Line 的斜率是否同向。
@@ -358,6 +392,17 @@ def render(payload):
     本頁由自動化流程產生，資料截止 {esc(meta.get('as_of'))}；所有數值可從
     <code>data/latest.json</code> 重算。頁面只描述市場結構，不含投資建議。
   </footer>
+</div>
+
+<div class="modal" id="kline-modal" aria-hidden="true">
+  <div class="modal-box">
+    <div class="modal-head">
+      <b id="km-title">—</b><span class="mut" id="km-sub"></span>
+      <button class="modal-x" id="km-close" aria-label="關閉">✕</button>
+    </div>
+    <div class="cd-host" id="km-host"></div>
+    <div class="cd-readout">—</div>
+  </div>
 </div>
 <script id="payload" type="application/json">{payload_json}</script>
 <script>{JS}</script>
