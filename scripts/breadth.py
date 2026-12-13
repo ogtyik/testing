@@ -24,8 +24,12 @@ from collections import deque
 from sources import int_to_iso
 
 
-def _rolling_flags(vals, win=252):
-    """回傳 (is_high, is_low)，累積未滿 250 根不判定。"""
+def _rolling_flags(vals, win=250):
+    """回傳 (is_high, is_low)，累積未滿 win 根不判定。
+
+    窗口與門檻必須同一個數：之前窗口 252、門檻 250，邊界兩根會用比窗口短的
+    區間去比，讀起來自相矛盾。統一用 250 根（約 52 週交易日），與 MA250 一致。
+    """
     n = len(vals)
     hi = [False] * n
     lo = [False] * n
@@ -41,7 +45,7 @@ def _rolling_flags(vals, win=252):
         dl.append(i)
         while dl[0] < i - win + 1:
             dl.popleft()
-        if i + 1 >= 250:
+        if i + 1 >= win:
             hi[i] = vals[dh[0]] <= v + 1e-9
             lo[i] = vals[dl[0]] >= v - 1e-9
     return hi, lo
@@ -198,7 +202,7 @@ def compute_market(market, label, cfg, bars, candles, names, sectors, listed_tot
         pre = [0.0] * (n + 1)
         for i, c in enumerate(cs):
             pre[i + 1] = pre[i] + c
-        hi, lo = _rolling_flags(cs, 252)
+        hi, lo = _rolling_flags(cs, 250)
         sma = sma50 = None
         for i in range(n):
             j = di.get(ds[i])

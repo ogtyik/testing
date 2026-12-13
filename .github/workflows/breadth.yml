@@ -39,7 +39,7 @@ concurrency:
 jobs:
   pipeline:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
 
     steps:
       - name: Checkout
@@ -55,6 +55,27 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      # 補跑單一市場時，先從 Pages 倉庫取回既有 payload，
+      # 讓 run_all 把沒重跑的市場接回來，不會用只有 A 股的頁面覆蓋全站。
+      - name: Fetch previous payload (partial runs)
+        if: ${{ github.event.inputs.markets != '' && github.event.inputs.markets != 'hk,us,cn' }}
+        env:
+          PAGES_REPO: ${{ vars.PAGES_REPO }}
+          DEPLOY_TOKEN: ${{ secrets.PAGES_DEPLOY_PAT }}
+        run: |
+          mkdir -p out/data
+          if [ -z "$PAGES_REPO" ] || [ -z "$DEPLOY_TOKEN" ]; then
+            echo "未設定 PAGES_REPO / PAGES_DEPLOY_PAT，補跑無法沿用既有市場" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          REMOTE="https://x-access-token:${DEPLOY_TOKEN}@github.com/${PAGES_REPO}.git"
+          if git clone -q --depth 1 "$REMOTE" /tmp/pages 2>/dev/null && [ -f /tmp/pages/data/latest.json ]; then
+            cp /tmp/pages/data/latest.json out/data/prev.json
+            echo "已取得既有 payload，補跑會沿用其他市場" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Pages 上沒有既有 payload，這輪只會有指定市場" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Fetch and compute breadth
         env:
           MARKETS: ${{ github.event.inputs.markets }}
@@ -63,6 +84,7 @@ jobs:
           CAP_CN: ${{ github.event.inputs.cap_cn }}
           WORKERS: "5"
           OUT_DIR: out
+          MERGE_FROM: out/data/prev.json
           SITE_BASE: ${{ vars.SITE_BASE }}
           NAV_SECTOR_URL: ${{ vars.NAV_SECTOR_URL }}
         run: python scripts/run_all.py
@@ -72,22 +94,49 @@ jobs:
         run: |
           python - <<'PY'
           import json, sys
+          from datetime import date, timedelta
+
           d = json.load(open("out/data/latest.json", encoding="utf-8"))
           meta = d.get("meta", {})
           print("as_of =", meta.get("as_of"), "sources =", meta.get("sources"))
           bad = []
+
+          # 1) 三個市場都要在（補跑靠 MERGE_FROM 接回其他市場）
           for k in ("hk", "us", "cn"):
               m = d.get(k)
               if not m:
+                  bad.append(f"{k} 缺資料（補跑請確認 Pages 上的 data/latest.json 有取到）")
                   continue
               s = m["stats"]
               n, p = s.get("n_latest"), s.get("pct_ma")
+              adv, dec = s.get("market_adv"), s.get("market_dec")
               print(f"{k}: 樣本 {n} 檔，站上 MA{m['ma_long']} {p}%，"
-                    f"全市場漲跌 {s.get('market_adv')}/{s.get('market_dec')}")
+                    f"全市場漲跌 {adv}/{dec}")
               if not n or n < 30:
                   bad.append(f"{k} 樣本不足（{n}）")
               if p is None:
                   bad.append(f"{k} 寬度為空")
+              # 2) 全市場漲跌全 0 通常是 screener 欄位改名，靜默 0 比報錯更糟
+              if adv is None or dec is None or (adv + dec) <= 0:
+                  bad.append(f"{k} 全市場漲跌為 0（行情源欄位可能改了）")
+
+          # 3) 新鮮度：資料截止日距執行日不超過 3 個工作日
+          try:
+              asof = date.fromisoformat(str(meta.get("as_of")))
+              today = date.today()
+              back, cur = 0, asof
+              while cur < today:
+                  cur += timedelta(days=1)
+                  if cur.weekday() < 5:
+                      back += 1
+              print(f"資料截止 {asof}，距今天 {today} 共 {back} 個工作日")
+              if back > 3:
+                  bad.append(f"資料截止 {asof} 已是 {back} 個工作日前，疑似舊資料")
+              if asof > today:
+                  bad.append(f"資料截止 {asof} 晚於今天，時間基準異常")
+          except ValueError:
+              bad.append(f"as_of 格式異常：{meta.get('as_of')}")
+
           for w in meta.get("warnings") or []:
               print("::warning::" + w)
           if bad:
@@ -100,11 +149,13 @@ jobs:
         run: |
           set -e
           asof=$(python -c "import json;print(json.load(open('out/data/latest.json'))['meta']['as_of'])")
-          mkdir -p site/data
+          mkdir -p site/data/history
           cp out/reports/latest.html "site/index.html"
           cp "out/reports/breadth-$asof.html" "site/breadth-$asof.html"
           cp out/reports/latest.html "site/latest.html"
           cp out/data/latest.json "site/data/latest.json"
+          # 歷史序列一併上站，之後算寬度百分位要靠它
+          if [ -d data/history ]; then cp -R data/history/. site/data/history/ 2>/dev/null || true; fi
           touch site/.nojekyll
           if [ -f CNAME ]; then cp CNAME site/CNAME; fi
           echo "site 大小 $(du -sh site | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
@@ -115,22 +166,45 @@ jobs:
           PAGES_REPO: ${{ vars.PAGES_REPO }}
           DEPLOY_TOKEN: ${{ secrets.PAGES_DEPLOY_PAT }}
           PAGES_BRANCH: main
+          # 只保留最新 N 天的 dated 報告；設 0 表示全部保留
+          KEEP_DAYS: ${{ vars.KEEP_DAYS || '30' }}
         run: |
+          set -e
           if [ -z "$PAGES_REPO" ] || [ -z "$DEPLOY_TOKEN" ]; then
             echo "⚠️ 未設定 vars.PAGES_REPO / secrets.PAGES_DEPLOY_PAT，跳過推送（HTML 在 artifact 內）" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           REMOTE="https://x-access-token:${DEPLOY_TOKEN}@github.com/${PAGES_REPO}.git"
           WORK=$(mktemp -d)/site-deploy
-          mkdir -p "$WORK"
-          git init -q "$WORK"
+          # 先 clone 既有站，覆蓋今天的檔案；不再 git init + force-push，
+          # 否則每天都會把之前的 dated 報告清空、舊連結全部 404。
+          if git clone -q --depth 1 -b "$PAGES_BRANCH" "$REMOTE" "$WORK" 2>/dev/null; then
+            echo "已 clone 既有 Pages 倉庫（$PAGES_BRANCH）" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Pages 倉庫沒有 $PAGES_BRANCH 分支，首次建立" >> "$GITHUB_STEP_SUMMARY"
+            mkdir -p "$WORK"
+            git init -q "$WORK"
+            git -C "$WORK" checkout -q -B "$PAGES_BRANCH"
+            git -C "$WORK" remote add origin "$REMOTE"
+          fi
+          # 覆蓋首頁與資料，保留舊的 dated 報告
           cp -R site/. "$WORK"/
+          # 只留最新 N 天的 dated 報告（檔名含日期，直接按檔名排序）
+          keep=${KEEP_DAYS:-30}
+          if [ "$keep" -gt 0 ] 2>/dev/null; then
+            ( cd "$WORK" && ls -1 breadth-*.html 2>/dev/null | sort -r | tail -n +$((keep + 1)) | while read -r f; do rm -f "$f"; done )
+            echo "保留最新 $keep 份 dated 報告" >> "$GITHUB_STEP_SUMMARY"
+          fi
           git -C "$WORK" -c user.name="breadth-ci" -c user.email="actions@users.noreply.github.com" add -A
-          git -C "$WORK" -c user.name="breadth-ci" -c user.email="actions@users.noreply.github.com" \
-            commit -q -m "market breadth $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          git -C "$WORK" push -f "$REMOTE" "HEAD:${PAGES_BRANCH}"
+          if git -C "$WORK" diff --cached --quiet; then
+            echo "Pages 內容沒有變化，不提交" >> "$GITHUB_STEP_SUMMARY"
+          else
+            git -C "$WORK" -c user.name="breadth-ci" -c user.email="actions@users.noreply.github.com" \
+              commit -q -m "market breadth $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            git -C "$WORK" push -q origin "HEAD:${PAGES_BRANCH}"
+            echo "已推送 site/ → ${PAGES_REPO}" >> "$GITHUB_STEP_SUMMARY"
+          fi
           rm -rf "$(dirname "$WORK")"
-          echo "已推送 site/ → ${PAGES_REPO}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Notify Discord
         if: success()

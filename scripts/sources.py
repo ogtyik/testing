@@ -22,6 +22,7 @@ import json
 import os
 import re
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 
@@ -96,6 +97,25 @@ def hk_yahoo(code):
 
 def hk_sina(code):
     return "hk" + str(code).strip().zfill(5)
+
+
+def cn_yahoo(code):
+    """'sh600519' -> '600519.SS'、'sz000001' -> '000001.SZ'；認不出就回 None。
+
+    Yahoo 對 A 股個股與場內 ETF 都有日線（指數 000001.SS 已驗證可用）。
+    走 Yahoo 可以避開騰訊對同一 IP 的 K 線限流，兩邊互為備援。
+    """
+    s = str(code or "").strip().lower()
+    if len(s) != 8:
+        return None
+    body, tail = s[2:], s[:2]
+    if not body.isdigit():
+        return None
+    if tail == "sh":
+        return f"{body}.SS"
+    if tail == "sz":
+        return f"{body}.SZ"
+    return None
 
 
 # ================================================================ 美股全市場
@@ -194,6 +214,11 @@ def _parse_sina_hk(text):
 
 
 def _parse_tencent_hk(text):
+    """騰訊港股快照。實測欄位：f[36] 成交量（股）、f[37] 成交額（港元，非萬元）。
+
+    早期版本讀 f[38]（那個位置是 0），導致備援路徑每檔成交額都是 0、
+    被 min_amount 全部剔掉，只剩 core 保底名單。這裡以 f[37] 為準，不做單位換算。
+    """
     out = {}
     for m in re.finditer(r'v_hk(\d{5})="([^"]*)"', text):
         code, body = m.group(1), m.group(2)
@@ -203,9 +228,7 @@ def _parse_tencent_hk(text):
         last, prev = num(f[3]), num(f[4])
         if not last or not prev or last <= 0 or prev <= 0:
             continue
-        amount = num(f[38]) if len(f) > 38 else None
-        if amount is not None and amount < 1e4:   # 單位可能是「萬」，太小就當無效
-            amount = amount * 1e4
+        amount = num(f[37]) if len(f) > 37 else None
         out[code] = {"name": f[1] or code, "last": last, "prev": prev,
                      "pct": (last / prev - 1.0) * 100.0, "amount": amount}
     return out
@@ -236,7 +259,10 @@ def hk_snapshot(codes, chunk=60):
             try:
                 text = http_get(TENCENT_HK.format(syms=syms), accept="*/*",
                                 min_gap=0.08, timeout=20).decode("gbk", "ignore")
-                out.update(_parse_tencent_hk(text))
+                got = _parse_tencent_hk(text)
+                if got and not any((v.get("amount") or 0) > 0 for v in got.values()):
+                    warn("騰訊港股快照成交額全為 0，欄位可能又改了（目前取 f[37]）")
+                out.update(got)
             except Exception as e:  # noqa: BLE001
                 warn(f"騰訊港股備援失敗：{e}")
                 break
@@ -309,17 +335,79 @@ def nasdaq_series(sym, years=3, assetclass="stocks"):
     return ([ds[i] for i in order], pick(O), pick(H), pick(L), pick(C), pick(V), pick(C))
 
 
+_TX_LOCK = threading.Lock()
+_TX_LAST = [0.0]
+_TX_FAILS = [0]
+_TX_TRIPS = [0]
+_TX_DEAD = [False]
+_CN_YAHOO_LOCK = threading.Lock()
+_CN_YAHOO_OK = [None]
+TX_MIN_INTERVAL = float(os.environ.get("TX_MIN_INTERVAL", "0.35"))  # 兩次騰訊請求的最小間隔
+TX_BREAK_AFTER = int(os.environ.get("TX_BREAK_AFTER", "8"))          # 連續失敗幾次開始降溫
+TX_BREAK_SLEEP = float(os.environ.get("TX_BREAK_SLEEP", "45"))       # 降溫秒數
+
+
+def _tx_throttle():
+    if _TX_DEAD[0]:
+        raise ValueError("騰訊本輪已停用（疑似限流）")
+    with _TX_LOCK:
+        gap = TX_MIN_INTERVAL - (time.time() - _TX_LAST[0])
+        if gap > 0:
+            time.sleep(gap)
+        _TX_LAST[0] = time.time()
+
+
+def _tx_ok():
+    with _TX_LOCK:
+        _TX_FAILS[0] = 0
+
+
+def _tx_failed(tsym=""):
+    """連續失敗達門檻就整批暫停一下：限流通常幾十秒就恢復，硬打只會更久。
+
+    連續兩輪降溫都沒有一次成功，就判定這個 IP 已被封，本輪直接停用騰訊，
+    免得白白把整個 job 的時間燒在重試上（曾在 GitHub 上吃掉 12 分鐘）。
+    """
+    trips = 0
+    with _TX_LOCK:
+        if _TX_DEAD[0]:
+            return
+        _TX_FAILS[0] += 1
+        n = _TX_FAILS[0]
+        if n >= TX_BREAK_AFTER:
+            _TX_FAILS[0] = 0
+            _TX_TRIPS[0] += 1
+            trips = _TX_TRIPS[0]
+    if n >= TX_BREAK_AFTER:
+        if trips >= 2:
+            _TX_DEAD[0] = True
+            warn(f"騰訊連續 {trips} 輪降溫仍抓不到（{tsym}），本輪停用騰訊")
+            return
+        warn(f"騰訊連續 {n} 次抓不到（{tsym}），暫停 {TX_BREAK_SLEEP:.0f}s 降溫")
+        time.sleep(TX_BREAK_SLEEP)
+
+
 def _tencent_kline(tsym, n=700):
     """騰訊日 K；tsym 需帶市場前綴（hk00700 / sh600519 / sh000001）。
 
     A 股與港股用不同端點：港股 hkfqkline，A 股 fqkline；用錯端點會回空。
+    同一個 IP 短時間打太多次會被限流（回空或 5xx），所以全域節流 + 連續失敗降溫。
     """
     host = "fqkline" if tsym[:2] in ("sh", "sz") else "hkfqkline"
     url = TENCENT_KLINE_ANY.format(host=host, tsym=tsym, n=n)
-    js = json.loads(http_get(url, referer="https://gu.qq.com/",
-                             accept="*/*", timeout=25))
+    _tx_throttle()
+    try:
+        js = json.loads(http_get(url, referer="https://gu.qq.com/",
+                                 accept="*/*", timeout=25))
+    except Exception:
+        _tx_failed(tsym)
+        raise
     node = ((js.get("data") or {}).get(tsym)) or {}
     rows = node.get("qfqday") or node.get("day") or []
+    if not rows:
+        _tx_failed(tsym)
+        raise ValueError(f"{tsym}: 騰訊回空（可能被限流）")
+    _tx_ok()
     ds, O, H, L, C, V = [], [], [], [], [], []
     for r in rows:
         try:
@@ -402,6 +490,32 @@ def cn_listing(max_pages=80):
     if not out:
         raise ValueError("新浪 A 股清單回傳 0 筆")
     return out
+
+
+def cn_yahoo_ok():
+    """A 股能不能走 Yahoo？只探一次，之後記住結果。
+
+    本機（含國內雲主機）Yahoo 一律 403，逐檔試只會白白多花幾分鐘；
+    探測失敗就整批直接走騰訊，GitHub runner 上正常時才用 Yahoo 分散負載。
+    """
+    if _CN_YAHOO_OK[0] is not None:
+        return _CN_YAHOO_OK[0]
+    with _CN_YAHOO_LOCK:
+        if _CN_YAHOO_OK[0] is not None:
+            return _CN_YAHOO_OK[0]
+        ok = False
+        for probe in ("600519.SS", "000001.SZ"):
+            try:
+                d, *_ = yahoo_series(probe, "3y")
+                if len(d) >= 120:
+                    ok = True
+                    break
+            except Exception:  # noqa: BLE001
+                continue
+        _CN_YAHOO_OK[0] = ok
+        if not ok:
+            warn("Yahoo 對 A 股不可用（多半是本機 403），A 股全部改走騰訊")
+        return ok
 
 
 def nasdaq_index_series(sym, rng="4y"):
@@ -504,11 +618,20 @@ class Fetcher:
                 except Exception as e:  # noqa: BLE001
                     errors.append(f"nasdaq:{e}")
         elif market == "cn":
-            try:
-                d, _, _, _, c, _, _ = tencent_cn_series(code, 700)
-                ds, cs, src = d, c, "tencent"
-            except Exception as e:  # noqa: BLE001
-                errors.append(f"tx:{e}")
+            ys = cn_yahoo(code) if cn_yahoo_ok() else None
+            if ys:
+                try:
+                    d, _, _, _, _, _, a = yahoo_series(ys, "3y")
+                    if len(d) >= 120:
+                        ds, cs, src = d, a, "yahoo"
+                except Exception as e:  # noqa: BLE001
+                    errors.append(f"yahoo:{e}")
+            if ds is None:
+                try:
+                    d, _, _, _, c, _, _ = tencent_cn_series(code, 700)
+                    ds, cs, src = d, c, "tencent"
+                except Exception as e:  # noqa: BLE001
+                    errors.append(f"tx:{e}")
         else:  # hk
             ys = hk_yahoo(code)
             if ys:
@@ -567,20 +690,32 @@ class Fetcher:
 
     def detail(self, market, sym, bars=180):
         """單檔完整 OHLCV，只給彈窗 K 線圖用；失敗回 None。"""
-        try:
-            if market == "cn":
-                d, o, h, l, c, v, _ = tencent_cn_series(sym, bars + 60)
-            elif market == "hk":
-                d, o, h, l, c, v, _ = tencent_hk_series(sym, bars + 60)
-            else:
-                d, o, h, l, c, v, _ = yahoo_series(sym, "2y")
-        except Exception:  # noqa: BLE001
-            if market != "us":
-                return None
+        d = o = h = l = c = v = None
+        if market == "cn":
+            ys = cn_yahoo(sym) if cn_yahoo_ok() else None
+            if ys:
+                try:
+                    d, o, h, l, c, v, _ = yahoo_series(ys, "2y")
+                except Exception:  # noqa: BLE001
+                    d = None
+            if d is None or len(d) < bars * 0.5:
+                try:
+                    d, o, h, l, c, v, _ = tencent_cn_series(sym, bars + 60)
+                except Exception:  # noqa: BLE001
+                    return None
+        else:
             try:
-                d, o, h, l, c, v, _ = nasdaq_series(sym, 2)
+                if market == "hk":
+                    d, o, h, l, c, v, _ = tencent_hk_series(sym, bars + 60)
+                else:
+                    d, o, h, l, c, v, _ = yahoo_series(sym, "2y")
             except Exception:  # noqa: BLE001
-                return None
+                if market != "us":
+                    return None
+                try:
+                    d, o, h, l, c, v, _ = nasdaq_series(sym, 2)
+                except Exception:  # noqa: BLE001
+                    return None
         keep = min(bars, len(d))
         if keep < 20:
             return None

@@ -18,7 +18,7 @@
                           ├─ A 股：新浪節點行情（hs_a 分頁，按成交額）
                           ├─ 對樣本池抓日線（Yahoo / 騰訊），算寬度指標
                           ├─ 產出 out/reports/latest.html + data/latest.json
-                          ├─ force-push 到 Pages 倉庫 ──▶ GitHub Pages
+                          ├─ clone Pages 倉庫 → 覆蓋首頁 → 只留最新 N 天 ──▶ GitHub Pages
                           └─ 發一則純文字到 Discord
 ```
 
@@ -35,7 +35,12 @@
 `https://<owner>.github.io/market-breadth-pages/`。
 
 > 想用自訂域名：在本倉庫根目錄放 `CNAME`（例如 `breadth.example.com`），
-> workflow 會把它一起複製進 Pages 倉庫，不會被 force-push 沖掉。
+> workflow 會把它一起複製進 Pages 倉庫；推送是「clone 後覆蓋」，舊檔案不會被清掉。
+
+推送策略：**clone 既有 Pages 倉庫 → 覆蓋 `index.html`／`latest.html`／`data/` → 只刪過期的 dated 報告 → commit → push**。
+`breadth-<日期>.html` 預設保留最新 **30 份**（每天一份，等於約一個半月），用 Variable `KEEP_DAYS` 調整，
+設 `0` 表示全部保留。網站根目錄的 `data/history/*.json` 也會一起更新，之後算寬度百分位要用。
+這樣舊的 dated 連結在保留期內永久有效，也不會因為 `push -f` 每天清空倉庫。
 
 ### 2. 產生部署憑證
 
@@ -54,6 +59,7 @@ GitHub → Settings → Developer settings → **Fine-grained personal access to
 | Variable | `PAGES_REPO` | `owner/market-breadth-pages` |
 | Variable | `SITE_BASE` | `https://breadth.example.com`（或 Pages 預設網址，結尾不加斜線） |
 | Variable | `NAV_SECTOR_URL` | 選填，報告頁左上「板塊輪動」連到哪 |
+| Variable | `KEEP_DAYS` | 選填，Pages 保留幾份 dated 報告，預設 `30`；`0` = 全留 |
 
 沒設定 `PAGES_REPO` / `PAGES_DEPLOY_PAT` 時，workflow 只留 artifact、不會失敗；
 沒設定 `DISCORD_WEBHOOK_URL` 時，通知步驟寫一行「跳過推送」就結束。
@@ -70,6 +76,10 @@ curl -X POST \
 
 `GH_PAT` 需要對本倉庫有 **Actions: write**。`inputs` 可省略，預設跑 `hk,us,cn`；
 只想補跑某一邊就傳 `{"markets":"cn"}`。
+
+補跑不會把網站變成單市場頁：workflow 會先從 Pages 倉庫取回既有的 `data/latest.json`，
+`run_all.py --merge-from` 把沒重跑的市場接回來，頁面仍是三市場，並在「本次抓取提示」標一行
+「沿用上一輪資料：港股(2026-12-11)」。Health check 也會要求三個市場齊全，接不回來就直接失敗、不推站。
 
 建議時間（UTC，GitHub cron 只認 UTC）：
 
@@ -93,6 +103,10 @@ python scripts/run_all.py --mock           # 不連網，合成資料驗版面
 
 打開 `out/reports/latest.html` 即可預覽。
 
+Windows 的 GBK 主控台會讓 log 裡的 emoji 拋 `UnicodeEncodeError`（前面抓的資料全白費）。
+`run_all.py` 與 `post_to_discord.py` 開頭已經把 stdout／stderr 改成 UTF-8 容錯；
+如果你自己包 selftest 或別的腳本，記得 `python -X utf8` 或同樣做一次 `reconfigure`。
+
 本機連 Yahoo 常被 403（GitHub runner 通常正常）。抓不到時按 `settings.json` 裡每個指數的 `fallbacks` 逐級退：
 
 | 指數 | 主來源 | 備援鏈 |
@@ -104,12 +118,31 @@ python scripts/run_all.py --mock           # 不連網，合成資料驗版面
 | 上證指數／深證成指／創業板指 | Yahoo `000001.SS` / `399001.SZ` / `399006.SZ` | 騰訊 `tx:sh000001` / `tx:sz399001` / `tx:sz399006` |
 
 港股與 A 股個股日線備援都是騰訊前復權接口，欄位順序是 date, open, close, high, low, volume，程式已按此解析。
+**港股即時報價的騰訊備援要注意欄位**：`qt.gtimg.cn/q=hk00700` 回 78 個欄位，成交額在 `f[37]`（單位是港元，
+不是萬元），`f[38]` 是 0。早期版本讀 `f[38]` 又按閾值猜單位，結果備援路徑每檔成交額都是 0、
+被 `min_amount` 全數剔掉，只剩 core 保底名單；現在固定取 `f[37]` 不換算，並在「有報價但成交額全 0」時 warn。
+**A 股個股與 ETF 的日線以 Yahoo 為主、騰訊備援**：`sh600519` 會轉成 `600519.SS`、`sz000001` 轉 `000001.SZ` 去問 Yahoo，
+抓不到（或不足 120 根）才退到騰訊 `fqkline`。這不只是備援鏈的問題——騰訊對同一 IP 的 K 線請求限流很兇，
+2026-12-13 那次 500 檔全走騰訊，從第 200 檔起開始大量回空，最後 229 檔失敗、30 檔 ETF 只成 3 檔，
+整條 job 在 45 分鐘上限被砍掉。分散到 Yahoo 之後 500 檔大約 3–5 分鐘跑完。
+騰訊那邊另外加了全域節流與斷路：預設每 0.35 秒最多一發，連續 8 次抓不到就暫停 45 秒再繼續；
+連續兩輪降溫都沒成功，就直接判這個 IP 被限流、本輪停用騰訊，不再把時間燒在重試上。
+
+**Yahoo 只探一次**：A 股開跑前先拿 `600519.SS` 與 `000001.SZ` 各問一次，任一支拿得到 120 根以上才認為
+這台機器能走 Yahoo；拿不到（本機／國內雲主機常是 403）就整批直接走騰訊，不會每檔白等一次 403。
+所以同一份程式在本機跑 A 股會比在 GitHub runner 慢，這是預期行為。
+
+**單一市場失敗不拖死整條流水線**：每個市場獨立 try，某個市場樣本成功率太低（<50%）就跳過它、
+在頁面「本次抓取提示」與 Discord 文案標一行 `⚠️ A股：…`，另外兩個市場照樣出報告與推送；
+三個市場全軍覆沒才讓 job 失敗。
+
 **騰訊兩個端點不能混用**：港股走 `hkfqkline`，A 股走 `fqkline`；用錯端點會回空節點，程式按代碼前綴（`hk` / `sh` / `sz`）自動選。
 備援鏈的寫法：`hk:<騰訊代碼>`、`tx:<騰訊代碼>`、`idx:<Nasdaq 指數代碼>`、`etf:<代號>`，直接改 `settings.json` 即可增減。
 報告的「方法」頁會列出各來源檔數與失敗數。真的全部抓不到時，用 `--mock` 先看版面。
 
 耗時參考（本機實測，5 併發）：港股 137 檔 + 美股 150 檔約 200 秒；A 股清單要翻約 52 頁新浪節點（約 1 分鐘），
-40 檔樣本池加 30 檔明細 K 線約 40 秒。預設 400 + 800 + 500 全量約 12–16 分鐘，workflow 的 `timeout-minutes: 45` 留了餘量。
+40 檔樣本池加 30 檔明細 K 線約 40 秒。預設 400 + 800 + 500 全量約 8–12 分鐘（A 股走 Yahoo 後比之前快很多），
+workflow 的 `timeout-minutes: 60` 留了餘量。
 想快一點，把 `CAP_HK` / `CAP_US` / `CAP_CN` 調低比調高 `WORKERS` 有效。
 
 環境變數：
@@ -123,6 +156,9 @@ python scripts/run_all.py --mock           # 不連網，合成資料驗版面
 | `NAV_SECTOR_URL` | 空 | 報告頁的跨頁連結 |
 | `BREADTH_CACHE` | `1` | 設 `0` 關掉當日快取 |
 | `BREADTH_INSECURE_SSL` | 空 | 企業代理／自簽環境才設 `1` |
+| `TX_MIN_INTERVAL` | `0.35` | 兩次騰訊請求的最小間隔（秒），限流時可調大 |
+| `TX_BREAK_AFTER` | `8` | 騰訊連續失敗幾次就暫停降溫 |
+| `TX_BREAK_SLEEP` | `45` | 降溫秒數 |
 
 ---
 
@@ -187,8 +223,9 @@ Pages 倉庫收到的檔案：
 
 ```
 index.html            latest.html
-breadth-YYYY-MM-DD.html
+breadth-YYYY-MM-DD.html（只留最新 KEEP_DAYS 份）
 data/latest.json
+data/history/*.json
 .nojekyll
 CNAME（若本倉庫根目錄有）
 ```
@@ -199,7 +236,14 @@ CNAME（若本倉庫根目錄有）
 
 - **行業寬度只有美股是真的按行業聚合**。港股清單沒有行業欄；A 股改用 30 檔行業／主題 ETF 代理（`config/settings.json` 的 `cn.sector_etfs`），
   給的是「行業指數相對 MA250 的位置」與當日／20 日動能，**不是該行業內部個股站上均線的比例**。想換代理就改那張清單，抓不到或歷史不足 250 根的自動跳過。
-- 免費行情源會延遲、會改版。失敗檔數過多時，寬度比例會偏向仍有報價的個股，`Health check` 會在樣本不足 30 檔時直接讓 workflow 失敗，不會把半成品推上 Pages。
+- 免費行情源會延遲、會改版。失敗檔數過多時，寬度比例會偏向仍有報價的個股。`Health check` 會擋三件事：
+  任一市場樣本不足 30 檔、寬度或全市場漲跌為 0（通常代表行情源欄位改名）、資料截止日距執行日超過 3 個工作日（節日或源頭延遲造成的舊資料）。
+  任何一項不過就讓 workflow 失敗，不會把半成品或昨天的數字推上 Pages。
+- **倖存者偏差**：頁面上的歷史序列，是用「今天的樣本池」回算過去的，期間退市或被剔出的個股不在歷史裡；
+  真正乾淨的序列是逐日累積的 `data/history/*.json`，要拿來做回測或百分位請用那一份。
+- **`.bars_cache.gz` 只在同一台機器連續執行時有效**。GitHub runner 每次都是新的，CI 上等於沒有快取；
+  本機想加速可以留著，CI 不用管它。
+- 本頁只描述市場結構，不構成投資建議。
 - Yahoo 對同一 IP 有速率限制，`WORKERS` 開太大反而更慢。
 - 新浪 A 股清單是**當日快照**，只能拿來做當日漲跌與流動性排序，歷史寬度仍要靠逐檔 K 線。
 - 樣本池按流動性篩選，天然偏大型股；中小型股的寬度要另外建池。

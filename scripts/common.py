@@ -107,7 +107,9 @@ def xlsx_rows(blob):
     if "xl/sharedStrings.xml" in z.namelist():
         for si in ET.fromstring(z.read("xl/sharedStrings.xml")).findall(f"{NS}si"):
             shared.append("".join(t.text or "" for t in si.iter(f"{NS}t")))
-    sheets = sorted(n for n in z.namelist() if re.match(r"xl/worksheets/sheet\d+\.xml$", n))
+    sheets = [n for n in z.namelist() if re.match(r"xl/worksheets/sheet\d+\.xml$", n)]
+    # 按 sheet 編號排序，不能按字串排：字串排序會把 sheet10 排在 sheet2 前面
+    sheets.sort(key=lambda n: int(re.search(r"sheet(\d+)\.xml$", n).group(1)))
     if not sheets:
         raise ValueError("xlsx 內找不到 worksheet")
     root = ET.fromstring(z.read(sheets[0]))

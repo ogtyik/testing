@@ -20,6 +20,14 @@ import os
 import sys
 from datetime import datetime, timezone
 
+# Windows 的 GBK 主控台／重定向會讓 log 裡的 emoji 直接 UnicodeEncodeError，
+# 前面抓了半天資料全白費；一律改成 UTF-8 並容錯。
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import breadth
@@ -155,8 +163,9 @@ def build_cn(cfg, fetcher, cap):
 
     bars = fetcher.many([(f"cn:{s}", "cn", s) for s in universe], "A股")
     bars = {k.split(":", 1)[1]: v for k, v in bars.items()}
-    if len(bars) < 20:
-        raise RuntimeError(f"A 股只有 {len(bars)} 檔有歷史價，無法計算寬度")
+    if len(bars) < max(20, int(len(universe) * 0.5)):
+        raise RuntimeError(f"A 股只有 {len(bars)}/{len(universe)} 檔有歷史價（低於 50%），"
+                           "多半是行情源限流；這次不產報告，等下一輪觸發")
 
     candles = fetch_index_candles(fetcher, mcfg.get("indices", []))
     res = breadth.compute_market("cn", "A股", mcfg, bars, candles, names, None,
@@ -269,16 +278,24 @@ def discord_note(payload, publish):
             bits.append(f"{idx.get('display') or idx['name']} {idx['last']:,.2f}")
         if idx.get("dist") is not None:
             bits.append(f"距 MA{m['ma_long']} {idx['dist']:+.1f}%")
-        bits.append(f"站上 MA{m['ma_long']} {s.get('pct_ma')}%")
+        if s.get("pct_ma") is not None:
+            bits.append(f"站上 MA{m['ma_long']} {s['pct_ma']}%")
+        else:
+            bits.append(f"MA{m['ma_long']} 寬度 n/a")
         if s.get("pct_ma_chg20") is not None:
             bits.append(f"20日 {s['pct_ma_chg20']:+.1f}pp")
         lines.append(f"{m['label']}｜" + "｜".join(bits))
         adv, dec = s.get("market_adv"), s.get("market_dec")
         if adv is not None and dec is not None:
             lines.append(f"　全市場 漲 {adv:,} / 跌 {dec:,}；樣本池 {s.get('n_latest')} 檔")
+    for s in (payload["meta"].get("skipped") or [])[:2]:
+        lines.append(f"⚠️ {s}")
     if publish.get("latest"):
         lines.append(publish["latest"])
     return "\n".join(lines)[:1900]
+
+
+BUILDERS = {"hk": build_hk, "us": build_us, "cn": build_cn}
 
 
 def main():
@@ -289,6 +306,8 @@ def main():
     ap.add_argument("--cap-us", type=int, default=0)
     ap.add_argument("--cap-cn", type=int, default=0)
     ap.add_argument("--out", default=os.environ.get("OUT_DIR", "out"))
+    ap.add_argument("--merge-from", default=os.environ.get("MERGE_FROM", ""),
+                    help="既有 payload（Pages 上的 data/latest.json）；補跑單一市場時把其他市場接回來")
     args = ap.parse_args()
 
     cfg = settings()
@@ -308,20 +327,48 @@ def main():
         use_cache = os.environ.get("BREADTH_CACHE", "1") != "0"
         fetcher = sources.Fetcher(workers=workers, cache_path=cache, use_cache=use_cache)
 
-        builders = {"hk": build_hk, "us": build_us, "cn": build_cn}
+        builders = BUILDERS
         labels = {"hk": "港股", "us": "美股", "cn": "A股"}
         markets = {}
+        skipped = []
         for key in keys:
             log(f"=== {labels[key]} ===")
             cap = _cap(cfg, key, {"hk": args.cap_hk, "us": args.cap_us,
                                   "cn": args.cap_cn}[key])
-            markets[key] = builders[key](cfg, fetcher, cap)
-            attach_candles(fetcher, key, markets[key], markets[key]["ma_long"])
-            log(f"完成：樣本池 {markets[key]['stats'].get('n_latest')} 檔，"
-                f"站上 MA{markets[key]['ma_long']} {markets[key]['stats'].get('pct_ma')}%")
+            try:
+                m = builders[key](cfg, fetcher, cap)
+            except Exception as exc:  # noqa: BLE001
+                # 單一市場掛掉不要拖死整條流水線：另外兩個市場照樣出報告
+                log(f"!! {labels[key]} 本次未產出：{exc}")
+                skipped.append(f"{labels[key]}：{exc}")
+                continue
+            try:
+                attach_candles(fetcher, key, m, m["ma_long"])
+            except Exception as exc:  # noqa: BLE001
+                log(f"  明細 K 線失敗（不影響寬度數字）：{exc}")
+            markets[key] = m
+            log(f"完成：樣本池 {m['stats'].get('n_latest')} 檔，"
+                f"站上 MA{m['ma_long']} {m['stats'].get('pct_ma')}%")
+
+        if not markets:
+            raise SystemExit("三個市場都沒抓到資料，這輪不產報告（多半是行情源整段不可用）")
+
+        warnings = list(skipped) + [f"{f['key']}：{f['err']}" for f in fetcher.failures[:8]]
+
+        # 補跑單一市場時，把其他市場從既有報告接回來，避免用只有 A 股的頁面覆蓋全站。
+        if args.merge_from and os.path.exists(args.merge_from):
+            prev = read_json(args.merge_from, {}) or {}
+            carried = []
+            for k in ("hk", "us", "cn"):
+                if k not in markets and prev.get(k):
+                    markets[k] = prev[k]
+                    carried.append(f"{labels[k]}({prev[k].get('stats', {}).get('as_of')})")
+            if carried:
+                log("沿用既有報告：" + "、".join(carried))
+                warnings.append("沿用上一輪資料：" + "、".join(carried))
+        markets = {k: markets[k] for k in ("hk", "us", "cn") if k in markets}
 
         as_of = max(m["stats"]["as_of"] for m in markets.values())
-        warnings = [f"{f['key']}：{f['err']}" for f in fetcher.failures[:8]]
         if fetcher.stats["fail"]:
             warnings.insert(0, f"共 {fetcher.stats['fail']} 檔價格抓取失敗，已從樣本池剔除")
 
@@ -332,6 +379,7 @@ def main():
                 "markets": list(markets.keys()),
                 "sources": fetcher.summary(),
                 "warnings": warnings,
+                "skipped": skipped,
                 "site": os.environ.get("SITE_BASE", "").rstrip("/"),
                 "nav_sector": os.environ.get("NAV_SECTOR_URL", ""),
             },

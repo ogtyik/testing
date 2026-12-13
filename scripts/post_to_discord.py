@@ -19,6 +19,12 @@ import os
 import sys
 import urllib.request
 
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
 LIMIT = 1900
 
 
@@ -57,11 +63,9 @@ def main():
         return 2
 
     if args.fail_note:
-        payloads = [{"embeds": [{
-            "title": "市場寬度 · 本輪沒有新報告",
-            "description": args.fail_note[:3900],
-            "color": 0xE34948,
-        }]}]
+        # 一樣用純文字 content，理由見檔頭：embed 在手機端點不方便點開，
+        # 失敗通知也可能夾帶 workflow run 連結，保持一致。
+        payloads = [{"content": f"❌ {args.fail_note}"[:LIMIT]}]
     else:
         payloads = [{"content": c} for c in _chunks(args.text)]
 
