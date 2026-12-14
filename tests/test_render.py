@@ -326,13 +326,37 @@ _d59c = {"cbbc_street": {"status": "ok",
          "hsi_history": {"HSI": [{"high": 22500, "low": 22300, "close": 22424}]},
          "flow": {"market": {"kill": {"type": "殺牛", "chg": -20.0}}}}
 _t59 = _cbbc59.analysis(_d59c, as_txt=True)
-check("v5.26：最近牛收回價 22,300、距離 ≈0.55%", "22,300" in _t59 and "0.55%" in _t59)
-check("v5.26：吸收行帶殺牛解讀＋只值當天 caveat",
+check("v5.30：最近收回檔＋距離（熊 22,450／0.12%）",
+      "最近一道係" in _t59 and "22,450" in _t59 and "0.12%" in _t59)
+check("v5.30：吸收行帶殺牛解讀＋只值當天 caveat",
       "日內吸收" in _t59 and "殺牛" in _t59 and "唔延續隔夜" in _t59)
 _m59 = _cbbc59.analysis(_d59c)
-check("v5.26：md 表牛/熊兩行＋bullet", "牛證（下方）" in _m59 and "熊證（上方）" in _m59
-      and "掃蕩成本" in _m59)
-check("v5.26：數據唔夠回空字串", _cbbc59.analysis({"cbbc_street": {"status": "missing"}}) == "")
+check("v5.30：md 用累計掃蕩表＋分行結論",
+      "累計掃蕩表" in _m59 and "累計掃牛證" in _m59 and "近場 0–1.5%" in _m59
+      and "約點數" in _m59)
+_dt59 = _cbbc59.analysis(_d59c, as_txt=True, md_table=True)
+check("v5.30：Discord 版把 md 表放入圍欄", "```" in _dt59 and "| 幅度 |" in _dt59
+      and "| 2.0% |" in _dt59)
+# 精確 ladder 口徑：全邊總量用逐檔合計，表頭標「精確收回價」，分母不再被 10 條 band 截斷
+_d59l = {"cbbc_street": {"status": "ok", "date": "2026-12-11",
+                         "ladder": {"bull": [[22300, 37], [22200, 1018]],
+                                    "bear": [[22450, 2], [22500, 400]]},
+                         "bull": [[22300, 37]], "bear": [[22450, 2]]},
+         "futures": {"hsi_cash": {"last": 22424}},
+         "hsi_history": {"HSI": [{"high": 22500, "low": 22300, "close": 22424}]}}
+_l59 = _cbbc59.analysis(_d59l)
+check("v5.30：ladder 口徑生效且全邊用逐檔合計",
+      "精確收回價" in _l59 and "1,055" in _l59 and "402" in _l59)
+check("v5.30：數據唔夠回空字串", _cbbc59.analysis({"cbbc_street": {"status": "missing"}}) == "")
+# v5.30.1：恒生 band 整站失效（status=missing）時，ladder 仍要撐起模組
+_d59m = {"cbbc_street": {"status": "missing", "attempts": ["hangseng: 非 JSON"],
+                         "ladder": {"date": "2026-12-11",
+                                    "bull": [[22300, 37], [22200, 1018]],
+                                    "bear": [[22450, 2], [22500, 400]]}},
+         "futures": {"hsi_cash": {"last": 22424}}}
+_m59l = _cbbc59.analysis(_d59m)
+check("v5.30.1：band 源死、有 ladder 照出表",
+      "精確收回價" in _m59l and "累計掃牛證" in _m59l)
 _fn59 = _flow58.futures_notes_md({"flow": {"market": {
     "hsi_chip": {"quad": "價跌OI減（多頭平倉）", "quad_note": "5日技術反彈",
                  "fake_buy": False, "bull_bias": False, "fake_note": "中性"},

@@ -329,6 +329,46 @@ def _site_links(date: str) -> tuple[str, str]:
     return "", ""
 
 
+def _attach_cbbc_ladder(data: dict) -> None:
+    """v5.30：補「精確收回價梯級」（港交所月包），令牛熊模組走精確口徑。
+
+    冇呢步的話，cbbc.analysis() 只能用恒生 band（每邊 10 條、100 點一格），
+    1.5% 內張數要按格攤分，誤差可達 7%（12-11 熊證 342 vs 真值 358），
+    而且「全邊總量」會退成 sumBull/sumBear 而非逐檔合計。
+    v5.30.1：唔再因為恒生 band 源死就跳過——2026-12-14 實測 cbbcBandChart 整站回 391 bytes
+    HTML，若照舊先睇 status 就會連 ladder 都唔試，模組整段消失。現在：
+      ① band 正常 → 只補 ladder（精確口徑，band 留作圖表用）
+      ② band 死／missing → 用 ladder 重建整個 street dict（檔位／重貨帶／六日趨勢都有）
+    失敗只 warn，唔阻斷發稿。
+    """
+    c = data.get("cbbc_street") or {}
+    band_ok = c.get("status") in ("ok", "partial", "stale")
+    try:
+        from briefing import cbbc_ladder
+
+        lad = cbbc_ladder.build(c.get("date") if band_ok else None)
+        if not (lad.get("bull") and lad.get("bear")):
+            return
+        if band_ok:
+            c["ladder"] = lad
+        else:
+            attempts = c.get("attempts") or []
+            rebuilt = cbbc_ladder.as_street(lad)
+            rebuilt["attempts"] = attempts
+            rebuilt["note"] += "｜恒生 band 源本期失效，本模組改用港交所月包重建（精確收回價）"
+            data["cbbc_street"] = c = rebuilt
+        tb = sum(v for _, v in lad["bull"])
+        tr = sum(v for _, v in lad["bear"])
+        log.info("cbbc ladder: %s 牛 %.1f（%d 檔）／熊 %.1f（%d 檔），剔除死證 %d 隻%s",
+                 lad["date"], tb, len(lad["bull"]), tr, len(lad["bear"]),
+                 lad.get("n_dropped") or 0, "" if band_ok else "（band 源失效，已用它重建街貨）")
+        if lad.get("requested") and lad.get("requested") != lad["date"]:
+            log.warning("ladder 數據日 %s 與簡報基準 %s 不同（月包未更新），仍採用",
+                        lad["date"], lad["requested"])
+    except Exception as e:  # noqa: BLE001
+        log.warning("ladder 不可用，牛熊模組退回分箱口徑：%s: %s", type(e).__name__, e)
+
+
 def read_cli() -> argparse.Namespace:
     ap = argparse.ArgumentParser(description="每日港股盘前简报")
     ap.add_argument("--collect-only", action="store_true", help="只采集并写 data.json，不调用 LLM")
@@ -386,6 +426,9 @@ def main() -> int:
              data["futures"].get("status"), data["southbound"].get("status"),
              data["ccass"].get("status"), data.get("ccass_diff", {}).get("status"),
              data["cbbc_street"].get("status"))
+
+    # 2.4 v5.30：補精確收回價梯級（港交所月包）→ 牛熊模組由「分箱攤分」轉「精確口徑」
+    _attach_cbbc_ladder(data)
 
     # 2.5 预测回填（v2 新增）：先用恒指日 K 回填历史预测，再解析本期预测
     # v3：--from-data 复跑旧快照时，快照里可能没有 timing/derived（或 derived 是旧版结构，缺 box/ext_label）
@@ -788,9 +831,11 @@ def main() -> int:
         if _sb is not None:
             _head += f"｜南向 {_sb:+.1f} 億"
         # v5.26：牛熊證街貨分析一齊發（用戶 2026-12-11：Discord 文字內容帶分析）
+        # v5.30（用戶 2026-12-14）：連累計掃蕩表都用 md 形式發——Discord 唔渲染表格語法，
+        #   所以用 code block（等寬字＋East-Asian 寬度補齊）包住，手機上一樣對得齊。
         try:
             from briefing import cbbc as _cbbc_m
-            _cbbc_txt = _cbbc_m.analysis(data, as_txt=True)
+            _cbbc_txt = _cbbc_m.analysis(data, as_txt=True, md_table=True)
         except Exception:  # noqa: BLE001
             _cbbc_txt = ""
         ok = notify.send_discord(config.DISCORD_WEBHOOK_URL, today.isoformat(),

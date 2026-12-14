@@ -396,6 +396,28 @@ def send_alert(webhook_url: Optional[str], message: str) -> bool:
         return False
 
 
+def _fit_extra(extra: str, room: int) -> str:
+    """把 extra_text 壓到 room 字元以內；有圍欄表格就保留表格、先削前面文字。
+
+    v5.30：Discord content 硬上限 2000，而牛熊證 md 表（5 行＋框線）約 500 字。
+    直接整段截斷會把表格削成半截，反而更難讀，所以優先保住 ``` 包住嘅表。
+    """
+    import re
+
+    if room <= 40:
+        return ""
+    if len(extra) <= room:
+        return extra
+    m = re.search(r"(^```[^\n]*\n.*?^```\s*$)", extra, re.S | re.M)
+    if m and len(m.group(1)) <= room:
+        keep = room - len(m.group(1)) - 2
+        head = extra[: m.start()].rstrip()
+        if keep > 40 and head:
+            return head[:keep].rstrip() + "\n…\n" + m.group(1).strip()
+        return m.group(1).strip()
+    return extra[: room - 1].rstrip() + "…"
+
+
 def send_discord(
     webhook_url: Optional[str],
     date: str = "",
@@ -405,27 +427,34 @@ def send_discord(
     headline: str = "",
     extra_text: str = "",
 ) -> bool:
-    """發送到 Discord（v5.5 精簡格式＋v5.8 headline＋v5.26 牛熊分析文字）：
+    """發送到 Discord（v5.5 精簡格式＋v5.8 headline＋v5.26 牛熊分析＋v5.30 md 表）：
 
     content ＝ 標題行 ＋ headline ＋ md 連接 ＋ html 連接 ＋ extra_text（牛熊證街貨分析，
-    用戶 2026-12-11 要求一齊發）；附件 ＝ **Only** 恒指×牛熊證疊加圖（png）。
-    extra_text 放最後——超長時截斷只削分析文字、唔削連接。
+    含圍欄內對齊嘅累計掃蕩表）；附件 ＝ **Only** 恒指×牛熊證疊加圖（png）。
+    總長超 2000 時只削 extra_text、且優先保住表格（見 `_fit_extra`），
+    連接與 headline 一定保留。
     **唔發** html 檔案、**唔發** embed。舊版 `_build_embed` 保留供回退。
     失敗返回 False（不拋異常，不阻斷主流程）。
     """
     if not webhook_url:
         log.info("DISCORD_WEBHOOK_URL 未配置，跳過 Discord 推送")
         return False
-    lines = [f"📊 港股盤前簡報 {date}".rstrip()]
+    head = [f"📊 港股盤前簡報 {date}".rstrip()]
     if headline:
-        lines.append(headline)
+        head.append(headline)
     if md_url:
-        lines.append(f"md: {md_url}")
+        head.append(f"md: {md_url}")
     if html_url:
-        lines.append(f"html: {html_url}")
+        head.append(f"html: {html_url}")
+    body = "\n".join(head)
     if extra_text:
-        lines.append(extra_text)
-    payload: dict = {"username": "港股盤前簡報", "content": "\n".join(lines)}
+        # 留 1 個換行 + 少量餘量，避免剛好 2000 被 Discord 判超長
+        extra_text = _fit_extra(extra_text, MAX_CONTENT - len(body) - 2)
+        if extra_text:
+            body = body + "\n" + extra_text
+    if len(body) > MAX_CONTENT:      # 兜底：head 本身已超長（幾乎不可能）
+        body = body[: MAX_CONTENT - 1] + "…"
+    payload: dict = {"username": "港股盤前簡報", "content": body}
     try:
         png = Path(png_fp) if png_fp else None
         if png is not None and png.exists():
