@@ -10,10 +10,10 @@
       "ex20_now": 1002.5,
       "name": "通訊服務",
       "quadrant": {
-        "flow_20d": 99576789.6,
-        "flow_20d_pct_aum": 0.004417,
-        "flow_streak": 1,
-        "flow_z20": 0.522,
+        "flow_20d": 57927692.4,
+        "flow_20d_pct_aum": 0.002529,
+        "flow_streak": 2,
+        "flow_z20": 0.454,
         "meaning": "資金追價，趨勢最健康",
         "tag": "漲＋流入"
       },
@@ -29,23 +29,23 @@
       "ticker": "XLC",
       "windows": {
         "20": {
-          "breadth_pct": 77.6,
-          "effective_n": 7.4,
-          "excess_bp": 1072.1,
+          "breadth_pct": 78.2,
+          "effective_n": 7.1,
+          "excess_bp": 1084.9,
           "spread_bp": 133.3,
           "warn": true
         },
         "5": {
-          "breadth_pct": 74.8,
-          "effective_n": 5.5,
-          "excess_bp": 623.5,
+          "breadth_pct": 75.5,
+          "effective_n": 5.3,
+          "excess_bp": 636.9,
           "spread_bp": 50.1,
-          "warn": false
+          "warn": true
         },
         "60": {
-          "breadth_pct": 70.4,
-          "effective_n": 11.2,
-          "excess_bp": 928.6,
+          "breadth_pct": 70.9,
+          "effective_n": 11.1,
+          "excess_bp": 937.2,
           "spread_bp": 514.9,
           "warn": true
         }
@@ -58,10 +58,10 @@
       "ex20_now": 506.5,
       "name": "房地產",
       "quadrant": {
-        "flow_20d": 67874549.6,
-        "flow_20d_pct_aum": 0.008212,
-        "flow_streak": 7,
-        "flow_z20": 0.178,
+        "flow_20d": 35208294.35,
+        "flow_20d_pct_aum": 0.004259,
+        "flow_streak": -1,
+        "flow_z20": 0.044,
         "meaning": "資金追價，趨勢最健康",
         "tag": "漲＋流入"
       },
@@ -79,21 +79,21 @@
         "20": {
           "breadth_pct": 85.6,
           "effective_n": 14.3,
-          "excess_bp": 508.5,
+          "excess_bp": 509.4,
           "spread_bp": 5.9,
           "warn": false
         },
         "5": {
           "breadth_pct": 91.0,
           "effective_n": 11.0,
-          "excess_bp": 126.8,
+          "excess_bp": 127.0,
           "spread_bp": -36.5,
           "warn": false
         },
         "60": {
           "breadth_pct": 92.1,
           "effective_n": 13.1,
-          "excess_bp": 999.3,
+          "excess_bp": 998.5,
           "spread_bp": -65.4,
           "warn": true
         }
@@ -106,10 +106,10 @@
       "ex20_now": 489.1,
       "name": "必需消費",
       "quadrant": {
-        "flow_20d": 1062352056.05,
-        "flow_20d_pct_aum": 0.067304,
-        "flow_streak": -1,
-        "flow_z20": 1.915,
+        "flow_20d": 883381164.05,
+        "flow_20d_pct_aum": 0.056938,
+        "flow_streak": -2,
+        "flow_z20": 1.62,
         "meaning": "資金追價，趨勢最健康",
         "tag": "漲＋流入"
       },
@@ -125,23 +125,23 @@
       "ticker": "XLP",
       "windows": {
         "20": {
-          "breadth_pct": 87.1,
-          "effective_n": 15.4,
-          "excess_bp": 455.8,
+          "breadth_pct": 87.2,
+          "effective_n": 15.5,
+          "excess_bp": 458.8,
           "spread_bp": 37.0,
           "warn": false
         },
         "5": {
-          "breadth_pct": 50.1,
-          "effective_n": 17.4,
-          "excess_bp": -42.2,
+          "breadth_pct": 50.3,
+          "effective_n": 17.5,
+          "excess_bp": -41.4,
           "spread_bp": 16.2,
           "warn": false
         },
         "60": {
-          "breadth_pct": 96.0,
-          "effective_n": 12.8,
-          "excess_bp": 1579.2,
+          "breadth_pct": 96.1,
+          "effective_n": 12.9,
+          "excess_bp": 1587.1,
           "spread_bp": -144.0,
           "warn": true
         }
@@ -154,10 +154,10 @@
       "ex20_now": 335.8,
       "name": "工業",
       "quadrant": {
-        "flow_20d": -347228814.8,
-        "flow_20d_pct_aum": -0.011813,
-        "flow_streak": -1,
-        "flow_z20": -0.843,
+        "flow_20d": -742964343.8,
+        "flow_20d_pct_aum": -0.025368,
+        "flow_streak": -2,
+        "flow_z20": -1.355,
         "meaning": "獲利了結，漲勢缺支撐",
         "tag": "漲＋流出"
       },
@@ -173,23 +173,23 @@
       "ticker": "XLI",
       "windows": {
         "20": {
-          "breadth_pct": 74.9,
+          "breadth_pct": 75.1,
           "effective_n": 22.0,
-          "excess_bp": 360.7,
+          "excess_bp": 369.0,
           "spread_bp": 120.0,
           "warn": false
         },
         "5": {
-          "breadth_pct": 42.0,
-          "effective_n": 23.8,
-          "excess_bp": -89.5,
+          "breadth_pct": 42.2,
+          "effective_n": 23.7,
+          "excess_bp": -85.2,
           "spread_bp": 46.3,
           "warn": false
         },
         "60": {
-          "breadth_pct": 73.7,
+          "breadth_pct": 73.9,
           "effective_n": 30.5,
-          "excess_bp": 661.6,
+          "excess_bp": 673.3,
           "spread_bp": 525.8,
           "warn": true
         }
@@ -202,12 +202,12 @@
       "ex20_now": 253.7,
       "name": "可選消費",
       "quadrant": {
-        "flow_20d": 3123383.85,
-        "flow_20d_pct_aum": 0.000142,
-        "flow_streak": -3,
-        "flow_z20": 0.158,
-        "meaning": "資金追價，趨勢最健康",
-        "tag": "漲＋流入"
+        "flow_20d": -132284945.05,
+        "flow_20d_pct_aum": -0.005977,
+        "flow_streak": -4,
+        "flow_z20": -0.152,
+        "meaning": "獲利了結，漲勢缺支撐",
+        "tag": "漲＋流出"
       },
       "rank_basis_date": "2026-12-11",
       "rank_now": 5,
@@ -221,23 +221,23 @@
       "ticker": "XLY",
       "windows": {
         "20": {
-          "breadth_pct": 77.2,
-          "effective_n": 17.1,
-          "excess_bp": 287.1,
+          "breadth_pct": 77.3,
+          "effective_n": 17.2,
+          "excess_bp": 290.5,
           "spread_bp": 178.9,
           "warn": false
         },
         "5": {
-          "breadth_pct": 67.1,
-          "effective_n": 4.2,
-          "excess_bp": -44.6,
+          "breadth_pct": 67.3,
+          "effective_n": 4.3,
+          "excess_bp": -41.6,
           "spread_bp": 179.3,
           "warn": false
         },
         "60": {
-          "breadth_pct": 90.5,
+          "breadth_pct": 90.4,
           "effective_n": 17.1,
-          "excess_bp": 1233.3,
+          "excess_bp": 1232.8,
           "spread_bp": 168.9,
           "warn": true
         }
@@ -250,10 +250,10 @@
       "ex20_now": 239.0,
       "name": "醫療",
       "quadrant": {
-        "flow_20d": -1908890533.55,
-        "flow_20d_pct_aum": -0.041384,
-        "flow_streak": 1,
-        "flow_z20": -2.274,
+        "flow_20d": -2419760035.65,
+        "flow_20d_pct_aum": -0.052638,
+        "flow_streak": -1,
+        "flow_z20": -2.788,
         "meaning": "獲利了結，漲勢缺支撐",
         "tag": "漲＋流出"
       },
@@ -270,22 +270,22 @@
       "windows": {
         "20": {
           "breadth_pct": 75.5,
-          "effective_n": 19.5,
-          "excess_bp": 257.6,
+          "effective_n": 19.7,
+          "excess_bp": 261.3,
           "spread_bp": 95.6,
           "warn": false
         },
         "5": {
-          "breadth_pct": 30.7,
-          "effective_n": 18.9,
-          "excess_bp": -5.2,
+          "breadth_pct": 30.8,
+          "effective_n": 19.1,
+          "excess_bp": -1.5,
           "spread_bp": 9.7,
           "warn": false
         },
         "60": {
-          "breadth_pct": 90.5,
-          "effective_n": 9.3,
-          "excess_bp": 1533.2,
+          "breadth_pct": 90.7,
+          "effective_n": 9.2,
+          "excess_bp": 1538.5,
           "spread_bp": 34.5,
           "warn": true
         }
@@ -298,10 +298,10 @@
       "ex20_now": 210.7,
       "name": "原材料",
       "quadrant": {
-        "flow_20d": -148768802.75,
-        "flow_20d_pct_aum": -0.019024,
-        "flow_streak": -2,
-        "flow_z20": -0.877,
+        "flow_20d": -177660364.45,
+        "flow_20d_pct_aum": -0.022668,
+        "flow_streak": 1,
+        "flow_z20": -0.935,
         "meaning": "獲利了結，漲勢缺支撐",
         "tag": "漲＋流出"
       },
@@ -317,23 +317,23 @@
       "ticker": "XLB",
       "windows": {
         "20": {
-          "breadth_pct": 71.3,
-          "effective_n": 15.3,
-          "excess_bp": 209.2,
+          "breadth_pct": 71.8,
+          "effective_n": 15.2,
+          "excess_bp": 221.6,
           "spread_bp": -52.1,
           "warn": false
         },
         "5": {
-          "breadth_pct": 21.6,
-          "effective_n": 14.3,
-          "excess_bp": -218.1,
+          "breadth_pct": 22.0,
+          "effective_n": 14.5,
+          "excess_bp": -211.8,
           "spread_bp": 5.1,
           "warn": false
         },
         "60": {
-          "breadth_pct": 68.6,
+          "breadth_pct": 69.0,
           "effective_n": 13.1,
-          "excess_bp": 706.9,
+          "excess_bp": 722.6,
           "spread_bp": -174.5,
           "warn": true
         }
@@ -346,10 +346,10 @@
       "ex20_now": 228.1,
       "name": "公用事業",
       "quadrant": {
-        "flow_20d": -265431555.45,
-        "flow_20d_pct_aum": -0.011564,
-        "flow_streak": -2,
-        "flow_z20": -0.425,
+        "flow_20d": -319359075.25,
+        "flow_20d_pct_aum": -0.014319,
+        "flow_streak": -3,
+        "flow_z20": -0.484,
         "meaning": "獲利了結，漲勢缺支撐",
         "tag": "漲＋流出"
       },
@@ -365,23 +365,23 @@
       "ticker": "XLU",
       "windows": {
         "20": {
-          "breadth_pct": 78.7,
+          "breadth_pct": 78.9,
           "effective_n": 11.1,
-          "excess_bp": 200.6,
+          "excess_bp": 203.1,
           "spread_bp": 40.3,
           "warn": false
         },
         "5": {
           "breadth_pct": 8.7,
           "effective_n": 11.0,
-          "excess_bp": -277.6,
+          "excess_bp": -276.5,
           "spread_bp": 29.7,
           "warn": false
         },
         "60": {
-          "breadth_pct": 89.5,
-          "effective_n": 17.0,
-          "excess_bp": 820.5,
+          "breadth_pct": 89.6,
+          "effective_n": 16.9,
+          "excess_bp": 823.9,
           "spread_bp": 68.4,
           "warn": false
         }
@@ -394,10 +394,10 @@
       "ex20_now": 14.6,
       "name": "金融",
       "quadrant": {
-        "flow_20d": -331620661.45,
-        "flow_20d_pct_aum": -0.006592,
-        "flow_streak": -3,
-        "flow_z20": -0.044,
+        "flow_20d": -861094687.15,
+        "flow_20d_pct_aum": -0.017299,
+        "flow_streak": -4,
+        "flow_z20": -0.299,
         "meaning": "獲利了結，漲勢缺支撐",
         "tag": "漲＋流出"
       },
@@ -413,23 +413,23 @@
       "ticker": "XLF",
       "windows": {
         "20": {
-          "breadth_pct": 54.8,
-          "effective_n": 16.1,
-          "excess_bp": 42.7,
+          "breadth_pct": 54.9,
+          "effective_n": 16.0,
+          "excess_bp": 44.6,
           "spread_bp": -81.9,
           "warn": false
         },
         "5": {
           "breadth_pct": 32.8,
-          "effective_n": 24.8,
-          "excess_bp": -65.4,
+          "effective_n": 24.5,
+          "excess_bp": -63.9,
           "spread_bp": -137.0,
           "warn": false
         },
         "60": {
           "breadth_pct": 57.8,
-          "effective_n": 12.2,
-          "excess_bp": 694.4,
+          "effective_n": 12.1,
+          "excess_bp": 701.0,
           "spread_bp": -86.6,
           "warn": true
         }
@@ -442,10 +442,10 @@
       "ex20_now": -334.0,
       "name": "科技",
       "quadrant": {
-        "flow_20d": 3103520282.3,
-        "flow_20d_pct_aum": 0.029292,
-        "flow_streak": -2,
-        "flow_z20": 1.535,
+        "flow_20d": 2195224059.05,
+        "flow_20d_pct_aum": 0.020509,
+        "flow_streak": -3,
+        "flow_z20": 1.004,
         "meaning": "越跌越買，可能有承接方",
         "tag": "跌＋流入"
       },
@@ -462,22 +462,22 @@
       "windows": {
         "20": {
           "breadth_pct": 50.1,
-          "effective_n": 12.6,
-          "excess_bp": -165.1,
+          "effective_n": 12.5,
+          "excess_bp": -166.2,
           "spread_bp": 386.7,
           "warn": true
         },
         "5": {
-          "breadth_pct": 56.9,
-          "effective_n": 12.6,
-          "excess_bp": 38.6,
+          "breadth_pct": 57.0,
+          "effective_n": 12.0,
+          "excess_bp": 46.8,
           "spread_bp": -115.8,
           "warn": false
         },
         "60": {
-          "breadth_pct": 48.8,
-          "effective_n": 12.7,
-          "excess_bp": -472.2,
+          "breadth_pct": 48.7,
+          "effective_n": 12.6,
+          "excess_bp": -475.5,
           "spread_bp": 549.2,
           "warn": true
         }
@@ -490,10 +490,10 @@
       "ex20_now": -172.0,
       "name": "能源",
       "quadrant": {
-        "flow_20d": -1149770383.4,
-        "flow_20d_pct_aum": -0.029203,
-        "flow_streak": 1,
-        "flow_z20": -0.91,
+        "flow_20d": -1260050723.45,
+        "flow_20d_pct_aum": -0.033792,
+        "flow_streak": -1,
+        "flow_z20": -0.982,
         "meaning": "撤離，同向確認",
         "tag": "跌＋流出"
       },
@@ -509,24 +509,24 @@
       "ticker": "XLE",
       "windows": {
         "20": {
-          "breadth_pct": 20.7,
+          "breadth_pct": 20.9,
           "effective_n": 10.5,
-          "excess_bp": -195.7,
-          "spread_bp": -23.0,
+          "excess_bp": -194.5,
+          "spread_bp": -23.3,
           "warn": false
         },
         "5": {
           "breadth_pct": 1.7,
-          "effective_n": 9.9,
-          "excess_bp": -338.0,
+          "effective_n": 10.0,
+          "excess_bp": -337.4,
           "spread_bp": -37.2,
           "warn": false
         },
         "60": {
-          "breadth_pct": 70.2,
+          "breadth_pct": 70.0,
           "effective_n": 15.5,
-          "excess_bp": -87.3,
-          "spread_bp": -234.2,
+          "excess_bp": -89.1,
+          "spread_bp": -195.0,
           "warn": false
         }
       }
