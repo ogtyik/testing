@@ -149,13 +149,18 @@ class PureLogicTests(unittest.TestCase):
             base.REASON_MARKET_CAP: 1, base.REASON_PRICE: 1, base.REASON_QUOTE_MISSING: 1,
             base.REASON_QUOTE_ERROR: 0, base.REASON_SMALLCAP: 1, base.REASON_STALE: 1,
             base.REASON_INSUFFICIENT: 1, base.REASON_MISSING_CONFIRMED: 0, base.REASON_MANUAL: 1,
-            "tradeable": 1, "download_missing_pending": 1,
+            "tradeable": 1, "download_missing_pending": 1, "quote_pending": 1,
         }
         base.assert_funnel(ok)  # 不抛
         bad = dict(ok)
         bad["tradeable"] = 2
         with self.assertRaises(AssertionError):
             base.assert_funnel(bad)
+        # 取不到行情的档若被算进「排除」，漏斗就必须报错
+        bad2 = dict(ok)
+        bad2["quote_pending"] = 0
+        with self.assertRaises(AssertionError):
+            base.assert_funnel(bad2)
 
     def test_round_robin_shards(self):
         seq = [f"S{i:03d}" for i in range(10)]
@@ -185,6 +190,10 @@ class QuoteFetchTests(unittest.TestCase):
         self.cfg = base.load_config(None)
         self.cfg["universe"]["quality"]["quote_retries"] = 1
         self.cfg["universe"]["quality"]["quote_concurrency"] = 2
+        # 测试里不要真的睡：退避/救援暂停一律归零，救援轮数默认关掉（需要的用例自己开）
+        self.cfg["universe"]["quality"]["quote_backoff_s"] = [0]
+        self.cfg["universe"]["quality"]["quote_rescue_attempts"] = 0
+        self.cfg["universe"]["quality"]["quote_rescue_pause_s"] = 0
         self.tmp = tempfile.mkdtemp()
         self.log = str(Path(self.tmp) / "quote.log")
 
@@ -213,6 +222,43 @@ class QuoteFetchTests(unittest.TestCase):
     def test_missing_fields(self):
         out = base.fetch_quotes(["Y"], self.cfg, self.log, provider=lambda s: (None, None))
         self.assertEqual(out["Y"]["status"], "missing")
+
+    def test_rescue_pass_recovers_after_rate_limit(self):
+        """并发阶段一直报错（模拟 IP 限流），救援慢扫才成功。"""
+        self.cfg["universe"]["quality"]["quote_backoff_s"] = [0, 0]
+        self.cfg["universe"]["quality"]["quote_rescue_attempts"] = 2
+        self.cfg["universe"]["quality"]["quote_rescue_pause_s"] = 0
+        state = {"concurrent_done": False}
+        calls = {"n": 0}
+
+        def throttled(sym):
+            calls["n"] += 1
+            # 前 4 次（1 次首轮 + 1 次重试 + 2 次救援里第一次）全部 429
+            if calls["n"] <= 3:
+                raise RuntimeError("429 Too Many Requests")
+            return 5e9, 20.0
+
+        out = base.fetch_quotes(["AAA"], self.cfg, self.log, provider=throttled)
+        self.assertEqual(out["AAA"]["status"], "ok")
+        self.assertGreaterEqual(out["AAA"]["attempts"], 4)
+        log_text = Path(self.log).read_text(encoding="utf-8")
+        self.assertIn("QUOTE_RETRY", log_text)
+        self.assertIn("QUOTE_RESCUE", log_text)
+        self.assertIn("QUOTE_SUMMARY", log_text)
+
+    def test_rescue_gives_up_and_reports_error(self):
+        self.cfg["universe"]["quality"]["quote_backoff_s"] = [0]
+        self.cfg["universe"]["quality"]["quote_rescue_attempts"] = 1
+        self.cfg["universe"]["quality"]["quote_rescue_pause_s"] = 0
+
+        def always_429(sym):
+            raise RuntimeError("429 Too Many Requests")
+
+        out = base.fetch_quotes(["AAA", "BBB"], self.cfg, self.log, provider=always_429)
+        self.assertEqual(out["AAA"]["status"], "error")
+        self.assertEqual(out["BBB"]["status"], "error")
+        log_text = Path(self.log).read_text(encoding="utf-8")
+        self.assertIn("QUOTE_SUMMARY total=2 ok=0", log_text)
 
 
 class EndToEndTests(unittest.TestCase):
@@ -280,6 +326,7 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(counts[base.REASON_STALE], 1)          # STALE
         self.assertEqual(counts[base.REASON_INSUFFICIENT], 1)   # NEWCO
         self.assertEqual(counts["download_missing_pending"], 1)  # GONE，第一轮
+        self.assertEqual(counts["quote_pending"], 1)             # ERRX：取不到数，挂账不排除
         self.assertEqual(counts[base.REASON_MANUAL], 0)
         self.assertEqual(counts["tradeable"], 2)                # AAPL + IBM
 
@@ -306,6 +353,15 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(c2["download_missing_pending"], 0)
         self.assertEqual(c2[base.REASON_MISSING_CONFIRMED], 1)
         self.assertEqual(c2["tradeable"], 2)
+
+        # ERRX（取不到行情）两轮之后也不会被写成排除，只会一直挂 quote_pending
+        pending = json.loads((self.root / "data" / "universe" / "pending_missing.json").read_text(encoding="utf-8"))
+        self.assertEqual(pending["quote_pending"], ["ERRX"])
+        self.assertEqual(pending["pending"]["ERRX"]["kind"], "quote")
+        self.assertEqual(pending["pending"]["ERRX"]["runs"], 2)
+        excl2 = json.loads(
+            (self.root / "data" / "universe" / "monthly_excluded_symbols.json").read_text(encoding="utf-8"))
+        self.assertNotIn("ERRX", excl2["generated_symbols"])
 
     def test_manual_exclusion_takes_effect(self):
         (self.root / "config" / "exclude_symbols.txt").write_text("# manual\nIBM\n", encoding="utf-8")

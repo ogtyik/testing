@@ -68,8 +68,12 @@ DEFAULT_CONFIG: dict = {
         "quality": {
             "min_quote_success_rate": 0.98,
             "max_missing_ratio": 0.05,
-            "quote_retries": 2,
-            "quote_concurrency": 8,
+            "quote_retries": 3,
+            "quote_concurrency": 4,
+            "quote_backoff_s": [5, 20, 60],
+            "quote_rescue_attempts": 2,
+            "quote_rescue_workers": 2,
+            "quote_rescue_pause_s": 1.0,
             "quote_batch": 50,
             "bars_batch": 80,
             "bars_hard_timeout_s": 45,
@@ -349,11 +353,16 @@ def assert_funnel(counts: dict) -> None:
     etf_ex = int(counts["etf_excluded"])
     gate_total = int(counts["market_gate_total"])
     gate_kept = int(counts["market_gate_kept"])
-    parts = sum(int(counts[k]) for k in MARKET_REASONS)
+    # 取不到行情（missing / error）的档不是「排除」，是「这轮不知道」：
+    # 它们不进任何排除桶，全部挂 quote_pending 下轮重判。
+    quote_no_data = int(counts[REASON_QUOTE_MISSING]) + int(counts[REASON_QUOTE_ERROR])
+    market_excluded = int(counts[REASON_MARKET_CAP]) + int(counts[REASON_PRICE])
     if etf_ex + gate_total != reg:
         raise AssertionError(f"funnel: etf_excluded({etf_ex}) + gate_total({gate_total}) != regular({reg})")
-    if gate_kept + parts != gate_total:
-        raise AssertionError(f"funnel: gate_kept({gate_kept}) + reasons({parts}) != gate_total({gate_total})")
+    if gate_kept + market_excluded + quote_no_data != gate_total:
+        raise AssertionError(
+            f"funnel: gate_kept({gate_kept}) + market_cap({counts[REASON_MARKET_CAP]}) "
+            f"+ price({counts[REASON_PRICE]}) + quote_no_data({quote_no_data}) != gate_total({gate_total})")
     after = sum(int(counts[k]) for k in (
         REASON_SMALLCAP, REASON_STALE, REASON_INSUFFICIENT, REASON_MISSING_CONFIRMED, REASON_MANUAL))
     tradeable = int(counts["tradeable"])
@@ -361,6 +370,9 @@ def assert_funnel(counts: dict) -> None:
     if tradeable + after + pending != gate_kept:
         raise AssertionError(
             f"funnel: tradeable({tradeable}) + excluded({after}) + pending({pending}) != gate_kept({gate_kept})")
+    if int(counts.get("quote_pending", quote_no_data)) != quote_no_data:
+        raise AssertionError(
+            f"funnel: quote_pending({counts.get('quote_pending')}) != quote_no_data({quote_no_data})")
 
 
 # --------------------------------------------------------------------------
@@ -395,17 +407,47 @@ def quote_metrics_yf(ysym: str):
     return market_cap, price
 
 
-def fetch_quotes(symbols: list[str], cfg: dict, log_path: str, provider=None) -> dict:
-    """并发取市值/价格，单档重试。
-
-    返回 {yahoo_symbol: {"market_cap","price","status","attempts"}}，
-    status ∈ ok / missing / error。整批成功率由上层熔断。
-    """
+def _quote_pass(pending: list[str], workers: int, provider, out: dict) -> list[str]:
+    """跑一轮并发取数，返回这轮仍失败的档（error 或 missing）。"""
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
+    failed = []
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        futs = {ex.submit(provider, s): s for s in pending}
+        for fut in as_completed(futs):
+            sym = futs[fut]
+            rec = out[sym]
+            rec["attempts"] = int(rec.get("attempts", 0)) + 1
+            try:
+                mc, px = fut.result()
+            except Exception as e:  # noqa: BLE001 - 记下后重试
+                rec["status"] = "error"
+                rec["last_error"] = f"{type(e).__name__}: {e}"
+                failed.append(sym)
+                continue
+            rec["market_cap"], rec["price"] = mc, px
+            rec["status"] = "ok" if (mc is not None or px is not None) else "missing"
+            if rec["status"] != "ok":
+                failed.append(sym)
+    return failed
+
+
+def fetch_quotes(symbols: list[str], cfg: dict, log_path: str, provider=None) -> dict:
+    """并发取市值/价格：小并发 + 指数退避 + 限流救援轮。
+
+    返回 {yahoo_symbol: {"market_cap","price","status","attempts"}}，
+    status ∈ ok / missing / error。
+
+    Yahoo 是按 IP 限流的：4 个 shard job 同时各开 8 并发，很容易把 30% 请求打成
+    429/空响应。所以这里不靠加大并发抢时间，而是「并发失败 → 指数退避 → 单线程慢速
+    重扫」；一整轮 rescue 之后仍失败，才由上层按成功率熔断。
+    """
     q = cfg["universe"]["quality"]
     retries = int(q["quote_retries"])
     workers = max(1, int(q["quote_concurrency"]))
+    backoff = [float(x) for x in (q.get("quote_backoff_s") or [5, 20, 60])] or [5.0]
+    rescue_attempts = int(q.get("quote_rescue_attempts", 0))
+    rescue_pause = max(0.0, float(q.get("quote_rescue_pause_s", 0.0)))
     provider = provider or quote_metrics_yf
     out: dict = {s: {"market_cap": None, "price": None, "status": "error", "attempts": 0} for s in symbols}
     if not symbols:
@@ -415,28 +457,49 @@ def fetch_quotes(symbols: list[str], cfg: dict, log_path: str, provider=None) ->
     for attempt in range(retries + 1):
         if not pending:
             break
-        failed = []
-        with ThreadPoolExecutor(max_workers=workers) as ex:
-            futs = {ex.submit(provider, s): s for s in pending}
-            for fut in as_completed(futs):
-                sym = futs[fut]
+        failed = _quote_pass(pending, workers, provider, out)
+        if not failed:
+            break
+        sleep_s = backoff[min(attempt, len(backoff) - 1)] + random.uniform(0.0, 1.5)
+        append_log(log_path, f"QUOTE_RETRY attempt={attempt + 1} workers={workers} "
+                             f"failed={len(failed)} sleep={sleep_s:.1f}s sample={failed[:5]}")
+        time.sleep(sleep_s)
+        pending = failed
+
+    # 救援轮：并发退避后还剩一片 error，基本就是撞上 IP 级限流窗口，
+    # 这时继续加并发只会更糟，改成单线程慢速重扫。
+    errors_left = [s for s in pending if out[s]["status"] == "error"]
+    if errors_left and rescue_attempts > 0:
+        append_log(log_path, f"QUOTE_RESCUE start failed={len(errors_left)} "
+                             f"pause={rescue_pause}s attempts={rescue_attempts}")
+        for attempt in range(rescue_attempts):
+            still = []
+            for sym in errors_left:
                 rec = out[sym]
-                rec["attempts"] = attempt + 1
+                rec["attempts"] = int(rec.get("attempts", 0)) + 1
                 try:
-                    mc, px = fut.result()
-                except Exception as e:  # noqa: BLE001 - 记下后重试
+                    mc, px = provider(sym)
+                except Exception as e:  # noqa: BLE001
                     rec["status"] = "error"
                     rec["last_error"] = f"{type(e).__name__}: {e}"
-                    failed.append(sym)
-                    continue
-                rec["market_cap"], rec["price"] = mc, px
-                rec["status"] = "ok" if (mc is not None or px is not None) else "missing"
-                if rec["status"] != "ok":
-                    failed.append(sym)
-        if failed:
-            append_log(log_path, f"QUOTE_RETRY attempt={attempt + 1} failed={len(failed)} sample={failed[:5]}")
-            time.sleep(0.8 * (attempt + 1) + random.uniform(0.2, 1.0))
-        pending = failed
+                    still.append(sym)
+                else:
+                    rec["market_cap"], rec["price"] = mc, px
+                    rec["status"] = "ok" if (mc is not None or px is not None) else "missing"
+                if rescue_pause:
+                    time.sleep(rescue_pause)
+            append_log(log_path, f"QUOTE_RESCUE attempt={attempt + 1} "
+                                 f"recovered={len(errors_left) - len(still)} still_error={len(still)}")
+            errors_left = still
+            if not errors_left:
+                break
+            time.sleep(5.0 * (attempt + 1))
+
+    ok = sum(1 for r in out.values() if r["status"] == "ok")
+    miss = sum(1 for r in out.values() if r["status"] == "missing")
+    err = sum(1 for r in out.values() if r["status"] == "error")
+    append_log(log_path, f"QUOTE_SUMMARY total={len(symbols)} ok={ok} missing={miss} error={err} "
+                         f"concurrency={workers} rescue_attempts={rescue_attempts}")
     return out
 
 
