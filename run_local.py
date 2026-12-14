@@ -175,6 +175,11 @@ def main():
                "site": args.site_dir}
     with open(os.path.join(run_dir, "run_summary.json"), "w", encoding="utf-8") as fh:
         json.dump(summary, fh, ensure_ascii=False, indent=1)
+    # 給 downstream（workflow 的第二次 combine）一個確定的 stamp，不要讓它去 ls output/ 猜；
+    # output/ 裡可能有歷史遺留的雜檔（例如舊版寫的 rotation-summary.txt），按名字排序會挑錯。
+    stamp_file = os.path.join(args.out_root, ".last_stamp")
+    with open(stamp_file, "w", encoding="utf-8") as fh:
+        fh.write(stamp + "\n")
     print(json.dumps(summary, ensure_ascii=False))
 
 

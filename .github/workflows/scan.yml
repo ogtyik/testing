@@ -197,15 +197,32 @@ jobs:
           if [ "$REFRESH" = "enabled" ]; then ARGS="$ARGS --refresh-cache"; fi
           echo "python run_local.py $ARGS"
           python run_local.py $ARGS
+          # output/ 裡可能躺著倉內歷史遺留的雜檔（舊版寫的 rotation-summary.txt 之流），
+          # 所以 stamp 只認 run_local.py 寫的 .last_stamp，其次是「符合 stamp 格式」的目錄名，
+          # 絕不用 `ls output | tail -1`（按名字排序會挑到 r 開頭的雜檔）。
+          STAMP=$(cat output/.last_stamp 2>/dev/null | tr -d '[:space:]' || true)
+          if [ -z "$STAMP" ]; then
+            STAMP=$(ls -1d output/*T*Z 2>/dev/null | sed 's#.*/##' | sort | tail -1 || true)
+          fi
+          if [ -z "$STAMP" ] || [ ! -d "output/$STAMP/shards" ]; then
+            echo "::error::找不到本次 run 的 output/<stamp>/shards（STAMP='$STAMP'；output/ 下有：$(ls -1 output 2>/dev/null | tr '\n' ' '))"
+            exit 1
+          fi
+          echo "[stamp] $STAMP"
           # 中文名補完依賴 stage1 名冊；smoke 跳過 stage1 時沒有名冊檔，跳過這步（看板用已提交的 hk_names_cn.json）
+          NAMES_UPDATED=0
           if [ -f data/universe/liquid_symbols_stage1.json ]; then
             python scripts/update_cn_names.py --only-liquid --resume
+            NAMES_UPDATED=1
           else
             echo "[names] 無 stage1 名冊，跳過中文名補完（smoke）"
           fi
-          # 中文名補完之後重建一次看板，榜單與 site 的 name 欄才會用中文
-          STAMP=$(ls -1 output | tail -1)
-          python combine.py --shards-dir "output/$STAMP/shards" --out-dir site --web-dir web --stamp "$STAMP" --standalone "$HERMES_BUILD_STANDALONE"
+          # 中文名補完之後重建一次看板，榜單與 site 的 name 欄才會用中文；沒補名就不必重跑
+          if [ "$NAMES_UPDATED" = "1" ]; then
+            python combine.py --shards-dir "output/$STAMP/shards" --out-dir site --web-dir web --stamp "$STAMP" --standalone "$HERMES_BUILD_STANDALONE"
+          else
+            echo "[combine] 跳過第二次重建（本次沒補中文名）"
+          fi
 
       - name: Integrity check（推送前擋一道）
         if: ${{ inputs.check_board != 'disabled' }}

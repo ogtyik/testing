@@ -114,7 +114,7 @@ python run_local.py --refresh-cache                # 忽略快取重抓
 - 完整性檢查：`node tools/check_board.js site`（檢查五個引擎都在榜、方向欄只能是 做多／做空、
   每筆都有 5 位代碼與公司名稱、K 線帶 `ma250`、做空列都帶可賣空旗標、
   內聯 JS 逐段編譯過、單檔版 pack 解得出來）。
-- 口徑紅線回歸：`python -m pytest tests -q`（13 項：代號正規化、250 日線／2800 基準／港幣門檻、
+- 口徑紅線回歸：`python -m pytest tests -q`（15 項：代號正規化、250 日線／2800 基準／港幣門檻、
   方向欄必須是 做多|做空、K 線欄位是 `ma250`（讀舊 `ma200` 要相容）、繁體化只改顯示不改鍵名、
   進場＝信號日次日且裂口要標、可賣空旗標三態、看板不得殘留 MA200／SPY／美元；
   另 5 項是 `scripts/stage_universe.py` 的共享池裝載：接受合法池＋備份／還原、備份冪等、
@@ -334,8 +334,17 @@ scripts/stage_universe.py --source shared
 
 ## 8. 變更記錄
 
+- **2026-12-14｜修 CI 第二段 combine 認錯 stamp**：workflow 原本用 `ls -1 output | tail -1` 猜本輪
+  stamp，倉裡若躺著歷史遺留的 `output/rotation-summary.txt`（名字 r 開頭，排序在 `2026…Z` 之後），
+  就會把 `output/rotation-summary.txt` 當成目錄去 combine，報 `no worker json` 並讓整個 run 紅掉。
+  現在 `run_local.py` 落檔 `output/.last_stamp`，workflow 先讀它、再退回「符合 stamp 格式的目錄名」，
+  兩者都失敗就 `::error::` 並列出 `output/` 內容；另外本次沒補中文名時不再重跑第二次 combine。
+- **2026-12-14｜修字母代號吃掉真港股**：`normalize_stock_code` 舊版抽掉所有非數字再補零，
+  手動黑名單裡一行 `URL8.B`（從美股倉誤抄的）會被抽成 `0008` → 把 `0008.HK`（電訊盈科）踢出池，
+  池子因此少一檔（559→558）。現在只認純數字（可帶 `.HK`），字母代號一律忽略；該行已從
+  `config/exclude_symbols.txt` 刪掉，離線測試加到 15 項。
 - **2026-12-14｜股票池接共享倉**：新增 `scripts/stage_universe.py`（校驗＋裝載＋可逆切換）、
   workflow 加 `universe_source` 開關與「Pull shared HK universe」/「Stage universe」兩步、
   `run_local.py` 開頭自動 stage、config 增 `universe.pool_source / shared_universe_dir /
   max_pool_age_days / min_pool_rows / max_pool_rows / require_manifest / fallback_to_local`、
-  離線測試從 8 項加到 13 項。stage1 的 1500 萬（月更排除）／2000 萬（掃描層）兩道門檻不變。
+  離線測試從 8 項加到 15 項。stage1 的 1500 萬（月更排除）／2000 萬（掃描層）兩道門檻不變。

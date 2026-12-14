@@ -208,6 +208,29 @@ def test_stage_universe_invalidates_monthly_on_switch():
     assert os.path.exists(os.path.join(uni, "monthly_excluded_symbols.stale.json"))
 
 
+def test_normalize_rejects_non_hk_alnum():
+    """字母代號不能被抽出數字：'URL8.B' 舊版會變 0008 → 0008.HK，誤踢電訊盈科。"""
+    for bad in ("URL8.B", "AAPL", "BRK.B", "", "1234567", ".HK"):
+        assert hc.normalize_stock_code(bad) == "", f"{bad!r} 應被拒絕"
+    assert hc.normalize_stock_code("700") == "0700"
+    assert hc.normalize_stock_code("00700") == "0700"
+    assert hc.normalize_stock_code("0008.HK") == "0008"
+    assert hc.normalize_stock_code(" 9988.hk ") == "9988"
+
+
+def test_manual_exclude_cannot_swallow_real_hk_code(tmp_dir=None):
+    """手動黑名單裡混進美股代號時，池子不能少任何一檔真港股。"""
+    import tempfile
+    root = tempfile.mkdtemp(prefix="hkmanual_")
+    with open(os.path.join(root, "exclude_symbols.txt"), "w", encoding="utf-8") as fh:
+        fh.write("# comment\nURL8.B\nAAPL\n")
+    df = hc.load_universe_frame(os.path.join(ROOT, "data", "universe"))
+    manual = hc.load_manual_excludes(os.path.join(root, "exclude_symbols.txt"))
+    pool = hc.load_pool(os.path.join(ROOT, "data", "universe"), manual, apply_monthly=False)
+    assert len(pool) == len(df), f"池 {len(pool)} 檔 != 池檔 {len(df)} 檔（有代號被誤傷）"
+    assert "0008.HK" in pool, "0008.HK 不該因字母代號被踢"
+
+
 if __name__ == "__main__":
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for fn in fns:

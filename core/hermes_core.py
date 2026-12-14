@@ -95,11 +95,18 @@ def split_into_shards(symbols, shard_count):
 # ---------------------------------------------------------------- 代碼正規化
 
 def normalize_stock_code(value) -> str:
-    """'00700' / '700' / '0700.HK' / 700 → '0700'（Yahoo 風格 4 位）。"""
-    digits = "".join(ch for ch in str(value).strip() if ch.isdigit())
-    if not digits:
+    """'00700' / '700' / '0700.HK' / 700 → '0700'（Yahoo 風格 4 位）。
+
+    只認「純數字（可帶 .HK 尾碼）」。舊版是抽掉所有非數字字元再補零，
+    於是 'URL8.B' 這種美股代號會被抽成 '0008' → '0008.HK'，
+    把真港股（0008.HK 電訊盈科）誤踢出池——手動黑名單只要混進一個字母代號就會中招。
+    """
+    t = str(value).strip().upper()
+    if t.endswith(".HK"):
+        t = t[:-3].strip()
+    if not t or not t.isdigit() or len(t) > 5:
         return ""
-    return f"{int(digits):04d}"
+    return f"{int(t):04d}"
 
 
 def hk_yahoo_symbol(stock_code) -> str:
