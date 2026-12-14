@@ -1044,7 +1044,8 @@ def main():
     parser.add_argument('--format', choices=['json', 'markdown', 'discord'], default='json')
     parser.add_argument('--max-symbols', type=int, default=0, help='Optional cap on universe size for smoke tests')
     parser.add_argument('--universe-file', default=os.environ.get('MOMENTUM_SCAN_UNIVERSE_FILE', ''),
-                        help='自訂股票池 CSV（如 ETF 持倉池）；唔存在時自動降級去共享池/Nasdaq Trader')
+                        help='自訂股票池 CSV（如 ETF 持倉池 data/universe/momentum_universe.csv）；'
+                             '唔存在時改讀 data/universe/us_symbols.csv，兩者都冇就報錯（不再降級去 Nasdaq 全名單）')
     parser.add_argument('--stderr-path', default='/tmp/momentum_scan_stderr.log')
     parser.add_argument('--shards', type=int, default=int(os.environ.get('MOMENTUM_SCAN_SHARDS', '4')))
     parser.add_argument('--artifact-dir', default=os.environ.get('MOMENTUM_SCAN_ARTIFACT_DIR', ''))
@@ -1064,7 +1065,11 @@ def main():
     scan_date = datetime.now(timezone.utc).strftime('%Y-%m-%d')
     append_log(stderr_path, f"MOMENTUM_SCAN_START format={args.format} max_symbols={args.max_symbols or 'all'} shards={max(1, args.shards)} stage1_period={args.stage1_period}")
 
-    # 1. 獲取股票池（優先級：自訂股票池檔案 → 共享篩選池 → Nasdaq Trader）
+    # 1. 獲取股票池（優先級：自訂股票池檔案 → 共享篩選池）
+    #   2026-12-14：全市場掃描入口（run_momentum_scan.sh）已下線——本檔留下來是給
+    #   rotation-html 的單元測試與 L5 復用（compute_watchlist / load_universe_file）。
+    #   所以「兩個來源都沒有」不再降級去 Nasdaq Trader 全名單（那是 1 萬檔無流動性過濾的坑），
+    #   直接報錯要求顯式指定池。
     uni = None
     curated = False
     if args.universe_file:
@@ -1073,20 +1078,20 @@ def main():
             curated = True
             append_log(stderr_path, f"UNIVERSE_LOADED_FROM_FILE {args.universe_file}: {len(uni)} symbols")
         else:
-            append_log(stderr_path, f"UNIVERSE_FILE_UNUSABLE {args.universe_file}, falling back")
+            append_log(stderr_path, f"UNIVERSE_FILE_UNUSABLE {args.universe_file}")
     if uni is None:
         uni = load_universe_from_cache()
     if uni is not None:
         if not curated:
             append_log(stderr_path, f"UNIVERSE_LOADED_FROM_CACHE: {len(uni)} symbols")
     else:
-        append_log(stderr_path, "UNIVERSE_CACHE_NOT_FOUND, falling back to Nasdaq Trader")
-        nasdaq = parse_nasdaq_listed(fetch_text(NASDAQ_LISTED_URL))
-        other = parse_other_listed(fetch_text(OTHER_LISTED_URL))
-        uni = pd.concat([nasdaq, other], ignore_index=True)
-        uni = uni.drop_duplicates(subset=['Symbol']).reset_index(drop=True)
-        uni['keep'] = uni.apply(lambda r: is_regular_security(r['Symbol'], r['name'], bool(r['etf']), bool(r['test_issue'])), axis=1)
-        uni = uni[uni['keep']].copy()
+        append_log(stderr_path, "UNIVERSE_NOT_FOUND")
+        raise SystemExit(
+            "沒有可用股票池：data/universe/us_symbols.csv 不存在，也沒有傳 --universe-file。\n"
+            "  全市場掃描入口已於 2026-12-14 下線；請顯式指定池，例如：\n"
+            "    --universe-file data/universe/momentum_universe.csv   # ETF 持倉去重池（本倉現用）\n"
+            "  或先把 ogtyik/data-share 的 data/universe 放到 data/universe/。"
+        )
 
     # 2. 應用月更排除清單（curated 池跳過：持倉已篩選，避免誤刪）
     monthly_excluded = set() if curated else load_monthly_excluded()

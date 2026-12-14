@@ -1,11 +1,19 @@
 # -*- coding: utf-8 -*-
 """
-共用層：HTTP 抓取、xlsx 解析、日期工具、JSON 讀寫、日誌。
+共用層：HTTP、xlsx 解析、價格取得（Nasdaq 優先，Yahoo 備援）、格式化。
 
-設計原則
-  1. 純標準庫，不需要 pip install（與板塊輪動報告同一套約定，CI 不會因依賴掛掉）。
-  2. 所有外部請求集中走 http_get：統一 UA／Referer／重試／限速。
-  3. 失敗要留下 ::warning:: 註解，GitHub Actions 會把它標成黃色提示；本地執行只是普通輸出。
+價格源的選擇理由（2026-12-12 實測）
+  Nasdaq historical API
+    + 穩定、無需 cookie、單檔 0.3–0.5 秒
+    - 只有未調整收盤，除息會造成偏差
+  Yahoo chart API
+    + 有 adjclose，可消除除息偏差
+    - 在部分網路環境會 403（本機實測連 SPY 都 403；GitHub runner 實測可用）
+  因此 Nasdaq 先試，失敗或不支援時退回 Yahoo；Yahoo 回來的序列標記為 adjclose。
+
+快取
+  同一輪 L1 與 L4 都要用價格，用 out/.price_cache.json 避免重複抓取。
+  快取鍵含日期，跨日自動失效。
 """
 import io
 import json
@@ -13,103 +21,67 @@ import os
 import random
 import re
 import ssl
-import threading
 import time
 import urllib.error
 import urllib.request
 import zipfile
 import xml.etree.ElementTree as ET
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
-
-# 預設驗證憑證；企業代理／自簽環境才設 BREADTH_INSECURE_SSL=1 關掉。
+# 預設驗證憑證；只有在明確設定 SR_INSECURE_SSL=1 時才關閉（給企業代理／自簽環境用）。
 CTX = ssl.create_default_context()
-if os.environ.get("BREADTH_INSECURE_SSL", "").strip() == "1":
+if os.environ.get("SR_INSECURE_SSL", "").strip() == "1":
     CTX.check_hostname = False
     CTX.verify_mode = ssl.CERT_NONE
 
-_LOCK = threading.Lock()
-_LAST_REQ = [0.0]
+NASDAQ_URL = ("https://api.nasdaq.com/api/quote/{sym}/historical"
+              "?assetclass={ac}&fromdate={start}&limit={limit}&todate={end}")
+YAHOO_URL = ("https://query1.finance.yahoo.com/v8/finance/chart/{sym}"
+             "?range={rng}&interval=1d&includeAdjustedClose=true")
+
+# 抓一年以上，才能算 200 日均線（Watchlist 需要）
+PRICE_START = os.environ.get("PRICE_START", "2024-11-01")
+
+# OHLCV 走勢圖用的旁路資料：symbol -> {date: [open, high, low, close, volume]}
+# 只給報告的 K 線彈窗用，不參與任何超額計算；價格口徑仍以收盤序列為準。
+_BARS = {}
 
 
-def log(msg=""):
-    print(msg, flush=True)
+def price_bars():
+    return _BARS
 
 
-def warn(msg):
-    print("::warning::" + str(msg), flush=True)
-
-
-def error(msg):
-    print("::error::" + str(msg), flush=True)
-
-
-# ---------------------------------------------------------------- HTTP
-def throttle(min_gap=0.0):
-    """全域最小請求間隔，避免同一瞬間打出太多連線被限流。"""
-    if min_gap <= 0:
-        return
-    with _LOCK:
-        gap = time.time() - _LAST_REQ[0]
-        if gap < min_gap:
-            time.sleep(min_gap - gap)
-        _LAST_REQ[0] = time.time()
-
-
-def http_get(url, referer=None, timeout=30, tries=4, accept="application/json, text/plain, */*",
-             min_gap=0.0, extra_headers=None):
-    """回傳 bytes。404/403 直接拋出（呼叫端自己決定 fallback），其餘錯誤退避重試。"""
+def http_get(url, referer=None, timeout=30, tries=4, accept="application/json, text/plain, */*"):
     last = None
     for i in range(tries):
-        throttle(min_gap)
-        headers = {
-            "User-Agent": UA,
-            "Accept": accept,
-            "Accept-Language": "en-US,en;q=0.9",
-            "Accept-Encoding": "gzip, deflate",
-        }
+        headers = {"User-Agent": UA, "Accept": accept, "Accept-Language": "en-US,en;q=0.9"}
         if referer:
             headers["Referer"] = referer
-        if extra_headers:
-            headers.update(extra_headers)
         req = urllib.request.Request(url, headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=timeout, context=CTX) as r:
-                raw = r.read()
-                if r.headers.get("Content-Encoding", "").lower() == "gzip":
-                    import gzip
-                    raw = gzip.decompress(raw)
-                return raw
+                return r.read()
         except urllib.error.HTTPError as e:
-            if e.code in (400, 401, 403, 404, 410):
+            if e.code in (400, 403, 404, 410):
                 raise
             last = e
-            # 429 退避久一點，其他 5xx 一般退避
-            time.sleep((3.0 if e.code == 429 else 1.4) * (2 ** i) + random.random())
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             last = e
-            time.sleep(min(1.5 * (2 ** i), 8) + random.random())
+        time.sleep(min(1.5 * (2 ** i), 8) + random.random())
     raise last
-
-
-def http_text(url, encoding="utf-8", **kwargs):
-    return http_get(url, **kwargs).decode(encoding, errors="replace")
 
 
 # ---------------------------------------------------------------- xlsx
 def xlsx_rows(blob):
-    """把 xlsx 第一個工作表讀成 list[list[str]]，不需要 openpyxl。"""
     z = zipfile.ZipFile(io.BytesIO(blob))
     shared = []
     if "xl/sharedStrings.xml" in z.namelist():
         for si in ET.fromstring(z.read("xl/sharedStrings.xml")).findall(f"{NS}si"):
             shared.append("".join(t.text or "" for t in si.iter(f"{NS}t")))
-    sheets = [n for n in z.namelist() if re.match(r"xl/worksheets/sheet\d+\.xml$", n)]
-    # 按 sheet 編號排序，不能按字串排：字串排序會把 sheet10 排在 sheet2 前面
-    sheets.sort(key=lambda n: int(re.search(r"sheet(\d+)\.xml$", n).group(1)))
+    sheets = sorted(n for n in z.namelist() if re.match(r"xl/worksheets/sheet\d+\.xml$", n))
     if not sheets:
         raise ValueError("xlsx 內找不到 worksheet")
     root = ET.fromstring(z.read(sheets[0]))
@@ -126,8 +98,6 @@ def xlsx_rows(blob):
             if t == "s" and v is not None and v.text:
                 n = int(v.text)
                 val = shared[n] if n < len(shared) else ""
-            elif t == "inlineStr":
-                val = "".join(x.text or "" for x in c.iter(f"{NS}t"))
             else:
                 val = v.text if v is not None else ""
             cells[idx] = val
@@ -136,93 +106,254 @@ def xlsx_rows(blob):
     return rows
 
 
-# ---------------------------------------------------------------- 數值
 def num(x):
-    """把 '$1,234.5'、'12.3%'、'--'、'' 之類轉成 float；失敗回 None。"""
-    if x is None:
-        return None
-    if isinstance(x, (int, float)):
-        return float(x)
-    s = str(x).strip().replace(",", "").replace("$", "").replace("%", "").replace("HK$", "")
-    if s in ("", "--", "-", "N/A", "n/a", "null", "None"):
-        return None
     try:
-        return float(s)
-    except ValueError:
+        v = float(str(x).replace(",", "").replace("$", ""))
+        return v
+    except (TypeError, ValueError):
         return None
 
 
-def fmt_pct(v, digits=1, signed=False):
+# ---------------------------------------------------------------- 價格
+def _variants(sym):
+    """BRK.B 在 Nasdaq 不收、在 Yahoo 要寫成 BRK-B，逐一嘗試。"""
+    out = [sym]
+    if "." in sym:
+        out.append(sym.replace(".", "-"))
+        out.append(sym.replace(".", ""))
+    return list(dict.fromkeys(out))
+
+
+def nasdaq_hist(sym, assetclass="stocks", start=None, limit=500, bars_sink=None):
+    start = start or PRICE_START
+    end = datetime.now(timezone.utc).date().isoformat()
+    url = NASDAQ_URL.format(sym=sym, ac=assetclass, start=start, limit=limit, end=end)
+    js = json.loads(http_get(url, referer="https://www.nasdaq.com/"))
+    rows = ((js.get("data") or {}).get("tradesTable") or {}).get("rows") or []
+    out = {}
+    for r in rows:
+        try:
+            d = datetime.strptime(r["date"], "%m/%d/%Y").date()
+            c = float(str(r["close"]).replace("$", "").replace(",", ""))
+        except (KeyError, ValueError):
+            continue
+        out[d] = c
+        if bars_sink is not None:
+            o, h, l = num(r.get("open")), num(r.get("high")), num(r.get("low"))
+            v = num(r.get("volume"))
+            bars_sink[d] = [o if o is not None else c, h if h is not None else c,
+                            l if l is not None else c, c, v or 0]
+    return out
+
+
+def yahoo_hist(sym, rng="1y", bars_sink=None):
+    js = json.loads(http_get(YAHOO_URL.format(sym=sym, rng=rng),
+                             referer="https://finance.yahoo.com/"))
+    res = (js.get("chart") or {}).get("result") or []
+    if not res:
+        return {}
+    r0 = res[0]
+    ts = r0.get("timestamp") or []
+    ind = r0.get("indicators") or {}
+    adj = ((ind.get("adjclose") or [{}])[0] or {}).get("adjclose")
+    q = (ind.get("quote") or [{}])[0] or {}
+    close = q.get("close") or []
+    series = adj if adj and any(v is not None for v in adj) else close
+    out = {}
+    for i, t in enumerate(ts):
+        if i < len(series) and series[i] is not None:
+            d = datetime.fromtimestamp(t, timezone.utc).date()
+            out[d] = float(series[i])
+            if bars_sink is not None:
+                def at(key, fallback):
+                    arr = q.get(key) or []
+                    return float(arr[i]) if i < len(arr) and arr[i] is not None else fallback
+                bars_sink[d] = [at("open", out[d]), at("high", out[d]),
+                                at("low", out[d]), out[d], at("volume", 0)]
+    return out
+
+
+PRICE_PREF = os.environ.get("PRICE_PREF", "nasdaq").strip().lower()
+
+
+def fetch_price(sym, assetclass="stocks", start=None):
+    """回傳 (series, source, adjust)。source 用於報告的方法說明。
+
+    PRICE_PREF=yahoo 時先抓 Yahoo（有 adjclose，可消掉除息偏差），失敗才退回 Nasdaq。
+    預設 nasdaq：本機連 Yahoo 常被 403，CI 兩邊都通。
+    """
+    start = start or PRICE_START
+    if PRICE_PREF == "yahoo":
+        for cand in _variants(sym):
+            bars = {}
+            try:
+                s = yahoo_hist(cand.replace(".", "-") if "." in cand else cand, rng="2y",
+                               bars_sink=bars)
+                if len(s) >= 2:
+                    _BARS[sym] = bars
+                    return s, "yahoo", "adjclose"
+            except Exception:
+                pass
+    for cand in _variants(sym):
+        bars = {}
+        try:
+            s = nasdaq_hist(cand, assetclass=assetclass, start=start, bars_sink=bars)
+            if len(s) >= 2:
+                _BARS[sym] = bars
+                return s, "nasdaq", "close"
+        except Exception:
+            pass
+    for cand in _variants(sym):
+        bars = {}
+        try:
+            s = yahoo_hist(cand.replace(".", "-") if "." in cand else cand, rng="2y",
+                           bars_sink=bars)
+            if len(s) >= 2:
+                _BARS[sym] = bars
+                return s, "yahoo", "adjclose"
+        except Exception:
+            pass
+    return {}, "none", None
+
+
+def load_price_cache(path, strict_same_day=True):
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            cj = json.load(f)
+    except (ValueError, OSError):
+        return {}
+    if strict_same_day and cj.get("date") != datetime.now(timezone.utc).date().isoformat():
+        return {}
+    # 起抓日改了（例如為了算 200 日均線往前拉），舊快取深度不足，直接失效
+    if cj.get("start") != PRICE_START:
+        return {}
+    bars = cj.get("bars") or {}
+    for s, kv in bars.items():
+        _BARS[s] = {date.fromisoformat(k): v for k, v in kv.items()}
+    return {s: ({date.fromisoformat(k): v for k, v in kv.items()}, src, adj)
+            for s, (kv, src, adj) in cj.get("series", {}).items()}
+
+
+def save_price_cache(path, prices):
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    payload = {"date": datetime.now(timezone.utc).date().isoformat(),
+               "start": PRICE_START, "series": {}, "bars": {}}
+    for s, (series, src, adj) in prices.items():
+        payload["series"][s] = ({k.isoformat(): v for k, v in sorted(series.items())}, src, adj)
+        b = _BARS.get(s)
+        if b:
+            payload["bars"][s] = {k.isoformat(): [round(x, 4) if i < 4 else int(x)
+                                                 for i, x in enumerate(v)]
+                                  for k, v in sorted(b.items())}
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False)
+
+
+# ---------------------------------------------------------------- 工具
+def ret_between(series, d0, d1, max_gap=7):
+    """在兩端各取最接近且有值的收盤；超出 max_gap 視為資料不足。"""
+    if not series:
+        return None
+    a = [d for d in series if d <= d0]
+    b = [d for d in series if d <= d1]
+    if not a or not b:
+        return None
+    da, db = max(a), max(b)
+    if (d0 - da).days > max_gap or (d1 - db).days > max_gap:
+        return None
+    pa = series[da]
+    if not pa:
+        return None
+    return series[db] / pa - 1.0
+
+
+def trading_window(dates, n):
+    """回傳 (d0, d1)：以最後一天為終點往前 n 個交易日。資料不足回 (None, None)。"""
+    ds = sorted(dates)
+    if len(ds) <= n:
+        return None, None
+    return ds[-1 - n], ds[-1]
+
+
+def fmt_money(v):
     if v is None:
         return "n/a"
-    return f"{v:+.{digits}f}%" if signed else f"{v:.{digits}f}%"
+    sign = "-" if v < 0 else "+"
+    v = abs(v)
+    if v >= 1e9:
+        return f"{sign}{v / 1e9:.2f}B"
+    if v >= 1e6:
+        return f"{sign}{v / 1e6:.1f}M"
+    return f"{sign}{v / 1e3:.0f}K"
 
 
-def fmt_num(v, digits=2):
+def fmt_pct(v, digits=2, signed=True):
     if v is None:
         return "n/a"
-    if abs(v) >= 1e12:
-        return f"{v / 1e12:.2f}T"
-    if abs(v) >= 1e9:
-        return f"{v / 1e9:.2f}B"
-    if abs(v) >= 1e6:
-        return f"{v / 1e6:.1f}M"
-    if abs(v) >= 1e3:
-        return f"{v / 1e3:.0f}K"
-    return f"{v:.{digits}f}"
+    return f"{v * 100:+.{digits}f}%" if signed else f"{v * 100:.{digits}f}%"
 
 
-# ---------------------------------------------------------------- 日期
-def utc_today():
+def fmt_bp(v):
+    if v is None:
+        return "n/a"
+    return f"{v:+.0f}"
+
+
+def today_utc():
     return datetime.now(timezone.utc).date()
 
 
-def iso(d):
-    return d.isoformat() if isinstance(d, date) else str(d)
+def load_universe(path=None):
+    """讀 config/universe.json；呼叫端可覆寫路徑。"""
+    if path is None:
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        path = os.path.join(here, "config", "universe.json")
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
 
 
-def parse_iso(s):
-    return date.fromisoformat(str(s)[:10])
+def sma(values, n):
+    if len(values) < n:
+        return None
+    return sum(values[-n:]) / n
 
 
-def shift_days(d, n):
-    return d + timedelta(days=n)
+def relative_path(series, bench, dates, n=60):
+    """相對強弱路徑：把「板塊 / 基準」的累積比值歸一到 0，回傳最後 n 個交易日。"""
+    if not dates or n <= 0:
+        return []
+    start = max(1, len(dates) - n)
+    cum_s = cum_b = 1.0
+    out = []
+    for i in range(start, len(dates)):
+        p, d = dates[i - 1], dates[i]
+        if p in series and d in series and p in bench and d in bench and series[p] and bench[p]:
+            cum_s *= series[d] / series[p]
+            cum_b *= bench[d] / bench[p]
+        out.append((d, cum_s / cum_b - 1.0))
+    return out
 
 
-# ---------------------------------------------------------------- 檔案
-def ensure_dir(path):
-    if path:
-        os.makedirs(path, exist_ok=True)
+def daily_returns(series, dates):
+    out = []
+    for i in range(1, len(dates)):
+        p, d = dates[i - 1], dates[i]
+        if p in series and d in series and series[p]:
+            out.append(series[d] / series[p] - 1.0)
+    return out
 
 
-def read_json(path, default=None):
-    try:
-        with open(path, encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return default
-
-
-def write_json(path, obj, indent=2, sort_keys=False):
-    ensure_dir(os.path.dirname(path))
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(obj, f, ensure_ascii=False, indent=indent, sort_keys=sort_keys)
-    os.replace(tmp, path)
-
-
-def write_text(path, s):
-    ensure_dir(os.path.dirname(path))
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(s)
-    os.replace(tmp, path)
-
-
-def root_dir():
-    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-
-def load_config(name, default=None):
-    path = os.path.join(root_dir(), "config", name)
-    return read_json(path, default)
+def stable_json_write(path, obj):
+    """不含時間戳的輸出，供 repo 快照用；同資料重跑不會產生多餘 commit。"""
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    drop = ("built_at", "run_at", "elapsed_s", "generated_at")
+    def scrub(o):
+        if isinstance(o, dict):
+            return {k: scrub(v) for k, v in o.items() if k not in drop}
+        if isinstance(o, list):
+            return [scrub(v) for v in o]
+        return o
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(scrub(obj), f, ensure_ascii=False, indent=2, sort_keys=True)
