@@ -1,21 +1,21 @@
-﻿#!/usr/bin/env python3
-"""A股动量排名扫描器（港股版 momentum_scanner.py 的 A 股適配）。
+#!/usr/bin/env python3
+"""港股動量排名掃描器（美股版 momentum 區的港股簡化移植）。
 
-股票池：data/universe/momentum_universe.csv（committed 静态池，见 docs/data-sources.md）
-基准：510300（沪深300ETF）
+股票池：data/universe/momentum_universe.csv（build_etf_universe.py 月更產物）
+基準：2800.HK（盈富基金）
 
-指标（与美股版同类，口径简化）：
-- 20R / 60R / 120R：20/60/120 日报酬在池内的百分位排名（0-100，越高越强）
-- 总Rank = 0.5×20R + 0.3×60R + 0.2×120R
-- 距250日：收市價相对 SMA250 的距离（%）；SMA250斜率：5 日变化（%）
-- 类別「超强势」：总Rank ≥ 85
-- 类別「贴近250日线」：價在 SMA250 上方、距离 ≤ 20%、斜率为正，按贴近程度排序
-- 完整排名：全部有效股票（按总Rank 降冪）
+指標（與美股版同類，口徑簡化）：
+- 20R / 60R / 120R：20/60/120 日報酬在池內的百分位排名（0-100，越高越強）
+- 總Rank = 0.5×20R + 0.3×60R + 0.2×120R
+- 距250日：收市價相对 SMA250 的距離（%）；SMA250斜率：5 日變化（%）
+- 類別「超強勢」：總Rank ≥ 85
+- 類別「貼近250日線」：價在 SMA250 上方、距離 ≤ 20%、斜率為正，按貼近程度排序
+- 完整排名：總Rank 前 60
 
-K线抓取走 scripts/cn_kline.py 降级链（东方财富 → yfinance → Yahoo）。
-K线全挂时输出空结果（退出码 0），报告区自动降级缺席。
+K線抓取走 scripts/hk_kline.py 降級鏈（yfinance → Yahoo → 東方財富）。
+K線全掛時輸出空結果（退出碼 0），報告區自動降級缺席。
 
-产出：--output 路径的 momentum_rank_output.json
+產出：--output 路徑的 momentum_rank_output.json
 """
 from __future__ import annotations
 
@@ -28,19 +28,19 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from cn_kline import fetch_all  # noqa: E402
+from hk_kline import fetch_all  # noqa: E402
 
 CANDLE_BARS = 250
-STRONG_MIN = 85.0          # 超强势门槛（总Rank）
-NEAR_SMA_MAX = 20.0        # 贴近250日线距离上限（%）
-TOP_FULL_N = 999   # 完整排名显示全部有效股票（原本 60 上限，用户要求全显）
-MIN_BARS = 250             # SMA250 要 250 根日K先有值（120R 只要 121 根，取较嚴者）
-STOCK_CANDLE_MAX = 60      # 嵌入 HTML 的股票 K 线上限
-RANK_FORMULA = "总Rank = 0.5×20R + 0.3×60R + 0.2×120R（相对 510300 超额报酬百分位）"
+STRONG_MIN = 85.0          # 超強勢門檻（總Rank）
+NEAR_SMA_MAX = 20.0        # 貼近250日線距離上限（%）
+TOP_FULL_N = 60
+MIN_BARS = 250             # SMA250 要 250 根日K先有值（120R 只要 121 根，取較嚴者）
+STOCK_CANDLE_MAX = 60      # 嵌入 HTML 的股票 K 線上限
+RANK_FORMULA = "總Rank = 0.5×20R + 0.3×60R + 0.2×120R（相對 2800.HK 超額報酬百分位）"
 
 
 def empty_result(scan_date, universe_total, benchmark, missing_count=0):
-    """所有降级路径与完整输出共用同一 schema（免 template 读到 undefined）。"""
+    """所有降級路徑與完整輸出共用同一 schema（免 template 讀到 undefined）。"""
     return {"scan_date": scan_date, "benchmark": benchmark,
             "universe_total": universe_total, "valid_count": 0,
             "missing_count": missing_count, "rank_formula": RANK_FORMULA,
@@ -88,14 +88,14 @@ def sma_series(closes, window=250):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--universe", default=str(HERE.parent / "data" / "universe" / "momentum_universe.csv"))
-    ap.add_argument("--benchmark", default="510300")
+    ap.add_argument("--benchmark", default="2800.HK")
     ap.add_argument("--output", default=str(HERE.parent / "output" / "momentum_rank_output.json"))
     ap.add_argument("--no-cache", action="store_true")
     args = ap.parse_args()
 
     uni_path = Path(args.universe)
     if not uni_path.exists():
-        log(f"股票池档案不存在：{uni_path}（先跑 build_etf_universe.py）", "WARN")
+        log(f"股票池檔案不存在：{uni_path}（先跑 build_etf_universe.py）", "WARN")
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
         Path(args.output).write_text(
             json.dumps(empty_result("", 0, args.benchmark), ensure_ascii=False),
@@ -107,13 +107,13 @@ def main():
     sector_of = {r["symbol"]: r.get("sector", "") for r in universe}
     name_of = {r["symbol"]: r.get("name", "") for r in universe}
     symbols = sorted(set(sector_of) | {args.benchmark})
-    log(f"扫描池 {len(sector_of)} 档 ＋ 基准 {args.benchmark}，共 {len(symbols)} 档")
+    log(f"掃描池 {len(sector_of)} 檔 ＋ 基準 {args.benchmark}，共 {len(symbols)} 檔")
 
     use_cache = not args.no_cache
     results = fetch_all(symbols, use_cache=use_cache)
     bench_rows = results.get(args.benchmark, ([], "none"))[0]
     if len(bench_rows) < MIN_BARS:
-        log(f"基准 {args.benchmark} K线不足（{len(bench_rows)} 根），本次扫描降级为空结果", "WARN")
+        log(f"基準 {args.benchmark} K線不足（{len(bench_rows)} 根），本次掃描降級為空結果", "WARN")
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
         Path(args.output).write_text(
             json.dumps(empty_result("", len(sector_of), args.benchmark), ensure_ascii=False),
@@ -155,7 +155,7 @@ def main():
         # 量比：最近一日成交量 ÷ 前 20 日均量
         base_vol = sum(vols[-21:-1]) / 20.0 if len(vols) >= 21 else 0.0
         vol_ratio = round(vols[-1] / base_vol, 2) if base_vol > 0 else None
-        # 5 日前截点的 20/60/120 日超额报酬（rank_then 用同一加权口径，避免口径错配）
+        # 5 日前截點嘅 20/60/120 日超額報酬（rank_then 用同一加權口徑，避免口徑錯配）
         r20_then = r60_then = r120_then = None
         b20_then = b60_then = b120_then = None
         if len(closes) >= 126 and len(bench_closes) >= 126:
@@ -178,7 +178,7 @@ def main():
             "x60_then": None if (r60_then is None or b60_then is None) else r60_then - b60_then,
             "x120_then": None if (r120_then is None or b120_then is None) else r120_then - b120_then,
         })
-    log(f"有效 {len(scored)}/{len(sector_of)} 档（缺档/数据不足 {missing}）")
+    log(f"有效 {len(scored)}/{len(sector_of)} 檔（缺檔/數據不足 {missing}）")
     if not scored:
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
         Path(args.output).write_text(
@@ -187,7 +187,7 @@ def main():
             encoding="utf-8")
         return 0
 
-    # 百分位排名（用相对基准的超额报酬计秩，与美股版「相对强弱」口径一致）
+    # 百分位排名（用相對基準的超額報酬計秩，與美股版「相對強弱」口徑一致）
     p20 = percentile_ranks({s["symbol"]: s["x20"] for s in scored if s["x20"] is not None})
     p60 = percentile_ranks({s["symbol"]: s["x60"] for s in scored if s["x60"] is not None})
     p120 = percentile_ranks({s["symbol"]: s["x120"] for s in scored if s["x120"] is not None})
@@ -201,8 +201,8 @@ def main():
     for s in scored:
         sym = s["symbol"]
         a, b, c = p20.get(sym), p60.get(sym), p120.get(sym)
-        # 总Rank 需要齐三个百分位（MIN_BARS=250 保证三个 lookback 都够数）；
-        # 齐不到就不入排名，避免加权口径不一致
+        # 總Rank 需要齊三個百分位（MIN_BARS=250 保證三個 lookback 都夠數）；
+        # 齊唔到就唔入排名，避免加權口徑不一致
         if a is None or b is None or c is None:
             s["rank"] = None
             continue
@@ -210,7 +210,7 @@ def main():
         s["r60_rank"] = round(b, 1)
         s["r120_rank"] = round(c, 1)
         s["rank"] = round(0.5 * a + 0.3 * b + 0.2 * c, 1)
-        # 5 日前百分位：用同一加权公式（0.5/0.3/0.2），Δ5 口径先同总Rank 一致
+        # 5 日前百分位：用同一加權公式（0.5/0.3/0.2），Δ5 口徑先同總Rank 一致
         ta, tb, tc = p20_then.get(sym), p60_then.get(sym), p120_then.get(sym)
         if ta is None or tb is None or tc is None:
             rt = None
@@ -219,7 +219,7 @@ def main():
         s["rank_then"] = rt
         s["rank_delta"] = round(s["rank"] - rt, 1) if rt is not None else None
         s["new_entrant"] = bool(rt is None or rt < 50) and s["rank"] >= 70
-        # 连续跑赢基准天数（由最近一日往回数，日报酬 > 基准日报酬）
+        # 連續跑贏基準天數（由最近一日往回數，日報酬 > 基準日報酬）
         rows = s["rows"]
         streak = 0
         for i in range(len(rows) - 1, 0, -1):
@@ -256,10 +256,7 @@ def main():
     cat_near_sma = [pack(s) for s in near]
     top_full = [pack(s) for s in valid[:TOP_FULL_N]]
 
-    # 股票 K 线：超强势 → 贴近250日 → 完整排名，总量封顶
-    # K线内嵌分配优先级：超强势（Rank≥85）→ 贴近250日线（前20）→ 完整排名（余下名额）；
-    # 总量封顶 STOCK_CANDLE_MAX=60（控制 HTML 体积）——完整排名表仍全显，
-    # 冇内嵌 K 线的行点击不展开图
+    # 股票 K 線：超強勢 → 貼近250日 → 完整排名，總量封頂
     cand = ([s["symbol"] for s in valid if s["rank"] >= STRONG_MIN]
             + [s["symbol"] for s in near[:20]]
             + [s["symbol"] for s in valid[:TOP_FULL_N]])
@@ -298,8 +295,8 @@ def main():
     out_path = Path(args.output)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
-    log(f"WROTE {out_path}（超强势 {len(cat_strong)} / 贴近250日 {len(cat_near_sma)} / "
-        f"完整排名 {len(top_full)} / K线 {len(stock_candles)} 档）")
+    log(f"WROTE {out_path}（超強勢 {len(cat_strong)} / 貼近250日 {len(cat_near_sma)} / "
+        f"完整排名 {len(top_full)} / K線 {len(stock_candles)} 檔）")
     return 0
 
 

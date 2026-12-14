@@ -1,4 +1,4 @@
-name: Run CN Brief
+name: Run HK Brief
 
 on:
   workflow_dispatch:
@@ -23,7 +23,7 @@ jobs:
       - name: Generate live market json
         run: |
           mkdir -p output data
-          python3 scripts/build_market_data.py --no-national \
+          python3 scripts/build_market_data.py \
             --output data/live_input.json
 
       - name: Generate brief
@@ -50,7 +50,7 @@ jobs:
       - name: Upload brief artifact
         uses: actions/upload-artifact@v4
         with:
-          name: cn-brief
+          name: hk-brief
           path: |
             output/brief.txt
             data/live_input.json
