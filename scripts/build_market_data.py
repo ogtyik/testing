@@ -56,33 +56,85 @@ HKEX_SOUTHBOUND_URL = "https://www.hkexnews.hk/sdw/search/mutualmarket.aspx?t=hk
 EASTMONEY_WEB_API = "https://datacenter-web.eastmoney.com/web/api/data/v1/get"
 
 
-def fetch_histories(symbols: list[str], period: str = "6mo", interval: str = "1d"):
-    frames = yf.download(
-        symbols,
-        period=period,
-        interval=interval,
-        progress=False,
-        auto_adjust=False,
-        threads=False,
-        group_by="ticker",
-    )
-    history_map = {}
-    if getattr(frames, "empty", True):
-        raise RuntimeError("yfinance 未返回任何數據")
+def _rows_to_history(rows):
+    """hk_kline 嘅 dict rows → history 格式 [(date, close), ...]，依日期升序。"""
+    hist = []
+    for r in rows:
+        c = r.get("close")
+        if c is None:
+            continue
+        try:
+            hist.append((r["date"], float(c)))
+        except (TypeError, ValueError):
+            continue
+    hist.sort(key=lambda x: x[0])
+    return hist
 
-    for symbol in symbols:
-        if symbol not in frames.columns.get_level_values(0):
-            raise RuntimeError(f"{symbol} 無返回數據")
-        if (symbol, "Adj Close") in frames.columns:
-            series = frames[(symbol, "Adj Close")]
-        else:
-            series = frames[(symbol, "Close")]
-        series = series.dropna()
-        history = [(idx.date().isoformat(), float(value)) for idx, value in series.items()]
-        if len(history) < 25:
-            raise ValueError(f"{symbol} 歷史數據不足: {len(history)}")
-        history_map[symbol] = history
-        time.sleep(0.02)
+
+def _fallback_fetch(symbols):
+    """降級鏈補抓：hk_kline.fetch_all（yfinance → Yahoo v8 → 騰訊 → 東方財富）。
+
+    2026-12-14 bugfix：yfinance 批量下載俾 rate-limit 时成批回空，原本直接擲
+    RuntimeError 令成個 run 報紅；呢條鏈同 rotation-html/build_report.py 共用，
+    任何單源掛咗都自動降級，全部失敗先回空（唔擲例外）。
+    """
+    import hk_kline
+    out = {}
+    try:
+        results = hk_kline.fetch_all(symbols, use_cache=True)
+    except Exception as e:  # noqa: BLE001
+        print(f"WARNING: 降級鏈抓取例外：{e}")
+        return out
+    for sym, (rows, _src) in results.items():
+        hist = _rows_to_history(rows)
+        if len(hist) >= 25:
+            out[sym] = hist
+    return out
+
+
+def fetch_histories(symbols: list[str], period: str = "6mo", interval: str = "1d"):
+    """日K history_map。主源 yfinance 批量下載；批量失敗／缺檔嘅標的行降級鏈補抓。
+
+    只有基準股 BENCHMARK 所有來源都攞唔到先擲 RuntimeError（冇咗佢相對強弱無從計起）；
+    其他標的降級後仍然缺住嘅，由 main() 喺板塊名單層面剔除（只降級、不報紅）。
+    """
+    history_map = {}
+    try:
+        frames = yf.download(
+            symbols,
+            period=period,
+            interval=interval,
+            progress=False,
+            auto_adjust=False,
+            threads=False,
+            group_by="ticker",
+        )
+        if not getattr(frames, "empty", True):
+            for symbol in symbols:
+                if symbol not in frames.columns.get_level_values(0):
+                    continue
+                if (symbol, "Adj Close") in frames.columns:
+                    series = frames[(symbol, "Adj Close")]
+                else:
+                    series = frames[(symbol, "Close")]
+                series = series.dropna()
+                history = [(idx.date().isoformat(), float(value)) for idx, value in series.items()]
+                if len(history) < 25:
+                    continue
+                history_map[symbol] = history
+    except Exception as e:  # noqa: BLE001
+        print(f"WARNING: yfinance 批量下載失敗，行降級鏈補抓：{e}")
+
+    missing = [s for s in symbols if s not in history_map]
+    if missing:
+        print(f"WARNING: yfinance 主源缺 {len(missing)}/{len(symbols)} 個標的，改用降級鏈補抓")
+        history_map.update(_fallback_fetch(missing))
+
+    still_missing = [s for s in symbols if s not in history_map]
+    if still_missing:
+        print(f"WARNING: 降級鏈後仍缺 {len(still_missing)} 個標的: {still_missing}")
+    if BENCHMARK not in history_map:
+        raise RuntimeError(f"基準股 {BENCHMARK} 所有來源均無數據，無法計算相對強弱")
     return history_map
 
 
@@ -559,27 +611,46 @@ def main():
     args = ap.parse_args()
 
     history_map = fetch_histories(SYMBOLS)
+
+    # 降級處理：所有來源都攞唔到嘅標由板塊名單剔除（板塊剔到空就成組跳過），
+    # 避免 downstream closes_for 擲 KeyError 令成個 run 報紅。
+    def _drop_missing(sectors):
+        out = []
+        for item in sectors:
+            syms = [s for s in item["symbols"] if s in history_map]
+            if syms:
+                out.append({**item, "symbols": syms})
+        return out
+
+    core_sectors = _drop_missing(CORE_SECTORS)
+    theme_sectors = _drop_missing(THEME_SECTORS)
+
     south_rows = fetch_southbound_flow_rows()
     southbound_flow = summarize_southbound_flow(south_rows)
     southbound_stock_leaders = build_southbound_stock_leaders(southbound_flow["report_date"])
 
     bench_hist = history_map[BENCHMARK]
     bench_closes = closes_for(history_map, BENCHMARK)
-    report_date = southbound_flow["report_date"] or bench_hist[-1][0]
+    # 2026-12-14 修正：report_date 必須係「價格基準日」，唔可以跟北水日期走。
+    # 北水（南向持股）通常 T+1 才出，若照抄佢嘅日期，價格其實已經係今日／盤中，
+    # 標籤會少一日（原本 2026-12-14 跑，板塊數字係 12-14，但 report_date 寫 12-11）。
+    price_date = bench_hist[-1][0]
+    report_date = price_date or southbound_flow["report_date"]
+    southbound_date = southbound_flow["report_date"] or price_date
     bench_day = pct(bench_closes[-1], bench_closes[-2])
     bench_5 = pct(bench_closes[-1], bench_closes[-6])
     bench_20 = pct(bench_closes[-1], bench_closes[-21])
 
     core_rows = sort_by_daily([
         build_relative_row("板塊", item, history_map, bench_day, bench_5, bench_20)
-        for item in CORE_SECTORS
+        for item in core_sectors
     ])
     theme_rows = sort_by_daily([
         build_relative_row("主題板塊", item, history_map, bench_day, bench_5, bench_20)
-        for item in THEME_SECTORS
+        for item in theme_sectors
     ])
     streaks = []
-    for item in CORE_SECTORS + THEME_SECTORS:
+    for item in core_sectors + theme_sectors:
         streaks.append({
             "板塊": item["name"],
             "連續上漲天數": streak_vs_benchmark([closes_for(history_map, symbol) for symbol in item["symbols"]], bench_hist),
@@ -604,6 +675,8 @@ def main():
 
     payload = {
         "report_date": report_date,
+        # 北水（南向持股）基準日：通常比價格慢一日，HTML／簡報分開標示，免得兩者混用
+        "southbound_date": southbound_date,
         "data_source": "Yahoo Finance Chart API + akshare（東方財富南向資金）+ HKEX 南向持股主源 / 東方財富 fallback 排行",
         "headline": headline,
         "southbound_flow": southbound_flow["rows"],

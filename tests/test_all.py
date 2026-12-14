@@ -18,6 +18,13 @@ sys.path.insert(0, str(REPO / "rotation-html"))
 import hk_kline  # noqa: E402
 import momentum_scanner as ms  # noqa: E402
 import build_etf_universe as beu  # noqa: E402
+try:
+    import build_market_data as bmd  # noqa: E402
+except Exception as _e:  # noqa: BLE001
+    # 只 build_market_data 依賴 akshare / yfinance / bs4；缺套件時應跳過該組，
+    # 唔好連其餘 17 項純離線測試一齊 import 失敗。
+    print(f"[skip] build_market_data 無法載入（{_e}），跳過降級鏈測試")
+    bmd = None
 import build_report as br  # noqa: E402
 
 
@@ -227,6 +234,71 @@ class TestBuildReport(unittest.TestCase):
         rows0 = br.build_sector_rows([], defs, "板塊", closes, None, None, None, None)
         self.assertIsNone(rows0[0]["rel60"])
         self.assertEqual(rows0[0]["rel60_s"], "—")
+
+
+@unittest.skipUnless(bmd is not None, "需要 akshare / yfinance / bs4")
+class TestBuildMarketDataFallback(unittest.TestCase):
+    """2026-12-14 regression：yfinance 批量下載俾 rate-limit（87/87 全滅）時，
+    build_market_data.fetch_histories 原本直接擲 RuntimeError，成個 run 報紅；
+    應降級行 hk_kline.fetch_all 鏈（yfinance → Yahoo v8 → 騰訊 → 東方財富）。"""
+
+    def _synthetic_rows(self, sym, n=40):
+        return [{"date": f"2026-10-{d:02d}", "close": 100.0 + d * 0.5} for d in range(1, n + 1)]
+
+    def test_yfinance_empty_falls_back_to_chain(self):
+        import pandas as pd
+        syms = ["2800.HK", "0700.HK", "0939.HK"]
+        real_download, real_fetch_all = bmd.yf.download, hk_kline.fetch_all
+        try:
+            bmd.yf.download = lambda *a, **k: pd.DataFrame()
+            hk_kline.fetch_all = lambda s, **k: {x: (self._synthetic_rows(x), "test") for x in s}
+            hist = bmd.fetch_histories(syms)
+            self.assertEqual(set(hist), set(syms))
+            self.assertTrue(all(len(v) >= 25 for v in hist.values()))
+            self.assertIsInstance(hist["2800.HK"][0], tuple)
+        finally:
+            bmd.yf.download, hk_kline.fetch_all = real_download, real_fetch_all
+
+    def test_yfinance_exception_falls_back(self):
+        real_download, real_fetch_all = bmd.yf.download, hk_kline.fetch_all
+        try:
+            def boom(*a, **k):
+                raise RuntimeError("YFRateLimitError: Too Many Requests. Rate limited.")
+            bmd.yf.download = boom
+            hk_kline.fetch_all = lambda s, **k: {x: (self._synthetic_rows(x), "test") for x in s}
+            hist = bmd.fetch_histories(["2800.HK", "0700.HK"])
+            self.assertIn("2800.HK", hist)
+            self.assertIn("0700.HK", hist)
+        finally:
+            bmd.yf.download, hk_kline.fetch_all = real_download, real_fetch_all
+
+    def test_partial_batch_failure_falls_back_per_symbol(self):
+        # 批量下載只覆到一半，另一半行降級鏈，唔好成組報紅
+        import pandas as pd
+        idx = pd.date_range("2026-10-01", periods=40)
+        df = pd.DataFrame({"Close": range(40, 80)}, index=idx)
+        df.columns = pd.MultiIndex.from_product([["0700.HK"], ["Close"]])
+        real_download, real_fetch_all = bmd.yf.download, hk_kline.fetch_all
+        try:
+            bmd.yf.download = lambda *a, **k: df
+            hk_kline.fetch_all = lambda s, **k: {x: (self._synthetic_rows(x), "test") for x in s}
+            hist = bmd.fetch_histories(["0700.HK", "2800.HK"])
+            self.assertIn("0700.HK", hist)   # 批量源攞到
+            self.assertIn("2800.HK", hist)   # 降級鏈補到
+        finally:
+            bmd.yf.download, hk_kline.fetch_all = real_download, real_fetch_all
+
+    def test_benchmark_missing_everywhere_raises(self):
+        # 基準股所有來源都攞唔到先至擲例外（冇咗佢成份報告嘅相對強弱無從計起）
+        import pandas as pd
+        real_download, real_fetch_all = bmd.yf.download, hk_kline.fetch_all
+        try:
+            bmd.yf.download = lambda *a, **k: pd.DataFrame()
+            hk_kline.fetch_all = lambda s, **k: {"0700.HK": (self._synthetic_rows("0700.HK"), "test")}
+            with self.assertRaises(RuntimeError):
+                bmd.fetch_histories(["2800.HK", "0700.HK"])
+        finally:
+            bmd.yf.download, hk_kline.fetch_all = real_download, real_fetch_all
 
 
 if __name__ == "__main__":
