@@ -31,7 +31,6 @@ us-all-scanner/
 │   ├── vcp_params.yaml             # 原 VCP 參數檔
 │   └── exclude_symbols.txt
 ├── data/universe_a/                # ← ogtyik/data-share 的股票池（唯一真源，六引擎共用）
-├── data/universe_b/                # 【已停用】原 cybergpxsee/data-share 池，2026-12-14 起不再拉取/使用
 ├── data/ledger/                    # 台账（signals.jsonl / outcomes.json / klines / report.md）
 ├── scanner_worker.py               # 單 shard worker 入口
 ├── combine.py                      # 合併+榜單+圖標記校驗+K線輸出
@@ -57,8 +56,8 @@ us-all-scanner/
 - **下載深度 ≠ 輸出深度**：各引擎在自己的 period 切片上跑（fb 8mo／hs 8mo／vcp 1y／pullback 24mo／
   momentum 2y／bottom_base 5y）；寫給前端的 `data/klines/*` 只保留 `config.kline_period`（預設 `2y`）。
 - 流動性門檻沿用原邏輯：`trailing_avg_dollar_volume(20d) >= 20,000,000`（core 統一算）。
-- 股票池：**單一真源** `data/universe_a`（上游 `ogtyik/data-share`），六引擎共用；worker 仍支援
-  `universe_a` / `universe_a+universe_b` 寫法（相容舊 config），但 `universe_b` 自 2026-12-14 起不再更新。
+- 股票池：**單一真源** `data/universe_a`（上游 `ogtyik/data-share`），六引擎共用；
+  `data/universe_b/`（原 `cybergpxsee/data-share`）已於 2026-12-14 刪除，worker 仍認得該鍵但沒有檔案可用。
   CI 落池後會斷言 `us_symbols.csv` 行數在 300–3000，且 `manifest.json` 必須存在，否則 `::error::` 退出
   （防上游目錄變更導致靜默用回舊快照）。
 - **不使用 `signal.SIGALRM`**（Windows 本機也要能跑）；抓數超時靠 yfinance timeout + 重試，

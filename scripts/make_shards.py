@@ -19,7 +19,7 @@ def main():
     for name, sc in cfg["scanners"].items():
         if not sc.get("enabled", True):
             continue
-        # pool 可寫 "universe_a" / "universe_b" 或 "universe_a+universe_b"（兩池聯集）
+        # pool 現在只有 "universe_a"（ogtyik/data-share 單一真源）；"a+b" 寫法仍解析，但 universe_b 目錄已刪
         acc = []
         for k in str(sc.get("pool", "universe_a")).split("+"):
             k = k.strip()

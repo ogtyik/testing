@@ -484,7 +484,7 @@ def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict | None = None) -> list:
     if signal_date:
         marks.append({"type": "vline", "d": signal_date, "label": f"信號：{state}", "color": "trigger"})
     marks.append({"type": "hline", "role": "stop", "p": stop, "d1": signal_date, "d2": None,
-                  "label": f"止損 {stop:.2f}", "color": "risk", "dash": True})
+                  "label": f"止損 {stop:.2f}", "color": "stop", "dash": True})
     marks.append({"type": "hline", "role": "target", "p": target, "d1": signal_date, "d2": None,
                   "label": f"目標（量度）{target:.2f}", "color": "target", "dash": True})
 
@@ -519,7 +519,10 @@ def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict | None = None) -> list:
         "event_date": signal_date or last_date,
         "confirm_date": last_date,
         "trigger_date": signal_date or last_date,
-        "pullback_date": zone["start_date"],     # dedup key 用（combine）
+        "pullback_date": zone["start_date"],     # 橫盤區起點（顯示/回放參考）
+        # 2026-12-14：去重鍵獨立——原本 combine 拿 pullback_date 當鍵，對 bottom_base 而言
+        # 那是「橫盤區起點」而不是事件日，跟其他引擎的語義混用。
+        "dedup_key": f"bb:{zone['start_date']}:{signal_date or last_date}",
         "stage": state, "stage_label": f"底部橫盤·{state}",
         "detail": detail, "marks": marks, "levels": levels,
     }

@@ -89,9 +89,7 @@ LEG_MIN_ATR = 2.0             # 「腿高」硬門檻：leg 高度 ÷ ATR < N �
 # 入榜下限（不在判定層，由 combine 讀 get_list_filters() 套用）
 LIST_SCORE_MIN = 80.0
 LIST_CONF_MIN = 2
-# 做空 ∧ 長天期均線加分（2026-11-18 用戶提的规则；**開關預設 0 = 關**）
-#   港版：長天期均線＝250 日線（美股版 200）。鍵名 s200_* / sma200_* 沿用 combine 契約不改，
-#   數值窗口一律走下面的 MA_LONG。
+# 做空 ∧ 200 天線加分（2026-11-18 用戶提的规则；**開關預設 0 = 關**）
 S200_SHORT_BELOW_BONUS = 0.0
 S200_NEAR_ATR = 1.0
 S200_SHORT_NEAR_BONUS = 0.0
@@ -101,7 +99,6 @@ S200_TOUCH_GAP_BARS = 20
 S200_TOUCH_PENALTY_FROM = 3   # （已停用，保留給開關）
 S200_TOUCH_PENALTY = 0.0      # 改用**硬剔除**（見 S200_TOUCH_LIST_MAX）→ 扣分關掉
 S200_TOUCH_LIST_MAX = 2       # 第 N 次 > N → 不進榜
-MA_LONG = int(os.environ.get("HERMES_MA_LONG", "250"))   # 港版 250 日線（美股版 200）
 
 # 禁區（2026-11-17 晚：**全相對**口徑，尺寸基準 = 停位段自身陰陽燭的中位實體/中位振幅）
 FZ_AREA_MIN = 3
@@ -305,7 +302,22 @@ def find_base(d: pd.DataFrame, i: int, atr: float, rules: dict | None = None,
             bidx = None
             for k in range(lj + 1, i + 1):
                 bp = min(float(lows[k]), float(closes[k]))
-                mag = (zl - bp) / zl
+                # 2026-12-06（魔搭複核 pullback BLOCKER，本地实证后修正；使用者確認要真鏡像）：
+                # 做空鏡像幀 zl<0，原本 (zl-bp)/zl 会让「真实突破双顶」的 bar（鏡像 bp<zl）
+                # 算出负 mag 被跳过、反而选中「真实价格回踩到双顶下方 0.5–3%」的 bar
+                # （实证：DOV 2026-10-07 真实High 190.42 < 双顶 194.81 被选中）——做空侧的
+                # 「假突破」元素等于没验。production 改用 abs(zl)：真实帧 zl>0 行为完全不变；
+                # 鏡像幀选中的才是「真实 High 高出双顶 0.5–3%」的真假突破 bar（DOV 实证：
+                # 10-16 起真实High 196.5–199.6 > 双顶）。修后做空＝真「假突破顶部→翻回」
+                # 鏡像（破底翻回調買的鏡像）。
+                # ⚠ 上游 retest_scan.py:391 同錯（mirror_bars 鏡像幀法＋同一公式；上游另檔
+                #   us_pattern_scan.py:1411 的原生做空 (break_price-zone_high)/zone_high 才是
+                #   符號正確——上游自己內部不一致，本 port 移植自 retest_scan.py）。故
+                #   legacy 模式（cfg['legacy']=True，僅 tests/verify_pullback.py 用）保留原
+                #   公式維持與上游逐欄 parity；production（非 legacy）用修正公式。
+                # 同 file line ~748 zone_hold 早已用 abs(zl)，此處是漏改的那一处。
+                _zl_den = zl if (cfg or {}).get('legacy') else abs(zl)
+                mag = (zl - bp) / _zl_den
                 if BREAK_MIN_PCT <= mag <= BREAK_MAX_PCT:
                     bidx = k
                     break
@@ -1280,13 +1292,13 @@ def s200_touch_count(d, k, flip: bool = False):
         L = d['Low'].astype(float)
         if flip:                                   # 鏡像幀 → 還原真實價格口徑
             C, H, L = -C, -L, -H
-        sm = C.rolling(MA_LONG).mean().to_numpy()
+        sm = C.rolling(200).mean().to_numpy()
         pc = C.shift(1)
         tr = pd.concat([H - L, (H - pc).abs(), (L - pc).abs()], axis=1).max(axis=1)
         av = tr.rolling(19).mean().to_numpy()
         cv, hv = C.to_numpy(), H.to_numpy()
         flags = np.zeros(len(cv), dtype=bool)
-        for j in range(MA_LONG - 1, len(cv)):      # SMA250 要 250 根，之前無從判起
+        for j in range(199, len(cv)):              # SMA200 要 200 根，之前無從判起
             if not (np.isfinite(sm[j]) and np.isfinite(av[j])):
                 continue
             if cv[j] < sm[j] and hv[j] >= sm[j] - S200_TOUCH_NEAR_ATR * av[j]:
@@ -1340,11 +1352,11 @@ def ma_overlay_fields(real_d, k, atr, flip: bool = False):
             out[key] = round(sgn * (px - float(win.max())) / atr, 2)
             if N == 20:
                 out['ded_below_frac_20'] = round(float((sgn * (px - win) > 0).mean()), 3)
-    if k - (MA_LONG - 1) >= 0:
-        s200 = float(np.mean(C[k - (MA_LONG - 1):k + 1]))
+    if k - 199 >= 0:
+        s200 = float(np.mean(C[k - 199:k + 1]))
         if s200 != 0.0:
             out['px_vs_sma200_pct'] = round((px - s200) / s200 * 100.0, 2)
-            out['sma200_dist_atr'] = round((px - s200) / atr, 2)       # 真實幀符號：<0 = 在 250 天線下方
+            out['sma200_dist_atr'] = round((px - s200) / atr, 2)       # 真實幀符號：<0 = 在 200 天線下方
     w = C[max(0, k - 119):k + 1].astype(float)
     if len(w) >= 60:
         x = np.arange(len(w), dtype=float)

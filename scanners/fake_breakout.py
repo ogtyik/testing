@@ -927,6 +927,11 @@ def scan_long(symbol, df, rules: dict | None = None, cfg: dict | None = None):
                     # （ALSN 那類「跨過一條已被收盤穿越的淺頸線再配對兩腳」的画法一律作廢）。
                     _necks = (neckline_candidates(sdf, li, lj, 'bottom', mode=fp['neck_candidate_mode'])
                               if rules.get('neck_all_candidates') else [neck_price])
+                    # ⚠ 已知潛在限制（2026-12-06 魔搭複核 FB-1，開關預設關、未修）：
+                    # neckline_candidates 回 sdf 本地索引，neck_any_broken 内 max(start_idx全域,
+                    # item[0]本地) 混用两种索引——base_offset>0 时 per-颈线起点退化、=0 时窗口
+                    # 提前起算。若将来要开 neck_all_candidates／break_check_all_necklines，
+                    # 先把候選索引換算成全域（base_offset+item[0]）並補測試。1184 行另一呼叫點同。
                     if rules.get('neck_prev_structure'):
                         _pv = prev_structure_level(sdf, li, 'bottom')
                         if _pv is not None and not neck_vs_prev_structure_ok(
