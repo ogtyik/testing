@@ -15,26 +15,26 @@ from __future__ import annotations
 # report_label  : 榜單/詳情用的長標籤（combine、combined_top.md）
 # board_label   : 看板徽章/篩選用的短標籤（web）
 # default_period: 該引擎自己的切片深度（worker 下載深度取所有引擎最大值）
-# pool          : 預設股票池（可寫 universe_a+universe_b）
+# pool          : 預設股票池（2026-12-14 起只有 universe_a：data-share / ogtyik 唯一真源）
 SCANNERS = [
     {"name": "fake_breakout", "module": "scanners.fake_breakout",
      "report_label": "假突破／破底翻", "board_label": "假突破/破底翻",
      "default_period": "8mo", "pool": "universe_a"},
     {"name": "pullback", "module": "scanners.pullback",
      "report_label": "破底翻回踩（回調買點）", "board_label": "回調買賣點",
-     "default_period": "24mo", "pool": "universe_b"},
+     "default_period": "24mo", "pool": "universe_a"},
     {"name": "vcp", "module": "scanners.vcp",
      "report_label": "VCP／杯柄", "board_label": "VCP/杯柄",
      "default_period": "1y", "pool": "universe_a"},
     {"name": "head_shoulder", "module": "scanners.head_shoulder",
      "report_label": "雙頂雙底回調", "board_label": "雙頂雙底回調",
-     "default_period": "8mo", "pool": "universe_b"},
+     "default_period": "8mo", "pool": "universe_a"},
     {"name": "momentum", "module": "scanners.momentum",
      "report_label": "動量回調買點", "board_label": "動量回調買點",
-     "default_period": "2y", "pool": "universe_a+universe_b"},
+     "default_period": "2y", "pool": "universe_a"},
     {"name": "bottom_base", "module": "scanners.bottom_base",
      "report_label": "底部橫盤（歷史低點base）", "board_label": "底部橫盤/歷史低點base",
-     "default_period": "5y", "pool": "universe_a+universe_b"},
+     "default_period": "5y", "pool": "universe_a"},
 ]
 
 ORDER = [s["name"] for s in SCANNERS]

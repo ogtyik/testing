@@ -140,8 +140,8 @@ def main():
         shard_symbols = shard_symbols[:args.max_symbols]
 
     # 每個掃描器自己的池（沿用兩份 data-share 股票池）
-    #   pool 可寫 "universe_a" / "universe_b"，或 "universe_a+universe_b" 取兩池聯集
-    #   （動量引擎原本只掃 universe_b，會漏掉只在 A 池的標的；聯集後才跟 shard 口徑一致）
+    #   pool 可寫 "universe_a"（預設）或 "universe_a+universe_b"（舊寫法，仍相容；
+    #   universe_b 自 2026-12-14 起不再更新，唯一真源是 data-share / ogtyik）
     manual = hc.load_manual_excludes(os.path.join("config", "exclude_symbols.txt"))
     pool_sets = {}
     pool_errors = {}

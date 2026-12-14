@@ -74,25 +74,35 @@ jobs:
           python tests/verify_walkforward.py
           python tests/verify_combine.py
 
-      - name: Pull shared universe A (fake_breakout / vcp)
+      - name: Pull shared universe (ogtyik/data-share, single source)
         uses: actions/checkout@v4
         with:
           repository: ogtyik/data-share
           path: .tmp/universe_a
           persist-credentials: false
 
-      - name: Pull shared universe B (pullback / head_shoulder)
-        uses: actions/checkout@v4
-        with:
-          repository: cybergpxsee/data-share
-          path: .tmp/universe_b
-          persist-credentials: false
-
-      - name: Merge shared universes
+      - name: Stage shared universe
         run: |
-          if [ -d .tmp/universe_a/data/universe ]; then cp -f .tmp/universe_a/data/universe/* data/universe_a/ || true; fi
-          if [ -d .tmp/universe_b/data/universe ]; then cp -f .tmp/universe_b/data/universe/* data/universe_b/ || true; fi
-          ls -la data/universe_a data/universe_b
+          set -euo pipefail
+          if [ ! -d .tmp/universe_a/data/universe ]; then
+            echo "::error::shared universe checkout succeeded but data/universe is missing"
+            exit 1
+          fi
+          cp -f .tmp/universe_a/data/universe/* data/universe_a/
+          ls -la data/universe_a
+          python - <<'PY'
+          import json, pathlib, sys
+          m = pathlib.Path('data/universe_a/manifest.json')
+          if not m.exists():
+              print('::error::manifest.json missing after staging'); sys.exit(1)
+          p = json.loads(m.read_text(encoding='utf-8'))
+          c = p.get('counts', {})
+          rows = sum(1 for _ in open('data/universe_a/us_symbols.csv', encoding='utf-8')) - 1
+          print(f"staged universe: rows={rows} manifest_counts={c}")
+          if not (300 <= rows <= 3000):
+              print(f"::error::universe size {rows} outside 300..3000 (stale/broken snapshot?)")
+              sys.exit(1)
+          PY
 
       - name: Run scan (6 scanners × shards)
         env:

@@ -1,12 +1,12 @@
-# 運行產物，唔入 repo（GitHub 上每次由 workflow 重新生成）
-rotation-html/output/
-rotation-html/_cache/
-output/
-site/
-data/cache_southbound_flow.json
-data/cache_southbound_stock_leaders.json
-
 __pycache__/
 *.pyc
-.pytest_cache/
-.venv/
+output/
+# benchmark kline cache (SPY etc.): runtime artifact, not in repo
+data/cache/
+site/
+tests/harness/node_modules/
+tests/harness/package-lock.json
+tests/_*
+.tmp/
+.DS_Store
+_scratch/

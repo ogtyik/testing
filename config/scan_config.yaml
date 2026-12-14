@@ -136,7 +136,7 @@ scanners:
     max_advance_waves: 2
     wave_atr_mult: 1.5
     wave_lookback_bars: 120
-    pool: universe_b        # data-share(cybergpxsee) 池
+    pool: universe_a        # data-share（ogtyik，唯一真源）
     period: 24mo
     adjust: null
     # 三條規則同 fake_breakout（參數共用語意）。production 不再画
@@ -224,7 +224,7 @@ scanners:
     max_advance_waves: 2
     wave_atr_mult: 1.5
     wave_lookback_bars: 120
-    pool: universe_b
+    pool: universe_a
     period: 8mo
     adjust: null
     # 原倉 bug：主路徑 gap≥60 時 `score += LONG_SPAN_BONUS`（未定義常數）拋 NameError，
@@ -302,10 +302,7 @@ scanners:
   #   20R/60R/120R/Rank 的百分位在 combine 算（橫截面排名要全池）；這裡的 rank_min 只對榜單再過濾。
   momentum:
     enabled: true
-    pool: universe_a+universe_b   # 兩池聯集（2026-12-03 改）：原本只掃 universe_b(794)，漏掉只在 A 池的標的。
-                                  #   CI 池 A 894 ∪ B 794 = 950（多 156 檔 A-only，+19.6%）；shard 切分本來就是
-                                  #   各池聯集，所以這裡只是把動量自己的過濾放開。A-only 歷史偏弱（先到目標
-                                  #   41.0% vs 50.4%，z=1.50、p≈0.13 不顯著）→ 要的是覆蓋度對齊其他四引擎。
+    pool: universe_a   # 2026-12-14 起只有單一真源池（data-share / ogtyik），不再有 A+B 聯集。
     period: 2y
     adjust: null
     trend_sma: 200                # 【課】收盤要在 SMA200 之上
@@ -347,7 +344,7 @@ scanners:
   #   「歷史高點」＝5y 切片內最高 High；上市未滿約一年（MIN_BARS=250）不進池。
   bottom_base:
     enabled: true
-    pool: universe_a+universe_b   # 對齊 momentum 口徑（兩池聯集）；低檔股不限大市值池
+    pool: universe_a              # 2026-12-14 起單一真源池（data-share / ogtyik）
     period: 5y                    # 【課】要看 70% 跌幅與歷史高點 → 吃整段 5y 切片（2026-12-05 加深：
                                   #   worker 下載深度取各掃描器週期最大值；2y 窗會漏掉「2 年前重挫、
                                   #   其後長期低檔打底」的股票）
