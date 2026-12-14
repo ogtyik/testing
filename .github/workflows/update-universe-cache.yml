@@ -48,8 +48,10 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
 
+      # 只跑本功能自己的离线自测。仓内 tests/ 还有历史遗留用例（需 pytest/akshare，
+      # 且引用本仓不存在的 build_report 函数），全量 discover 会连带把它们跑挂。
       - name: Offline self-checks
-        run: python -m unittest discover -s tests -v
+        run: python -m unittest discover -s tests -p "test_offline.py" -v
 
       - name: Prepare monthly universe workspace
         id: prepare
