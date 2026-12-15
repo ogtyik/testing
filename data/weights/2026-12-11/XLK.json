@@ -5,457 +5,457 @@
   {
    "ticker": "AAPL",
    "name": "APPLE INC",
-   "weight": 17.621709,
+   "weight": 17.271188,
    "_sector_name": "科技"
   },
   {
    "ticker": "MSFT",
    "name": "MICROSOFT CORP",
-   "weight": 11.596442,
+   "weight": 11.415217,
    "_sector_name": "科技"
   },
   {
    "ticker": "NVDA",
    "name": "NVIDIA CORP",
-   "weight": 10.746512,
+   "weight": 10.784965,
    "_sector_name": "科技"
   },
   {
    "ticker": "AVGO",
    "name": "BROADCOM INC",
-   "weight": 5.428708,
+   "weight": 5.83224,
    "_sector_name": "科技"
   },
   {
    "ticker": "AMD",
    "name": "ADVANCED MICRO DEVICES",
-   "weight": 4.258173,
+   "weight": 4.340223,
    "_sector_name": "科技"
   },
   {
    "ticker": "MU",
    "name": "MICRON TECHNOLOGY INC",
-   "weight": 3.760879,
+   "weight": 3.962313,
    "_sector_name": "科技"
   },
   {
    "ticker": "CSCO",
    "name": "CISCO SYSTEMS INC",
-   "weight": 3.276052,
+   "weight": 3.279077,
    "_sector_name": "科技"
   },
   {
    "ticker": "PLTR",
    "name": "PALANTIR TECHNOLOGIES INC A",
-   "weight": 2.97966,
+   "weight": 2.927431,
    "_sector_name": "科技"
   },
   {
    "ticker": "PANW",
    "name": "PALO ALTO NETWORKS INC",
-   "weight": 2.562588,
+   "weight": 2.536273,
    "_sector_name": "科技"
   },
   {
    "ticker": "INTC",
    "name": "INTEL CORP",
-   "weight": 1.895692,
+   "weight": 1.921402,
    "_sector_name": "科技"
   },
   {
    "ticker": "IBM",
    "name": "INTL BUSINESS MACHINES CORP",
-   "weight": 1.877993,
+   "weight": 1.835213,
    "_sector_name": "科技"
   },
   {
    "ticker": "TXN",
    "name": "TEXAS INSTRUMENTS INC",
-   "weight": 1.764226,
-   "_sector_name": "科技"
-  },
-  {
-   "ticker": "CRWD",
-   "name": "CROWDSTRIKE HOLDINGS INC   A",
-   "weight": 1.710405,
+   "weight": 1.782484,
    "_sector_name": "科技"
   },
   {
    "ticker": "AMAT",
    "name": "APPLIED MATERIALS INC",
-   "weight": 1.68791,
+   "weight": 1.740776,
+   "_sector_name": "科技"
+  },
+  {
+   "ticker": "CRWD",
+   "name": "CROWDSTRIKE HOLDINGS INC   A",
+   "weight": 1.667302,
    "_sector_name": "科技"
   },
   {
    "ticker": "LRCX",
    "name": "LAM RESEARCH CORP",
-   "weight": 1.593703,
+   "weight": 1.612717,
    "_sector_name": "科技"
   },
   {
    "ticker": "ANET",
    "name": "ARISTA NETWORKS INC",
-   "weight": 1.40969,
+   "weight": 1.404026,
    "_sector_name": "科技"
   },
   {
    "ticker": "ORCL",
    "name": "ORACLE CORP",
-   "weight": 1.360849,
-   "_sector_name": "科技"
-  },
-  {
-   "ticker": "APH",
-   "name": "AMPHENOL CORP CL A",
-   "weight": 1.293585,
+   "weight": 1.350564,
    "_sector_name": "科技"
   },
   {
    "ticker": "KLAC",
    "name": "KLA CORP",
-   "weight": 1.274686,
+   "weight": 1.313667,
+   "_sector_name": "科技"
+  },
+  {
+   "ticker": "APH",
+   "name": "AMPHENOL CORP CL A",
+   "weight": 1.300595,
    "_sector_name": "科技"
   },
   {
    "ticker": "QCOM",
    "name": "QUALCOMM INC",
-   "weight": 1.162155,
+   "weight": 1.176275,
    "_sector_name": "科技"
   },
   {
    "ticker": "ADI",
    "name": "ANALOG DEVICES INC",
-   "weight": 1.143601,
+   "weight": 1.167002,
    "_sector_name": "科技"
   },
   {
    "ticker": "ACN",
    "name": "ACCENTURE PLC CL A",
-   "weight": 1.05185,
+   "weight": 1.034541,
    "_sector_name": "科技"
   },
   {
    "ticker": "CRM",
    "name": "SALESFORCE INC",
-   "weight": 0.993557,
+   "weight": 0.953564,
    "_sector_name": "科技"
   },
   {
    "ticker": "MRVL",
    "name": "MARVELL TECHNOLOGY INC",
-   "weight": 0.910345,
+   "weight": 0.922426,
    "_sector_name": "科技"
   },
   {
    "ticker": "STX",
    "name": "SEAGATE TECHNOLOGY HOLDINGS",
-   "weight": 0.818844,
+   "weight": 0.817117,
    "_sector_name": "科技"
   },
   {
    "ticker": "WDC",
    "name": "WESTERN DIGITAL CORP",
-   "weight": 0.766069,
+   "weight": 0.775236,
    "_sector_name": "科技"
   },
   {
    "ticker": "FTNT",
    "name": "FORTINET INC",
-   "weight": 0.756361,
+   "weight": 0.7549,
    "_sector_name": "科技"
   },
   {
    "ticker": "SNDK",
    "name": "SANDISK CORP",
-   "weight": 0.714481,
+   "weight": 0.707339,
    "_sector_name": "科技"
   },
   {
    "ticker": "DELL",
    "name": "DELL TECHNOLOGIES  C",
-   "weight": 0.71428,
+   "weight": 0.643385,
    "_sector_name": "科技"
   },
   {
    "ticker": "MSI",
    "name": "MOTOROLA SOLUTIONS INC",
-   "weight": 0.645422,
+   "weight": 0.642888,
    "_sector_name": "科技"
   },
   {
    "ticker": "SNPS",
    "name": "SYNOPSYS INC",
-   "weight": 0.606531,
-   "_sector_name": "科技"
-  },
-  {
-   "ticker": "NOW",
-   "name": "SERVICENOW INC",
-   "weight": 0.59186,
+   "weight": 0.589359,
    "_sector_name": "科技"
   },
   {
    "ticker": "CDNS",
    "name": "CADENCE DESIGN SYS INC",
-   "weight": 0.586314,
+   "weight": 0.585138,
    "_sector_name": "科技"
   },
   {
    "ticker": "ADBE",
    "name": "ADOBE INC",
-   "weight": 0.580689,
+   "weight": 0.584707,
    "_sector_name": "科技"
   },
   {
    "ticker": "GLW",
    "name": "CORNING INC",
-   "weight": 0.573351,
+   "weight": 0.571269,
+   "_sector_name": "科技"
+  },
+  {
+   "ticker": "NOW",
+   "name": "SERVICENOW INC",
+   "weight": 0.552663,
    "_sector_name": "科技"
   },
   {
    "ticker": "INTU",
    "name": "INTUIT INC",
-   "weight": 0.54707,
+   "weight": 0.537068,
    "_sector_name": "科技"
   },
   {
    "ticker": "MPWR",
    "name": "MONOLITHIC POWER SYSTEMS INC",
-   "weight": 0.453728,
+   "weight": 0.473305,
    "_sector_name": "科技"
   },
   {
    "ticker": "NXPI",
    "name": "NXP SEMICONDUCTORS NV",
-   "weight": 0.453674,
-   "_sector_name": "科技"
-  },
-  {
-   "ticker": "DDOG",
-   "name": "DATADOG INC   CLASS A",
-   "weight": 0.418241,
-   "_sector_name": "科技"
-  },
-  {
-   "ticker": "HPE",
-   "name": "HEWLETT PACKARD ENTERPRISE",
-   "weight": 0.414929,
+   "weight": 0.449623,
    "_sector_name": "科技"
   },
   {
    "ticker": "TEL",
    "name": "TE CONNECTIVITY PLC",
-   "weight": 0.41247,
+   "weight": 0.422395,
    "_sector_name": "科技"
   },
   {
-   "ticker": "KEYS",
-   "name": "KEYSIGHT TECHNOLOGIES IN",
-   "weight": 0.352146,
+   "ticker": "HPE",
+   "name": "HEWLETT PACKARD ENTERPRISE",
+   "weight": 0.394835,
+   "_sector_name": "科技"
+  },
+  {
+   "ticker": "DDOG",
+   "name": "DATADOG INC   CLASS A",
+   "weight": 0.391818,
    "_sector_name": "科技"
   },
   {
    "ticker": "LITE",
    "name": "LUMENTUM HOLDINGS INC",
-   "weight": 0.350572,
+   "weight": 0.360323,
    "_sector_name": "科技"
   },
   {
-   "ticker": "ADSK",
-   "name": "AUTODESK INC",
-   "weight": 0.348941,
+   "ticker": "KEYS",
+   "name": "KEYSIGHT TECHNOLOGIES IN",
+   "weight": 0.357723,
    "_sector_name": "科技"
   },
   {
    "ticker": "COHR",
    "name": "COHERENT CORP",
-   "weight": 0.335404,
+   "weight": 0.354489,
+   "_sector_name": "科技"
+  },
+  {
+   "ticker": "ADSK",
+   "name": "AUTODESK INC",
+   "weight": 0.342551,
    "_sector_name": "科技"
   },
   {
    "ticker": "ROP",
    "name": "ROPER TECHNOLOGIES INC",
-   "weight": 0.334656,
-   "_sector_name": "科技"
-  },
-  {
-   "ticker": "P",
-   "name": "EVERPURE INC A",
-   "weight": 0.259632,
-   "_sector_name": "科技"
-  },
-  {
-   "ticker": "NTAP",
-   "name": "NETAPP INC",
-   "weight": 0.242726,
-   "_sector_name": "科技"
-  },
-  {
-   "ticker": "WDAY",
-   "name": "WORKDAY INC CLASS A",
-   "weight": 0.239426,
-   "_sector_name": "科技"
-  },
-  {
-   "ticker": "CIEN",
-   "name": "CIENA CORP",
-   "weight": 0.236736,
+   "weight": 0.327126,
    "_sector_name": "科技"
   },
   {
    "ticker": "TER",
    "name": "TERADYNE INC",
-   "weight": 0.236694,
+   "weight": 0.249744,
+   "_sector_name": "科技"
+  },
+  {
+   "ticker": "P",
+   "name": "EVERPURE INC A",
+   "weight": 0.247501,
+   "_sector_name": "科技"
+  },
+  {
+   "ticker": "CIEN",
+   "name": "CIENA CORP",
+   "weight": 0.243387,
+   "_sector_name": "科技"
+  },
+  {
+   "ticker": "WDAY",
+   "name": "WORKDAY INC CLASS A",
+   "weight": 0.233234,
    "_sector_name": "科技"
   },
   {
    "ticker": "MCHP",
    "name": "MICROCHIP TECHNOLOGY INC",
-   "weight": 0.222403,
+   "weight": 0.228605,
+   "_sector_name": "科技"
+  },
+  {
+   "ticker": "NTAP",
+   "name": "NETAPP INC",
+   "weight": 0.227884,
    "_sector_name": "科技"
   },
   {
    "ticker": "TDY",
    "name": "TELEDYNE TECHNOLOGIES INC",
-   "weight": 0.214433,
+   "weight": 0.215263,
    "_sector_name": "科技"
   },
   {
    "ticker": "CTSH",
    "name": "COGNIZANT TECH SOLUTIONS A",
-   "weight": 0.202136,
-   "_sector_name": "科技"
-  },
-  {
-   "ticker": "HPQ",
-   "name": "HP INC",
-   "weight": 0.192193,
+   "weight": 0.195757,
    "_sector_name": "科技"
   },
   {
    "ticker": "VRSN",
    "name": "VERISIGN INC",
-   "weight": 0.187371,
+   "weight": 0.18675,
    "_sector_name": "科技"
   },
   {
    "ticker": "FLEX",
    "name": "FLEX LTD",
-   "weight": 0.176244,
+   "weight": 0.185344,
    "_sector_name": "科技"
   },
   {
-   "ticker": "JBL",
-   "name": "JABIL INC",
-   "weight": 0.173372,
+   "ticker": "HPQ",
+   "name": "HP INC",
+   "weight": 0.183705,
    "_sector_name": "科技"
   },
   {
    "ticker": "ON",
    "name": "ON SEMICONDUCTOR",
-   "weight": 0.171911,
+   "weight": 0.17566,
+   "_sector_name": "科技"
+  },
+  {
+   "ticker": "JBL",
+   "name": "JABIL INC",
+   "weight": 0.172764,
    "_sector_name": "科技"
   },
   {
    "ticker": "FFIV",
    "name": "F5 INC",
-   "weight": 0.157016,
-   "_sector_name": "科技"
-  },
-  {
-   "ticker": "OKTA",
-   "name": "OKTA INC",
-   "weight": 0.156682,
+   "weight": 0.159838,
    "_sector_name": "科技"
   },
   {
    "ticker": "Q",
    "name": "QNITY ELECTRONICS INC",
-   "weight": 0.154866,
+   "weight": 0.15725,
    "_sector_name": "科技"
   },
   {
-   "ticker": "CDW",
-   "name": "CDW CORP/DE",
-   "weight": 0.153614,
+   "ticker": "OKTA",
+   "name": "OKTA INC",
+   "weight": 0.154209,
    "_sector_name": "科技"
   },
   {
    "ticker": "PTC",
    "name": "PTC INC",
-   "weight": 0.152416,
+   "weight": 0.150625,
    "_sector_name": "科技"
   },
   {
-   "ticker": "TWLO",
-   "name": "TWILIO INC   A",
-   "weight": 0.124813,
+   "ticker": "CDW",
+   "name": "CDW CORP/DE",
+   "weight": 0.148451,
    "_sector_name": "科技"
   },
   {
    "ticker": "SWKS",
    "name": "SKYWORKS SOLUTIONS INC",
-   "weight": 0.12317,
+   "weight": 0.12623,
+   "_sector_name": "科技"
+  },
+  {
+   "ticker": "TWLO",
+   "name": "TWILIO INC   A",
+   "weight": 0.12068,
    "_sector_name": "科技"
   },
   {
    "ticker": "GEN",
    "name": "GEN DIGITAL INC",
-   "weight": 0.122784,
+   "weight": 0.119386,
    "_sector_name": "科技"
   },
   {
    "ticker": "TYL",
    "name": "TYLER TECHNOLOGIES INC",
-   "weight": 0.114168,
+   "weight": 0.111464,
    "_sector_name": "科技"
   },
   {
    "ticker": "AKAM",
    "name": "AKAMAI TECHNOLOGIES INC",
-   "weight": 0.111074,
+   "weight": 0.111173,
    "_sector_name": "科技"
   },
   {
    "ticker": "FSLR",
    "name": "FIRST SOLAR INC",
-   "weight": 0.108301,
+   "weight": 0.109924,
    "_sector_name": "科技"
   },
   {
    "ticker": "ZBRA",
    "name": "ZEBRA TECHNOLOGIES CORP CL A",
-   "weight": 0.103603,
+   "weight": 0.102972,
    "_sector_name": "科技"
   },
   {
    "ticker": "FICO",
    "name": "FAIR ISAAC CORP",
-   "weight": 0.096533,
+   "weight": 0.093475,
    "_sector_name": "科技"
   },
   {
    "ticker": "GDDY",
    "name": "GODADDY INC   CLASS A",
-   "weight": 0.09023,
-   "_sector_name": "科技"
-  },
-  {
-   "ticker": "SMCI",
-   "name": "SUPER MICRO COMPUTER INC",
-   "weight": 0.09014,
+   "weight": 0.092163,
    "_sector_name": "科技"
   },
   {
    "ticker": "TRMB",
    "name": "TRIMBLE INC",
-   "weight": 0.088825,
+   "weight": 0.087278,
+   "_sector_name": "科技"
+  },
+  {
+   "ticker": "SMCI",
+   "name": "SUPER MICRO COMPUTER INC",
+   "weight": 0.085927,
    "_sector_name": "科技"
   },
   {
    "ticker": "IT",
    "name": "GARTNER INC",
-   "weight": 0.082154,
+   "weight": 0.079974,
    "_sector_name": "科技"
   }
  ]
