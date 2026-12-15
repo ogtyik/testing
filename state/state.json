@@ -3,95 +3,90 @@
     "status": "ok",
     "bull": [
       [
+        22200,
+        37.7
+      ],
+      [
+        22100,
+        63.1
+      ],
+      [
+        22000,
+        131.6
+      ],
+      [
+        21900,
+        44.8
+      ],
+      [
         21800,
-        1145.8
+        1376.9
       ],
       [
         21700,
-        643.4
+        660.5
       ],
       [
         21600,
-        682.0
+        578.9
       ],
       [
         21500,
-        760.5
+        779.9
       ],
       [
         21400,
-        374.5
+        341.0
       ],
       [
         21300,
-        258.7
-      ],
-      [
-        21200,
-        166.6
-      ],
-      [
-        21100,
-        123.4
-      ],
-      [
-        21000,
-        190.3
-      ],
-      [
-        20900,
-        36.0
+        248.6
       ]
     ],
     "bear": [
       [
+        23300,
+        49.3
+      ],
+      [
         23200,
-        260.5
+        267.7
       ],
       [
         23100,
-        112.6
+        107.5
       ],
       [
         23000,
-        370.9
+        360.1
       ],
       [
         22900,
-        353.3
+        351.9
       ],
       [
         22800,
-        453.4
+        426.9
       ],
       [
         22700,
-        708.2
+        815.5
       ],
       [
         22600,
-        466.2
+        533.2
       ],
       [
         22500,
-        174.3
+        188.2
       ],
       [
         22400,
-        4.1
-      ],
-      [
-        22300,
-        231.8
+        98.3
       ]
     ],
-    "date": "2026-12-11",
+    "date": "2026-12-14",
     "history_asc": [
-      {
-        "date": "2026-12-04",
-        "bull": 6593.967199060717,
-        "bear": 8600.369141918054
-      },
       {
         "date": "2026-12-07",
         "bull": 7077.084508735425,
@@ -116,60 +111,65 @@
         "date": "2026-12-11",
         "bull": 5374.501871663233,
         "bear": 8541.1357996476
+      },
+      {
+        "date": "2026-12-14",
+        "bull": 5773.606536939042,
+        "bear": 8658.882464849012
       }
     ],
     "history_raw_order": "接口 sumBull/udates 的第 0 项＝最新一天",
     "udates": [
+      "2026-12-14",
       "2026-12-11",
       "2026-12-10",
       "2026-12-09",
       "2026-12-08",
-      "2026-12-07",
-      "2026-12-04"
+      "2026-12-07"
     ],
-    "ratio": "牛證 38.6% : 熊證 61.4%（數據日期 2026-12-11 收市後）",
+    "ratio": "牛證 40.0% : 熊證 60.0%（數據日期 2026-12-14 收市後）",
     "history": {
       "order": "舊→新（最後一項＝最新交易日）",
       "dates": [
-        "2026-12-04",
         "2026-12-07",
         "2026-12-08",
         "2026-12-09",
         "2026-12-10",
-        "2026-12-11"
+        "2026-12-11",
+        "2026-12-14"
       ],
       "bull": [
-        6593.967199060717,
         7077.084508735425,
         7390.207834965986,
         7053.66783973659,
         7274.799833486759,
-        5374.501871663233
+        5374.501871663233,
+        5773.606536939042
       ],
       "bear": [
-        8600.369141918054,
         9204.506447623135,
         8223.817145523935,
         8661.349131167663,
         8803.979132526729,
-        8541.1357996476
+        8541.1357996476,
+        8658.882464849012
       ]
     },
     "bull_heavy": {
       "band": "21800-21899",
-      "count": 1145.8
+      "count": 1376.9
     },
     "bear_heavy": {
       "band": "22700-22799",
-      "count": 708.2
+      "count": 815.5
     },
     "unit": "相對期指張數（恒生銀行官網口徑；按恒指期貨合約歸一，唔係牛熊證實際張數）",
     "cadence": "收市後更新嘅 T-1 結算值（唔係即時）：盤前 08:30 觸發時能拿到嘅最新值就係「對上一交易日收市後」。實測 2026-11-20 03:00 要求 sdate=2026-11-20 → 返回 sdate=2026-11-19。",
     "coverage": "全市場口徑（所有發行商合併），由恒生銀行「認股證及牛熊證超級市場」發布，資訊由財經智珠網／港交所資訊服務提供。",
-    "note": "牛證 38.6% : 熊證 61.4%（數據日期 2026-12-11 收市後）",
+    "note": "牛證 40.0% : 熊證 60.0%（數據日期 2026-12-14 收市後）",
     "source_url": "https://www.hangseng.com/warrants/zh-hk/data/cbbcBandChart",
     "attempts": [],
-    "saved_on": "2026-12-14"
+    "saved_on": "2026-12-15"
   },
   "retail_signals": [
     {
@@ -218,6 +218,29 @@
       "li": "units_chg_pct",
       "li_formal": true,
       "evaluated": false
+    },
+    {
+      "date": "2026-12-15",
+      "target_date": "2026-12-16",
+      "crowd": "中性",
+      "votes": {
+        "cbbc": "偏空",
+        "south": "偏多",
+        "li_etf": "中性"
+      },
+      "watch": {},
+      "n_votes": 3,
+      "agree": 1,
+      "contrarian_side": null,
+      "street_as_of": "2026-12-14",
+      "street_stale": false,
+      "bull_oi": 4263.0,
+      "bear_oi": 3198.6,
+      "oi_ratio": 1.333,
+      "south_latest": 50.69,
+      "li": "units_chg_pct",
+      "li_formal": true,
+      "evaluated": false
     }
   ],
   "basis_hist": [
@@ -228,6 +251,10 @@
     {
       "date": "2026-12-14",
       "basis": 11.49
+    },
+    {
+      "date": "2026-12-15",
+      "basis": 4.59
     }
   ],
   "southbound_history": [
@@ -236,187 +263,193 @@
       "total": 88.19,
       "sh2hk": 64.98,
       "sz2hk": 23.2
+    },
+    {
+      "date": "2026-12-14",
+      "total": 50.69,
+      "sh2hk": 29.71,
+      "sz2hk": 20.97
     }
   ],
   "ccass_prev": {
     "status": "ok",
-    "date": "2026-12-11",
+    "date": "2026-12-14",
     "data": {
       "00700": {
         "top": [
           {
             "participant": "THE HONGKONG AND SHANGHAI BANKING",
             "id": "C00019",
-            "shares": "2940564286",
-            "pct": "41.6779",
-            "pct_issued": "32.34%"
+            "shares": "2941443105",
+            "pct": "41.6903",
+            "pct_issued": "32.35%"
           },
           {
             "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
             "id": "A00003",
-            "shares": "628832289",
-            "pct": "8.9127",
-            "pct_issued": "6.91%"
+            "shares": "630094579",
+            "pct": "8.9306",
+            "pct_issued": "6.93%"
           },
           {
             "participant": "CITIBANK N.A.",
             "id": "C00010",
-            "shares": "597244317",
-            "pct": "8.4650",
-            "pct_issued": "6.56%"
+            "shares": "592025454",
+            "pct": "8.3910",
+            "pct_issued": "6.51%"
           },
           {
             "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
             "id": "A00004",
-            "shares": "484572247",
-            "pct": "6.8681",
-            "pct_issued": "5.33%"
+            "shares": "484438447",
+            "pct": "6.8662",
+            "pct_issued": "5.32%"
           },
           {
             "participant": "GOLDMAN SACHS (ASIA) SECURITIES LTD",
             "id": "B01451",
-            "shares": "363011859",
-            "pct": "5.1451",
+            "shares": "363199394",
+            "pct": "5.1478",
             "pct_issued": "3.99%"
           },
           {
             "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
             "id": "C00039",
-            "shares": "349639545",
-            "pct": "4.9556",
-            "pct_issued": "3.84%"
+            "shares": "348398718",
+            "pct": "4.9380",
+            "pct_issued": "3.83%"
           },
           {
             "participant": "MORGAN STANLEY HONG KONG SECURITIES LTD",
             "id": "B01274",
-            "shares": "317173257",
-            "pct": "4.4954",
-            "pct_issued": "3.48%"
+            "shares": "322757360",
+            "pct": "4.5746",
+            "pct_issued": "3.55%"
           },
           {
             "participant": "UBS SECURITIES HONG KONG LTD",
             "id": "B01161",
-            "shares": "314498440",
-            "pct": "4.4575",
-            "pct_issued": "3.45%"
+            "shares": "313318588",
+            "pct": "4.4408",
+            "pct_issued": "3.44%"
           },
           {
             "participant": "BOCI SECURITIES LTD",
             "id": "B01130",
-            "shares": "220685077",
-            "pct": "3.1279",
+            "shares": "220606826",
+            "pct": "3.1268",
             "pct_issued": "2.42%"
           },
           {
             "participant": "INDUSTRIAL AND COMMERCIAL BANK OF CHINA",
             "id": "C00040",
-            "shares": "105054815",
-            "pct": "1.4890",
+            "shares": "105018415",
+            "pct": "1.4885",
             "pct_issued": "1.15%"
           },
           {
             "participant": "BANK OF CHINA (HONG KONG) LTD",
             "id": "C00033",
-            "shares": "104965725",
-            "pct": "1.4877",
-            "pct_issued": "1.15%"
+            "shares": "104488030",
+            "pct": "1.4810",
+            "pct_issued": "1.14%"
           },
           {
             "participant": "BNP PARIBAS",
             "id": "C00093",
-            "shares": "89318202",
-            "pct": "1.2659",
-            "pct_issued": "0.98%"
+            "shares": "88512239",
+            "pct": "1.2545",
+            "pct_issued": "0.97%"
           },
           {
             "participant": "FUTU SECURITIES INTERNATIONAL",
             "id": "B01955",
-            "shares": "79055889",
-            "pct": "1.1205",
-            "pct_issued": "0.86%"
+            "shares": "79323074",
+            "pct": "1.1243",
+            "pct_issued": "0.87%"
           },
           {
             "participant": "INTERACTIVE BROKERS HONG KONG LTD",
             "id": "B01590",
-            "shares": "75364650",
-            "pct": "1.0682",
+            "shares": "74946701",
+            "pct": "1.0623",
             "pct_issued": "0.82%"
           },
           {
             "participant": "DEUTSCHE BANK AG",
             "id": "C00074",
-            "shares": "36242216",
-            "pct": "0.5137",
+            "shares": "36336746",
+            "pct": "0.5150",
             "pct_issued": "0.39%"
           },
           {
             "participant": "DBS BANK LTD",
             "id": "C00016",
-            "shares": "25902953",
-            "pct": "0.3671",
-            "pct_issued": "0.28%"
+            "shares": "26363462",
+            "pct": "0.3737",
+            "pct_issued": "0.29%"
           },
           {
             "participant": "CMB WING LUNG BANK LTD",
             "id": "C00042",
-            "shares": "23786638",
-            "pct": "0.3371",
+            "shares": "23817029",
+            "pct": "0.3376",
             "pct_issued": "0.26%"
           },
           {
             "participant": "GUOTAI JUNAN SECURITIES (HONG KONG) LTD",
             "id": "B01565",
-            "shares": "21821379",
-            "pct": "0.3093",
+            "shares": "21859239",
+            "pct": "0.3098",
             "pct_issued": "0.24%"
           },
           {
             "participant": "HANG SENG BANK LTD",
             "id": "C00018",
-            "shares": "20526123",
-            "pct": "0.2909",
+            "shares": "20533423",
+            "pct": "0.2910",
             "pct_issued": "0.22%"
           },
           {
             "participant": "CMB INTERNATIONAL SECURITIES LTD",
             "id": "B01901",
-            "shares": "16111043",
-            "pct": "0.2283",
+            "shares": "16055843",
+            "pct": "0.2276",
             "pct_issued": "0.17%"
           },
           {
             "participant": "MERRILL LYNCH FAR EAST LTD",
             "id": "B01224",
-            "shares": "11567339",
-            "pct": "0.1639",
-            "pct_issued": "0.12%"
+            "shares": "10895308",
+            "pct": "0.1544",
+            "pct_issued": "0.11%"
           },
           {
             "participant": "HANG SENG SECURITIES LTD",
             "id": "B01284",
-            "shares": "10593694",
-            "pct": "0.1501",
+            "shares": "10752394",
+            "pct": "0.1524",
             "pct_issued": "0.11%"
           },
           {
             "participant": "THE BANK OF EAST ASIA LTD",
             "id": "C00003",
-            "shares": "9857731",
-            "pct": "0.1397",
+            "shares": "9867669",
+            "pct": "0.1399",
             "pct_issued": "0.10%"
           },
           {
             "participant": "DBS BANK (HONG KONG) LTD",
             "id": "C00015",
-            "shares": "9402046",
+            "shares": "9405246",
             "pct": "0.1333",
             "pct_issued": "0.10%"
           },
           {
             "participant": "NANYANG COMMERCIAL BANK LTD",
             "id": "C00028",
-            "shares": "8003105",
-            "pct": "0.1134",
+            "shares": "8006805",
+            "pct": "0.1135",
             "pct_issued": "0.08%"
           },
           {
@@ -429,36 +462,36 @@
           {
             "participant": "UOB KAY HIAN (HONG KONG) LTD",
             "id": "B01353",
-            "shares": "7403266",
-            "pct": "0.1049",
+            "shares": "7421047",
+            "pct": "0.1052",
             "pct_issued": "0.08%"
           },
           {
             "participant": "PHILLIP SECURITIES (HONG KONG) LTD",
             "id": "B01345",
-            "shares": "7256266",
-            "pct": "0.1028",
+            "shares": "7371620",
+            "pct": "0.1045",
+            "pct_issued": "0.08%"
+          },
+          {
+            "participant": "CITIC SECURITIES BROKERAGE (HK) LTD",
+            "id": "B01228",
+            "shares": "7029232",
+            "pct": "0.0996",
             "pct_issued": "0.07%"
           },
           {
             "participant": "CHINA MERCHANTS BANK CO LTD",
             "id": "C00088",
-            "shares": "6999129",
+            "shares": "7000529",
             "pct": "0.0992",
-            "pct_issued": "0.07%"
-          },
-          {
-            "participant": "TIGER BROKERS (HK) GLOBAL LTD",
-            "id": "B02142",
-            "shares": "6985528",
-            "pct": "0.0990",
             "pct_issued": "0.07%"
           }
         ],
         "total_rows": 426,
         "northbound": {
-          "shares": 1113404536,
-          "pct_issued": 15.7808
+          "shares": 1114533026,
+          "pct_issued": 15.7968
         }
       },
       "09988": {
@@ -466,218 +499,218 @@
           {
             "participant": "THE HONGKONG AND SHANGHAI BANKING",
             "id": "C00019",
-            "shares": "6597508038",
-            "pct": "40.0512",
-            "pct_issued": "33.12%"
+            "shares": "6600796858",
+            "pct": "40.0712",
+            "pct_issued": "33.14%"
           },
           {
             "participant": "CITIBANK N.A.",
             "id": "C00010",
-            "shares": "4105230558",
-            "pct": "24.9215",
-            "pct_issued": "20.61%"
+            "shares": "4108502450",
+            "pct": "24.9413",
+            "pct_issued": "20.62%"
           },
           {
             "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
             "id": "A00003",
-            "shares": "1029868236",
-            "pct": "6.2520",
-            "pct_issued": "5.17%"
+            "shares": "1026502229",
+            "pct": "6.2315",
+            "pct_issued": "5.15%"
           },
           {
             "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
             "id": "A00004",
-            "shares": "925646536",
-            "pct": "5.6193",
+            "shares": "924662671",
+            "pct": "5.6133",
             "pct_issued": "4.64%"
           },
           {
             "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
             "id": "C00039",
-            "shares": "645256577",
-            "pct": "3.9171",
-            "pct_issued": "3.23%"
+            "shares": "642843780",
+            "pct": "3.9025",
+            "pct_issued": "3.22%"
           },
           {
             "participant": "UBS SECURITIES HONG KONG LTD",
             "id": "B01161",
-            "shares": "569707438",
-            "pct": "3.4585",
-            "pct_issued": "2.86%"
+            "shares": "569276563",
+            "pct": "3.4559",
+            "pct_issued": "2.85%"
           },
           {
             "participant": "BANK OF CHINA (HONG KONG) LTD",
             "id": "C00033",
-            "shares": "382403072",
-            "pct": "2.3214",
+            "shares": "382698945",
+            "pct": "2.3232",
             "pct_issued": "1.92%"
           },
           {
             "participant": "INDUSTRIAL AND COMMERCIAL BANK OF CHINA",
             "id": "C00040",
-            "shares": "317582429",
-            "pct": "1.9279",
+            "shares": "317422959",
+            "pct": "1.9270",
             "pct_issued": "1.59%"
           },
           {
             "participant": "BNP PARIBAS",
             "id": "C00093",
-            "shares": "191758283",
-            "pct": "1.1641",
-            "pct_issued": "0.96%"
+            "shares": "197815250",
+            "pct": "1.2009",
+            "pct_issued": "0.99%"
           },
           {
             "participant": "FUTU SECURITIES INTERNATIONAL",
             "id": "B01955",
-            "shares": "140389691",
-            "pct": "0.8523",
+            "shares": "140754712",
+            "pct": "0.8545",
             "pct_issued": "0.70%"
           },
           {
             "participant": "BOCI SECURITIES LTD",
             "id": "B01130",
-            "shares": "139072692",
-            "pct": "0.8443",
+            "shares": "139001448",
+            "pct": "0.8438",
             "pct_issued": "0.69%"
           },
           {
             "participant": "DBS BANK LTD",
             "id": "C00016",
-            "shares": "125942500",
-            "pct": "0.7646",
+            "shares": "126706893",
+            "pct": "0.7692",
             "pct_issued": "0.63%"
           },
           {
             "participant": "GOLDMAN SACHS (ASIA) SECURITIES LTD",
             "id": "B01451",
-            "shares": "112845867",
-            "pct": "0.6850",
-            "pct_issued": "0.56%"
+            "shares": "113690653",
+            "pct": "0.6902",
+            "pct_issued": "0.57%"
           },
           {
             "participant": "MORGAN STANLEY HONG KONG SECURITIES LTD",
             "id": "B01274",
-            "shares": "104942638",
-            "pct": "0.6371",
-            "pct_issued": "0.52%"
+            "shares": "97029451",
+            "pct": "0.5890",
+            "pct_issued": "0.48%"
           },
           {
             "participant": "INTERACTIVE BROKERS HONG KONG LTD",
             "id": "B01590",
-            "shares": "80715921",
-            "pct": "0.4900",
+            "shares": "80626865",
+            "pct": "0.4895",
             "pct_issued": "0.40%"
           },
           {
             "participant": "HANG SENG SECURITIES LTD",
             "id": "B01284",
-            "shares": "75117413",
-            "pct": "0.4560",
+            "shares": "75229113",
+            "pct": "0.4567",
             "pct_issued": "0.37%"
           },
           {
             "participant": "DEUTSCHE BANK AG",
             "id": "C00074",
-            "shares": "58488457",
-            "pct": "0.3551",
+            "shares": "58533747",
+            "pct": "0.3553",
             "pct_issued": "0.29%"
           },
           {
             "participant": "HANG SENG BANK LTD",
             "id": "C00018",
-            "shares": "48104006",
-            "pct": "0.2920",
+            "shares": "48379576",
+            "pct": "0.2937",
             "pct_issued": "0.24%"
           },
           {
             "participant": "CMB WING LUNG BANK LTD",
             "id": "C00042",
-            "shares": "45468089",
-            "pct": "0.2760",
+            "shares": "45356217",
+            "pct": "0.2753",
             "pct_issued": "0.22%"
           },
           {
             "participant": "UOB KAY HIAN (HONG KONG) LTD",
             "id": "B01353",
-            "shares": "42247097",
+            "shares": "42253271",
             "pct": "0.2565",
             "pct_issued": "0.21%"
           },
           {
             "participant": "PUBLIC BANK (HONG KONG) LTD",
             "id": "C00011",
-            "shares": "39728100",
-            "pct": "0.2412",
-            "pct_issued": "0.19%"
+            "shares": "40262100",
+            "pct": "0.2444",
+            "pct_issued": "0.20%"
           },
           {
             "participant": "PHILLIP SECURITIES (HONG KONG) LTD",
             "id": "B01345",
-            "shares": "39371947",
-            "pct": "0.2390",
+            "shares": "39048946",
+            "pct": "0.2371",
             "pct_issued": "0.19%"
           },
           {
             "participant": "DBS BANK (HONG KONG) LTD",
             "id": "C00015",
-            "shares": "36943970",
-            "pct": "0.2243",
+            "shares": "36914733",
+            "pct": "0.2241",
             "pct_issued": "0.18%"
-          },
-          {
-            "participant": "MERRILL LYNCH FAR EAST LTD",
-            "id": "B01224",
-            "shares": "31852138",
-            "pct": "0.1934",
-            "pct_issued": "0.15%"
           },
           {
             "participant": "THE BANK OF EAST ASIA LTD",
             "id": "C00003",
-            "shares": "28499905",
-            "pct": "0.1730",
+            "shares": "28580487",
+            "pct": "0.1735",
             "pct_issued": "0.14%"
+          },
+          {
+            "participant": "MERRILL LYNCH FAR EAST LTD",
+            "id": "B01224",
+            "shares": "24660937",
+            "pct": "0.1497",
+            "pct_issued": "0.12%"
           },
           {
             "participant": "EVERBRIGHT SECURITIES INVESTMENT",
             "id": "B01086",
-            "shares": "24238842",
-            "pct": "0.1471",
+            "shares": "24320618",
+            "pct": "0.1476",
             "pct_issued": "0.12%"
           },
           {
             "participant": "ICBC (ASIA) SECURITIES LTD",
             "id": "B01727",
-            "shares": "23471523",
+            "shares": "23467911",
             "pct": "0.1425",
             "pct_issued": "0.11%"
           },
           {
             "participant": "DAH SING SECURITIES LTD",
             "id": "B01695",
-            "shares": "21286007",
-            "pct": "0.1292",
+            "shares": "21390885",
+            "pct": "0.1299",
             "pct_issued": "0.10%"
           },
           {
             "participant": "BRIGHT SMART SECURITIES INTERNATIONAL",
             "id": "B01668",
-            "shares": "20837031",
-            "pct": "0.1265",
+            "shares": "20865731",
+            "pct": "0.1267",
             "pct_issued": "0.10%"
           },
           {
             "participant": "CGS INTERNATIONAL SECURITIES HK LTD",
             "id": "B01347",
-            "shares": "20334681",
-            "pct": "0.1234",
+            "shares": "20342881",
+            "pct": "0.1235",
             "pct_issued": "0.10%"
           }
         ],
         "total_rows": 438,
         "northbound": {
-          "shares": 1955514772,
-          "pct_issued": 11.8713
+          "shares": 1951164900,
+          "pct_issued": 11.8448
         }
       },
       "00941": {
@@ -685,72 +718,72 @@
           {
             "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
             "id": "A00003",
-            "shares": "2000147650",
-            "pct": "35.3895",
-            "pct_issued": "9.21%"
+            "shares": "2002025650",
+            "pct": "35.4228",
+            "pct_issued": "9.22%"
           },
           {
             "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
             "id": "A00004",
-            "shares": "869639093",
-            "pct": "15.3869",
-            "pct_issued": "4.00%"
+            "shares": "872163593",
+            "pct": "15.4316",
+            "pct_issued": "4.01%"
           },
           {
             "participant": "THE HONGKONG AND SHANGHAI BANKING",
             "id": "C00019",
-            "shares": "755758041",
-            "pct": "13.3719",
+            "shares": "755944810",
+            "pct": "13.3753",
             "pct_issued": "3.48%"
           },
           {
             "participant": "BANK OF CHINA (HONG KONG) LTD",
             "id": "C00033",
-            "shares": "321632280",
-            "pct": "5.6908",
+            "shares": "321676672",
+            "pct": "5.6916",
             "pct_issued": "1.48%"
           },
           {
             "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
             "id": "C00039",
-            "shares": "224749360",
-            "pct": "3.9766",
-            "pct_issued": "1.03%"
+            "shares": "221619230",
+            "pct": "3.9212",
+            "pct_issued": "1.02%"
           },
           {
             "participant": "CITIBANK N.A.",
             "id": "C00010",
-            "shares": "179054256",
-            "pct": "3.1681",
+            "shares": "179109806",
+            "pct": "3.1691",
             "pct_issued": "0.82%"
           },
           {
             "participant": "UBS SECURITIES HONG KONG LTD",
             "id": "B01161",
-            "shares": "135983661",
-            "pct": "2.4060",
-            "pct_issued": "0.62%"
+            "shares": "132899551",
+            "pct": "2.3515",
+            "pct_issued": "0.61%"
           },
           {
             "participant": "HANG SENG SECURITIES LTD",
             "id": "B01284",
-            "shares": "113943132",
-            "pct": "2.0160",
+            "shares": "114238887",
+            "pct": "2.0213",
             "pct_issued": "0.52%"
           },
           {
             "participant": "HANG SENG BANK LTD",
             "id": "C00018",
-            "shares": "74184910",
-            "pct": "1.3126",
+            "shares": "74146610",
+            "pct": "1.3119",
             "pct_issued": "0.34%"
           },
           {
             "participant": "BNP PARIBAS",
             "id": "C00093",
-            "shares": "73466628",
-            "pct": "1.2999",
-            "pct_issued": "0.33%"
+            "shares": "74048034",
+            "pct": "1.3102",
+            "pct_issued": "0.34%"
           },
           {
             "participant": "INDUSTRIAL AND COMMERCIAL BANK OF CHINA",
@@ -760,122 +793,122 @@
             "pct_issued": "0.32%"
           },
           {
-            "participant": "BOCI SECURITIES LTD",
-            "id": "B01130",
-            "shares": "53166211",
-            "pct": "0.9407",
+            "participant": "ICBC (ASIA) SECURITIES LTD",
+            "id": "B01727",
+            "shares": "53209510",
+            "pct": "0.9415",
             "pct_issued": "0.24%"
           },
           {
-            "participant": "ICBC (ASIA) SECURITIES LTD",
-            "id": "B01727",
-            "shares": "53161144",
-            "pct": "0.9406",
+            "participant": "BOCI SECURITIES LTD",
+            "id": "B01130",
+            "shares": "52632782",
+            "pct": "0.9313",
             "pct_issued": "0.24%"
           },
           {
             "participant": "HSBC BROKING SECURITIES (ASIA) LTD",
             "id": "B01089",
-            "shares": "44350942",
-            "pct": "0.7847",
+            "shares": "43781442",
+            "pct": "0.7746",
             "pct_issued": "0.20%"
-          },
-          {
-            "participant": "THE BANK OF EAST ASIA LTD",
-            "id": "C00003",
-            "shares": "42349485",
-            "pct": "0.7493",
-            "pct_issued": "0.19%"
           },
           {
             "participant": "FUTU SECURITIES INTERNATIONAL",
             "id": "B01955",
-            "shares": "42039932",
-            "pct": "0.7438",
+            "shares": "43216760",
+            "pct": "0.7647",
             "pct_issued": "0.19%"
           },
           {
-            "participant": "INTERACTIVE BROKERS HONG KONG LTD",
-            "id": "B01590",
-            "shares": "37192326",
-            "pct": "0.6581",
-            "pct_issued": "0.17%"
+            "participant": "THE BANK OF EAST ASIA LTD",
+            "id": "C00003",
+            "shares": "42284106",
+            "pct": "0.7482",
+            "pct_issued": "0.19%"
           },
           {
             "participant": "CMB WING LUNG BANK LTD",
             "id": "C00042",
-            "shares": "36022566",
-            "pct": "0.6374",
+            "shares": "35969566",
+            "pct": "0.6364",
             "pct_issued": "0.16%"
+          },
+          {
+            "participant": "INTERACTIVE BROKERS HONG KONG LTD",
+            "id": "B01590",
+            "shares": "34037326",
+            "pct": "0.6022",
+            "pct_issued": "0.15%"
           },
           {
             "participant": "BANK OF COMMUNICATIONS TRUSTEE LTD",
             "id": "C00002",
-            "shares": "29475549",
-            "pct": "0.5215",
+            "shares": "29481286",
+            "pct": "0.5216",
             "pct_issued": "0.13%"
           },
           {
             "participant": "DBS BANK (HONG KONG) LTD",
             "id": "C00015",
-            "shares": "25389324",
-            "pct": "0.4492",
-            "pct_issued": "0.11%"
-          },
-          {
-            "participant": "SHANGHAI COMMERCIAL BANK LTD",
-            "id": "C00037",
-            "shares": "24501436",
-            "pct": "0.4335",
+            "shares": "25384324",
+            "pct": "0.4491",
             "pct_issued": "0.11%"
           },
           {
             "participant": "DBS BANK LTD",
             "id": "C00016",
-            "shares": "24355948",
-            "pct": "0.4309",
+            "shares": "24410388",
+            "pct": "0.4319",
+            "pct_issued": "0.11%"
+          },
+          {
+            "participant": "SHANGHAI COMMERCIAL BANK LTD",
+            "id": "C00037",
+            "shares": "24210436",
+            "pct": "0.4284",
             "pct_issued": "0.11%"
           },
           {
             "participant": "MORGAN STANLEY HONG KONG SECURITIES LTD",
             "id": "B01274",
-            "shares": "18741720",
+            "shares": "18739220",
             "pct": "0.3316",
             "pct_issued": "0.08%"
           },
           {
             "participant": "CHINA CONSTRUCTION BANK (ASIA)",
             "id": "C00036",
-            "shares": "18461968",
-            "pct": "0.3267",
+            "shares": "18509834",
+            "pct": "0.3275",
             "pct_issued": "0.08%"
           },
           {
             "participant": "NANYANG COMMERCIAL BANK LTD",
             "id": "C00028",
-            "shares": "18244825",
-            "pct": "0.3228",
+            "shares": "18250325",
+            "pct": "0.3229",
             "pct_issued": "0.08%"
           },
           {
             "participant": "UOB KAY HIAN (HONG KONG) LTD",
             "id": "B01353",
-            "shares": "17372723",
-            "pct": "0.3074",
-            "pct_issued": "0.08%"
+            "shares": "17363223",
+            "pct": "0.3072",
+            "pct_issued": "0.07%"
           },
           {
             "participant": "BRIGHT SMART SECURITIES INTERNATIONAL",
             "id": "B01668",
-            "shares": "17280797",
-            "pct": "0.3058",
+            "shares": "17330297",
+            "pct": "0.3066",
             "pct_issued": "0.07%"
           },
           {
             "participant": "DAH SING SECURITIES LTD",
             "id": "B01695",
-            "shares": "16497045",
-            "pct": "0.2919",
+            "shares": "16517545",
+            "pct": "0.2923",
             "pct_issued": "0.07%"
           },
           {
@@ -895,8 +928,8 @@
         ],
         "total_rows": 389,
         "northbound": {
-          "shares": 2869786743,
-          "pct_issued": 50.7764
+          "shares": 2874189243,
+          "pct_issued": 50.8544
         }
       },
       "00005": {
@@ -904,218 +937,218 @@
           {
             "participant": "THE HONGKONG AND SHANGHAI BANKING",
             "id": "C00019",
-            "shares": "1697146558",
-            "pct": "26.6448",
-            "pct_issued": "9.91%"
+            "shares": "1700621975",
+            "pct": "26.6914",
+            "pct_issued": "9.93%"
           },
           {
             "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
             "id": "A00003",
-            "shares": "1443189726",
-            "pct": "22.6577",
-            "pct_issued": "8.43%"
+            "shares": "1441357311",
+            "pct": "22.6223",
+            "pct_issued": "8.42%"
           },
           {
             "participant": "HANG SENG BANK LTD",
             "id": "C00018",
-            "shares": "504128182",
-            "pct": "7.9147",
+            "shares": "504137906",
+            "pct": "7.9125",
             "pct_issued": "2.94%"
           },
           {
             "participant": "BANK OF CHINA (HONG KONG) LTD",
             "id": "C00033",
-            "shares": "442473472",
-            "pct": "6.9467",
+            "shares": "442103533",
+            "pct": "6.9389",
             "pct_issued": "2.58%"
           },
           {
             "participant": "CITIBANK N.A.",
             "id": "C00010",
-            "shares": "364123777",
-            "pct": "5.7167",
-            "pct_issued": "2.12%"
+            "shares": "362028935",
+            "pct": "5.6821",
+            "pct_issued": "2.11%"
           },
           {
             "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
             "id": "C00039",
-            "shares": "242109903",
-            "pct": "3.8011",
+            "shares": "242477567",
+            "pct": "3.8057",
             "pct_issued": "1.41%"
           },
           {
             "participant": "UBS SECURITIES HONG KONG LTD",
             "id": "B01161",
-            "shares": "210982642",
-            "pct": "3.3124",
-            "pct_issued": "1.23%"
+            "shares": "209648115",
+            "pct": "3.2904",
+            "pct_issued": "1.22%"
           },
           {
             "participant": "DBS BANK (HONG KONG) LTD",
             "id": "C00015",
-            "shares": "96045359",
-            "pct": "1.5079",
+            "shares": "96061784",
+            "pct": "1.5077",
             "pct_issued": "0.56%"
-          },
-          {
-            "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
-            "id": "A00004",
-            "shares": "93456224",
-            "pct": "1.4672",
-            "pct_issued": "0.54%"
           },
           {
             "participant": "BNP PARIBAS",
             "id": "C00093",
-            "shares": "91053350",
-            "pct": "1.4295",
+            "shares": "93345555",
+            "pct": "1.4651",
+            "pct_issued": "0.54%"
+          },
+          {
+            "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+            "id": "A00004",
+            "shares": "92375024",
+            "pct": "1.4498",
             "pct_issued": "0.53%"
           },
           {
             "participant": "INDUSTRIAL AND COMMERCIAL BANK OF CHINA",
             "id": "C00040",
-            "shares": "82822878",
+            "shares": "82844878",
             "pct": "1.3003",
             "pct_issued": "0.48%"
           },
           {
             "participant": "THE BANK OF EAST ASIA LTD",
             "id": "C00003",
-            "shares": "70113932",
-            "pct": "1.1008",
+            "shares": "70146727",
+            "pct": "1.1010",
             "pct_issued": "0.40%"
           },
           {
             "participant": "CMB WING LUNG BANK LTD",
             "id": "C00042",
-            "shares": "68640312",
-            "pct": "1.0776",
+            "shares": "68703088",
+            "pct": "1.0783",
             "pct_issued": "0.40%"
           },
           {
             "participant": "SHANGHAI COMMERCIAL BANK LTD",
             "id": "C00037",
-            "shares": "64015808",
-            "pct": "1.0050",
+            "shares": "64037408",
+            "pct": "1.0051",
             "pct_issued": "0.37%"
-          },
-          {
-            "participant": "UOB KAY HIAN (HONG KONG) LTD",
-            "id": "B01353",
-            "shares": "57720171",
-            "pct": "0.9062",
-            "pct_issued": "0.33%"
           },
           {
             "participant": "BOCI SECURITIES LTD",
             "id": "B01130",
-            "shares": "57612011",
-            "pct": "0.9045",
+            "shares": "58017304",
+            "pct": "0.9106",
+            "pct_issued": "0.33%"
+          },
+          {
+            "participant": "UOB KAY HIAN (HONG KONG) LTD",
+            "id": "B01353",
+            "shares": "57770978",
+            "pct": "0.9067",
             "pct_issued": "0.33%"
           },
           {
             "participant": "BANK OF COMMUNICATIONS TRUSTEE LTD",
             "id": "C00002",
-            "shares": "44950149",
-            "pct": "0.7057",
+            "shares": "44944574",
+            "pct": "0.7054",
             "pct_issued": "0.26%"
           },
           {
             "participant": "MORGAN STANLEY HONG KONG SECURITIES LTD",
             "id": "B01274",
-            "shares": "44506541",
-            "pct": "0.6987",
+            "shares": "44594301",
+            "pct": "0.6999",
             "pct_issued": "0.26%"
           },
           {
             "participant": "HSBC BROKING SECURITIES (ASIA) LTD",
             "id": "B01089",
-            "shares": "40421722",
-            "pct": "0.6346",
+            "shares": "40348178",
+            "pct": "0.6333",
             "pct_issued": "0.23%"
           },
           {
             "participant": "NANYANG COMMERCIAL BANK LTD",
             "id": "C00028",
-            "shares": "38407583",
-            "pct": "0.6030",
+            "shares": "38361450",
+            "pct": "0.6021",
             "pct_issued": "0.22%"
           },
           {
             "participant": "OCBC BANK (HONG KONG) LTD",
             "id": "C00041",
             "shares": "37459060",
-            "pct": "0.5881",
+            "pct": "0.5879",
             "pct_issued": "0.21%"
           },
           {
             "participant": "GOLDMAN SACHS (ASIA) SECURITIES LTD",
             "id": "B01451",
-            "shares": "34225553",
-            "pct": "0.5373",
+            "shares": "34381281",
+            "pct": "0.5396",
             "pct_issued": "0.20%"
           },
           {
             "participant": "EAST ASIA SECURITIES CO LTD",
             "id": "B01118",
-            "shares": "33531739",
-            "pct": "0.5264",
+            "shares": "33552739",
+            "pct": "0.5266",
             "pct_issued": "0.19%"
           },
           {
             "participant": "DAH SING SECURITIES LTD",
             "id": "B01695",
-            "shares": "30785790",
-            "pct": "0.4833",
+            "shares": "30789790",
+            "pct": "0.4832",
             "pct_issued": "0.17%"
           },
           {
             "participant": "FUTU SECURITIES INTERNATIONAL",
             "id": "B01955",
-            "shares": "29131157",
-            "pct": "0.4574",
+            "shares": "29270452",
+            "pct": "0.4594",
             "pct_issued": "0.17%"
           },
           {
             "participant": "DBS BANK LTD",
             "id": "C00016",
-            "shares": "27566530",
-            "pct": "0.4328",
+            "shares": "27600480",
+            "pct": "0.4332",
             "pct_issued": "0.16%"
           },
           {
             "participant": "ICBC (ASIA) SECURITIES LTD",
             "id": "B01727",
-            "shares": "25556545",
-            "pct": "0.4012",
+            "shares": "25558204",
+            "pct": "0.4011",
             "pct_issued": "0.14%"
           },
           {
             "participant": "CHINA CITIC BANK INTERNATIONAL LTD",
             "id": "C00058",
-            "shares": "24432589",
-            "pct": "0.3836",
+            "shares": "24454354",
+            "pct": "0.3838",
             "pct_issued": "0.14%"
           },
           {
             "participant": "CHINA CONSTRUCTION BANK (ASIA)",
             "id": "C00036",
-            "shares": "23599889",
-            "pct": "0.3705",
+            "shares": "23614144",
+            "pct": "0.3706",
             "pct_issued": "0.13%"
           },
           {
             "participant": "CHONG HING SECURITIES LTD",
             "id": "B01183",
-            "shares": "22157240",
-            "pct": "0.3479",
+            "shares": "22130343",
+            "pct": "0.3473",
             "pct_issued": "0.12%"
           }
         ],
-        "total_rows": 446,
+        "total_rows": 448,
         "northbound": {
-          "shares": 1536645950,
-          "pct_issued": 24.1249
+          "shares": 1533732335,
+          "pct_issued": 24.0721
         }
       },
       "02800": {
@@ -1123,218 +1156,218 @@
           {
             "participant": "THE HONGKONG AND SHANGHAI BANKING",
             "id": "C00019",
-            "shares": "1456377318",
-            "pct": "26.5468",
-            "pct_issued": "25.20%"
+            "shares": "1451289706",
+            "pct": "26.2617",
+            "pct_issued": "24.94%"
           },
           {
             "participant": "CITIBANK N.A.",
             "id": "C00010",
-            "shares": "862913996",
-            "pct": "15.7291",
-            "pct_issued": "14.93%"
+            "shares": "863808799",
+            "pct": "15.6310",
+            "pct_issued": "14.84%"
           },
           {
             "participant": "BANK OF CHINA (HONG KONG) LTD",
             "id": "C00033",
-            "shares": "389742768",
-            "pct": "7.1042",
-            "pct_issued": "6.74%"
-          },
-          {
-            "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
-            "id": "C00039",
-            "shares": "291049562",
-            "pct": "5.3052",
-            "pct_issued": "5.03%"
+            "shares": "389941458",
+            "pct": "7.0562",
+            "pct_issued": "6.70%"
           },
           {
             "participant": "BNP PARIBAS",
             "id": "C00093",
-            "shares": "280147067",
-            "pct": "5.1065",
-            "pct_issued": "4.84%"
+            "shares": "316435230",
+            "pct": "5.7260",
+            "pct_issued": "5.43%"
           },
           {
-            "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
-            "id": "A00003",
-            "shares": "239934000",
-            "pct": "4.3735",
-            "pct_issued": "4.15%"
-          },
-          {
-            "participant": "BANK CONSORTIUM TRUST CO LTD",
-            "id": "C00083",
-            "shares": "208926450",
-            "pct": "3.8083",
-            "pct_issued": "3.61%"
-          },
-          {
-            "participant": "HANG SENG BANK LTD",
-            "id": "C00018",
-            "shares": "168838276",
-            "pct": "3.0776",
-            "pct_issued": "2.92%"
-          },
-          {
-            "participant": "BANK OF EAST ASIA (TRUSTEES) LTD",
-            "id": "C00101",
-            "shares": "103856500",
-            "pct": "1.8931",
-            "pct_issued": "1.79%"
-          },
-          {
-            "participant": "UBS SECURITIES HONG KONG LTD",
-            "id": "B01161",
-            "shares": "101908874",
-            "pct": "1.8576",
-            "pct_issued": "1.76%"
-          },
-          {
-            "participant": "HANG SENG SECURITIES LTD",
-            "id": "B01284",
-            "shares": "98369788",
-            "pct": "1.7931",
-            "pct_issued": "1.70%"
-          },
-          {
-            "participant": "FUTU SECURITIES INTERNATIONAL",
-            "id": "B01955",
-            "shares": "81677969",
-            "pct": "1.4888",
-            "pct_issued": "1.41%"
-          },
-          {
-            "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
-            "id": "A00004",
-            "shares": "80034873",
-            "pct": "1.4589",
-            "pct_issued": "1.38%"
-          },
-          {
-            "participant": "CCB INTERNATIONAL SECURITIES LTD",
-            "id": "B01813",
-            "shares": "76514920",
-            "pct": "1.3947",
-            "pct_issued": "1.32%"
+            "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
+            "id": "C00039",
+            "shares": "290941012",
+            "pct": "5.2647",
+            "pct_issued": "4.99%"
           },
           {
             "participant": "ABN AMRO CLEARING BANK N.V.",
             "id": "C00113",
-            "shares": "76414811",
-            "pct": "1.3929",
-            "pct_issued": "1.32%"
+            "shares": "260956811",
+            "pct": "4.7221",
+            "pct_issued": "4.48%"
+          },
+          {
+            "participant": "BANK CONSORTIUM TRUST CO LTD",
+            "id": "C00083",
+            "shares": "208718650",
+            "pct": "3.7769",
+            "pct_issued": "3.58%"
+          },
+          {
+            "participant": "HANG SENG BANK LTD",
+            "id": "C00018",
+            "shares": "168857858",
+            "pct": "3.0556",
+            "pct_issued": "2.90%"
+          },
+          {
+            "participant": "CHINA SECURITIES DEPOSITORY AND CLEARING",
+            "id": "A00003",
+            "shares": "126762500",
+            "pct": "2.2938",
+            "pct_issued": "2.17%"
+          },
+          {
+            "participant": "UBS SECURITIES HONG KONG LTD",
+            "id": "B01161",
+            "shares": "106882541",
+            "pct": "1.9341",
+            "pct_issued": "1.83%"
+          },
+          {
+            "participant": "BANK OF EAST ASIA (TRUSTEES) LTD",
+            "id": "C00101",
+            "shares": "105826500",
+            "pct": "1.9150",
+            "pct_issued": "1.81%"
+          },
+          {
+            "participant": "HANG SENG SECURITIES LTD",
+            "id": "B01284",
+            "shares": "98462828",
+            "pct": "1.7817",
+            "pct_issued": "1.69%"
+          },
+          {
+            "participant": "FUTU SECURITIES INTERNATIONAL",
+            "id": "B01955",
+            "shares": "83446971",
+            "pct": "1.5100",
+            "pct_issued": "1.43%"
           },
           {
             "participant": "INTERACTIVE BROKERS HONG KONG LTD",
             "id": "B01590",
-            "shares": "73512336",
-            "pct": "1.3400",
-            "pct_issued": "1.27%"
+            "shares": "79718636",
+            "pct": "1.4425",
+            "pct_issued": "1.36%"
+          },
+          {
+            "participant": "CCB INTERNATIONAL SECURITIES LTD",
+            "id": "B01813",
+            "shares": "76519920",
+            "pct": "1.3847",
+            "pct_issued": "1.31%"
           },
           {
             "participant": "CMB WING LUNG BANK LTD",
             "id": "C00042",
-            "shares": "66403750",
-            "pct": "1.2104",
+            "shares": "66515050",
+            "pct": "1.2036",
             "pct_issued": "1.14%"
           },
           {
             "participant": "BOCI SECURITIES LTD",
             "id": "B01130",
-            "shares": "53233994",
-            "pct": "0.9703",
-            "pct_issued": "0.92%"
+            "shares": "53330247",
+            "pct": "0.9650",
+            "pct_issued": "0.91%"
           },
           {
             "participant": "DBS BANK (HONG KONG) LTD",
             "id": "C00015",
-            "shares": "47783425",
-            "pct": "0.8710",
+            "shares": "47790431",
+            "pct": "0.8648",
             "pct_issued": "0.82%"
-          },
-          {
-            "participant": "MERRILL LYNCH FAR EAST LTD",
-            "id": "B01224",
-            "shares": "40319570",
-            "pct": "0.7349",
-            "pct_issued": "0.69%"
           },
           {
             "participant": "THE BANK OF EAST ASIA LTD",
             "id": "C00003",
-            "shares": "39932153",
-            "pct": "0.7279",
-            "pct_issued": "0.69%"
+            "shares": "39953579",
+            "pct": "0.7230",
+            "pct_issued": "0.68%"
+          },
+          {
+            "participant": "MERRILL LYNCH FAR EAST LTD",
+            "id": "B01224",
+            "shares": "39908570",
+            "pct": "0.7222",
+            "pct_issued": "0.68%"
           },
           {
             "participant": "CHONG HING SECURITIES LTD",
             "id": "B01183",
-            "shares": "37139430",
-            "pct": "0.6770",
-            "pct_issued": "0.64%"
+            "shares": "37145750",
+            "pct": "0.6722",
+            "pct_issued": "0.63%"
           },
           {
             "participant": "SHANGHAI COMMERCIAL BANK LTD",
             "id": "C00037",
-            "shares": "35794302",
-            "pct": "0.6525",
+            "shares": "35815182",
+            "pct": "0.6481",
             "pct_issued": "0.61%"
           },
           {
             "participant": "BANK OF COMMUNICATIONS TRUSTEE LTD",
             "id": "C00002",
-            "shares": "33220449",
-            "pct": "0.6055",
+            "shares": "33295991",
+            "pct": "0.6025",
             "pct_issued": "0.57%"
           },
           {
             "participant": "HSBC BROKING SECURITIES (ASIA) LTD",
             "id": "B01089",
-            "shares": "31482071",
-            "pct": "0.5739",
+            "shares": "31489071",
+            "pct": "0.5698",
             "pct_issued": "0.54%"
           },
           {
             "participant": "NANYANG COMMERCIAL BANK LTD",
             "id": "C00028",
-            "shares": "28195091",
-            "pct": "0.5139",
+            "shares": "28189151",
+            "pct": "0.5101",
             "pct_issued": "0.48%"
           },
           {
             "participant": "CHINA CONSTRUCTION BANK (ASIA)",
             "id": "C00036",
-            "shares": "26327663",
-            "pct": "0.4799",
+            "shares": "26342874",
+            "pct": "0.4767",
             "pct_issued": "0.45%"
           },
           {
             "participant": "DAH SING SECURITIES LTD",
             "id": "B01695",
-            "shares": "24842999",
-            "pct": "0.4528",
+            "shares": "24854232",
+            "pct": "0.4497",
             "pct_issued": "0.42%"
           },
           {
             "participant": "ICBC (ASIA) SECURITIES LTD",
             "id": "B01727",
-            "shares": "24737314",
-            "pct": "0.4509",
+            "shares": "24775535",
+            "pct": "0.4483",
             "pct_issued": "0.42%"
           },
           {
             "participant": "EAST ASIA SECURITIES CO LTD",
             "id": "B01118",
-            "shares": "22870912",
-            "pct": "0.4169",
+            "shares": "22869412",
+            "pct": "0.4138",
             "pct_issued": "0.39%"
+          },
+          {
+            "participant": "DBS BANK LTD",
+            "id": "C00016",
+            "shares": "21408232",
+            "pct": "0.3874",
+            "pct_issued": "0.36%"
           }
         ],
-        "total_rows": 356,
+        "total_rows": 357,
         "northbound": {
-          "shares": 319968873,
-          "pct_issued": 5.8324
+          "shares": 134196873,
+          "pct_issued": 2.4283
         }
       },
       "07300": {
@@ -1342,23 +1375,23 @@
           {
             "participant": "ABN AMRO CLEARING BANK N.V.",
             "id": "C00113",
-            "shares": "8686900",
-            "pct": "33.1435",
-            "pct_issued": "32.90%"
+            "shares": "8597500",
+            "pct": "32.8024",
+            "pct_issued": "32.56%"
           },
           {
             "participant": "FUTU SECURITIES INTERNATIONAL",
             "id": "B01955",
-            "shares": "2723500",
-            "pct": "10.3911",
-            "pct_issued": "10.31%"
+            "shares": "2710000",
+            "pct": "10.3396",
+            "pct_issued": "10.26%"
           },
           {
             "participant": "THE HONGKONG AND SHANGHAI BANKING",
             "id": "C00019",
-            "shares": "2054613",
-            "pct": "7.8390",
-            "pct_issued": "7.78%"
+            "shares": "2049513",
+            "pct": "7.8196",
+            "pct_issued": "7.76%"
           },
           {
             "participant": "EVERBRIGHT SECURITIES INVESTMENT",
@@ -1370,16 +1403,16 @@
           {
             "participant": "CITIBANK N.A.",
             "id": "C00010",
-            "shares": "1358081",
-            "pct": "5.1815",
-            "pct_issued": "5.14%"
+            "shares": "1332081",
+            "pct": "5.0823",
+            "pct_issued": "5.04%"
           },
           {
             "participant": "BANK OF CHINA (HONG KONG) LTD",
             "id": "C00033",
-            "shares": "986800",
-            "pct": "3.7650",
-            "pct_issued": "3.73%"
+            "shares": "1006800",
+            "pct": "3.8413",
+            "pct_issued": "3.81%"
           },
           {
             "participant": "ORIENT SECURITIES (HONG KONG) LTD",
@@ -1396,25 +1429,25 @@
             "pct_issued": "2.87%"
           },
           {
-            "participant": "INTERACTIVE BROKERS HONG KONG LTD",
-            "id": "B01590",
-            "shares": "695600",
-            "pct": "2.6539",
-            "pct_issued": "2.63%"
-          },
-          {
             "participant": "BRIGHT SMART SECURITIES INTERNATIONAL",
             "id": "B01668",
-            "shares": "679800",
-            "pct": "2.5937",
-            "pct_issued": "2.57%"
+            "shares": "720800",
+            "pct": "2.7501",
+            "pct_issued": "2.73%"
+          },
+          {
+            "participant": "INTERACTIVE BROKERS HONG KONG LTD",
+            "id": "B01590",
+            "shares": "708200",
+            "pct": "2.7020",
+            "pct_issued": "2.68%"
           },
           {
             "participant": "STANDARD CHARTERED BANK (HONG KONG) LTD",
             "id": "C00039",
-            "shares": "650650",
-            "pct": "2.4824",
-            "pct_issued": "2.46%"
+            "shares": "656650",
+            "pct": "2.5053",
+            "pct_issued": "2.48%"
           },
           {
             "participant": "CMB WING LUNG BANK LTD",
@@ -1447,9 +1480,9 @@
           {
             "participant": "DAH SING SECURITIES LTD",
             "id": "B01695",
-            "shares": "280700",
-            "pct": "1.0710",
-            "pct_issued": "1.06%"
+            "shares": "282700",
+            "pct": "1.0786",
+            "pct_issued": "1.07%"
           },
           {
             "participant": "ICBC (ASIA) SECURITIES LTD",
@@ -1496,8 +1529,8 @@
           {
             "participant": "UBS SECURITIES HONG KONG LTD",
             "id": "B01161",
-            "shares": "129100",
-            "pct": "0.4926",
+            "shares": "129000",
+            "pct": "0.4922",
             "pct_issued": "0.48%"
           },
           {
@@ -1550,12 +1583,12 @@
             "pct_issued": "0.32%"
           }
         ],
-        "total_rows": 109
+        "total_rows": 108
       }
     }
   },
   "li_etf_prev": {
-    "date": "2026-12-14",
+    "date": "2026-12-15",
     "units": {
       "07552": 642200000.0,
       "07500": 1086400000.0,
@@ -1565,93 +1598,6 @@
   "predictions": [],
   "sys_signals": [],
   "cbbc_bands": {
-    "2026-09-17": {
-      "as_of": "2026-09-17",
-      "bull": [
-        [
-          -99,
-          0.0
-        ],
-        [
-          -199,
-          0.0
-        ],
-        [
-          -299,
-          0.0
-        ],
-        [
-          -399,
-          0.0
-        ],
-        [
-          -499,
-          0.0
-        ],
-        [
-          -599,
-          0.0
-        ],
-        [
-          -699,
-          0.0
-        ],
-        [
-          -799,
-          0.0
-        ],
-        [
-          -899,
-          0.0
-        ],
-        [
-          -999,
-          0.0
-        ]
-      ],
-      "bear": [
-        [
-          900,
-          0.0
-        ],
-        [
-          800,
-          0.0
-        ],
-        [
-          700,
-          0.0
-        ],
-        [
-          600,
-          0.0
-        ],
-        [
-          500,
-          0.0
-        ],
-        [
-          400,
-          0.0
-        ],
-        [
-          300,
-          0.0
-        ],
-        [
-          200,
-          0.0
-        ],
-        [
-          100,
-          0.0
-        ],
-        [
-          0,
-          0.0
-        ]
-      ]
-    },
     "2026-09-18": {
       "as_of": "2026-09-18",
       "bull": [
@@ -6784,6 +6730,93 @@
           231.8
         ]
       ]
+    },
+    "2026-12-14": {
+      "as_of": "2026-12-14",
+      "bull": [
+        [
+          22200,
+          37.7
+        ],
+        [
+          22100,
+          63.1
+        ],
+        [
+          22000,
+          131.6
+        ],
+        [
+          21900,
+          44.8
+        ],
+        [
+          21800,
+          1376.9
+        ],
+        [
+          21700,
+          660.5
+        ],
+        [
+          21600,
+          578.9
+        ],
+        [
+          21500,
+          779.9
+        ],
+        [
+          21400,
+          341.0
+        ],
+        [
+          21300,
+          248.6
+        ]
+      ],
+      "bear": [
+        [
+          23300,
+          49.3
+        ],
+        [
+          23200,
+          267.7
+        ],
+        [
+          23100,
+          107.5
+        ],
+        [
+          23000,
+          360.1
+        ],
+        [
+          22900,
+          351.9
+        ],
+        [
+          22800,
+          426.9
+        ],
+        [
+          22700,
+          815.5
+        ],
+        [
+          22600,
+          533.2
+        ],
+        [
+          22500,
+          188.2
+        ],
+        [
+          22400,
+          98.3
+        ]
+      ]
     }
   },
   "streak_base": {
@@ -6806,7 +6839,7 @@
     "options_pos": 0,
     "futures_oi": 0
   },
-  "streak_date": "2026-12-14",
+  "streak_date": "2026-12-15",
   "source_streak": {
     "us": 0,
     "us_futures": 0,
@@ -6827,5 +6860,5 @@
     "options_pos": 0,
     "futures_oi": 0
   },
-  "last_run": "2026-12-14"
+  "last_run": "2026-12-15"
 }
