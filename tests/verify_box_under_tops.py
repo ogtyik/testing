@@ -53,7 +53,10 @@ def problem(msg: str) -> None:
 def build_frame(box_lo: float = 4022.0, box_hi: float = 4044.0,
                 breakout: bool = False, pullback_low: float = FIB618,
                 overshoot: bool = False, wide_tail: bool = False,
-                flush_low: float = FLUSH_LOW, fade: bool = False) -> pd.DataFrame:
+                flush_low: float = FLUSH_LOW, fade: bool = False,
+                mid_spike: bool = False, sink_end: bool = False,
+                breakout_weak: bool = False, top_lift: float = 1.0,
+                approach: float = 4035.0) -> pd.DataFrame:
     """按圖上的幾何造一條日線：收盤路徑分段線性，OHLC 由收盤＋小影線補出。"""
     pts: list[tuple[int, float]] = [(0, 5200.0), (39, 4100.0)]
     # 籌碼密集區箱體 40..99，最後一根收在箱頂＝第一頂
@@ -66,10 +69,13 @@ def build_frame(box_lo: float = 4022.0, box_hi: float = 4044.0,
     pts.append((99, BOX_TOP))
     # 回調谷 → 第二頂
     pts += [(107, 3975.0), (116, TOP2)]
+    if mid_spike:
+        # 反例（MAA 型）：兩頂之間又冒出一個比兩頂都高的頂 → 根本不是雙頂
+        pts.append((111, TOP2 * 1.03))
     # 破底 → 破底翻 → 反彈 → 0.618 回踩
     pts += [(124, flush_low), (127, 3990.0), (130, 3900.0), (134, pullback_low)]
     # 回調後重新上漲：逼近雙頂但不突破
-    pts += [(140, 3940.0), (146, 4035.0)]
+    pts += [(140, 3940.0), (146, approach)]
     if wide_tail:
         # 反例：箱體波幅過大（3,900↔4,030 來回，任何 4 根都超 3%，且不突破前高）
         for i in range(7):
@@ -82,18 +88,28 @@ def build_frame(box_lo: float = 4022.0, box_hi: float = 4044.0,
                                mid]):
             pts.append((147 + i, v))
     if breakout:
-        pts += [(154, (box_hi + TOP2) / 2.0 + (box_hi - box_lo) * 0.2)]
+        # 明確站上箱頂 0.8%（要 > breakout_min_pct）；box 與雙頂之間才留得下突破空間
+        pts.append((154, box_hi * 1.008))
+    if breakout_weak:
+        # 反例（MCD 型）：只高出箱頂 0.1%，貼著箱頂「碰到」不算突破
+        pts += [(154, box_hi * 1.001)]
+    if sink_end:
+        # 反例（KIM 型）：箱體最後一根往下漏、收在箱底附近（箱體已經不是橫盤）
+        pts += [(154, box_hi * 0.9995), (155, box_lo * 1.002)]
     if overshoot:
         pts += [(154, TOP2 * 1.02)]
     if fade:
         # 反例：突破當天站上箱頂，隔兩根又跌回箱頂之下（突破失敗）
-        pts += [(154, (box_hi + TOP2) / 2.0 + (box_hi - box_lo) * 0.2),
+        pts += [(154, box_hi * 1.008),
                 (155, box_hi * 0.99), (156, box_lo * 0.99), (157, box_lo)]
 
     idxs = np.array([p[0] for p in pts], dtype=float)
     vals = np.array([p[1] for p in pts], dtype=float)
     n = int(idxs[-1]) + 1
     close = np.interp(np.arange(n, dtype=float), idxs, vals)
+    if top_lift != 1.0:
+        # 把兩頂那一段整體抬高：讓「箱頂 ↔ 雙頂」之間留得下 ≥0.5% 的突破空間
+        close[99:min(147, n)] *= top_lift
 
     open_ = np.concatenate([[close[0]], close[:-1]])
     wick = close * 0.0006
@@ -144,7 +160,8 @@ def check_pending() -> None:
 
 def check_breakout() -> None:
     print("B 剛突破：最後一根收盤站上箱頂（仍未破雙頂）")
-    hits = hs.scan_box_under_tops("TEST", build_frame(breakout=True), CFG)
+    hits = hs.scan_box_under_tops(
+        "TEST", build_frame(box_lo=3996.0, box_hi=4018.0, approach=4012.0, breakout=True), CFG)
     br = [h for h in hits if h["detail"]["phase"] == "剛突破"]
     if len(br) != 1:
         problem(f"剛突破應命中 1 條，實得 {len(br)}（全部 {len(hits)}）")
@@ -182,6 +199,78 @@ def check_negatives() -> None:
         problem(f"突破已失敗卻仍報「剛突破」{len(br)} 條（{br[0]['detail']['breakout_date']}）")
 
 
+def check_new_guards() -> None:
+    print("E 新增防線（2026-12-15 用戶驗收 MAA／KIM／MCD）")
+    P = dict(hs.BOX_UT_DEFAULTS)
+
+    # E1 兩頂之間不得有更高的頂（MAA：11-05 高 124.51 > 兩頂 119.15）
+    maa = np.array([120.9, 119.15, 124.51, 119.15, 118.6])
+    if hs._but_between_high_ok(maa, 1, 3, 119.15, 0.3):
+        problem("E1 MAA 型（兩頂之間有更高的頂 124.51 > 119.15）應判不合格")
+    ok_pair = np.array([120.9, 119.15, 118.2, 119.15, 118.6])
+    if not hs._but_between_high_ok(ok_pair, 1, 3, 119.15, 0.3):
+        problem("E1 正常雙頂（兩頂之間沒有更高的頂）應判合格")
+    # 只有一兩根影線略高（MAIN：58.19 vs 58.06＝+0.22%，落在 0.3% 容忍內）→ 仍算合格
+    main = np.array([58.06, 57.5, 58.19, 58.06])
+    if not hs._but_between_high_ok(main, 0, 3, 58.06, 0.3):
+        problem("E1 MAIN 型（高出 0.22%，在容忍內）不該被剔掉")
+    print("  E1 MAA 型 124.51/119.15 → 剔；正常雙頂 → 留；MAIN 型 +0.22% → 留")
+
+    # E2 箱底要站得住（KIM：箱底由最後一根創出、收盤＝箱底）
+    kim = {"lo": 24.86, "b": 10, "lo_i": 10}
+    if hs._but_box_floor_ok(kim, 24.86, P):
+        problem("E2 箱底由最後一根創出＋收在箱底（KIM 型）應判不合格")
+    near = {"lo": 24.86, "b": 10, "lo_i": 7}
+    if hs._but_box_floor_ok(near, 24.90, P):
+        problem("E2 收盤只高出箱底 0.16%（貼底）應判不合格")
+    good = {"lo": 24.86, "b": 10, "lo_i": 7}
+    if not hs._but_box_floor_ok(good, 25.10, P):
+        problem("E2 箱底在箱內、收盤高出箱底 0.97% 應判合格")
+    print("  E2 箱底＝最後一根 → 剔；收盤貼底 +0.16% → 剔；箱底在箱內且 +0.97% → 留")
+
+    # E3 突破幅度不足（MCD：箱頂 287.39、收 287.52＝+0.05%）
+    f = build_frame(breakout_weak=True)
+    hits = hs.scan_box_under_tops("TEST", f, CFG)
+    loose = hs.scan_box_under_tops("TEST", f, {"box_under_tops": {
+        "enabled": True, "breakout_min_pct": 0.0}})
+    br = [h for h in hits if h["detail"]["phase"] == "剛突破"]
+    loose_br = [h for h in loose if h["detail"]["phase"] == "剛突破"]
+    print(f"  E3 只高出箱頂 0.1% → 剛突破 {len(br)} 條"
+          f"（放寬 breakout_min_pct=0 → {len(loose_br)} 條）")
+    if br:
+        problem(f"E3 貼線假突破卻仍報「剛突破」{len(br)} 條")
+    if not loose_br:
+        problem("E3 放寬後也該命中（否則這條 case 測不到防線本身）")
+
+    # E4 _but_box 要回報箱底/箱頂是哪一根（E2 那條防線靠它）
+    H = np.array([100.0, 101.0, 100.5, 100.2, 100.1])
+    L = np.array([99.0, 99.5, 99.2, 99.0, 98.5])
+    C = np.array([99.5, 100.8, 99.6, 99.3, 98.6])
+    box = hs._but_box(H, L, C, 4, dict(hs.BOX_UT_DEFAULTS), 102.5, 50.0)
+    if not box or int(box["lo_i"]) != 4:
+        problem(f"E4 _but_box 應指認箱底在第 4 根（實得 {box and box.get('lo_i')}）")
+    else:
+        print(f"  E4 _but_box 箱底在第 {box['lo_i']} 根（＝最後一根，E2 防線才擋得住）")
+
+
+def check_floor_hold() -> None:
+    print("F 底部不得被『往後跌破』（用戶 2026-12-15 定義：Low、成形後往右、破一根就算）")
+    P = dict(hs.BOX_UT_DEFAULTS)
+    L6 = np.array([10.0, 9.5, 9.2, 10.0, 9.9, 10.2])
+    bx = {"lo": 9.2, "lo_i": 2, "b": 5}
+    if not hs._but_floor_hold_ok(L6, bx, P):
+        problem("F 箱底 9.2 之後每根都 ≥9.2，應判守住")
+    L7 = L6.copy()
+    L7[4] = 9.1
+    if hs._but_floor_hold_ok(L7, bx, P):
+        problem("F 箱底 9.2 之後有一根 9.1，應判被跌破")
+    if not hs._but_neck_hold_ok(L7, 1, 9.2, P):
+        problem("F neck_hold 預設關閉，應一律放行")
+    if hs._but_neck_hold_ok(L7, 1, 9.2, {"neck_hold": True, "neck_hold_tol_pct": 0.0}):
+        problem("F 頸線 9.2 之後有 9.1，開 neck_hold 應判被跌破")
+    print("  F 箱底/頸線：成形後往右無更低價 → 留；有一根更低 → 剔（頸線版預設關）")
+
+
 def check_scan_symbol() -> None:
     print("D scan_symbol：接進 Hit 清單、不吃分數")
     hits = hs.scan_symbol("TEST", build_frame(),
@@ -203,6 +292,8 @@ def main() -> int:
     check_pending()
     check_breakout()
     check_negatives()
+    check_new_guards()
+    check_floor_hold()
     check_scan_symbol()
     print()
     if PROBLEMS:

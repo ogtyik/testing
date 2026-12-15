@@ -2457,6 +2457,7 @@ BOX_TOP_DT_DEFAULTS = {
     'top_diff_pct': 2.0,          # 兩頂價差上限
     'top_at_box_pct': 1.5,        # 兩頂都要貼在箱頂 ±%
     'top_breakout_max_pct': 2.0,  # 右頂／兩頂之間不得超出箱頂 >此值
+    'between_top_tol_pct': 0.3,   # 兩頂之間不得有更高的頂（同 legacy has_higher_high_between）
     'valley_min_depth_pct': 1.5,  # 兩頂之間要有回調
     # 箱體（籌碼密集區）
     'box_min_bars': 18,
@@ -2791,6 +2792,11 @@ def scan_box_top_double_top(symbol, df, cfg=None) -> list:
             vl = float(L[valley])
             if (t1h - vl) / t1h * 100.0 < float(p['valley_min_depth_pct']):
                 continue
+            # 兩頂之間不得有更高的頂（同 legacy scan_long:1175 口徑）
+            if top2 - top1 > 1:
+                _bh = float(H[top1 + 1:top2].max())
+                if _bh > max(t1h, t2h) * (1.0 + float(p.get('between_top_tol_pct', 0.3)) / 100.0):
+                    continue
             if top1 not in _box_cache:
                 _box_cache[top1] = _btdt_boxes(H, L, C, top1, p)
             box = None
@@ -2937,6 +2943,9 @@ BOX_UT_DEFAULTS = {
     'gap_max': 80,
     'top_diff_pct': 2.0,
     'valley_min_depth_pct': 1.5,
+    # 兩頂之間不得有更高的頂（有＝不是雙頂，只是壓力帶裡的一段震盪）
+    # 與 legacy scan_long 的 has_higher_high_between 同口徑
+    'between_top_tol_pct': 0.3,
     # 雙頂後必須先回調，再重新上漲
     'pullback_min_pct': 6.0,     # 從雙頂算起的回調深度下限
     # 重新上漲：接近但不突破雙頂
@@ -2947,11 +2956,79 @@ BOX_UT_DEFAULTS = {
     'box_max_bars': 25,
     'box_max_pct': 3.0,          # 箱體波幅上限（(H-L)/中值 %）
     'box_compress_ratio': 0.35,  # 箱體波幅 ≤ 此比例 × 回調深度（比前段壓縮）
+    # 箱體底部要站得住：收盤不能貼在箱底上（貼底＝箱體正在往下漏，不是橫盤）
+    'box_floor_room_pct': 0.5,   # 「待突破」：最後一根收盤至少高出箱底此比例
+    # 用戶 2026-12-15 定義：箱底成形後往右數，只要有任何一個交易日的價格（Low）在箱底下方
+    # → 這個「底部」就被跌破過，形態作廢（含突破日之後的每一根）
+    'floor_hold': True,
+    'floor_hold_tol_pct': 0.0,   # 容忍度（%）：0＝破一根都不行
+    # 同一定義套在「雙頂的底部＝兩頂之間的谷（頸線）」上：谷成形後往右任何一根 Low 低於谷底
+    # → 雙頂的底部被跌破，形態作廢。口徑等於 legacy scan_long 的 breaks_below_level_after。
+    # 預設 false：這條很兇（深回調 ≥pullback_min_pct 幾乎一定破淺頸線），確認要哪個口徑再開。
+    'neck_hold': False,
+    'neck_hold_tol_pct': 0.0,
+    # 突破幅度下限（0＝不設限）；箱頂只要被收盤碰到也算突破，設 0.5 可濾掉貼線假突破
+    'breakout_min_pct': 0.5,
     'breakout_max_age': 5,       # 「剛突破」：突破日必須在最近 N 根內
     'breakout_hold': True,       # 「剛突破」：突破日之後的收盤必須仍在箱頂之上（突破沒失效）
     'hold_tol_pct': 0.5,         #   容忍度：收盤可略低於箱頂此比例，再低就算突破失敗
+    # 籌碼密集區（volume profile，與 legacy scan_long 的 chip rect 同一套演算法）：
+    # 分別掛在「兩頂之間的谷」與「回調低點」往前 chip_box_bars 根，畫在看板上
+    'chip_show': True,
+    'chip_box_bars': CHIP_BOX_BARS,
     'max_hits': 2,
 }
+
+
+def _but_between_high_ok(H, top1: int, top2: int, tops_hi: float, tol_pct: float) -> bool:
+    """兩頂之間不得有更高的頂（同 legacy scan_long 的 has_higher_high_between 口徑）。
+
+    MAA：左頂 119.15（09-29）、右頂 119.15（11-16），但 11-05 的高點 124.51 比兩頂都高
+    → 那不是雙頂，只是同一壓力帶裡的一段震盪。
+    """
+    if top2 - top1 <= 1:
+        return True
+    return float(H[top1 + 1:top2].max()) <= tops_hi * (1.0 + float(tol_pct) / 100.0)
+
+
+def _but_box_floor_ok(box: dict, last_close: float, p: dict) -> bool:
+    """箱底要站得住：①箱底不能是最後一根創出來的 ②收盤離箱底要有緩衝。
+
+    KIM：小箱體 24.86–25.33，最後一根既創箱底又收在箱底（24.86）
+    → 那是箱體正在往下漏，不是「貼著雙頂橫盤」。
+    """
+    if int(box['lo_i']) >= int(box['b']):
+        return False
+    return float(last_close) >= float(box['lo']) * (1.0 + float(p['box_floor_room_pct']) / 100.0)
+
+
+def _but_floor_hold_ok(L, box: dict, p: dict) -> bool:
+    """箱底成形後往右，任何一根的 Low 跌破箱底 → 這個底部算「被跌破過」（形態作廢）。
+
+    用戶 2026-12-15 的原話：「從那個底部往右數，只要有交易日的價格在這個底部下方，
+    那就是被跌破過」——所以是 Low（不是收盤）、是成形後每一根（含突破日之後）。
+    """
+    if not bool(p.get('floor_hold', True)):
+        return True
+    floor = float(box['lo']) * (1.0 - float(p.get('floor_hold_tol_pct', 0.0)) / 100.0)
+    i = int(box['lo_i']) + 1
+    if i >= len(L):
+        return True
+    return float(np.min(L[i:])) >= floor
+
+
+def _but_neck_hold_ok(L, valley_idx: int, valley_low: float, p: dict) -> bool:
+    """同一條「底部」定義套在頸線（兩頂之間的谷）：谷成形後往右任何一根 Low 低於谷底 → 破。
+
+    MCD：谷 266.38（05-11）→ 之後跌到 227.61；KIM：谷 23.75（06-18）→ 之後跌到 21.50。
+    """
+    if not bool(p.get('neck_hold', False)):
+        return True
+    floor = float(valley_low) * (1.0 - float(p.get('neck_hold_tol_pct', 0.0)) / 100.0)
+    i = int(valley_idx) + 1
+    if i >= len(L):
+        return True
+    return float(np.min(L[i:])) >= floor
 
 
 def _but_params(cfg) -> dict:
@@ -2985,6 +3062,8 @@ def _but_box(H, L, C, end_idx: int, p: dict, tops_hi: float, depth_pct: float):
         # 不是整個窗，會少算最近幾根的高低點）
         hi = float(H[a:end_idx + 1].max())
         lo = float(L[a:end_idx + 1].min())
+        lo_i = int(a + int(np.argmin(L[a:end_idx + 1])))
+        hi_i = int(a + int(np.argmax(H[a:end_idx + 1])))
         mid = (hi + lo) / 2.0
         if mid <= 0:
             continue
@@ -2998,6 +3077,7 @@ def _but_box(H, L, C, end_idx: int, p: dict, tops_hi: float, depth_pct: float):
         if height_pct > float(p['box_compress_ratio']) * depth_pct:
             continue                   # 未壓縮
         best = {'a': a, 'b': int(end_idx), 'bars': length, 'hi': hi, 'lo': lo,
+                'hi_i': hi_i, 'lo_i': lo_i,
                 'height_pct': round(height_pct, 2), 'hug_pct': round((tops_hi / hi - 1.0) * 100.0, 2)}
     return best
 
@@ -3011,6 +3091,7 @@ def _but_hit(symbol, df, p: dict, c: dict) -> dict:
     hi, lo = float(box['hi']), float(box['lo'])
     tops_hi = float(c['tops_hi'])
     pb_low = float(c['pb_low'])
+    depth = float(c.get('depth') or (tops_hi / pb_low - 1.0) * 100.0)
     t = int(c['t'])
     is_break = phase == '剛突破'
     d = (lambda i: _d(df, int(i)))
@@ -3041,14 +3122,17 @@ def _but_hit(symbol, df, p: dict, c: dict) -> dict:
         'double_top_mid': round((float(c['t1h']) + float(c['t2h'])) / 2.0, 2),
         'top_diff_pct': round(pct_diff(float(c['t1h']), float(c['t2h'])) * 100.0, 2),
         'tops_high': round(tops_hi, 2),
+        'between_tops_high': round(float(df['High'].iloc[top1:top2 + 1].max()), 2),
         'valley_date': d(c['valley']), 'valley_low': round(float(c['vl']), 2),
         'pullback_date': d(pb), 'pullback_low': round(pb_low, 2),
         'pullback_depth_pct': round((tops_hi / pb_low - 1.0) * 100.0, 2),
+        'valley_depth_pct': round((tops_hi / float(c['vl']) - 1.0) * 100.0, 2),
+        'pattern_depth_pct': round(depth, 2),
         'box_start_date': d(a), 'box_end_date': d(b), 'box_bars': int(box['bars']),
         'box_high': round(hi, 2), 'box_low': round(lo, 2),
         'box_height_pct': box['height_pct'],
         'box_hug_tops_pct': box['hug_pct'],
-        'box_compress_ratio': round(box['height_pct'] / max((tops_hi / pb_low - 1.0) * 100.0, 1e-9), 3),
+        'box_compress_ratio': round(box['height_pct'] / max(depth, 1e-9), 3),
         'trigger_price': round(hi, 2),
         'breakout_date': d(t) if is_break else None,
         'breakout_bars_ago': int(len(df) - 1 - t) if is_break else None,
@@ -3070,6 +3154,42 @@ def _but_hit(symbol, df, p: dict, c: dict) -> dict:
                               if (is_break and t + 1 < len(df)) else bool(is_break)),
         },
     }
+
+    # 籌碼密集區（volume profile）：掛在「兩頂之間的谷」與「回調低點」往前 chip_box_bars 根，
+    # 帶寬與 legacy scan_long 的 chip rect 同一套（find_chip_dense_zone）。兩帶重疊就只畫一條。
+    chip_marks, chip_zones = [], []
+    if bool(p.get('chip_show', True)):
+        _lb = int(p.get('chip_box_bars', CHIP_BOX_BARS))
+        for _anchor in (int(c['valley']), pb):
+            _z = find_chip_dense_zone(df, _anchor, lookback=_lb)
+            if not _z:
+                continue
+            _lo, _hi, _mid = float(_z[0]), float(_z[1]), float(_z[2])
+            if _lo <= 0 or _hi <= _lo:
+                continue
+            # 籌碼帶如果本來就壓在小箱體身上（KIM 的 25.17–25.63 vs 箱體 24.91–25.63），
+            # 畫出來只是重疊一坨，沒有資訊 → 跳過
+            _ov_box = min(_hi, hi) - max(_lo, lo)
+            if _ov_box > 0 and _ov_box / max(1e-9, _hi - _lo) > 0.5:
+                continue
+            _dup = False
+            for _e in chip_zones:
+                _ov = min(_hi, _e['high']) - max(_lo, _e['low'])
+                if _ov > 0 and _ov / max(1e-9, min(_hi - _lo, _e['high'] - _e['low'])) > 0.5:
+                    _dup = True
+                    break
+            if _dup:
+                continue
+            chip_zones.append({'low': round(_lo, 2), 'high': round(_hi, 2), 'mid': round(_mid, 2),
+                               'anchor_date': d(_anchor), 'bars': _lb,
+                               'from_date': d(max(0, _anchor - _lb + 1))})
+            chip_marks.append({'type': 'rect', 'd1': d(max(0, _anchor - _lb + 1)), 'd2': d(_anchor),
+                               'p1': round(_lo, 2), 'p2': round(_hi, 2),
+                               'label': f'籌碼區 {_lo:.2f}–{_hi:.2f}（{d(_anchor)}前{_lb}根）',
+                               'color': 'fib', 'role': 'base'})
+
+    if chip_zones:
+        detail['chip_zones'] = chip_zones
 
     marks = [
         {'type': 'path', 'pts': [[d(top1), round(float(c['t1h']), 2)],
@@ -3102,9 +3222,13 @@ def _but_hit(symbol, df, p: dict, c: dict) -> dict:
         {'type': 'hline', 'p': round(t2, 2), 'd1': d(b), 'd2': None, 'label': '目標2（破雙頂後 +1.0）',
          'color': 'target', 'role': 'target'},
     ]
+    if chip_marks:
+        _at = next((i for i, _mk in enumerate(marks) if _mk.get('role') == 'tight_range'), len(marks))
+        marks[_at:_at] = chip_marks
     if is_break:
-        marks.insert(6, {'type': 'vline', 'd': d(t), 'label': '突破小箱體（訊號）',
-                         'color': 'trigger', 'role': 'trigger'})
+        _vi = next((i for i, _mk in enumerate(marks) if _mk.get('role') == 'tight_range'), len(marks))
+        marks.insert(_vi, {'type': 'vline', 'd': d(t), 'label': '突破小箱體（訊號）',
+                           'color': 'trigger', 'role': 'trigger'})
         marks.append({'type': 'point', 'd': d(t), 'p': round(entry, 2), 'label': '進場',
                       'color': 'trigger', 'shape': 'buy', 'role': 'trigger'})
     else:
@@ -3124,6 +3248,10 @@ def _but_hit(symbol, df, p: dict, c: dict) -> dict:
                        {'price': round(hi, 2), 'label': '小箱體上沿'}],
         'neckline': round(float(c['vl']), 2),
     }
+    for _e in chip_zones:
+        _bucket = 'resistance' if _e['mid'] > hi else 'support'
+        levels[_bucket].append({'price': _e['mid'],
+                                'label': f'籌碼區中軸（{_e["low"]:.2f}–{_e["high"]:.2f}）'})
 
     return {
         'symbol': symbol,
@@ -3189,21 +3317,40 @@ def scan_box_under_tops(symbol, df, cfg=None) -> list:
             if (t1h - vl) / t1h * 100.0 < float(p['valley_min_depth_pct']):
                 continue
             tops_hi = max(t1h, t2h)
+            if not _but_neck_hold_ok(L, valley, vl, p):
+                continue
+            # 防線一【2026-12-15 用戶驗收 MAA】：兩頂之間不得有更高的頂。
+            # MAA：左頂 09-29 119.15、右頂 11-16 119.15，但 11-05 的高點 124.51 比兩頂都高
+            # → 那不是雙頂，只是同一壓力帶裡的一段震盪。口徑與 legacy scan_long 的
+            #   has_higher_high_between（line 1175）一致。
+            if not _but_between_high_ok(H, top1, top2, tops_hi, float(p['between_top_tol_pct'])):
+                continue
             # 雙頂之後任何收盤都不准站上雙頂（站上＝突破，不是這個形態）
             if float(C[top2 + 1:].max()) > tops_hi * (1.0 + float(p['no_break_tol_pct']) / 100.0):
                 continue
             pb = min(range(top2 + 1, n), key=lambda i: float(L[i]))
             pb_low = float(L[pb])
-            depth = (tops_hi / pb_low - 1.0) * 100.0
+            # 形態的「回調深度」＝ max(第二頂後回落到現在的跌幅, 兩頂之間那個谷的深度)。
+            # 2026-12-15 使用者圈圖（KIM：07-17/11-05 兩個 26.0 的頂、中間谷 21.50 深 17.9%、
+            # 第二頂後只回落 5.6%）→ 只看第二頂後的跌幅會把這種「寬雙頂＋淺回落」整組擋掉，
+            # 掃描器就會退回去抓一組更近、形態沒那麼像的頂。
+            dip_depth = (tops_hi / pb_low - 1.0) * 100.0
+            valley_depth = (tops_hi / vl - 1.0) * 100.0
+            depth = max(dip_depth, valley_depth)
             if depth < float(p['pullback_min_pct']):
                 continue
             # ① 待突破：箱體結尾＝最後一根，收盤還在箱內
             box = _but_box(H, L, C, n - 1, p, tops_hi, depth)
-            if box and pb < int(box['a']) and float(C[-1]) >= float(box['lo']) * 0.995:
+            # 防線二【2026-12-15 用戶驗收 KIM】：箱底要站得住。
+            # KIM 的最後一根就是創箱底那根、且收盤剛好等於箱底（24.86）→ 箱體正在往下漏，
+            # 不是「貼著雙頂橫盤」。兩項都要：箱底不是最後一根創的、收盤離箱底有緩衝。
+            floor_ok = bool(box) and _but_box_floor_ok(box, float(C[-1]), p) \
+                and bool(box) and _but_floor_hold_ok(L, box, p)
+            if box and floor_ok and pb < int(box['a']) and float(C[-1]) >= float(box['lo']) * 0.995:
                 out.append(_but_hit(symbol, work, p, {
                     'phase': '待突破', 'top1': top1, 'top2': top2, 'valley': valley,
                     't1h': t1h, 't2h': t2h, 'vl': vl, 'tops_hi': tops_hi, 'pb': pb,
-                    'pb_low': pb_low, 'box': box, 't': n - 1,
+                    'pb_low': pb_low, 'box': box, 't': n - 1, 'depth': depth,
                 }))
             # ② 剛突破：收盤剛站上箱頂，突破日在最近 N 根內
             lo_t = max(min_box + 1, n - int(p['breakout_max_age']))
@@ -3211,7 +3358,13 @@ def scan_box_under_tops(symbol, df, cfg=None) -> list:
                 box2 = _but_box(H, L, C, t - 1, p, tops_hi, depth)
                 if not box2 or pb >= int(box2['a']):
                     continue
-                if float(C[t]) <= float(box2['hi']):
+                # 突破幅度要夠（0＝不設限）：貼著箱頂收 0.05% 這種「碰到」不算突破
+                if float(C[t]) <= float(box2['hi']) * (1.0 + float(p['breakout_min_pct']) / 100.0):
+                    continue
+                # 突破前的箱體底部也要站得住（同上：最後一根不能自己創箱底）
+                if int(box2['lo_i']) >= int(box2['b']):
+                    continue
+                if not _but_floor_hold_ok(L, box2, p):
                     continue
                 # 突破要「還站得住」：突破日之後的收盤不得跌回箱頂之下（否則就是失敗突破，
                 # 當下已不是可進場的「剛突破」）
@@ -3222,7 +3375,7 @@ def scan_box_under_tops(symbol, df, cfg=None) -> list:
                 out.append(_but_hit(symbol, work, p, {
                     'phase': '剛突破', 'top1': top1, 'top2': top2, 'valley': valley,
                     't1h': t1h, 't2h': t2h, 'vl': vl, 'tops_hi': tops_hi, 'pb': pb,
-                    'pb_low': pb_low, 'box': box2, 't': t,
+                    'pb_low': pb_low, 'box': box2, 't': t, 'depth': depth,
                 }))
 
     # 同一件事只留一條：密集區裡常有好幾個等高的頂都能湊成雙頂（價位差 0.1–0.2%），

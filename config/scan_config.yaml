@@ -305,6 +305,7 @@ scanners:
       top_diff_pct: 2.0             # 兩頂價差上限（%）
       top_at_box_pct: 1.5           # 兩頂必須貼在箱頂 ±%（不能懸空）
       top_breakout_max_pct: 2.0     # 右頂／兩頂之間不得超出箱頂 >%（超出＝箱體突破，不是雙頂）
+      between_top_tol_pct: 0.3      # 兩頂之間不得有更高的頂（同 legacy has_higher_high_between）
       valley_min_depth_pct: 1.5     # 兩頂之間至少要有這麼深的回調（%）
       box_min_bars: 18              # 箱體長度下限
       box_max_bars: 70              # 箱體長度上限
@@ -341,16 +342,26 @@ scanners:
       gap_min: 15                   # 前雙頂間隔下限（根）
       gap_max: 80                   # 前雙頂間隔上限（根）
       top_diff_pct: 2.0             # 兩頂價差上限（%）
+      between_top_tol_pct: 0.3      # 兩頂之間不得有更高的頂（同 legacy has_higher_high_between）
       valley_min_depth_pct: 1.5     # 兩頂之間的回調深度下限（%）
-      pullback_min_pct: 6.0         # 雙頂後必須先回調這麼深，才算「回調後重新上漲」
+      pullback_min_pct: 6.0         # 回調深度下限；深度 = max(第二頂後回落, 兩頂之間的谷深)（都按「離低點」%）
       no_break_tol_pct: 0.3         # 雙頂後任何收盤超過雙頂 >此值 → 算突破，不是這形態
       hug_pct: 2.5                  # 小箱體上沿距雙頂的最大距離（要緊貼）
       box_min_bars: 4               # 小箱體長度下限（根）
       box_max_bars: 25              # 小箱體長度上限（根）
-      box_max_pct: 3.0              # 小箱體波幅上限（(H-L)/中值 %）＝要緊緻      box_compress_ratio: 0.35      # 箱體波幅 ≤ 此比例 × 回調深度（比前段更壓縮）
+      box_max_pct: 3.0              # 小箱體波幅上限（(H-L)/中值 %）＝要緊緻
+      box_compress_ratio: 0.35      # 箱體波幅 ≤ 此比例 × 回調深度（比前段更壓縮）
+      box_floor_room_pct: 0.5       # 「待突破」最後一根收盤至少高出箱底此比例（貼底＝箱體在漏）
+      floor_hold: true              # 箱底成形後往右，任何一根 Low 跌破箱底 → 底部被跌破過，作廢
+      floor_hold_tol_pct: 0.0       #   容忍度（%）：0＝破一根都不行
+      neck_hold: false              # 同一定義套在頸線（兩頂之間的谷）；一開只剩 2 檔，先關著
+      neck_hold_tol_pct: 0.0        #   容忍度（%）
+      breakout_min_pct: 0.5         # 「剛突破」收盤要超出箱頂此比例（0＝不設限）；貼線 0.05% 不算突破
       breakout_max_age: 5           # 「剛突破」的突破日必須在最近幾根內
       breakout_hold: true           # 「剛突破」：突破日之後的收盤必須仍守在箱頂之上
       hold_tol_pct: 0.5             #   容忍度：收盤可略低於箱頂此比例，再低算突破失敗
+      chip_show: true               # 看板畫籌碼密集區（volume profile，同 legacy chip rect 演算法）
+      chip_box_bars: 30             #   籌碼帶回看根數：分別錨在「兩頂之間的谷」與「回調低點」
       max_hits: 2                   # 同股最多回幾條
 
     gap_above:                    # 2026-12-03：上方未補下跌裂口（core/gap_lib.py 同口徑）
