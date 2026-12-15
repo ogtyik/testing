@@ -811,6 +811,17 @@ function renderHero(h){
   if((h.confluence_count||1)>=2)lv.push(["共振",`×${h.confluence_count}`]);
   if(h.conflict)lv.push(["衝突",(h.conflict_engines||[]).join("/")]);
   if(h.momentum&&h.momentum.rank_pct!=null)lv.push(["動量",h.momentum.rank_pct]);
+  // 2026-12-15：結構分支（box_top_dt／box_under_tops）的關鍵數字直接放這行（明細面板是 display:none）
+  if(d.score_mode==="structural"){
+    if(d.phase)lv.push(["階段",d.phase]);
+    if(d.tops_high!=null)lv.push(["雙頂",d.tops_high]);
+    if(l.trigger!=null)lv.push(["觸發",l.trigger]);
+    if(d.box_low!=null&&d.box_high!=null)lv.push(["小箱體",`${d.box_low}–${d.box_high}（${d.box_bars??"?"} 根）`]);
+    if(d.box_height_pct!=null)lv.push(["波幅",d.box_height_pct+"%"]);
+    if(d.box_hug_tops_pct!=null)lv.push(["貼頂",d.box_hug_tops_pct+"%"]);
+    if(d.breakout_date)lv.push(["突破",String(d.breakout_date).slice(5)]);
+    if(d.risk_reward_1!=null)lv.push(["RR",d.risk_reward_1]);
+  }
   $("#selLvls").innerHTML=lv.map(([k,v])=>`<span>${k} <b>${v}</b></span>`).join("");
   // 2026-12-07 使用者#3：明細block不顯示；只留「觸發條件共振 X/Y」一行（pullback 共振池＝上升趨勢線/0.618/平台上沿/籌碼箱/前高 5 個有效層級；
   //   chip_mid/chip_top 同箱體只計一次；無共振資料的掃描器改顯示裁決）
@@ -822,6 +833,20 @@ function renderHero(h){
       tip=d.hit_levels?`共振命中水平：${d.hit_levels}`:"";
     }else if(h.verdict){
       txt=`裁決 ${h.verdict}`;tip=h.audit_note||"";
+    }else if(d.score_mode==="structural"){
+      // 結構分支：一行講完「貼在哪、箱子多緊、什麼時候突破」
+      const bits=[];
+      if(d.tops_high!=null)bits.push(`雙頂 ${d.tops_high}`);
+      if(d.phase)bits.push(d.phase);
+      if(d.box_bars!=null)bits.push(`小箱體 ${d.box_bars} 根/${d.box_height_pct}%`);
+      if(d.box_hug_tops_pct!=null)bits.push(`貼頂 ${d.box_hug_tops_pct}%`);
+      if(d.breakout_date)bits.push(`突破 ${d.breakout_date}`);
+      txt=bits.join("｜");
+      tip=[d.pattern_logic||"",
+           d.box_low!=null?`箱體 ${d.box_low}–${d.box_high}`:"",
+           d.pullback_depth_pct!=null?`回調 ${d.pullback_depth_pct}%`:"",
+           d.entry_price!=null?`進 ${d.entry_price}／損 ${d.stop_price}／目標 ${d.target_1}、${d.target_2}`:""
+          ].filter(Boolean).join("\n");
     }
     rl.textContent=txt;rl.title=tip;rl.hidden=!txt;
   }
@@ -1082,9 +1107,12 @@ function pushMark(series,candle,mk,dates,dateSet,labels,idx){
     if(mk.p1==null||mk.p2==null)return;
     const i1=nearestDateIdx(dates,mk.d1), i2=nearestDateIdx(dates,mk.d2||dates[dates.length-1]);
     if(i2<0)return;
-    const rpos=(k%2)?"insideBottomLeft":"insideTopLeft";
+    // 貼著最新一根的箱子（訊號就在右邊界）文字往左擺，否則會被裁掉
+    const nearEnd=i2>=dates.length-3;
+    const rpos=nearEnd?"insideBottomRight":((k%2)?"insideBottomLeft":"insideTopLeft");
     // 只有幾根 K 線寬的框，文字一定疊到旁邊的框/標籤；這種只画框，名字放詳情
-    const showRectLabel=labels&&!!mk.label&&(i2-i1>=6||mk.role==="base");
+    // 例外：雙頂下緊貼小箱體（tight_range）短名只有「雙頂下小箱體」6 個字，4–5 根也放得下
+    const showRectLabel=labels&&!!mk.label&&(i2-i1>=6||mk.role==="base"||mk.role==="tight_range");
     candle.markArea.data.push([
       {xAxis:dates[Math.max(0,i1)],yAxis:Math.min(mk.p1,mk.p2),
        itemStyle:{color:(col)+"22",borderColor:col,borderWidth:1,borderType:"solid"},
@@ -1179,6 +1207,22 @@ function renderDetail(h,volStats){
   if(det.wave_no!=null)kv.push(["波段序（上限 "+(det.wave_max??"")+"）",`${det.wave_no}｜波段高 ${(det.wave_high??"")} @ ${det.wave_high_date??""}`]);
   if(det.retrace_ratio!=null)kv.push(["回調回撤比",`${det.retrace_ratio}（帶 ${(det.fib_band||[]).join("-")}）｜深度 ${det.pullback_depth_pct??""}%｜縮量 ${det.vol_ratio??""}×`]);
   if(l.trigger!=null&&h.scanner==="momentum")kv.push(["觸發/止損/目標",`${l.trigger} / ${l.stop} / ${l.target}（風報 ${det.risk_reward??""}）`]);
+  // 2026-12-15：結構分支（只看結構、不算分）——box_top_dt／box_under_tops 的關鍵數字
+  if(det.score_mode==="structural"){
+    if(det.phase)kv.push(["階段",det.phase]);
+    if(det.signal_state)kv.push(["訊號狀態",det.signal_state==="breakout"?"已突破（可進場）":"待突破（等站上箱頂）"]);
+    if(det.tops_high!=null)kv.push(["前雙頂壓力",det.tops_high]);
+    if(l.trigger!=null)kv.push(["觸發價（箱頂）",l.trigger]);
+    if(det.box_low!=null&&det.box_high!=null)
+      kv.push(["小箱體",`${det.box_low} – ${det.box_high}（${det.box_bars??"?"} 根）`]);
+    if(det.box_height_pct!=null)kv.push(["箱體波幅",det.box_height_pct+"%"+(
+      det.pullback_depth_pct!=null&&det.box_compress_ratio!=null
+        ?`（壓縮比 ${det.box_compress_ratio}＝回調 ${det.pullback_depth_pct}% 的 ${(det.box_compress_ratio*100).toFixed(0)}%）`:"")]);
+    if(det.box_hug_tops_pct!=null)kv.push(["貼雙頂距離",det.box_hug_tops_pct+"%（越小越緊貼）"]);
+    if(det.breakout_date)kv.push(["突破日",`${det.breakout_date}（${det.breakout_bars_ago??0} 根前）${det.checks&&det.checks.breakout_held===false?"｜已跌回箱頂下（失敗）":"｜仍守在箱頂上"}`]);
+    if(det.entry_price!=null)kv.push(["進場參考",det.entry_price]);
+    if(det.risk_reward_1!=null)kv.push(["風報比",`${det.risk_reward_1} / ${det.risk_reward_2??""}`]);
+  }
   const vcpLabel = det.feature_label;
   const vs=(volStats||[]);
   const volTbl=vs.length?`<div class="sub2"><b>箱體／整理段量能</b>
@@ -1194,7 +1238,7 @@ function renderDetail(h,volStats){
     <span style="color:var(--muted);font-weight:400">｜${esc(h.pattern)}｜信號日 ${(sigDate(h)||"").slice(0,10)}</span></div>
     <div class="kv">${kv.map(([k,v])=>`<span><b>${esc(k)}</b>${esc(v)}</span>`).join("")}</div>
     ${vcpLabel?`<div>${esc(vcpLabel)}</div>`:""}
-    ${det.logic?`<div class="logic">${esc(det.logic)}</div>`:""}
+    ${(det.logic||det.pattern_logic)?`<div class="logic">${esc(det.logic||det.pattern_logic)}</div>`:""}
     ${det.hit_levels?`<div class="flags">支撐共振：${esc(det.hit_levels)}（${det.hit_confluence??""} 種）</div>`:""}
     ${l.zone?`<div style="color:var(--muted)">${esc(l.zone)}</div>`:""}
     ${det.zone?`<div style="color:var(--muted)">${esc(det.zone)}</div>`:""}

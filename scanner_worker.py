@@ -212,6 +212,14 @@ def main():
             if ck not in base_cache:
                 base_cache[ck] = hc.select_base(raw, adjust)
             df = hc.slice_period(base_cache[ck], sc.get("period", mod.DEFAULT_PERIOD))
+            # 2026-12-15：子形態可宣告自己的長窗口（head_shoulder.box_top_dt.period='2y'）。
+            # 只多切一份 frame 給那條分支，主路徑／fallback 仍吃 sc['period']（8mo）。
+            long_df = None
+            _lp = getattr(mod, "btdt_long_period", None)
+            if callable(_lp):
+                _per = _lp(sc)
+                if _per and _per != str(sc.get("period", mod.DEFAULT_PERIOD)):
+                    long_df = hc.slice_period(base_cache[ck], _per)
             min_bars = int(getattr(mod, "MIN_BARS", 120))
             if len(df) < min_bars:
                 st["too_few_bars"] += 1
@@ -220,6 +228,8 @@ def main():
             try:
                 if name == "momentum":
                     got = mod.scan_symbol(sym, df, sc, bench=bench) or []
+                elif long_df is not None:
+                    got = mod.scan_symbol(sym, df, sc, long_df=long_df) or []
                 else:
                     got = mod.scan_symbol(sym, df, sc) or []
             except Exception as exc:  # 單股失敗不拖垮 worker

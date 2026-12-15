@@ -285,6 +285,74 @@ scanners:
     box_max_break_bars: 2
     box_break_tol_pct: 2.0
 
+    # ---- 子形態（2026-12-15，使用者附圖口徑）：箱頂雙頂→破底翻→0.618 回踩 ----
+    #   一段下跌 → 水平箱體（籌碼密集區）→ 兩個頂貼在箱頂同一壓力帶（中間谷仍在箱內）
+    #   → 第二頂後「收盤」跌破箱底且破得夠深 → 收盤翻回箱底之上（破底翻）
+    #   → 反彈回箱內、收復跌段 ≥ rebound_min_ratio → 回踩「左頂→破底低」0.618
+    #     （容忍到 fib_deep_ratio 0.786）→ 該位橫出小箱體、收盤守住
+    #   → 收盤突破小箱體上沿＝訊號日。
+    #   **只看結構、不算分數**：全條件 pass/fail，命中即出；score 固定寫這裡（預設 0），
+    #   detail.score_mode='structural'，不加 gap 裂口分、不參與品質排序。
+    #   目標 = −0.618／−1 外擴位（左頂 + 0.618／1.0 ×（左頂−破底低））。
+    box_top_dt:
+      enabled: true
+      score: 0.0                    # 不評分；要讓它在榜單排前面再自己改
+      period: "2y"                  # 只給這條子形態讀的長窗口（worker/replay 會多切一份 frame）；
+                                    # 留空＝沿用 head_shoulder 的 8mo。形態跨度常 6–12 個月，
+                                    # 8mo 會把箱體前的下跌段切掉，實測命中會被吃成 0。
+      gap_min: 15                   # 兩頂間隔下限（根）
+      gap_max: 80                   # 兩頂間隔上限（根）
+      top_diff_pct: 2.0             # 兩頂價差上限（%）
+      top_at_box_pct: 1.5           # 兩頂必須貼在箱頂 ±%（不能懸空）
+      top_breakout_max_pct: 2.0     # 右頂／兩頂之間不得超出箱頂 >%（超出＝箱體突破，不是雙頂）
+      valley_min_depth_pct: 1.5     # 兩頂之間至少要有這麼深的回調（%）
+      box_min_bars: 18              # 箱體長度下限
+      box_max_bars: 70              # 箱體長度上限
+      box_max_height_pct: 12.0      # 箱體高度上限（(H-L)/中值）
+      box_core_max_pct: 8.0         # 核心帶 (P90-P10)/P10 上限
+      box_max_slope_ratio: 0.35     # 回歸斜率×根數÷框高；>此值＝趨勢段不是箱體
+      box_touch_each_min: 1         # 上沿/下沿各自至少被收盤觸及幾次
+      prior_min_bars: 10            # 箱體前至少留幾根給下跌段
+      prior_drop_min_pct: 15.0      # 箱體前必須有這麼深的下跌（防「半山腰橫盤」）
+      break_window: 45              # 右頂後幾根內要收盤破箱底
+      break_low_bars: 8             # 破底後幾根內取最低點
+      break_min_pct: 1.5            # 破底低點要比箱底再低這麼多（不能只擦一下）
+      reclaim_max_bars: 6           # 破底低點後幾根內要收盤翻回箱底
+      rebound_window: 40            # 破底翻後幾根內完成反彈
+      rebound_min_ratio: 0.5        # 反彈至少收復跌段（左頂→破底低）的比例
+      fib_touch_pct: 2.0            # 0.618 容忍帶
+      fib_deep_ratio: 0.786         # 允許深到 0.786 回撤位
+      hold_tol_pct: 1.0             # 小箱體期間收盤不得跌破 0.618 超過此值
+      small_box_min_bars: 2         # 小箱體至少幾根
+      small_box_max_pct: 4.0        # 小箱體高度上限（相對 0.618 價位）
+      trigger_max_age: 10           # 觸發日必須在最近幾根內（太舊就不報）
+      max_hits: 3                   # 同股最多回幾條（取最近）
+
+    # 子形態二（2026-12-15 第二張圖）：雙頂下緊貼小箱體 → 突破
+    #   前雙頂 → 雙頂後回調 → 重新上漲到雙頂下方「但不突破」→ 貼著雙頂橫出
+    #   波幅很小的小箱體 → 收盤站上箱頂（仍未破雙頂）＝訊號。
+    #   兩個階段都出：①（待突破）箱體成形、還在箱內，觸發價＝箱頂；
+    #                 ②（剛突破）收盤剛站上箱頂，突破日在最近 breakout_max_age 根內。
+    #   同樣只看結構、不算分數。
+    box_under_tops:
+      enabled: true
+      score: 0.0
+      period: "2y"                  # 前雙頂＋回調＋重新上漲跨度長，自帶長窗口
+      gap_min: 15                   # 前雙頂間隔下限（根）
+      gap_max: 80                   # 前雙頂間隔上限（根）
+      top_diff_pct: 2.0             # 兩頂價差上限（%）
+      valley_min_depth_pct: 1.5     # 兩頂之間的回調深度下限（%）
+      pullback_min_pct: 6.0         # 雙頂後必須先回調這麼深，才算「回調後重新上漲」
+      no_break_tol_pct: 0.3         # 雙頂後任何收盤超過雙頂 >此值 → 算突破，不是這形態
+      hug_pct: 2.5                  # 小箱體上沿距雙頂的最大距離（要緊貼）
+      box_min_bars: 4               # 小箱體長度下限（根）
+      box_max_bars: 25              # 小箱體長度上限（根）
+      box_max_pct: 3.0              # 小箱體波幅上限（(H-L)/中值 %）＝要緊緻      box_compress_ratio: 0.35      # 箱體波幅 ≤ 此比例 × 回調深度（比前段更壓縮）
+      breakout_max_age: 5           # 「剛突破」的突破日必須在最近幾根內
+      breakout_hold: true           # 「剛突破」：突破日之後的收盤必須仍守在箱頂之上
+      hold_tol_pct: 0.5             #   容忍度：收盤可略低於箱頂此比例，再低算突破失敗
+      max_hits: 2                   # 同股最多回幾條
+
     gap_above:                    # 2026-12-03：上方未補下跌裂口（core/gap_lib.py 同口徑）
       enabled: true
       min_gap_pct: 2.0

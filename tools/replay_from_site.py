@@ -117,6 +117,13 @@ def main():
                     continue
                 st["liquid"] += 1
                 dfp = hc.slice_period(df, sc.get("period", mod.DEFAULT_PERIOD))
+                # 子形態自帶長窗口（head_shoulder.box_top_dt.period）時多切一份，只餵那條分支
+                long_df = None
+                _lp = getattr(mod, "btdt_long_period", None)
+                if callable(_lp):
+                    _per = _lp(sc)
+                    if _per and _per != str(sc.get("period", mod.DEFAULT_PERIOD)):
+                        long_df = hc.slice_period(df, _per)
                 if len(dfp) < int(getattr(mod, "MIN_BARS", 120)):
                     st["too_few_bars"] += 1
                     st["gated"].append({"symbol": sym, "valid_bars": len(dfp)})
@@ -124,6 +131,8 @@ def main():
                 try:
                     if name == "momentum":
                         got = mod.scan_symbol(sym, dfp, sc, bench=bench) or []
+                    elif long_df is not None:
+                        got = mod.scan_symbol(sym, dfp, sc, long_df=long_df) or []
                     else:
                         got = mod.scan_symbol(sym, dfp, sc) or []
                 except Exception as exc:  # noqa: BLE001
