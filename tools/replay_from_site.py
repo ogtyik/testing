@@ -117,7 +117,7 @@ def main():
                     continue
                 st["liquid"] += 1
                 dfp = hc.slice_period(df, sc.get("period", mod.DEFAULT_PERIOD))
-                # 子形態自帶長窗口（head_shoulder.box_top_dt.period）時多切一份，只餵那條分支
+                # 子形態自帶長窗口（head_shoulder.double_top.period）時多切一份，只餵那條分支
                 long_df = None
                 _lp = getattr(mod, "btdt_long_period", None)
                 if callable(_lp):

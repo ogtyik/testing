@@ -2432,64 +2432,75 @@ def _to_hit(symbol, r, df, chip_box_bars=CHIP_BOX_BARS, rules: dict | None = Non
     return hit
 
 
-# ---------------------------------------------------------------- 子形態：箱頂雙頂→破底翻→0.618 回踩
-# 2026-12-15 使用者口徑（附圖）：不是任意高位的雙頂回調，而是
-#   一段下跌 → 水平箱體（籌碼密集區）→ 兩個頂都長在箱頂同一壓力帶 →
-#   第二頂後「收盤」跌破箱底且破得夠深 → 收盤翻回箱底之上（破底翻）→
-#   反彈回箱內、至少收復跌段一半 → 回踩「左頂→破底低」的 0.618（容忍到 0.786，
-#   該位通常與箱底共振）→ 在該位橫出小箱體、收盤守住 → 收盤突破小箱體上沿＝訊號。
-# **只看結構、不算分數**：全部條件 pass/fail，命中即出；score 固定寫
-# BOX_TOP_DT_DEFAULTS['score']（預設 0），detail 標 score_mode='structural'，
-# 不參與品質排序、也不吃 gap 加分。目標沿用圖上的 −0.618／−1 外擴位
-# （＝ 左頂 + 0.618／1.0 × 跌段）。
-BOX_TOP_DT_PATTERN = '箱頂雙頂→破底翻→0.618回踩'
+# ---------------------------------------------------------------- 雙頂回調買點（2026-12-15 重新定義）
+# 使用者 2026-12-15 晚間指令：**作廢舊的兩條「雙頂」分支**（箱頂雙頂→破底翻→0.618 回踩、
+# 雙頂下緊貼小箱體），改成「一個引擎、兩個買點」。規則原文按使用者的編號：
+#   ① 兩頂之間必須大於 60 個交易日；兩頂之間不得有更高點。
+#   ② 右頂開始回調之後，最少要曾經回測 50–65%，但不能超過 70%，且不得低過兩頂之間的最低點。
+#   ④ 兩頂之間的最低點曾經升穿左邊的某個箱體，而這個箱體在兩頂之間。
+#   ⑤ 第一個買點在右頂形成後：回撤 > 0.5、在 0.618 左右、不低於 0.70，且該位同時在
+#      左邊箱體／支撐上 → 出訊號。
+#   ⑥ 第二個買點在右頂右邊、貼上沿的小箱體：小箱體要在雙頂之下，5–20 個交易日；
+#      「待突破」＝箱體成形、收盤還在箱內，「突破」＝收盤站上箱頂（仍未破雙頂）。
+# fib 錨點：0 ＝ 兩頂之間那個谷的最低點、1 ＝ 右頂最高點（回撤比例都在這條腿上量）。
+# **只看結構、不算分數**：全部 pass/fail，命中即出；score 固定 DOUBLE_TOP_DEFAULTS['score']，
+# detail 標 score_mode='structural'（看板據此把數字放圖下方「關鍵位」行）。
+DT_BUY1_PATTERN = '雙頂回調買點（0.618 回踩）'
+DT_PENDING_PATTERN = '雙頂回調買點（待突破小箱體）'
+DT_BREAK_PATTERN = '雙頂回調買點（突破小箱體）'
 
-BOX_TOP_DT_DEFAULTS = {
+DOUBLE_TOP_DEFAULTS = {
     'enabled': True,
-    'score': 0.0,                 # 結構判定：不比分數，固定值（想讓它排前面可自己改）
-    # 2026-12-15：形態自然跨度 6–12 個月（箱體最多 70 根＋破底 45 根＋反彈 40＋回踩），
-    # head_shoulder 全域 8mo（171 根）會把前半段切掉 → 這條分支自己讀長窗口。
-    # 空字串／None＝沿用 head_shoulder 的 period。
+    'score': 0.0,                 # 結構判定：不比分數（想讓它排前面可自己改）
+    # ① 兩頂跨 60 個交易日以上＋形態本身橫跨一年 → 這條分支自帶長窗口，
+    #    不吃 head_shoulder 全域 8mo（171 根）切片，否則前一個頂一定被切掉。
     'period': '2y',
-    # 雙頂
-    'gap_min': 15,
-    'gap_max': 80,
-    'top_diff_pct': 2.0,          # 兩頂價差上限
-    'top_at_box_pct': 1.5,        # 兩頂都要貼在箱頂 ±%
-    'top_breakout_max_pct': 2.0,  # 右頂／兩頂之間不得超出箱頂 >此值
-    'between_top_tol_pct': 0.3,   # 兩頂之間不得有更高的頂（同 legacy has_higher_high_between）
-    'valley_min_depth_pct': 1.5,  # 兩頂之間要有回調
-    # 箱體（籌碼密集區）
-    'box_min_bars': 18,
-    'box_max_bars': 70,
-    'box_max_height_pct': 12.0,
-    'box_core_max_pct': 8.0,
-    'box_max_slope_ratio': 0.35,  # 箱體要「是橫的」
-    'box_touch_each_min': 1,      # 上沿、下沿各自至少被觸及次數
-    'prior_min_bars': 10,         # 箱體前至少要有幾根（給下跌段）
-    'prior_drop_min_pct': 15.0,   # 箱體前必須有這麼深的下跌段
-    # 破底／破底翻
-    'break_window': 45,           # 右頂後幾根內要破底
-    'break_low_bars': 8,          # 破底後幾根內取最低點
-    'break_min_pct': 1.5,         # 破底低點要比箱底再低這麼多（不能只擦一下）
-    'reclaim_max_bars': 6,        # 破底低點後幾根內要收盤翻回箱底
-    # 反彈
-    'rebound_window': 40,         # 破底翻後幾根內完成反彈
-    'rebound_min_ratio': 0.5,     # 反彈至少收復跌段（左頂→破底低）的比例
-    # 回踩 0.618
-    'fib_touch_pct': 2.0,         # 0.618 容忍帶
-    'fib_deep_ratio': 0.786,      # 允許深到 0.786 回撤位
-    'hold_tol_pct': 1.0,          # 小箱體期間收盤不得跌破 0.618 超過此值
-    'small_box_min_bars': 2,
-    'small_box_max_pct': 4.0,     # 小箱體高度上限（相對 0.618 價位）
-    'trigger_max_age': 10,        # 觸發日必須在最近 N 根內
-    'max_hits': 3,                # 同股最多回幾個（取最近）
+    # ① 兩頂
+    'gap_min': 61,                # 兩頂之間 > 60 個交易日（含 61 根起算）
+    'gap_max': 260,               # 上限（避免把兩年前的頂拿來配）
+    'top_diff_pct': 2.0,          # 兩頂價差上限（%）：同一個壓力帶
+    'between_top_tol_pct': 0.0,   # ① 兩頂之間不得有更高點（0＝一根都不行，含上影線）
+    # ④ 兩頂之間的箱體（谷之後升穿它，箱體本身必須在兩頂之間）
+    'mid_box_min_bars': 8,
+    'mid_box_max_bars': 45,
+    'mid_box_max_pct': 8.0,       # 箱體高度上限（(H-L)/中值 %）
+    'mid_box_max_drift': 0.30,     # 箱體淨漂移上限（|收尾-開頭| / 箱高）＝要橫著走，不是趨勢段
+    'mid_box_break_min_pct': 0.3, # 收盤要升穿箱頂這麼多才算「升穿」（破底翻）
+    'mid_box_break_down_min_pct': 0.3,  # 谷要跌破箱底這麼多才算「破底」
+    # ② 右頂後的回調（fib：谷＝0、右頂＝1）
+    'retr_min': 0.50,             # 最少要回測到 50%
+    'retr_max': 0.70,             # 不能超過 70%（＝不得再深）
+    'fresh_bars': 130,            # 右頂必須在最近這麼多根之內（舊結構不算「當下買點」）
+    'pb_max_age': 60,             # 回調低點必須在最近這麼多根之內
+    'rally_min_bars': 3,          # ⑥ 回調低點 → 小箱體之間至少要有的反彈根數
+    # ⑤ 買點一：0.618
+    'fib_buy': 0.618,
+    'fib_zone_tol_pct': 2.0,      # 0.618 帶寬（價格 ±%）
+    'fib_box_tol_pct': 25.0,      # ⑤ 0.618 要落在中間箱體上（以箱高為單位：25＝上下各放 1/4 箱高）
+    'buy1_max_age': 8,            # 觸及 0.618 之後幾根內才算「當下的買點」
+    'buy1_hold_tol_pct': 1.0,     # 收盤不得跌破 0.618 超過此值
+    # ⑥ 買點二：貼上沿小箱體（5–20 根、在雙頂之下）
+    'box_min_bars': 5,
+    'box_max_bars': 20,
+    'box_max_pct': 3.0,           # 小箱體波幅上限（(H-L)/中值 %）
+    'box_max_drift': 0.50,        # 小箱體淨漂移上限（|收尾-開頭| / 箱高）
+    'box_top_touches': 2,         # 箱頂至少要被打到幾次（是一條水平線，不是一根尖頂）
+    'box_touch_tol_pct': 0.3,     #   「打到」的容忍（價格 %）
+    'hug_pct': 3.0,               # 箱頂距雙頂上限（要貼上沿）
+    'breakout_min_pct': 0.5,      # 突破要像樣：收盤超出箱頂 ≥此比例
+    'breakout_max_age': 5,        # 突破日必須在最近 N 根內
+    'breakout_hold': True,        # 突破日之後收盤仍守在箱頂之上
+    'hold_tol_pct': 0.5,          #   容忍度
+    # 看板：籌碼密集區（volume profile，與 legacy scan_long 的 chip rect 同一套）
+    'chip_show': True,
+    'chip_box_bars': CHIP_BOX_BARS,
+    'max_hits': 3,
 }
 
 
-def _btdt_params(cfg) -> dict:
-    out = dict(BOX_TOP_DT_DEFAULTS)
-    raw = (cfg or {}).get('box_top_dt')
+def _dt_params(cfg) -> dict:
+    out = dict(DOUBLE_TOP_DEFAULTS)
+    raw = (cfg or {}).get('double_top')
     if isinstance(raw, bool):
         raw = {'enabled': bool(raw)}
     if isinstance(raw, dict):
@@ -2500,29 +2511,17 @@ def _btdt_params(cfg) -> dict:
 
 
 def btdt_long_period(cfg) -> str:
-    """兩條結構分支各自宣告的長窗口取「最長」者（worker／replay 用它多切一份 frame）。
+    """結構分支宣告的長窗口（worker／replay 用它多切一份 frame 只餵這條分支）。
 
-    回空字串＝沿用 head_shoulder 的 period（8mo）。兩條預設都是 '2y'。
+    回空字串＝沿用 head_shoulder 的 period（8mo）。預設 '2y'。
     """
     from core import hermes_core as _hc
     pm = getattr(_hc, 'PERIOD_MONTHS', {}) or {}
-    cands = []
-    for key, defaults in (('box_top_dt', BOX_TOP_DT_DEFAULTS),
-                          ('box_under_tops', BOX_UT_DEFAULTS)):
-        raw = (cfg or {}).get(key)
-        if isinstance(raw, bool):
-            raw = {'enabled': bool(raw)}
-        p = dict(defaults)
-        if isinstance(raw, dict):
-            for k, v in raw.items():
-                if v is not None and k in p:
-                    p[str(k)] = v
-        if not bool(p.get('enabled', True)):
-            continue
-        per = str(p.get('period') or '').strip()
-        if per and per in pm:
-            cands.append((float(pm[per]), per))
-    return max(cands)[1] if cands else ''
+    p = _dt_params(cfg)
+    if not bool(p.get('enabled', True)):
+        return ''
+    per = str(p.get('period') or '').strip()
+    return per if (per and per in pm) else ''
 
 
 def _btdt_pivots(H, L, w=SWING_WINDOW):
@@ -2538,569 +2537,158 @@ def _btdt_pivots(H, L, w=SWING_WINDOW):
     return highs, lows
 
 
-def _btdt_boxes(H, L, C, end_idx: int, p: dict) -> list:
-    """在 [end-box_max_bars, end] 內找「結尾＝左頂/第一頂」的合格緊緻箱體，按緊緻度排序。
+def _dt_mid_box(H, L, C, top1: int, valley: int, top2: int, vl: float,
+                fib_px: float, p: dict):
+    """④ 兩頂之間、位於「谷的左邊」的那個箱體：谷先跌破它、之後又收復它（破底翻）。
 
-    與 core.box_geom.tight_box 的差別：**不做「箱體之後未被破」的檢查**——
-    這個子形態的箱體本來就要被破（破底），資格只看箱子本身。
-    回傳清單而不是單一箱子：呼叫端要挑「箱底不高於中間谷」的那個（谷要落在箱內），
-    這樣同一個左頂可以配不同深度的谷，箱體也只算一次（效能）。
+    使用者原話「兩頂之間的最低點曾經升穿左邊的某個箱體，而這個箱體在兩頂之間」＝
+    箱體落在 [左頂, 谷] 這一段（故它必然在兩頂之間），價格跌到谷時跌破箱底，
+    谷之後再收盤站回箱頂之上。三個硬條件：
+      a) 箱體起點 > 左頂、終點 < 谷（箱體真的在左頂與谷之間）；
+      b) 谷的最低點 < 箱底（破底：谷是兩頂之間的最低點，故「谷破箱底」等價於整段破底）；
+      c) 谷之後到右頂之間，至少有一根收盤 > 箱頂 ×（1 + mid_box_break_min_pct）。
+    另外 ⑤ 要求 0.618 落在箱體上（上下各放 fib_box_tol_pct% 個箱高；前箱頂＝支撐位）。
+    候選多個時：先挑「0.618 貼在箱內／箱頂」的，再挑根數最多的（最像一段真正的籌碼區）。
     """
-    from core import box_geom as _bg
-    n_min = int(p['box_min_bars'])
-    n_max = int(p['box_max_bars'])
-    max_h = float(p['box_max_height_pct'])
-    max_core = float(p['box_core_max_pct'])
-    max_slope = float(p['box_max_slope_ratio'])
-    need = int(p['box_touch_each_min'])
-    out = []
-    hi = lo = None
-    for length in range(n_min, n_max + 1):
-        a = end_idx - length + 1
-        if a < 0:
-            break
-        _h, _l = float(H[a]), float(L[a])
-        hi = _h if hi is None else max(hi, _h)
-        lo = _l if lo is None else min(lo, _l)
-        mid = (hi + lo) / 2.0
-        if mid <= 0:
-            continue
-        if (hi - lo) / mid * 100.0 > max_h:
-            break          # 視窗只會越拉越高（max/min 單調）→ 之後全部不合格，直接停
-        m = _bg.measure(H, L, C, a, end_idx)
-        if not m:
-            continue
-        if m['core_pct'] > max_core:
-            continue
-        if m['slope_ratio'] > max_slope:
-            continue
-        if min(m['touches_top'], m['touches_bottom']) < need:
-            continue
-        m['_key'] = (round(m['height_pct'] + m['core_pct'], 2), -m['bars'])
-        out.append(m)
-    out.sort(key=lambda m: m['_key'])
-    for m in out:
-        m.pop('_key', None)
-    return out
-
-
-def _btdt_box(H, L, C, end_idx: int, valley_low: float, p: dict):
-    """挑「箱底不高於中間谷」的最緊緻箱體（谷落在箱體價格帶內）。"""
-    for m in _btdt_boxes(H, L, C, end_idx, p):
-        if m['lo'] <= valley_low:
-            return m
-    return None
-
-
-def _btdt_hit(symbol, df, p: dict, c: dict) -> dict:
-    """把一個通過結構判定的候選包成 CONTRACT §3 Hit（分數固定、不評分）。"""
-    n = len(df)
-    top1, top2, valley = int(c['top1']), int(c['top2']), int(c['valley'])
-    box = c['box']
-    a, b = int(box['a']), int(box['b'])
-    hi, lo, vl = float(c['hi']), float(c['lo']), float(c['vl'])
-    bd, low_idx, rc, rp = int(c['bd']), int(c['low_idx']), int(c['rc']), int(c['rp'])
-    k, kb, t = int(c['k']), int(c['kb']), int(c['t'])
-    bd_low = float(c['bd_low'])
-    lvl618 = float(c['lvl618'])
-    entry = float(df['Close'].iloc[t])
-    stop = min(float(df['Low'].iloc[i]) for i in range(k, t + 1)) * 0.985
-    risk = entry - stop
-    t1 = float(c['t1h']) + 0.618 * (float(c['t1h']) - bd_low)   # −0.618 外擴（圖上目標）
-    t2 = float(c['t1h']) + 1.0 * (float(c['t1h']) - bd_low)     # −1 外擴（圖上目標）
-    gap = top2 - top1
-    d = (lambda i: _d(df, int(i)))
-
-    detail = {
-        'pattern_logic': ('一段下跌→水平箱體（籌碼密集區）→兩個頂貼在箱頂同一壓力帶→'
-                          '第二頂後收盤跌破箱底→收盤翻回箱底（破底翻）→反彈回箱內→'
-                          '回踩「左頂→破底低」0.618（容忍到 0.786）→該位橫出小箱體守住→'
-                          '收盤突破小箱體上沿＝訊號。只看結構，不評分。'),
-        'score_mode': 'structural',
-        'box_start_date': d(a), 'box_end_date': d(b), 'box_bars': int(box['bars']),
-        'box_high': round(hi, 2), 'box_low': round(lo, 2),
-        'box_height_pct': box['height_pct'], 'box_core_pct': box['core_pct'],
-        'box_slope_ratio': box['slope_ratio'],
-        'box_touches_top': box['touches_top'], 'box_touches_bottom': box['touches_bottom'],
-        'prior_high': round(float(c['prior_high']), 2),
-        'prior_drop_pct': round((float(c['prior_high']) / hi - 1.0) * 100.0, 2),
-        'double_top_1_date': d(top1), 'double_top_2_date': d(top2),
-        'double_top_gap_days': int(gap),
-        'double_top_mid': round((float(c['t1h']) + float(c['t2h'])) / 2.0, 2),
-        'top_diff_pct': round(pct_diff(float(c['t1h']), float(c['t2h'])) * 100.0, 2),
-        'valley_date': d(valley), 'valley_low': round(vl, 2),
-        'valley_in_box_pct': round((vl - lo) / (hi - lo) * 100.0, 1) if hi > lo else None,
-        'breakdown_date': d(bd), 'breakdown_low_date': d(low_idx),
-        'breakdown_low': round(bd_low, 2),
-        'break_depth_pct': round((lo / bd_low - 1.0) * 100.0, 2) if bd_low > 0 else None,
-        'flush_is_window_low': bool(bd_low <= float(df['Low'].iloc[:k + 1].min()) + 1e-9),
-        'reclaim_date': d(rc), 'reclaim_bars': int(rc - low_idx),
-        'rebound_date': d(rp), 'rebound_high': round(float(c['rb_high']), 2),
-        'rebound_ratio': round((float(c['rb_high']) - bd_low) / (float(c['t1h']) - bd_low), 2),
-        'pullback_date': d(k), 'pullback_low': round(float(df['Low'].iloc[k]), 2),
-        'fib618': round(lvl618, 2),
-        'fib618_dist_pct': round((float(df['Low'].iloc[k]) / lvl618 - 1.0) * 100.0, 2),
-        'shelf_bars': int(kb - k + 1),
-        'shelf_high': round(float(c['shelf_hi']), 2),
-        'shelf_low': round(float(c['shelf_lo']), 2),
-        'entry_price': round(entry, 2), 'stop_price': round(stop, 2),
-        'target_1': round(t1, 2), 'target_2': round(t2, 2),
-        'risk_reward_1': round(float((t1 - entry) / risk), 2) if risk > 0 else None,
-        'risk_reward_2': round(float((t2 - entry) / risk), 2) if risk > 0 else None,
-        'checks': {
-            'box_is_tight_horizontal': True,
-            'prior_decline_exists': True,
-            'two_tops_at_box_top': True,
-            'valley_inside_box': True,
-            'close_broke_below_box': True,
-            'flush_deep_enough': True,
-            'reclaimed_box_bottom': True,
-            'rebound_back_into_box': True,
-            'pullback_at_fib618': True,
-            'fib618_held_with_small_box': True,
-            'breakout_of_small_box': True,
-        },
-    }
-
-    marks = [
-        {'type': 'rect', 'd1': d(a), 'd2': d(b), 'p1': round(lo, 2), 'p2': round(hi, 2),
-         'label': (f'籌碼密集區（箱體） 高{hi:.2f}/低{lo:.2f}·跨{box["bars"]}根·'
-                   f'高{box["height_pct"]:.2f}%'),
-         'color': 'structure', 'role': 'box'},
-        {'type': 'path', 'pts': [[d(top1), round(float(c['t1h']), 2)],
-                                 [d(valley), round(vl, 2)],
-                                 [d(top2), round(float(c['t2h']), 2)]],
-         'label': '雙頂頸線（兩頂之間的谷低點）', 'color': 'structure', 'role': 'neckline'},
-        {'type': 'path', 'pts': [[d(top1), round(float(c['t1h']), 2)],
-                                 [d(top2), round(float(c['t2h']), 2)]],
-         'label': (f'雙頂兩頂連線 {float(c["t1h"]):.2f}-{float(c["t2h"]):.2f} '
-                   f'價差{detail["top_diff_pct"]:.2f}%'),
-         'color': 'structure', 'role': 'tops_line'},
-        {'type': 'point', 'd': d(top1), 'p': round(float(c['t1h']), 2),
-         'label': f'左頂 {float(c["t1h"]):.2f} {d(top1)}', 'color': 'structure',
-         'shape': 'dot', 'role': 'top_point'},
-        {'type': 'point', 'd': d(top2), 'p': round(float(c['t2h']), 2),
-         'label': f'右頂 {float(c["t2h"]):.2f} {d(top2)}', 'color': 'structure',
-         'shape': 'dot', 'role': 'top_point'},
-        {'type': 'point', 'd': d(valley), 'p': round(vl, 2), 'label': '谷底',
-         'color': 'structure', 'shape': 'dot', 'role': 'neckline'},
-        {'type': 'vline', 'd': d(bd), 'label': '破底日（收盤破箱底）', 'color': 'trigger', 'role': 'trigger'},
-        {'type': 'vline', 'd': d(rc), 'label': '破底翻收回日', 'color': 'note', 'role': 'note'},
-        {'type': 'vline', 'd': d(k), 'label': '回踩 0.618', 'color': 'note', 'role': 'note'},
-        {'type': 'vline', 'd': d(t), 'label': '突破小箱體（訊號）', 'color': 'trigger', 'role': 'trigger'},
-        {'type': 'rect', 'd1': d(k), 'd2': d(kb), 'p1': round(float(c['shelf_lo']), 2),
-         'p2': round(float(c['shelf_hi']), 2), 'label': '0.618 小箱體（支撐）',
-         'color': 'support', 'role': 'tight_range'},
-        {'type': 'hline', 'p': round(lvl618, 2), 'd1': d(top1), 'd2': None,
-         'label': '回踩 0.618', 'color': 'fib', 'role': 'fib'},
-        {'type': 'hline', 'p': round(lo, 2), 'd1': d(a), 'd2': None,
-         'label': '箱底（原支撐）', 'color': 'support', 'role': 'support'},
-        {'type': 'hline', 'p': round(stop, 2), 'd1': d(k), 'd2': None, 'label': '止損',
-         'color': 'stop', 'dash': True, 'role': 'stop'},
-        {'type': 'hline', 'p': round(t1, 2), 'd1': d(t), 'd2': None, 'label': '目標1 −0.618',
-         'color': 'target', 'role': 'target'},
-        {'type': 'hline', 'p': round(t2, 2), 'd1': d(t), 'd2': None, 'label': '目標2 −1',
-         'color': 'target', 'role': 'target'},
-        {'type': 'point', 'd': d(t), 'p': round(entry, 2), 'label': '進場', 'color': 'trigger',
-         'shape': 'buy', 'role': 'trigger'},
-    ]
-
-    levels = {
-        'zone_low': round(float(c['band_lo']), 2),
-        'zone_high': round(float(c['band_hi']), 2),
-        'fib618': round(lvl618, 2),
-        'entry': round(entry, 2),
-        'stop': round(stop, 2),
-        'targets': [{'price': round(t1, 2), 'label': '目標1（−0.618 外擴）'},
-                    {'price': round(t2, 2), 'label': '目標2（−1 外擴）'}],
-        'support': [{'price': round(lo, 2), 'label': '箱底（原支撐）'},
-                    {'price': round(float(c['shelf_lo']), 2), 'label': '0.618 小箱體下沿'},
-                    {'price': round(lvl618, 2), 'label': '0.618 回踩位'}],
-        'resistance': [{'price': round(hi, 2), 'label': '箱頂（雙頂壓力）'},
-                       {'price': round(float(c['t2h']), 2), 'label': '右頂'}],
-        'neckline': round(vl, 2),
-    }
-
-    tail = df.tail(20)
-    try:
-        adv = float((tail['Close'].astype(float) * tail['Volume'].astype(float)).mean()) if len(tail) else 0.0
-    except Exception:
-        adv = 0.0
-    band = ('50m_plus' if adv >= 50_000_000
-            else ('20m_to_50m' if adv >= 20_000_000 else 'below_20m'))
-
-    return {
-        'symbol': symbol,
-        'scanner': SCANNER,
-        'pattern': BOX_TOP_DT_PATTERN,
-        'direction': '做多',
-        'score': float(p.get('score', 0.0) or 0.0),
-        'score_mode': 'structural',
-        'event_date': d(bd),
-        'confirm_date': d(rc),
-        'trigger_date': d(t),
-        'pullback_date': d(k),
-        'dedup_key': f"btdt:{d(top1)}:{d(t)}",
-        'price': round(float(df['Close'].iloc[-1]), 2),
-        'levels': levels,
-        'marks': marks,
-        'band': band,
-        'avg_20d_dollar_volume': round(adv, 2),
-        'detail': detail,
-    }
-
-
-def scan_box_top_double_top(symbol, df, cfg=None) -> list:
-    """箱頂雙頂→破底翻→0.618 回踩：純結構判定（pass/fail），不評分。"""
-    p = _btdt_params(cfg)
-    if not bool(p.get('enabled', True)):
-        return []
-    work = df.drop(columns=['AdjClose'], errors='ignore').copy()
-    if 'Date' not in work.columns:
-        idx = pd.to_datetime(work.index)
-        if getattr(idx.dtype, 'tz', None) is not None:
-            idx = idx.tz_localize(None)
-        work.insert(0, 'Date', idx)
-    work = work.dropna(subset=['Open', 'High', 'Low', 'Close', 'Volume']).reset_index(drop=True)
-    n = len(work)
-    if n < 90:
-        return []
-    H = work['High'].astype(float).to_numpy()
-    L = work['Low'].astype(float).to_numpy()
-    C = work['Close'].astype(float).to_numpy()
-
-    highs, lows = _btdt_pivots(H, L, SWING_WINDOW)
-    if len(highs) < 2:
-        return []
-
-    out = []
-    _box_cache: dict = {}
-    for top2 in highs:
-        if top2 > n - 12:
-            continue
-        for top1 in highs:
-            gap = top2 - top1
-            if gap < int(p['gap_min']) or gap > int(p['gap_max']):
-                continue
-            t1h, t2h = float(H[top1]), float(H[top2])
-            if pct_diff(t1h, t2h) * 100.0 > float(p['top_diff_pct']):
-                continue
-            vals = [i for i in lows if top1 + 1 <= i <= top2 - 1]
-            if not vals:
-                continue
-            valley = min(vals, key=lambda i: float(L[i]))
-            vl = float(L[valley])
-            if (t1h - vl) / t1h * 100.0 < float(p['valley_min_depth_pct']):
-                continue
-            # 兩頂之間不得有更高的頂（同 legacy scan_long:1175 口徑）
-            if top2 - top1 > 1:
-                _bh = float(H[top1 + 1:top2].max())
-                if _bh > max(t1h, t2h) * (1.0 + float(p.get('between_top_tol_pct', 0.3)) / 100.0):
-                    continue
-            if top1 not in _box_cache:
-                _box_cache[top1] = _btdt_boxes(H, L, C, top1, p)
-            box = None
-            for _m in _box_cache[top1]:
-                if _m['lo'] <= vl:      # 箱底必須在谷之下（谷在箱內）
-                    box = _m
-                    break
-            if not box:
-                continue
-            hi, lo, a = float(box['hi']), float(box['lo']), int(box['a'])
-            if abs(t1h / hi - 1.0) * 100.0 > float(p['top_at_box_pct']):
-                continue
-            if t2h > hi * (1.0 + float(p['top_breakout_max_pct']) / 100.0):
-                continue
-            # 箱體之前必須有一段下跌（不是高位橫盤）
-            if a < int(p['prior_min_bars']):
-                continue
-            prior_high = float(H[:a].max())
-            if (prior_high / hi - 1.0) * 100.0 < float(p['prior_drop_min_pct']):
-                continue
-            # 破底：先上破箱頂 → 不是雙頂；收盤跌破箱底 → 記破底日
-            bd = None
-            cap = hi * (1.0 + float(p['top_breakout_max_pct']) / 100.0)
-            for j in range(top2 + 1, min(n - 1, top2 + int(p['break_window'])) + 1):
-                if float(H[top2:j + 1].max()) > cap:
-                    bd = -1
-                    break
-                if C[j] < lo:
-                    bd = j
-                    break
-            if bd is None or bd < 0:
-                continue
-            low_end = min(n - 1, bd + int(p['break_low_bars']))
-            low_idx = min(range(bd, low_end + 1), key=lambda i: float(L[i]))
-            bd_low = float(L[low_idx])
-            if bd_low > lo * (1.0 - float(p['break_min_pct']) / 100.0):
-                continue                                  # 破底不夠深
-            # 破底翻：收盤翻回箱底之上
-            rc = None
-            for j in range(low_idx + 1, min(n - 1, low_idx + int(p['reclaim_max_bars'])) + 1):
-                if C[j] > lo:
-                    rc = j
-                    break
-            if rc is None:
-                continue
-            if float(L[rc:].min()) < bd_low * 0.995:
-                continue                                  # 翻回後又破底 → 結構沒守住
-            # 反彈：回箱內且至少收復跌段的一半
-            rp_end = min(n - 1, rc + int(p['rebound_window']))
-            rp = max(range(rc, rp_end + 1), key=lambda i: float(H[i]))
-            rb_high = float(H[rp])
-            if rb_high < lo:
-                continue
-            if rb_high < bd_low + float(p['rebound_min_ratio']) * (t1h - bd_low):
-                continue
-            # 回踩「左頂→破底低」的 0.618（容忍到 0.786）
-            f0, f1 = t1h, bd_low
-            lvl618 = f0 - 0.618 * (f0 - f1)
-            lvl_deep = f0 - float(p['fib_deep_ratio']) * (f0 - f1)
-            band_hi = lvl618 * (1.0 + float(p['fib_touch_pct']) / 100.0)
-            band_lo = lvl_deep * (1.0 - 0.005)
-            k = None
-            for i in lows:
-                if i <= rp:
-                    continue
-                if band_lo <= float(L[i]) <= band_hi:
-                    k = i
-                    break
-            if k is None or float(L[k]) <= bd_low * 1.02:
-                continue
-            # 小箱體守住 0.618 → 收盤突破小箱體上沿＝訊號
-            #   緊緻度用「收盤區間」（箱體是橫盤，上下影線不算）；
-            #   觸發基準 = 小箱體的 High，且回踩低點後第一根不當觸發（要至少一根橫盤）。
-            shelf_hi, shelf_lo = float(H[k]), float(L[k])
-            c_hi = c_lo = float(C[k])
-            kb, t = k, None
-            hold = lvl618 * (1.0 - float(p['hold_tol_pct']) / 100.0)
-            for j in range(k + 1, n):
-                if C[j] < hold:
-                    break
-                if j > k + 1 and C[j] > shelf_hi:
-                    t = j
-                    break
-                c_hi, c_lo = max(c_hi, float(C[j])), min(c_lo, float(C[j]))
-                if (c_hi - c_lo) / max(lvl618, 1e-9) * 100.0 > float(p['small_box_max_pct']):
-                    break
-                shelf_hi = max(shelf_hi, float(H[j]))
-                shelf_lo = min(shelf_lo, float(L[j]))
-                kb = j
-            if t is None:
-                continue
-            if (kb - k + 1) < int(p['small_box_min_bars']):
-                continue
-            if t < n - int(p['trigger_max_age']):
-                continue
-            out.append(_btdt_hit(symbol, work, p, {
-                'top1': top1, 'top2': top2, 'valley': valley, 'box': box,
-                'bd': bd, 'low_idx': low_idx, 'rc': rc, 'rp': rp,
-                'k': k, 'kb': kb, 't': t, 'hi': hi, 'lo': lo, 'bd_low': bd_low,
-                'lvl618': lvl618, 'lvl_deep': lvl_deep, 'band_lo': band_lo,
-                'band_hi': band_hi, 'prior_high': prior_high, 't1h': t1h, 't2h': t2h,
-                'vl': vl, 'rb_high': rb_high, 'shelf_hi': shelf_hi, 'shelf_lo': shelf_lo,
-            }))
-
-    # 同一件事只留一條：同一個破底低＋同一個回踩日＋同一個觸發日 → 取「左頂離右頂最近、
-    # 價差最小」的那組（箱體內有多個等高的頂，只有緊鄰回調的那個才是形態的左頂）。
-    if out:
-        best = {}
-        for h in out:
-            _d0 = h['detail']
-            key = (_d0['breakdown_low_date'], h['pullback_date'], h['trigger_date'])
-            cur = best.get(key)
-            if cur is None:
-                best[key] = h
-                continue
-            _d1 = cur['detail']
-            if ((_d0['double_top_gap_days'], _d0['top_diff_pct'])
-                    < (_d1['double_top_gap_days'], _d1['top_diff_pct'])):
-                best[key] = h
-        out = list(best.values())
-
-    out.sort(key=lambda h: (h.get('trigger_date') or ''), reverse=True)
-    return out[:int(p['max_hits'])]
-
-
-# ---------------------------------------------------------------------------
-# 子形態二（2026-12-15 第二張圖）：雙頂下緊貼小箱體 → 突破
-#   前史同一組：一段下跌 → 水平箱體（籌碼密集區）→ 兩個頂貼在箱頂（前雙頂）
-#   → 破底翻／回到 0.618 買點 → **重新上漲**到前雙頂下方、但不突破雙頂
-#   → 貼著雙頂橫出「波幅很小」的小箱體 → 收盤突破小箱體上沿（仍未破雙頂）＝訊號。
-#   兩個階段都出（使用者要的）：
-#     ①（待突破）箱體已成形、還在箱內 → 觸發價寫在 levels.trigger，等站上箱頂；
-#     ②（剛突破）收盤已站上箱頂，且突破日在最近 breakout_max_age 根內。
-#   同樣只看結構、不算分數（score 固定、score_mode='structural'）。
-BOX_UT_PENDING_PATTERN = '雙頂下緊貼小箱體（待突破）'
-BOX_UT_BREAK_PATTERN = '雙頂下緊貼小箱體（剛突破）'
-
-BOX_UT_DEFAULTS = {
-    'enabled': True,
-    'score': 0.0,
-    'period': '2y',              # 前雙頂＋回調＋重新上漲跨度長，同樣自帶長窗口
-    # 前雙頂（兩頂貼同一壓力帶，中間有回調）
-    'gap_min': 15,
-    'gap_max': 80,
-    'top_diff_pct': 2.0,
-    'valley_min_depth_pct': 1.5,
-    # 兩頂之間不得有更高的頂（有＝不是雙頂，只是壓力帶裡的一段震盪）
-    # 與 legacy scan_long 的 has_higher_high_between 同口徑
-    'between_top_tol_pct': 0.3,
-    # 雙頂後必須先回調，再重新上漲
-    'pullback_min_pct': 6.0,     # 從雙頂算起的回調深度下限
-    # 重新上漲：接近但不突破雙頂
-    'no_break_tol_pct': 0.3,     # 雙頂之後任何收盤超過雙頂 >此值 → 算突破，不是這個形態
-    'hug_pct': 2.5,              # 小箱體上沿距雙頂的最大距離（要「緊貼」）
-    # 小箱體（波幅要小、要緊緻）
-    'box_min_bars': 4,
-    'box_max_bars': 25,
-    'box_max_pct': 3.0,          # 箱體波幅上限（(H-L)/中值 %）
-    'box_compress_ratio': 0.35,  # 箱體波幅 ≤ 此比例 × 回調深度（比前段壓縮）
-    # 箱體底部要站得住：收盤不能貼在箱底上（貼底＝箱體正在往下漏，不是橫盤）
-    'box_floor_room_pct': 0.5,   # 「待突破」：最後一根收盤至少高出箱底此比例
-    # 用戶 2026-12-15 定義：箱底成形後往右數，只要有任何一個交易日的價格（Low）在箱底下方
-    # → 這個「底部」就被跌破過，形態作廢（含突破日之後的每一根）
-    'floor_hold': True,
-    'floor_hold_tol_pct': 0.0,   # 容忍度（%）：0＝破一根都不行
-    # 同一定義套在「雙頂的底部＝兩頂之間的谷（頸線）」上：谷成形後往右任何一根 Low 低於谷底
-    # → 雙頂的底部被跌破，形態作廢。口徑等於 legacy scan_long 的 breaks_below_level_after。
-    # 預設 false：這條很兇（深回調 ≥pullback_min_pct 幾乎一定破淺頸線），確認要哪個口徑再開。
-    'neck_hold': False,
-    'neck_hold_tol_pct': 0.0,
-    # 突破幅度下限（0＝不設限）；箱頂只要被收盤碰到也算突破，設 0.5 可濾掉貼線假突破
-    'breakout_min_pct': 0.5,
-    'breakout_max_age': 5,       # 「剛突破」：突破日必須在最近 N 根內
-    'breakout_hold': True,       # 「剛突破」：突破日之後的收盤必須仍在箱頂之上（突破沒失效）
-    'hold_tol_pct': 0.5,         #   容忍度：收盤可略低於箱頂此比例，再低就算突破失敗
-    # 籌碼密集區（volume profile，與 legacy scan_long 的 chip rect 同一套演算法）：
-    # 分別掛在「兩頂之間的谷」與「回調低點」往前 chip_box_bars 根，畫在看板上
-    'chip_show': True,
-    'chip_box_bars': CHIP_BOX_BARS,
-    'max_hits': 2,
-}
-
-
-def _but_between_high_ok(H, top1: int, top2: int, tops_hi: float, tol_pct: float) -> bool:
-    """兩頂之間不得有更高的頂（同 legacy scan_long 的 has_higher_high_between 口徑）。
-
-    MAA：左頂 119.15（09-29）、右頂 119.15（11-16），但 11-05 的高點 124.51 比兩頂都高
-    → 那不是雙頂，只是同一壓力帶裡的一段震盪。
-    """
-    if top2 - top1 <= 1:
-        return True
-    return float(H[top1 + 1:top2].max()) <= tops_hi * (1.0 + float(tol_pct) / 100.0)
-
-
-def _but_box_floor_ok(box: dict, last_close: float, p: dict) -> bool:
-    """箱底要站得住：①箱底不能是最後一根創出來的 ②收盤離箱底要有緩衝。
-
-    KIM：小箱體 24.86–25.33，最後一根既創箱底又收在箱底（24.86）
-    → 那是箱體正在往下漏，不是「貼著雙頂橫盤」。
-    """
-    if int(box['lo_i']) >= int(box['b']):
-        return False
-    return float(last_close) >= float(box['lo']) * (1.0 + float(p['box_floor_room_pct']) / 100.0)
-
-
-def _but_floor_hold_ok(L, box: dict, p: dict) -> bool:
-    """箱底成形後往右，任何一根的 Low 跌破箱底 → 這個底部算「被跌破過」（形態作廢）。
-
-    用戶 2026-12-15 的原話：「從那個底部往右數，只要有交易日的價格在這個底部下方，
-    那就是被跌破過」——所以是 Low（不是收盤）、是成形後每一根（含突破日之後）。
-    """
-    if not bool(p.get('floor_hold', True)):
-        return True
-    floor = float(box['lo']) * (1.0 - float(p.get('floor_hold_tol_pct', 0.0)) / 100.0)
-    i = int(box['lo_i']) + 1
-    if i >= len(L):
-        return True
-    return float(np.min(L[i:])) >= floor
-
-
-def _but_neck_hold_ok(L, valley_idx: int, valley_low: float, p: dict) -> bool:
-    """同一條「底部」定義套在頸線（兩頂之間的谷）：谷成形後往右任何一根 Low 低於谷底 → 破。
-
-    MCD：谷 266.38（05-11）→ 之後跌到 227.61；KIM：谷 23.75（06-18）→ 之後跌到 21.50。
-    """
-    if not bool(p.get('neck_hold', False)):
-        return True
-    floor = float(valley_low) * (1.0 - float(p.get('neck_hold_tol_pct', 0.0)) / 100.0)
-    i = int(valley_idx) + 1
-    if i >= len(L):
-        return True
-    return float(np.min(L[i:])) >= floor
-
-
-def _but_params(cfg) -> dict:
-    out = dict(BOX_UT_DEFAULTS)
-    raw = (cfg or {}).get('box_under_tops')
-    if isinstance(raw, bool):
-        raw = {'enabled': bool(raw)}
-    if isinstance(raw, dict):
-        for k, v in raw.items():
-            if v is not None and k in out:
-                out[str(k)] = v
-    return out
-
-
-def _but_box(H, L, C, end_idx: int, p: dict, tops_hi: float, depth_pct: float):
-    """在 [end-L+1, end] 內找「貼在雙頂下方、波幅夠小」的小箱體；回最長合格者。
-
-    合格：箱頂不高於雙頂、(tops_hi - 箱頂)/tops_hi ≤ hug_pct、
-    波幅 ≤ box_max_pct 且 ≤ box_compress_ratio × 回調深度。
-    """
-    n_min = int(p['box_min_bars'])
-    n_max = int(p['box_max_bars'])
-    max_pct = float(p['box_max_pct'])
-    hug = float(p['hug_pct'])
+    mn = int(p['mid_box_min_bars'])
+    mx = int(p['mid_box_max_bars'])
+    maxp = float(p['mid_box_max_pct'])
+    brk = float(p['mid_box_break_min_pct']) / 100.0
+    under = float(p['mid_box_break_down_min_pct']) / 100.0
+    drift = float(p['mid_box_max_drift'])
+    box_tol = float(p['fib_box_tol_pct']) / 100.0   # 以「箱高」為單位（25＝上下各放 1/4 箱高）
+    if valley - top1 < mn + 2:
+        return None
+    # 谷之後（valley+1 .. top2）的最大收盤：升穿判定 O(1)
+    if top2 <= valley + 1:
+        return None
+    suf = float(np.max(C[valley + 1:top2 + 1]))
     best = None
-    for length in range(n_min, n_max + 1):
+    for b in range(valley - 1, top1 + mn - 2, -1):
+        hi, lo = -float('inf'), float('inf')
+        for length in range(1, mx + 1):
+            a = b - length + 1
+            if a <= top1:
+                break
+            hi = max(hi, float(H[a]))
+            lo = min(lo, float(L[a]))
+            if length < mn:
+                continue
+            mid = (hi + lo) / 2.0
+            if mid <= 0:
+                continue
+            if (hi - lo) / mid * 100.0 > maxp:
+                break                      # 再往回擴只會更高
+            if abs(float(C[b]) - float(C[a])) > drift * (hi - lo):
+                continue                   # 淨漂移太大＝一段趨勢，不是橫著走的箱體
+            if vl >= lo * (1.0 - under):
+                continue                   # 這個窗沒有被谷跌破（沒有破底）
+            if suf <= hi * (1.0 + brk):
+                break                      # hi 單調上升：再長的窗也不可能被收復
+            pad = box_tol * (hi - lo)
+            fib_in = bool(lo - pad <= fib_px <= hi + pad)
+            key = (1 if fib_in else 0, length, -abs(fib_px - hi))
+            if best is None or key > best[0]:
+                best = (key, a, b, length, hi, lo, fib_in)
+    if best is None:
+        return None
+    _key, a, b, bars, bhi, blo, fib_in = best
+    bi = None
+    for t in range(valley + 1, top2 + 1):
+        if float(C[t]) > bhi * (1.0 + brk):
+            bi = t
+            break
+    if bi is None:                         # pragma: no cover（suf 已保證存在）
+        return None
+    mid = (bhi + blo) / 2.0
+    return {'a': a, 'b': b, 'bars': bars, 'hi': bhi, 'lo': blo,
+            'hi_i': int(a + int(np.argmax(H[a:b + 1]))),
+            'lo_i': int(a + int(np.argmin(L[a:b + 1]))),
+            'height_pct': round((bhi - blo) / mid * 100.0, 2) if mid > 0 else 999.0,
+            'break_i': bi, 'fib_in': fib_in,
+            'break_pct': round((float(C[bi]) / bhi - 1.0) * 100.0, 2)}
+
+
+def _dt_small_box(H, L, C, end_idx: int, p: dict, right_top: float):
+    """⑥ 右頂右側「貼上沿」的小箱體：5–20 根、箱頂在雙頂之下且距離 ≤ hug_pct、波幅 ≤ box_max_pct。
+
+    回最寬的合格窗（同 _but_box 的走法：逐個長度直接量整個窗，不用增量累積）。
+    """
+    mn = int(p['box_min_bars'])
+    mx = int(p['box_max_bars'])
+    maxp = float(p['box_max_pct'])
+    hug = float(p['hug_pct'])
+    drift = float(p['box_max_drift'])
+    cands = []
+    for length in range(mn, mx + 1):
         a = end_idx - length + 1
         if a < 0:
             break
-        # 逐個長度直接量整個窗（別用增量累積：新增的是「更早」那一根，
-        # 不是整個窗，會少算最近幾根的高低點）
         hi = float(H[a:end_idx + 1].max())
         lo = float(L[a:end_idx + 1].min())
-        lo_i = int(a + int(np.argmin(L[a:end_idx + 1])))
-        hi_i = int(a + int(np.argmax(H[a:end_idx + 1])))
         mid = (hi + lo) / 2.0
         if mid <= 0:
             continue
         height_pct = (hi - lo) / mid * 100.0
-        if height_pct > max_pct:
-            break                      # 視窗只會越拉越高 → 之後全部不合格
-        if hi > tops_hi * 1.0000001:
-            continue                   # 箱頂不得頂到／超過雙頂
-        if (tops_hi / hi - 1.0) * 100.0 > hug:
-            continue                   # 還不夠貼
-        if height_pct > float(p['box_compress_ratio']) * depth_pct:
-            continue                   # 未壓縮
-        best = {'a': a, 'b': int(end_idx), 'bars': length, 'hi': hi, 'lo': lo,
-                'hi_i': hi_i, 'lo_i': lo_i,
-                'height_pct': round(height_pct, 2), 'hug_pct': round((tops_hi / hi - 1.0) * 100.0, 2)}
-    return best
+        if height_pct > maxp:
+            continue
+        if abs(float(C[end_idx]) - float(C[a])) > drift * (hi - lo):
+            continue                      # 淨漂移太大＝還在走趨勢，不是橫盤箱體
+        if hi > right_top * (1.0 + 1e-9):
+            continue                      # 箱頂不得頂到／超過雙頂
+        hug_pct = (right_top / hi - 1.0) * 100.0
+        if hug_pct > hug:
+            continue                      # 還不夠貼上沿
+        # 箱頂要是「一條被反覆觸及的水平線」，不是一根衝上去的尖頂（否則突破＝衝破前高，
+        # 就不叫「突破小箱體」了；也擋掉把前面那段上漲的最高點算進箱體）
+        touch = hi * (1.0 - float(p['box_touch_tol_pct']) / 100.0)
+        if int((H[a:end_idx + 1] >= touch).sum()) < int(p['box_top_touches']):
+            continue
+        cands.append((height_pct, length, a, hi, lo, hug_pct))
+    if not cands:
+        return None
+    # 「要緊緻」：先看最緊的那個窗有多緊（h_min），再在「差不多一樣緊」的窗裡挑最長的一段
+    # （factor 1.5 ＋ 0.15pp：讓箱體吃得住整段橫盤，又不會把前面的上漲段吞進來）
+    h_min = min(c[0] for c in cands)
+    ok = [c for c in cands if c[0] <= h_min * 1.5 + 0.15]
+    height_pct, length, a, hi, lo, hug_pct = max(ok, key=lambda c: c[1])
+    return {'a': a, 'b': int(end_idx), 'bars': length, 'hi': hi, 'lo': lo,
+            'hi_i': int(a + int(np.argmax(H[a:end_idx + 1]))),
+            'lo_i': int(a + int(np.argmin(L[a:end_idx + 1]))),
+            'height_pct': round(height_pct, 2), 'hug_pct': round(hug_pct, 2)}
 
 
-def _but_hit(symbol, df, p: dict, c: dict) -> dict:
-    """把一個「雙頂下緊貼小箱體」候選包成 Hit（結構判定、不評分）。"""
+def _dt_hit(symbol, df, p: dict, c: dict) -> dict:
+    """把一個「雙頂回調買點」候選包成 Hit（結構判定、不評分）。"""
     phase = c['phase']
     top1, top2, pb = int(c['top1']), int(c['top2']), int(c['pb'])
-    box = c['box']
-    a, b = int(box['a']), int(box['b'])
-    hi, lo = float(box['hi']), float(box['lo'])
-    tops_hi = float(c['tops_hi'])
-    pb_low = float(c['pb_low'])
-    depth = float(c.get('depth') or (tops_hi / pb_low - 1.0) * 100.0)
-    t = int(c['t'])
-    is_break = phase == '剛突破'
     d = (lambda i: _d(df, int(i)))
+    right_top = float(c['right_top'])
+    vl = float(c['vl'])
+    span = right_top - vl
     last_close = float(df['Close'].iloc[-1])
-    entry = float(df['Close'].iloc[t]) if is_break else hi * 1.002
-    stop = lo * 0.985
-    span = tops_hi - pb_low
-    t1 = tops_hi + 0.618 * span
-    t2 = tops_hi + 1.0 * span
+    mbox = c['mbox']
+    box = c.get('box')
+    fib_px = float(c['fib_px'])
+    fib_lo = fib_px * (1.0 - float(p['fib_zone_tol_pct']) / 100.0)
+    fib_hi = fib_px * (1.0 + float(p['fib_zone_tol_pct']) / 100.0)
+    deep_px = right_top - float(p['retr_max']) * span        # 0.70（跌破就不做）
+    is_break = phase == '突破'
+    is_buy1 = phase == '0.618 回踩'
+
+    if is_buy1:
+        entry = fib_px
+        stop = deep_px * (1.0 - 0.01)
+        trig_date, trig_i = d(c['buy1_i']), int(c['buy1_i'])
+    elif box is not None:
+        entry = float(box['hi']) * 1.002 if not is_break else float(df['Close'].iloc[int(c['t'])])
+        stop = float(box['lo']) * 0.985
+        trig_date, trig_i = (d(c['t']) if is_break else d(box['b'])), int(box['b'] if not is_break else c['t'])
+    else:                                                      # pragma: no cover
+        entry, stop = fib_px, deep_px * 0.99
+        trig_date, trig_i = d(pb), pb
+    t1 = right_top
+    t2 = right_top + 0.618 * span
     risk = entry - stop
     adv_tail = df.tail(20)
     try:
@@ -3110,53 +2698,63 @@ def _but_hit(symbol, df, p: dict, c: dict) -> dict:
     band = ('50m_plus' if adv >= 50_000_000
             else ('20m_to_50m' if adv >= 20_000_000 else 'below_20m'))
 
+    retr = float(c['retr'])
     detail = {
-        'pattern_logic': ('前雙頂（兩頂貼同一壓力帶）→ 雙頂後回調 → 重新上漲到雙頂下方但不突破'
-                          '→ 緊貼雙頂橫出小波幅箱體 → 收盤突破箱頂（仍未破雙頂）＝訊號；'
-                          '「待突破」＝箱體已成形、觸發價等於箱頂。只看結構，不評分。'),
+        'pattern_logic': ('① 兩頂跨 >60 個交易日、兩頂之間不得有更高點；④ 兩頂之間的谷之後要升穿'
+                          '一個也在兩頂之間的箱體；② 右頂後回調最深落在 50–70%（fib：谷＝0、右頂＝1）'
+                          '且不得破谷底；⑤ 回撤到 0.618（落在中間箱體／支撐上）＝買點一；'
+                          '⑥ 右頂右側貼上沿、5–20 根的小箱體（在雙頂之下）＝買點二（待突破／突破）。'
+                          '只看結構，不評分。'),
         'score_mode': 'structural',
-        'signal_state': 'breakout' if is_break else 'watch',
+        'signal_state': ('breakout' if is_break else ('watch' if phase == '待突破' else 'pullback')),
         'phase': phase,
         'double_top_1_date': d(top1), 'double_top_2_date': d(top2),
         'double_top_gap_days': int(top2 - top1),
         'double_top_mid': round((float(c['t1h']) + float(c['t2h'])) / 2.0, 2),
         'top_diff_pct': round(pct_diff(float(c['t1h']), float(c['t2h'])) * 100.0, 2),
-        'tops_high': round(tops_hi, 2),
+        'tops_high': round(right_top, 2),
         'between_tops_high': round(float(df['High'].iloc[top1:top2 + 1].max()), 2),
-        'valley_date': d(c['valley']), 'valley_low': round(float(c['vl']), 2),
-        'pullback_date': d(pb), 'pullback_low': round(pb_low, 2),
-        'pullback_depth_pct': round((tops_hi / pb_low - 1.0) * 100.0, 2),
-        'valley_depth_pct': round((tops_hi / float(c['vl']) - 1.0) * 100.0, 2),
-        'pattern_depth_pct': round(depth, 2),
-        'box_start_date': d(a), 'box_end_date': d(b), 'box_bars': int(box['bars']),
-        'box_high': round(hi, 2), 'box_low': round(lo, 2),
-        'box_height_pct': box['height_pct'],
-        'box_hug_tops_pct': box['hug_pct'],
-        'box_compress_ratio': round(box['height_pct'] / max(depth, 1e-9), 3),
-        'trigger_price': round(hi, 2),
-        'breakout_date': d(t) if is_break else None,
-        'breakout_bars_ago': int(len(df) - 1 - t) if is_break else None,
+        'valley_date': d(c['valley']), 'valley_low': round(vl, 2),
+        'valley_depth_pct': round((right_top / vl - 1.0) * 100.0, 2) if vl > 0 else None,
+        'mid_box_start_date': d(mbox['a']), 'mid_box_end_date': d(mbox['b']),
+        'mid_box_low': round(float(mbox['lo']), 2), 'mid_box_high': round(float(mbox['hi']), 2),
+        'mid_box_bars': int(mbox['bars']), 'mid_box_height_pct': mbox['height_pct'],
+        'mid_box_break_date': d(mbox['break_i']) if mbox.get('break_i') is not None else None,
+        'mid_box_break_pct': mbox.get('break_pct'),
+        'pullback_date': d(pb), 'pullback_low': round(float(c['pb_low']), 2),
+        'retr_pct': round(retr * 100.0, 2),
+        'fib_0618': round(fib_px, 2), 'fib_zone_low': round(fib_lo, 2), 'fib_zone_high': round(fib_hi, 2),
+        'fib_070': round(deep_px, 2),
+        'buy1_date': d(c['buy1_i']) if c.get('buy1_i') is not None else None,
+        'buy1_price': round(float(c['buy1_price']), 2) if c.get('buy1_price') else None,
+        'trigger_price': round(float(box['hi']) if box is not None else fib_px, 2),
+        'breakout_date': d(c['t']) if is_break else None,
+        'breakout_bars_ago': int(len(df) - 1 - int(c['t'])) if is_break else None,
         'entry_price': round(entry, 2), 'stop_price': round(stop, 2),
         'last_close': round(last_close, 2),
         'target_1': round(t1, 2), 'target_2': round(t2, 2),
         'risk_reward_1': round(float((t1 - entry) / risk), 2) if risk > 0 else None,
         'risk_reward_2': round(float((t2 - entry) / risk), 2) if risk > 0 else None,
         'checks': {
-            'double_top_exists': True,
-            'pullback_after_tops': True,
-            'never_closed_above_tops': True,
-            'box_hugs_tops': True,
-            'box_tight_enough': True,
-            'box_compressed_vs_pullback': True,
+            'gap_over_60_bars': bool(int(top2 - top1) > 60),
+            'no_higher_high_between_tops': True,
+            'mid_box_broken_up': True,
+            'pullback_in_50_70': True,
+            'pullback_above_valley': True,
+            'fib_0618_at_mid_box': bool(c.get('fib_at_box')),
+            'small_box_5_20_below_tops': box is not None,
             'breakout_of_box': bool(is_break),
-            'breakout_held': (bool(float(df['Close'].iloc[t + 1:].min()) >=
-                                   hi * (1.0 - float(p['hold_tol_pct']) / 100.0))
-                              if (is_break and t + 1 < len(df)) else bool(is_break)),
         },
     }
+    if box is not None:
+        detail.update({
+            'box_start_date': d(box['a']), 'box_end_date': d(box['b']), 'box_bars': int(box['bars']),
+            'box_high': round(float(box['hi']), 2), 'box_low': round(float(box['lo']), 2),
+            'box_height_pct': box['height_pct'],
+            'box_hug_tops_pct': box['hug_pct'],
+        })
 
-    # 籌碼密集區（volume profile）：掛在「兩頂之間的谷」與「回調低點」往前 chip_box_bars 根，
-    # 帶寬與 legacy scan_long 的 chip rect 同一套（find_chip_dense_zone）。兩帶重疊就只畫一條。
+    # 籌碼密集區（volume profile）：錨在「兩頂之間的谷」與「回調低點」各往前 chip_box_bars 根
     chip_marks, chip_zones = [], []
     if bool(p.get('chip_show', True)):
         _lb = int(p.get('chip_box_bars', CHIP_BOX_BARS))
@@ -3167,11 +2765,13 @@ def _but_hit(symbol, df, p: dict, c: dict) -> dict:
             _lo, _hi, _mid = float(_z[0]), float(_z[1]), float(_z[2])
             if _lo <= 0 or _hi <= _lo:
                 continue
-            # 籌碼帶如果本來就壓在小箱體身上（KIM 的 25.17–25.63 vs 箱體 24.91–25.63），
-            # 畫出來只是重疊一坨，沒有資訊 → 跳過
-            _ov_box = min(_hi, hi) - max(_lo, lo)
-            if _ov_box > 0 and _ov_box / max(1e-9, _hi - _lo) > 0.5:
-                continue
+            if box is not None:
+                _ovb = min(_hi, float(box['hi'])) - max(_lo, float(box['lo']))
+                if _ovb > 0 and _ovb / max(1e-9, _hi - _lo) > 0.5:
+                    continue
+            _ovm = min(_hi, float(mbox['hi'])) - max(_lo, float(mbox['lo']))
+            if _ovm > 0 and _ovm / max(1e-9, _hi - _lo) > 0.6:
+                continue                 # 本來就壓在中間箱體上（重複資訊）
             _dup = False
             for _e in chip_zones:
                 _ov = min(_hi, _e['high']) - max(_lo, _e['low'])
@@ -3185,86 +2785,103 @@ def _but_hit(symbol, df, p: dict, c: dict) -> dict:
                                'from_date': d(max(0, _anchor - _lb + 1))})
             chip_marks.append({'type': 'rect', 'd1': d(max(0, _anchor - _lb + 1)), 'd2': d(_anchor),
                                'p1': round(_lo, 2), 'p2': round(_hi, 2),
-                               'label': f'籌碼區 {_lo:.2f}–{_hi:.2f}（{d(_anchor)}前{_lb}根）',
+                               'label': f'籌碼區 {_lo:.2f}–{_hi:.2f}',
                                'color': 'fib', 'role': 'base'})
-
     if chip_zones:
         detail['chip_zones'] = chip_zones
 
     marks = [
         {'type': 'path', 'pts': [[d(top1), round(float(c['t1h']), 2)],
-                                 [d(c['valley']), round(float(c['vl']), 2)],
+                                 [d(c['valley']), round(vl, 2)],
                                  [d(top2), round(float(c['t2h']), 2)]],
-         'label': '前雙頂（頸線＝兩頂間谷）', 'color': 'structure', 'role': 'neckline'},
+         'label': '雙頂（兩頂之間的谷＝頸線）', 'color': 'structure', 'role': 'neckline'},
         {'type': 'point', 'd': d(top1), 'p': round(float(c['t1h']), 2),
          'label': f'左頂 {float(c["t1h"]):.2f} {d(top1)}', 'color': 'structure',
          'shape': 'dot', 'role': 'top_point'},
         {'type': 'point', 'd': d(top2), 'p': round(float(c['t2h']), 2),
          'label': f'右頂 {float(c["t2h"]):.2f} {d(top2)}', 'color': 'structure',
          'shape': 'dot', 'role': 'top_point'},
-        {'type': 'hline', 'p': round(tops_hi, 2), 'd1': d(top1), 'd2': None,
-         'label': f'雙頂壓力 {tops_hi:.2f}（不突破）', 'color': 'resistance', 'role': 'resistance'},
-        {'type': 'point', 'd': d(pb), 'p': round(pb_low, 2),
-         'label': f'回調低點 {pb_low:.2f}（回調 {detail["pullback_depth_pct"]:.2f}%）',
+        {'type': 'hline', 'p': round(right_top, 2), 'd1': d(top1), 'd2': None,
+         'label': f'雙頂壓力 {right_top:.2f}', 'color': 'resist', 'role': 'resistance'},
+        {'type': 'rect', 'd1': d(mbox['a']), 'd2': d(mbox['b']),
+         'p1': round(float(mbox['lo']), 2), 'p2': round(float(mbox['hi']), 2),
+         'label': (f'中間箱體 {mbox["lo"]:.2f}–{mbox["hi"]:.2f}（{mbox["bars"]} 根·'
+                   f'升穿 {detail["mid_box_break_pct"]}%）'),
+         'color': 'support', 'role': 'box'},
+        {'type': 'hline', 'p': round(fib_px, 2), 'd1': d(c['valley']), 'd2': None,
+         'label': f'0.618 {fib_px:.2f}（買點一）', 'color': 'fib', 'role': 'fib'},
+        {'type': 'hline', 'p': round(deep_px, 2), 'd1': d(c['valley']), 'd2': None,
+         'label': f'0.70 {deep_px:.2f}（不得再深）', 'color': 'stop', 'dash': True, 'role': 'stop'},
+        {'type': 'point', 'd': d(pb), 'p': round(float(c['pb_low']), 2),
+         'label': f'回調低點 {float(c["pb_low"]):.2f}（回撤 {retr * 100:.1f}%）',
          'color': 'note', 'shape': 'dot', 'role': 'note'},
-        {'type': 'rect', 'd1': d(a), 'd2': d(b), 'p1': round(lo, 2), 'p2': round(hi, 2),
-         'label': (f'雙頂下小箱體（{box["bars"]}根·波幅{box["height_pct"]:.2f}%·'
-                   f'距雙頂{box["hug_pct"]:.2f}%）高{hi:.2f}/低{lo:.2f}'),
-         'color': 'support', 'role': 'tight_range'},
-        {'type': 'hline', 'p': round(hi, 2), 'd1': d(a), 'd2': None,
-         'label': f'箱頂／觸發價 {hi:.2f}', 'color': 'trigger', 'dash': True, 'role': 'trigger'},
-        {'type': 'hline', 'p': round(lo, 2), 'd1': d(a), 'd2': None,
-         'label': f'箱底／止損參考 {lo:.2f}', 'color': 'support', 'role': 'support'},
-        {'type': 'hline', 'p': round(stop, 2), 'd1': d(a), 'd2': None, 'label': '止損',
-         'color': 'stop', 'dash': True, 'role': 'stop'},
-        {'type': 'hline', 'p': round(t1, 2), 'd1': d(b), 'd2': None, 'label': '目標1（破雙頂後 +0.618）',
-         'color': 'target', 'role': 'target'},
-        {'type': 'hline', 'p': round(t2, 2), 'd1': d(b), 'd2': None, 'label': '目標2（破雙頂後 +1.0）',
-         'color': 'target', 'role': 'target'},
     ]
-    if chip_marks:
-        _at = next((i for i, _mk in enumerate(marks) if _mk.get('role') == 'tight_range'), len(marks))
-        marks[_at:_at] = chip_marks
+    if box is not None:
+        marks += [
+            {'type': 'rect', 'd1': d(box['a']), 'd2': d(box['b']),
+             'p1': round(float(box['lo']), 2), 'p2': round(float(box['hi']), 2),
+             'label': (f'小箱體 {box["lo"]:.2f}–{box["hi"]:.2f}（{box["bars"]} 根·'
+                       f'波幅{box["height_pct"]:.2f}%·貼上沿{box["hug_pct"]:.2f}%）'),
+             'color': 'trigger', 'role': 'tight_range'},
+            {'type': 'hline', 'p': round(float(box['hi']), 2), 'd1': d(box['a']), 'd2': None,
+             'label': f'箱頂／觸發 {float(box["hi"]):.2f}', 'color': 'trigger', 'dash': True,
+             'role': 'trigger'},
+            {'type': 'hline', 'p': round(float(box['lo']), 2), 'd1': d(box['a']), 'd2': None,
+             'label': f'箱底 {float(box["lo"]):.2f}', 'color': 'support', 'role': 'support'},
+        ]
+    marks += [
+        {'type': 'hline', 'p': round(stop, 2), 'd1': d(c['valley']), 'd2': None, 'label': '止損',
+         'color': 'stop', 'dash': True, 'role': 'stop'},
+        {'type': 'hline', 'p': round(t1, 2), 'd1': d(box['b']) if box is not None else d(pb), 'd2': None,
+         'label': '目標1（前雙頂壓力）', 'color': 'target', 'role': 'target'},
+        {'type': 'hline', 'p': round(t2, 2), 'd1': d(box['b']) if box is not None else d(pb), 'd2': None,
+         'label': '目標2（破雙頂後 +0.618）', 'color': 'target', 'role': 'target'},
+    ]
     if is_break:
-        _vi = next((i for i, _mk in enumerate(marks) if _mk.get('role') == 'tight_range'), len(marks))
-        marks.insert(_vi, {'type': 'vline', 'd': d(t), 'label': '突破小箱體（訊號）',
+        _vi = next((i for i, mk in enumerate(marks) if mk.get('role') == 'tight_range'), len(marks))
+        marks.insert(_vi, {'type': 'vline', 'd': d(c['t']), 'label': '突破小箱體（訊號）',
                            'color': 'trigger', 'role': 'trigger'})
-        marks.append({'type': 'point', 'd': d(t), 'p': round(entry, 2), 'label': '進場',
-                      'color': 'trigger', 'shape': 'buy', 'role': 'trigger'})
-    else:
-        marks.append({'type': 'point', 'd': d(b), 'p': round(hi, 2),
-                      'label': f'待突破（站上 {hi:.2f} 才算觸發）', 'color': 'note',
-                      'shape': 'dot', 'role': 'note'})
+    if chip_marks:
+        _at = next((i for i, mk in enumerate(marks) if mk.get('role') == 'tight_range'), len(marks))
+        marks[_at:_at] = chip_marks
+    marks.append({'type': 'point', 'd': trig_date, 'p': round(entry, 2),
+                  'label': ('買點一 0.618' if is_buy1 else ('買點二 突破' if is_break else '買點二 待突破')),
+                  'color': 'trigger', 'shape': 'buy', 'role': 'trigger'})
 
     levels = {
-        'zone_low': round(lo, 2), 'zone_high': round(hi, 2),
-        'trigger': round(hi, 2),
+        'zone_low': round(fib_lo if is_buy1 else float(box['lo']), 2),
+        'zone_high': round(fib_hi if is_buy1 else float(box['hi']), 2),
+        'trigger': round(float(box['hi']) if box is not None else fib_hi, 2),
         'entry': round(entry, 2), 'stop': round(stop, 2),
-        'targets': [{'price': round(t1, 2), 'label': '目標1（破雙頂後 +0.618）'},
-                    {'price': round(t2, 2), 'label': '目標2（破雙頂後 +1.0）'}],
-        'support': [{'price': round(lo, 2), 'label': '小箱體下沿'},
-                    {'price': round(pb_low, 2), 'label': '回調低點'}],
-        'resistance': [{'price': round(tops_hi, 2), 'label': '前雙頂壓力'},
-                       {'price': round(hi, 2), 'label': '小箱體上沿'}],
-        'neckline': round(float(c['vl']), 2),
+        'fib618': round(fib_px, 2), 'fib070': round(deep_px, 2),
+        'targets': [{'price': round(t1, 2), 'label': '目標1（前雙頂壓力）'},
+                    {'price': round(t2, 2), 'label': '目標2（破雙頂後 +0.618）'}],
+        'support': [{'price': round(float(mbox['hi']), 2), 'label': '中間箱體上沿（前箱頂＝支撐）'},
+                    {'price': round(float(mbox['lo']), 2), 'label': '中間箱體下沿'}],
+        'resistance': [{'price': round(right_top, 2), 'label': '雙頂壓力'}],
+        'neckline': round(vl, 2),
     }
+    if box is not None:
+        levels['support'].insert(0, {'price': round(float(box['lo']), 2), 'label': '小箱體下沿'})
+        levels['resistance'].append({'price': round(float(box['hi']), 2), 'label': '小箱體上沿'})
     for _e in chip_zones:
-        _bucket = 'resistance' if _e['mid'] > hi else 'support'
+        _bucket = 'resistance' if _e['mid'] > (float(box['hi']) if box is not None else fib_hi) else 'support'
         levels[_bucket].append({'price': _e['mid'],
                                 'label': f'籌碼區中軸（{_e["low"]:.2f}–{_e["high"]:.2f}）'})
 
+    pat = (DT_BUY1_PATTERN if is_buy1 else (DT_BREAK_PATTERN if is_break else DT_PENDING_PATTERN))
     return {
         'symbol': symbol,
         'scanner': SCANNER,
-        'pattern': BOX_UT_BREAK_PATTERN if is_break else BOX_UT_PENDING_PATTERN,
+        'pattern': pat,
         'direction': '做多',
         'score': float(p.get('score', 0.0) or 0.0),
         'score_mode': 'structural',
-        'event_date': d(t) if is_break else d(b),
-        'confirm_date': d(b),
-        'trigger_date': d(t) if is_break else d(b),
+        'event_date': trig_date,
+        'confirm_date': trig_date,
+        'trigger_date': trig_date,
         'pullback_date': d(pb),
-        'dedup_key': f"but:{d(top1)}:{d(a)}:{phase}",
+        'dedup_key': f"dt:{d(top1)}:{d(top2)}:{phase}",
         'price': round(last_close, 2),
         'levels': levels,
         'marks': marks,
@@ -3274,9 +2891,10 @@ def _but_hit(symbol, df, p: dict, c: dict) -> dict:
     }
 
 
-def scan_box_under_tops(symbol, df, cfg=None) -> list:
-    """前雙頂 → 回調 → 重新上漲到雙頂下方不突破 → 貼頂小箱體（待突破／剛突破）。"""
-    p = _but_params(cfg)
+def scan_double_top(symbol, df, cfg=None) -> list:
+    """雙頂回調買點：①>60 根＋兩頂之間無更高點 ④中間箱體被升穿 ②回撤 50–70%（不破谷底）
+    ⑤0.618 買點一（要落在中間箱體） ⑥右頂右側 5–20 根貼上沿小箱體＝買點二（待突破／突破）。"""
+    p = _dt_params(cfg)
     if not bool(p.get('enabled', True)):
         return []
     work = df.drop(columns=['AdjClose'], errors='ignore').copy()
@@ -3287,103 +2905,124 @@ def scan_box_under_tops(symbol, df, cfg=None) -> list:
         work.insert(0, 'Date', idx)
     work = work.dropna(subset=['Open', 'High', 'Low', 'Close', 'Volume']).reset_index(drop=True)
     n = len(work)
-    if n < 90:
+    if n < 120:
         return []
     H = work['High'].astype(float).to_numpy()
     L = work['Low'].astype(float).to_numpy()
     C = work['Close'].astype(float).to_numpy()
 
-    highs, lows = _btdt_pivots(H, L, SWING_WINDOW)
-    if not highs:
+    highs, _lows = _btdt_pivots(H, L, SWING_WINDOW)
+    if len(highs) < 2:
         return []
 
     out = []
     min_box = int(p['box_min_bars'])
+    gap_min, gap_max = int(p['gap_min']), int(p['gap_max'])
+    tol_hi = float(p['between_top_tol_pct']) / 100.0
+    retr_min, retr_max = float(p['retr_min']), float(p['retr_max'])
+    fib_buy = float(p['fib_buy'])
+    zone_tol = float(p['fib_zone_tol_pct']) / 100.0
+    box_tol = float(p['fib_box_tol_pct']) / 100.0   # 以「箱高」為單位（25＝上下各放 1/4 箱高）
+
     for top2 in highs:
-        if top2 > n - min_box - 2:
+        if top2 > n - min_box - 1:
             continue
         for top1 in highs:
             gap = top2 - top1
-            if gap < int(p['gap_min']) or gap > int(p['gap_max']):
+            if gap < gap_min or gap > gap_max:
                 continue
             t1h, t2h = float(H[top1]), float(H[top2])
-            if pct_diff(t1h, t2h) * 100.0 > float(p['top_diff_pct']):
+            right_top = max(t1h, t2h)
+            if (right_top / min(t1h, t2h) - 1.0) * 100.0 > float(p['top_diff_pct']):
                 continue
-            vals = [i for i in lows if top1 + 1 <= i <= top2 - 1]
-            if not vals:
+            # ① 兩頂之間不得有更高點（含上影線）
+            if float(H[top1:top2 + 1].max()) > right_top * (1.0 + tol_hi):
                 continue
-            valley = min(vals, key=lambda i: float(L[i]))
+            valley = int(top1 + 1 + int(np.argmin(L[top1 + 1:top2]))) if top2 - top1 > 1 else top1
             vl = float(L[valley])
-            if (t1h - vl) / t1h * 100.0 < float(p['valley_min_depth_pct']):
+            if vl <= 0 or right_top <= vl:
                 continue
-            tops_hi = max(t1h, t2h)
-            if not _but_neck_hold_ok(L, valley, vl, p):
+            if n - 1 - top2 > int(p['fresh_bars']):
+                continue                     # 右頂太舊：形態已經翻頁，不再算「當下的回調買點」
+            span = right_top - vl
+            # ⑤ 0.618 價位（fib：谷＝0、右頂＝1）——先算，因為 ④ 的箱體要用它挑
+            fib_px = right_top - fib_buy * span
+            fib_hi = fib_px * (1.0 + zone_tol)
+            # ④ 左側（左頂→谷）那個被跌破又收復的箱體
+            mbox = _dt_mid_box(H, L, C, top1, valley, top2, vl, fib_px, p)
+            if not mbox:
                 continue
-            # 防線一【2026-12-15 用戶驗收 MAA】：兩頂之間不得有更高的頂。
-            # MAA：左頂 09-29 119.15、右頂 11-16 119.15，但 11-05 的高點 124.51 比兩頂都高
-            # → 那不是雙頂，只是同一壓力帶裡的一段震盪。口徑與 legacy scan_long 的
-            #   has_higher_high_between（line 1175）一致。
-            if not _but_between_high_ok(H, top1, top2, tops_hi, float(p['between_top_tol_pct'])):
-                continue
-            # 雙頂之後任何收盤都不准站上雙頂（站上＝突破，不是這個形態）
-            if float(C[top2 + 1:].max()) > tops_hi * (1.0 + float(p['no_break_tol_pct']) / 100.0):
-                continue
-            pb = min(range(top2 + 1, n), key=lambda i: float(L[i]))
+            # ② 右頂之後的回調（最深那一根）
+            pb = int(top2 + 1 + int(np.argmin(L[top2 + 1:])))
             pb_low = float(L[pb])
-            # 形態的「回調深度」＝ max(第二頂後回落到現在的跌幅, 兩頂之間那個谷的深度)。
-            # 2026-12-15 使用者圈圖（KIM：07-17/11-05 兩個 26.0 的頂、中間谷 21.50 深 17.9%、
-            # 第二頂後只回落 5.6%）→ 只看第二頂後的跌幅會把這種「寬雙頂＋淺回落」整組擋掉，
-            # 掃描器就會退回去抓一組更近、形態沒那麼像的頂。
-            dip_depth = (tops_hi / pb_low - 1.0) * 100.0
-            valley_depth = (tops_hi / vl - 1.0) * 100.0
-            depth = max(dip_depth, valley_depth)
-            if depth < float(p['pullback_min_pct']):
+            retr = (right_top - pb_low) / span
+            if retr < retr_min or retr > retr_max:
                 continue
-            # ① 待突破：箱體結尾＝最後一根，收盤還在箱內
-            box = _but_box(H, L, C, n - 1, p, tops_hi, depth)
-            # 防線二【2026-12-15 用戶驗收 KIM】：箱底要站得住。
-            # KIM 的最後一根就是創箱底那根、且收盤剛好等於箱底（24.86）→ 箱體正在往下漏，
-            # 不是「貼著雙頂橫盤」。兩項都要：箱底不是最後一根創的、收盤離箱底有緩衝。
-            floor_ok = bool(box) and _but_box_floor_ok(box, float(C[-1]), p) \
-                and bool(box) and _but_floor_hold_ok(L, box, p)
-            if box and floor_ok and pb < int(box['a']) and float(C[-1]) >= float(box['lo']) * 0.995:
-                out.append(_but_hit(symbol, work, p, {
+            if pb_low < vl:                      # ② 不得低過兩頂之間的最低點
+                continue
+            if n - 1 - pb > int(p['pb_max_age']):
+                continue                     # 回調低點太舊：這條腿已經走完，不是現在的回調
+            if float(np.max(C[pb:])) >= right_top * (1.0 - 1e-9):
+                continue                     # 回調之後收盤已經站上雙頂＝形態已兌現，不再等買點
+            fib_at_box = bool(mbox['fib_in'])
+            # ⑤ 買點一：最近 buy1_max_age 根內曾回踩到 0.618 帶、且現在還站在 0.618 上
+            buy1_i = None
+            for t in range(max(top2 + 1, n - 1 - int(p['buy1_max_age'])), n):
+                if float(L[t]) <= fib_hi:
+                    buy1_i = t
+                    break
+            hold_floor = fib_px * (1.0 - float(p['buy1_hold_tol_pct']) / 100.0)
+            if (fib_at_box and buy1_i is not None
+                    and float(C[-1]) >= hold_floor and float(C[-1]) <= fib_hi * 1.01):
+                    out.append(_dt_hit(symbol, work, p, {
+                        'phase': '0.618 回踩', 'top1': top1, 'top2': top2, 'valley': valley,
+                        't1h': t1h, 't2h': t2h, 'right_top': right_top, 'vl': vl, 'pb': pb,
+                        'pb_low': pb_low, 'retr': retr, 'mbox': mbox, 'fib_px': fib_px,
+                        'fib_at_box': fib_at_box, 'buy1_i': buy1_i,
+                        'buy1_price': float(L[buy1_i]), 'box': None, 't': None,
+                    }))
+            # ⑥ 買點二：右頂右側、貼上沿的 5–20 根小箱體（箱體起點必須在回調低點之後）
+            box = _dt_small_box(H, L, C, n - 1, p, right_top)
+            if (box and pb < int(box['a'])
+                    and int(box['a']) - pb >= int(p['rally_min_bars'])
+                    and float(C[-1]) <= float(box['hi']) * 1.001):
+                out.append(_dt_hit(symbol, work, p, {
                     'phase': '待突破', 'top1': top1, 'top2': top2, 'valley': valley,
-                    't1h': t1h, 't2h': t2h, 'vl': vl, 'tops_hi': tops_hi, 'pb': pb,
-                    'pb_low': pb_low, 'box': box, 't': n - 1, 'depth': depth,
+                    't1h': t1h, 't2h': t2h, 'right_top': right_top, 'vl': vl, 'pb': pb,
+                    'pb_low': pb_low, 'retr': retr, 'mbox': mbox, 'fib_px': fib_px,
+                    'fib_at_box': fib_at_box, 'buy1_i': buy1_i,
+                    'buy1_price': float(L[buy1_i]) if buy1_i is not None else None,
+                    'box': box, 't': None,
                 }))
-            # ② 剛突破：收盤剛站上箱頂，突破日在最近 N 根內
-            lo_t = max(min_box + 1, n - int(p['breakout_max_age']))
-            for t in range(lo_t, n):
-                box2 = _but_box(H, L, C, t - 1, p, tops_hi, depth)
+            # ⑥ 突破：收盤剛站上小箱頂（仍在雙頂之下）
+            for t in range(max(min_box + 1, n - int(p['breakout_max_age'])), n):
+                box2 = _dt_small_box(H, L, C, t - 1, p, right_top)
                 if not box2 or pb >= int(box2['a']):
                     continue
-                # 突破幅度要夠（0＝不設限）：貼著箱頂收 0.05% 這種「碰到」不算突破
+                if int(box2['a']) - pb < int(p['rally_min_bars']):
+                    continue
                 if float(C[t]) <= float(box2['hi']) * (1.0 + float(p['breakout_min_pct']) / 100.0):
                     continue
-                # 突破前的箱體底部也要站得住（同上：最後一根不能自己創箱底）
-                if int(box2['lo_i']) >= int(box2['b']):
+                if float(C[t]) > right_top * 1.0000001:
                     continue
-                if not _but_floor_hold_ok(L, box2, p):
-                    continue
-                # 突破要「還站得住」：突破日之後的收盤不得跌回箱頂之下（否則就是失敗突破，
-                # 當下已不是可進場的「剛突破」）
                 if bool(p.get('breakout_hold', True)) and t + 1 < n:
                     hd = float(box2['hi']) * (1.0 - float(p['hold_tol_pct']) / 100.0)
                     if float(C[t + 1:].min()) < hd:
                         continue
-                out.append(_but_hit(symbol, work, p, {
-                    'phase': '剛突破', 'top1': top1, 'top2': top2, 'valley': valley,
-                    't1h': t1h, 't2h': t2h, 'vl': vl, 'tops_hi': tops_hi, 'pb': pb,
-                    'pb_low': pb_low, 'box': box2, 't': t, 'depth': depth,
+                out.append(_dt_hit(symbol, work, p, {
+                    'phase': '突破', 'top1': top1, 'top2': top2, 'valley': valley,
+                    't1h': t1h, 't2h': t2h, 'right_top': right_top, 'vl': vl, 'pb': pb,
+                    'pb_low': pb_low, 'retr': retr, 'mbox': mbox, 'fib_px': fib_px,
+                    'fib_at_box': fib_at_box, 'buy1_i': buy1_i,
+                    'buy1_price': float(L[buy1_i]) if buy1_i is not None else None,
+                    'box': box2, 't': t,
                 }))
 
-    # 同一件事只留一條：密集區裡常有好幾個等高的頂都能湊成雙頂（價位差 0.1–0.2%），
-    # 這裡把「雙頂價位相差 ≤ top_diff_pct 且箱體結束日相同」視為同一組，
-    # 只留壓力最高（最貼近現價）、事件日最新的那一條。
+    # 同一個壓力帶只留一條：兩頂價差 ≤ top_diff_pct 的視為同一組，留事件日最新、階段最先進的
     if out:
+        rank = {'突破': 3, '待突破': 2, '0.618 回踩': 1}
         out.sort(key=lambda h: (h['detail']['tops_high'], h.get('event_date') or '',
-                                1 if h['detail']['phase'] == '剛突破' else 0), reverse=True)
+                                rank.get(h['detail']['phase'], 0)), reverse=True)
         kept = []
         tol = float(p['top_diff_pct'])
         for h in out:
@@ -3392,7 +3031,7 @@ def scan_box_under_tops(symbol, df, cfg=None) -> list:
             for k in kept:
                 kd = k['detail']
                 if pct_diff(det['tops_high'], kd['tops_high']) * 100.0 <= tol:
-                    dup = True      # 同一條壓力帶 → 只留最新狀態那條
+                    dup = True
                     break
             if not dup:
                 kept.append(h)
@@ -3400,7 +3039,6 @@ def scan_box_under_tops(symbol, df, cfg=None) -> list:
 
     out.sort(key=lambda h: (h.get('trigger_date') or '', h.get('pattern') or ''), reverse=True)
     return out[:int(p['max_hits'])]
-
 
 def scan_symbol(symbol, df, cfg, long_df=None):
     """df = 已按 8mo 切片、已按口徑復權的 OHLCV（DatetimeIndex + Open/High/Low/Close/Volume；
@@ -3456,9 +3094,9 @@ def scan_symbol(symbol, df, cfg, long_df=None):
     if short_r:
         hits.append(_to_hit(symbol, short_r, work, chip_box, rules))
 
-    # 子形態（2026-12-15）：箱頂雙頂→破底翻→0.618 回踩 —— 純結構判定、不評分。
+    # 子形態（2026-12-15 重新定義）：雙頂回調買點 —— 純結構判定、不評分。
     # legacy 路徑（tests/verify_head_shoulder.py 逐欄比對）不掛，原倉輸出不動。
-    # 判定用 long_df（長窗口，預設 2y）——形態跨度常超過 8mo，短切片看不到前半段。
+    # 判定用 long_df（長窗口，預設 2y）——形態跨度 >60 根＋中間箱體，8mo 切片一定會切掉前一個頂。
     if not rules.get('legacy'):
         src = work
         if long_df is not None and len(long_df) >= MIN_BARS:
@@ -3466,9 +3104,7 @@ def scan_symbol(symbol, df, cfg, long_df=None):
                 src = long_df.drop(columns=['AdjClose'], errors='ignore')
             except Exception:  # noqa: BLE001
                 src = long_df
-        hits.extend(scan_box_top_double_top(symbol, src, cfg))
-        # 子形態二（2026-12-15 第二張圖）：前雙頂 → 回調 → 貼頂小箱體（待突破／剛突破）
-        hits.extend(scan_box_under_tops(symbol, src, cfg))
+        hits.extend(scan_double_top(symbol, src, cfg))
 
     # 只擋完全重複的同一事件（去重鍵含 direction+pattern，不用 symbol 單鍵）
     seen, out = set(), []

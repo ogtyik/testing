@@ -212,7 +212,7 @@ def main():
             if ck not in base_cache:
                 base_cache[ck] = hc.select_base(raw, adjust)
             df = hc.slice_period(base_cache[ck], sc.get("period", mod.DEFAULT_PERIOD))
-            # 2026-12-15：子形態可宣告自己的長窗口（head_shoulder.box_top_dt.period='2y'）。
+            # 2026-12-15：子形態可宣告自己的長窗口（head_shoulder.double_top.period='2y'）。
             # 只多切一份 frame 給那條分支，主路徑／fallback 仍吃 sc['period']（8mo）。
             long_df = None
             _lp = getattr(mod, "btdt_long_period", None)
