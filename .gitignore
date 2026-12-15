@@ -1,12 +1,11 @@
+# v4.9：補返呢個檔（tests/test_offline.py 斷言 node_modules/ 喺 .gitignore；
+# 之前倉根本冇 .gitignore → 離線測試同 runner 上都 FileNotFoundError）
+node_modules/
 __pycache__/
 *.pyc
-output/
-# benchmark kline cache (SPY etc.): runtime artifact, not in repo
-data/cache/
+.env
+.venv/
+# Pages 推送嘅工作目錄（workflow 喺 runner 上即建即推，不入庫）
 site/
-tests/harness/node_modules/
-tests/harness/package-lock.json
-tests/_*
-.tmp/
-.DS_Store
-_scratch/
+# 探測腳本嘅臨時日誌
+probe-futures-sources.log

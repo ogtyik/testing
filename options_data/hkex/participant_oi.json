@@ -674,59 +674,59 @@
  },
  "Nov 30 2026 → Dec 4 2026": {
   "weeks": [
-   "Nov 30 2026 → Dec 4 2026",
-   "Dec 7 2026 → Dec 11 2026"
+   "Nov 23 2026 → Nov 27 2026",
+   "Nov 30 2026 → Dec 4 2026"
   ],
   "tables": {
    "long_oi": {
     "total": [
-     130755,
-     131069
+     133642,
+     130755
     ],
     "pct_of_market": [
-     89.03,
-     89.72
+     88.7,
+     89.03
     ],
     "participants": {
      "Participant 1": [
-      21.78,
-      21.22
+      23.43,
+      21.78
      ],
      "Participant 2": [
-      11.98,
-      14.09
+      12.97,
+      11.98
      ],
      "Participant 3": [
-      7.99,
-      8.49
+      9.46,
+      7.99
      ],
      "Participant 4": [
-      7.89,
-      8.37
+      9.2,
+      7.89
      ],
      "Participant 5": [
-      7.74,
-      7.37
+      7.89,
+      7.74
      ],
      "Participant 6": [
-      7.66,
-      7.25
+      7.05,
+      7.66
      ],
      "Participant 7": [
-      7.36,
-      6.97
+      5.58,
+      7.36
      ],
      "Participant 8": [
-      7.09,
-      6.53
+      5.37,
+      7.09
      ],
      "Participant 9": [
-      5.66,
-      6.27
+      4.33,
+      5.66
      ],
      "Participant 10": [
-      3.89,
-      3.16
+      3.42,
+      3.89
      ]
     },
     "n_int": 8,
@@ -734,53 +734,53 @@
    },
    "short_oi": {
     "total": [
-     129129,
-     128832
+     139333,
+     129129
     ],
     "pct_of_market": [
-     87.92,
-     88.19
+     92.48,
+     87.92
     ],
     "participants": {
      "Participant 1": [
-      23.42,
-      23.53
+      25.29,
+      23.42
      ],
      "Participant 2": [
-      10.74,
-      10.98
+      12.21,
+      10.74
      ],
      "Participant 3": [
-      10.71,
-      10.9
+      10.19,
+      10.71
      ],
      "Participant 4": [
-      10.34,
-      10.22
+      10.08,
+      10.34
      ],
      "Participant 5": [
-      9.38,
-      8.49
+      9.41,
+      9.38
      ],
      "Participant 6": [
-      5.82,
-      6.0
+      5.85,
+      5.82
      ],
      "Participant 7": [
-      5.7,
-      5.23
+      5.63,
+      5.7
      ],
      "Participant 8": [
-      4.25,
-      5.13
+      5.31,
+      4.25
      ],
      "Participant 9": [
-      4.02,
-      4.01
+      5.18,
+      4.02
      ],
      "Participant 10": [
-      3.55,
-      3.69
+      3.33,
+      3.55
      ]
     },
     "n_int": 8,
@@ -788,53 +788,53 @@
    },
    "ls_turnover": {
     "total": [
-     600079,
-     606295
+     1376004,
+     600079
     ],
     "pct_of_market": [
-     73.05,
-     71.95
+     72.03,
+     73.05
     ],
     "participants": {
      "Participant 1": [
-      20.56,
-      19.59
+      16.86,
+      20.56
      ],
      "Participant 2": [
-      9.11,
-      9.42
+      8.36,
+      9.11
      ],
      "Participant 3": [
-      8.27,
-      7.4
+      7.86,
+      8.27
      ],
      "Participant 4": [
-      7.57,
-      7.29
+      7.63,
+      7.57
      ],
      "Participant 5": [
-      6.79,
-      6.51
+      7.26,
+      6.79
      ],
      "Participant 6": [
-      4.69,
-      4.79
+      6.95,
+      4.69
      ],
      "Participant 7": [
-      4.66,
-      4.76
+      6.17,
+      4.66
      ],
      "Participant 8": [
-      4.08,
-      4.3
+      4.19,
+      4.08
      ],
      "Participant 9": [
-      3.76,
-      4.19
+      3.78,
+      3.76
      ],
      "Participant 10": [
-      3.57,
-      3.71
+      2.97,
+      3.57
      ]
     },
     "n_int": 8,
@@ -842,277 +842,53 @@
    },
    "long_turnover": {
     "total": [
-     303233,
-     303114
+     681132,
+     303233
     ],
     "pct_of_market": [
-     73.83,
-     71.95
+     71.31,
+     73.83
     ],
     "participants": {
      "Participant 1": [
-      21.11,
-      19.64
+      16.4,
+      21.11
      ],
      "Participant 2": [
-      9.29,
-      9.35
+      8.29,
+      9.29
      ],
      "Participant 3": [
-      7.86,
-      7.83
+      7.96,
+      7.86
      ],
      "Participant 4": [
-      7.5,
-      7.25
+      7.68,
+      7.5
      ],
      "Participant 5": [
-      7.0,
-      6.49
+      7.19,
+      7.0
      ],
      "Participant 6": [
-      4.73,
-      4.76
+      6.98,
+      4.73
      ],
      "Participant 7": [
-      4.69,
-      4.61
+      6.18,
+      4.69
      ],
      "Participant 8": [
-      4.11,
-      4.17
+      4.09,
+      4.11
      ],
      "Participant 9": [
-      3.79,
-      4.13
+      3.59,
+      3.79
      ],
      "Participant 10": [
-      3.73,
-      3.71
-     ]
-    },
-    "n_int": 6,
-    "n_pct": 46
-   }
-  }
- },
- "Dec 7 2026 → Dec 11 2026": {
-  "weeks": [
-   "Nov 30 2026 → Dec 4 2026",
-   "Dec 7 2026 → Dec 11 2026"
-  ],
-  "tables": {
-   "long_oi": {
-    "total": [
-     130755,
-     131069
-    ],
-    "pct_of_market": [
-     89.03,
-     89.72
-    ],
-    "participants": {
-     "Participant 1": [
-      21.78,
-      21.22
-     ],
-     "Participant 2": [
-      11.98,
-      14.09
-     ],
-     "Participant 3": [
-      7.99,
-      8.49
-     ],
-     "Participant 4": [
-      7.89,
-      8.37
-     ],
-     "Participant 5": [
-      7.74,
-      7.37
-     ],
-     "Participant 6": [
-      7.66,
-      7.25
-     ],
-     "Participant 7": [
-      7.36,
-      6.97
-     ],
-     "Participant 8": [
-      7.09,
-      6.53
-     ],
-     "Participant 9": [
-      5.66,
-      6.27
-     ],
-     "Participant 10": [
-      3.89,
-      3.16
-     ]
-    },
-    "n_int": 8,
-    "n_pct": 80
-   },
-   "short_oi": {
-    "total": [
-     129129,
-     128832
-    ],
-    "pct_of_market": [
-     87.92,
-     88.19
-    ],
-    "participants": {
-     "Participant 1": [
-      23.42,
-      23.53
-     ],
-     "Participant 2": [
-      10.74,
-      10.98
-     ],
-     "Participant 3": [
-      10.71,
-      10.9
-     ],
-     "Participant 4": [
-      10.34,
-      10.22
-     ],
-     "Participant 5": [
-      9.38,
-      8.49
-     ],
-     "Participant 6": [
-      5.82,
-      6.0
-     ],
-     "Participant 7": [
-      5.7,
-      5.23
-     ],
-     "Participant 8": [
-      4.25,
-      5.13
-     ],
-     "Participant 9": [
-      4.02,
-      4.01
-     ],
-     "Participant 10": [
-      3.55,
-      3.69
-     ]
-    },
-    "n_int": 8,
-    "n_pct": 82
-   },
-   "ls_turnover": {
-    "total": [
-     600079,
-     606295
-    ],
-    "pct_of_market": [
-     73.05,
-     71.95
-    ],
-    "participants": {
-     "Participant 1": [
-      20.56,
-      19.59
-     ],
-     "Participant 2": [
-      9.11,
-      9.42
-     ],
-     "Participant 3": [
-      8.27,
-      7.4
-     ],
-     "Participant 4": [
-      7.57,
-      7.29
-     ],
-     "Participant 5": [
-      6.79,
-      6.51
-     ],
-     "Participant 6": [
-      4.69,
-      4.79
-     ],
-     "Participant 7": [
-      4.66,
-      4.76
-     ],
-     "Participant 8": [
-      4.08,
-      4.3
-     ],
-     "Participant 9": [
-      3.76,
-      4.19
-     ],
-     "Participant 10": [
-      3.57,
-      3.71
-     ]
-    },
-    "n_int": 8,
-    "n_pct": 68
-   },
-   "long_turnover": {
-    "total": [
-     303233,
-     303114
-    ],
-    "pct_of_market": [
-     73.83,
-     71.95
-    ],
-    "participants": {
-     "Participant 1": [
-      21.11,
-      19.64
-     ],
-     "Participant 2": [
-      9.29,
-      9.35
-     ],
-     "Participant 3": [
-      7.86,
-      7.83
-     ],
-     "Participant 4": [
-      7.5,
-      7.25
-     ],
-     "Participant 5": [
-      7.0,
-      6.49
-     ],
-     "Participant 6": [
-      4.73,
-      4.76
-     ],
-     "Participant 7": [
-      4.69,
-      4.61
-     ],
-     "Participant 8": [
-      4.11,
-      4.17
-     ],
-     "Participant 9": [
-      3.79,
-      4.13
-     ],
-     "Participant 10": [
-      3.73,
-      3.71
+      2.94,
+      3.73
      ]
     },
     "n_int": 6,

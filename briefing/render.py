@@ -149,7 +149,168 @@ footer .warn{color:var(--txt-2)}
   *{transition:none!important;animation:none!important}
   html{scroll-behavior:auto}
 }
+
+/* ===== SR multi-theme（dark＝原樣，其餘覆寫）===== */
+/* dark 只補齊原本沒有的語義變數，不動既有配色 */
+html:not([data-theme]),html[data-theme="dark"]{--accent-weak:#241D10;--blue:#4AA3DF;--purple:#8E7CC3;--txt-3:#9AA0A6;--sel-bg:#1A212D;--warn-bg:#3A2F14;--err-bg:#3A1717}
+/* ===== SR 主題切換器 ===== */
+.sr-theme-pick{position:relative;display:inline-flex;align-items:center;margin-left:auto;z-index:60}
+.sr-theme-pick select{
+  appearance:none;-webkit-appearance:none;-moz-appearance:none;
+  font-family:inherit;font-size:12.5px;font-weight:700;letter-spacing:.02em;cursor:pointer;
+  padding:6px 30px 6px 11px;border-radius:8px;min-width:106px;
+  color:var(--text,var(--txt,#E6EDF3));
+  background-color:var(--panel2,var(--card-2,#161C26));
+  border:1px solid var(--line,#30363D)}
+.sr-theme-pick select:hover{border-color:var(--accent)}
+.sr-theme-pick select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sr-theme-pick::after{content:"";position:absolute;right:11px;top:calc(50% - 2px);
+  width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;
+  border-top:5px solid var(--accent);pointer-events:none}
+.sr-theme-pick.fixed{position:fixed;top:10px;right:14px;margin-left:0}
+html[data-theme="gold"]{
+  --bg:#090B0F; --panel:#101319; --panel2:#151A21;
+  --card:#101319; --card-2:#151A21;
+  --line:#3A3222; --line-soft:#241F15;
+  --text:#ECE9E1; --txt:#ECE9E1;
+  --muted:#A9A293; --txt-2:#A9A293; --txt-3:#6E6A60;
+  --accent:#E3B341; --accent-dim:#9E7B2A; --accent-weak:#1C1710;
+  --up:#E9BE55; --down:#7C86A8; --warn:#DB6D28;
+  --blue:#6FA8FF; --purple:#9E86E0;
+  --sel-bg:#1F1A10; --warn-bg:#2A2312; --err-bg:#2A1512;
+  --chart-bg:#101319;
+}
+html[data-theme="gold"] body{background:
+  radial-gradient(820px 380px at 96% -8%,rgba(227,179,65,.14),transparent 62%),
+  radial-gradient(700px 420px at 4% 108%,rgba(111,168,255,.09),transparent 66%),var(--bg)!important}
+html[data-theme="gold"] h1{text-shadow:0 0 30px rgba(227,179,65,.22)}
+html[data-theme="neon"]{
+  --bg:#FFFFFF; --panel:#FFFFFF; --panel2:#F6FEFF;
+  --card:#FFFFFF; --card-2:#F6FEFF;
+  --line:#12141A; --line-soft:#E3E6EC;
+  --text:#0C0E14; --txt:#0C0E14;
+  --muted:#454B57; --txt-2:#454B57; --txt-3:#8A909C;
+  --accent:#00B8AC; --accent-dim:#C6F5F1; --accent-weak:#E6FF3D;
+  --up:#0FA958; --down:#F0355A; --warn:#F0355A;
+  --blue:#6D3BE8; --purple:#6D3BE8;
+  --sel-bg:#E6FF3D; --warn-bg:#FFF7D6; --err-bg:#FFE9EC;
+  --chart-bg:#FFFFFF;
+}
+html[data-theme="neon"] body{background:
+  radial-gradient(620px 300px at 100% -6%,rgba(0,209,193,.13),transparent 62%),
+  radial-gradient(560px 280px at -6% 0%,rgba(124,58,237,.10),transparent 66%),#fff!important}
+html[data-theme="neon"] header{border-bottom:2px solid #12141A!important}
+html[data-theme="neon"] h1{font-weight:900;color:#0C0E14}
+html[data-theme="neon"] .kpi,html[data-theme="neon"] .card,html[data-theme="neon"] .chart-box{
+  border:2px solid #12141A;box-shadow:4px 4px 0 #12141A}
+html[data-theme="neon"] .badge{border:1.5px solid #12141A;background:#fff;color:#454B57}
+html[data-theme="neon"] .badge b{color:#0C0E14}
+html[data-theme="neon"] .sr-theme-pick select{border:2px solid #12141A;box-shadow:3px 3px 0 #12141A;background:#fff}
+html[data-theme="neon"] .symrail button.on{background:#E6FF3D!important;border-color:#12141A!important;color:#0C0E14}
+html[data-theme="neon"] .grp>label.scg-fake_breakout:has(input:checked){color:#C2502A}
+html[data-theme="neon"] .score{color:#B4600F}
+html[data-theme="neon"] tbody tr.sel .score{color:#0C0E14}
+html[data-theme="light"]{
+  --bg:#F6F6F3; --panel:#FFFFFF; --panel2:#F0F0EB;
+  --card:#FFFFFF; --card-2:#F0F0EB;
+  --line:#E4E4DE; --line-soft:#EEEAE3;
+  --text:#1C1C1A; --txt:#1C1C1A;
+  --muted:#4A4A45; --txt-2:#4A4A45; --txt-3:#8A8A84;
+  --accent:#EB6834; --accent-dim:#F0DCC0; --accent-weak:#FFF1E4;
+  --up:#1BAF7A; --down:#E34948; --warn:#D9534F;
+  --blue:#2A78D6; --purple:#7A5AF8;
+  --sel-bg:#FFF1E4; --warn-bg:#FFF3DF; --err-bg:#FDECEC;
+  --chart-bg:#FFFFFF;
+}
+html[data-theme="light"] body{background:var(--bg)!important}
+html[data-theme="light"] h1{color:#1C1C1A}
+html[data-theme="light"] .grp>label.scg-fake_breakout:has(input:checked){color:#C2502A}
+html[data-theme="light"] .score{color:#B4600F}
 """
+
+THEME_JS = r"""<script id="sr-theme-js">
+/* SR 四檔主題橋：?theme= → localStorage → postMessage(hub) → dark */
+(function(){
+ if(window.__SRT) return; window.__SRT=1;
+ var ORD=['dark','gold','neon','light'];
+ var LBL={dark:'\u263E \u9ED1\u591C',gold:'\u2726 \u6697\u91D1',neon:'\u26A1 \u9713\u8679',light:'\u2600 \u767D\u65E5'};
+ var HUB=['https://hub.geminix.ccwu.cc','https://ogtyik.github.io'];
+ var PAL={"gold": {"#0a0c10": "#090B0F", "#0d1117": "#090B0F", "#090b0f": "#090B0F", "#111827": "#090B0F", "#10141b": "#101319", "#101418": "#101319", "#161b22": "#151A21", "#12161c": "#101319", "#0f1420": "#101319", "#141a24": "#151A21", "#151b25": "#151A21", "#161c26": "#151A21", "#171d27": "#151A21", "#1c2128": "#151A21", "#1f262e": "#151A21", "#1e2530": "#241F15", "#2a333d": "#241F15", "#30363d": "#241F15", "#333333": "#241F15", "#21262d": "#241F15", "#242c38": "#241F15", "#e8edf4": "#ECE9E1", "#e6edf3": "#ECE9E1", "#eeeeee": "#ECE9E1", "#c6cfd9": "#ECE9E1", "#79828e": "#A9A293", "#8b98a5": "#A9A293", "#9da7b3": "#A9A293", "#9ca3af": "#A9A293", "#6e7681": "#A9A293", "#4b5563": "#A9A293", "#7f8c8d": "#A9A293", "#9aa4b2": "#6E6A60", "#8a9099": "#6E6A60", "#9aa0a6": "#6E6A60", "#f5a623": "#E3B341", "#e3b341": "#E3B341", "#e8a33d": "#E3B341", "#e8c46b": "#E3B341", "#f2c14e": "#E3B341", "#f59e0b": "#E3B341", "#c9a227": "#E3B341", "#9e6a03": "#E3B341", "#b98d2f": "#9E7B2A", "#2e9e6b": "#E9BE55", "#5ad18a": "#E9BE55", "#3fb950": "#E9BE55", "#e05252": "#7C86A8", "#e08585": "#7C86A8", "#dc2626": "#7C86A8", "#cc0000": "#7C86A8", "#f85149": "#7C86A8", "#a04040": "#7C86A8", "#4aa3df": "#6FA8FF", "#5b9bd5": "#6FA8FF", "#2563eb": "#6FA8FF", "#6cb8ff": "#6FA8FF", "#8e7cc3": "#9E86E0", "#b39ddb": "#9E86E0", "#241d10": "#9E7B2A", "#1a212d": "#1F1A10", "#3a2f14": "#2A2312", "#3a1717": "#2A1512"}, "neon": {"#0a0c10": "#FFFFFF", "#0d1117": "#FFFFFF", "#090b0f": "#FFFFFF", "#111827": "#FFFFFF", "#10141b": "#FFFFFF", "#101418": "#FFFFFF", "#161b22": "#F6FEFF", "#12161c": "#FFFFFF", "#0f1420": "#FFFFFF", "#141a24": "#F6FEFF", "#151b25": "#F6FEFF", "#161c26": "#F6FEFF", "#171d27": "#F6FEFF", "#1c2128": "#F6FEFF", "#1f262e": "#F6FEFF", "#1e2530": "#E3E6EC", "#2a333d": "#E3E6EC", "#30363d": "#E3E6EC", "#333333": "#E3E6EC", "#21262d": "#E3E6EC", "#242c38": "#E3E6EC", "#e8edf4": "#0C0E14", "#e6edf3": "#0C0E14", "#eeeeee": "#0C0E14", "#c6cfd9": "#0C0E14", "#79828e": "#454B57", "#8b98a5": "#454B57", "#9da7b3": "#454B57", "#9ca3af": "#454B57", "#6e7681": "#454B57", "#4b5563": "#454B57", "#7f8c8d": "#454B57", "#9aa4b2": "#8A909C", "#8a9099": "#8A909C", "#9aa0a6": "#8A909C", "#f5a623": "#00B8AC", "#e3b341": "#00B8AC", "#e8a33d": "#00B8AC", "#e8c46b": "#00B8AC", "#f2c14e": "#00B8AC", "#f59e0b": "#00B8AC", "#c9a227": "#00B8AC", "#9e6a03": "#00B8AC", "#b98d2f": "#C6F5F1", "#2e9e6b": "#0FA958", "#5ad18a": "#0FA958", "#3fb950": "#0FA958", "#e05252": "#F0355A", "#e08585": "#F0355A", "#dc2626": "#F0355A", "#cc0000": "#F0355A", "#f85149": "#F0355A", "#a04040": "#F0355A", "#4aa3df": "#6D3BE8", "#5b9bd5": "#6D3BE8", "#2563eb": "#6D3BE8", "#6cb8ff": "#6D3BE8", "#8e7cc3": "#6D3BE8", "#b39ddb": "#6D3BE8", "#241d10": "#C6F5F1", "#1a212d": "#E6FF3D", "#3a2f14": "#FFF7D6", "#3a1717": "#FFE9EC"}, "light": {"#0a0c10": "#F6F6F3", "#0d1117": "#F6F6F3", "#090b0f": "#F6F6F3", "#111827": "#F6F6F3", "#10141b": "#FFFFFF", "#101418": "#FFFFFF", "#161b22": "#F0F0EB", "#12161c": "#FFFFFF", "#0f1420": "#FFFFFF", "#141a24": "#F0F0EB", "#151b25": "#F0F0EB", "#161c26": "#F0F0EB", "#171d27": "#F0F0EB", "#1c2128": "#F0F0EB", "#1f262e": "#F0F0EB", "#1e2530": "#E6E4DD", "#2a333d": "#E6E4DD", "#30363d": "#E6E4DD", "#333333": "#E6E4DD", "#21262d": "#E6E4DD", "#242c38": "#E6E4DD", "#e8edf4": "#1C1C1A", "#e6edf3": "#1C1C1A", "#eeeeee": "#1C1C1A", "#c6cfd9": "#1C1C1A", "#79828e": "#4A4A45", "#8b98a5": "#4A4A45", "#9da7b3": "#4A4A45", "#9ca3af": "#4A4A45", "#6e7681": "#4A4A45", "#4b5563": "#4A4A45", "#7f8c8d": "#4A4A45", "#9aa4b2": "#8A8A84", "#8a9099": "#8A8A84", "#9aa0a6": "#8A8A84", "#f5a623": "#EB6834", "#e3b341": "#EB6834", "#e8a33d": "#EB6834", "#e8c46b": "#EB6834", "#f2c14e": "#EB6834", "#f59e0b": "#EB6834", "#c9a227": "#EB6834", "#9e6a03": "#EB6834", "#b98d2f": "#F0DCC0", "#2e9e6b": "#1BAF7A", "#5ad18a": "#1BAF7A", "#3fb950": "#1BAF7A", "#e05252": "#E34948", "#e08585": "#E34948", "#dc2626": "#E34948", "#cc0000": "#E34948", "#f85149": "#E34948", "#a04040": "#E34948", "#4aa3df": "#2A78D6", "#5b9bd5": "#2A78D6", "#2563eb": "#2A78D6", "#6cb8ff": "#2A78D6", "#8e7cc3": "#7A5AF8", "#b39ddb": "#7A5AF8", "#241d10": "#F0DCC0", "#1a212d": "#FFF1E4", "#3a2f14": "#FFF3DF", "#3a1717": "#FDECEC"}};
+ var CAND={neon:{up:'#0FA958',down:'#F0355A'}};
+ /* 半透明色（缺口帶、dataZoom 滑條、區間陰影）用 hex 表映射不到，另備一張 */
+ var RGBA={
+  gold:{'rgba(255,255,255,0.22)':'rgba(227,179,65,0.15)','rgba(22,27,34,0.6)':'rgba(36,31,21,0.72)',
+        'rgba(48,54,61,0.35)':'rgba(227,179,65,0.10)','rgba(227,179,65,0.12)':'rgba(227,179,65,0.20)'},
+  neon:{'rgba(255,255,255,0.22)':'rgba(0,184,172,0.13)','rgba(22,27,34,0.6)':'rgba(227,230,236,0.85)',
+        'rgba(48,54,61,0.35)':'rgba(18,20,26,0.08)','rgba(227,179,65,0.12)':'rgba(0,184,172,0.20)'},
+  light:{'rgba(255,255,255,0.22)':'rgba(28,28,26,0.07)','rgba(22,27,34,0.6)':'rgba(240,240,235,0.85)',
+        'rgba(48,54,61,0.35)':'rgba(28,28,26,0.06)','rgba(227,179,65,0.12)':'rgba(235,104,52,0.16)'}};
+ var CUR='dark';
+ function ok(t){ return ORD.indexOf(t)>=0; }
+ function pick(){ var q=null; try{ q=new URLSearchParams(location.search).get('theme'); }catch(e){}
+   if(ok(q)) return q;
+   try{ var s=localStorage.getItem('sr-theme'); if(ok(s)) return s; }catch(e){}
+   return 'dark'; }
+ function mapC(c){ if(CUR==='dark') return c;
+   var k=String(c).toLowerCase().replace(/\s+/g,'');
+   var r=RGBA[CUR]; if(r&&r[k]!==undefined) return r[k];
+   var m=PAL[CUR]; if(!m) return c;
+   return (m[k]!==undefined)?m[k]:c; }
+ function deep(v){ if(typeof v==='string') return mapC(v);
+   if(v&&v.nodeType) return v;
+   if(v instanceof Date) return v;
+   if(Array.isArray(v)){ var a=new Array(v.length); for(var i=0;i<v.length;i++) a[i]=deep(v[i]); return a; }
+   if(v&&typeof v==='object'){ var o={}; for(var k in v){ o[k]=deep(v[k]); } return o; }
+   return v; }
+ function fixC(o){ var cs=CAND[CUR]; if(!cs||!o) return o;
+   var a=o.series; if(!a) return o; if(!Array.isArray(a)) a=[a];
+   for(var i=0;i<a.length;i++){ var s=a[i]; if(!s||s.type!=='candlestick') continue;
+     s.itemStyle=s.itemStyle||{};
+     s.itemStyle.color=cs.up; s.itemStyle.color0=cs.down;
+     s.itemStyle.borderColor=cs.up; s.itemStyle.borderColor0=cs.down; }
+   return o; }
+ function patchEC(){ if(!window.echarts||echarts.__srPatched) return;
+   var init=echarts.init, reg=[];
+   echarts.init=function(){ var c=init.apply(echarts,arguments);
+     if(c&&c.setOption){ var so=c.setOption.bind(c);
+       c.setOption=function(o){ c.__srOpt=o; var r=[fixC(deep(o))]; for(var i=1;i<arguments.length;i++) r.push(arguments[i]); return so.apply(c,r); }; }
+     reg.push(c); return c; };
+   echarts.__srPatched=1; window.__srCharts=reg;
+   window.__srRetint=function(){ for(var i=0;i<reg.length;i++){ var c=reg[i];
+     if(c.__srOpt){ try{ c.setOption(c.__srOpt,{notMerge:true,lazyUpdate:false}); }catch(e){} } } }; }
+ function apply(t,silent){
+   if(!ok(t)) t='dark';
+   CUR=t;
+   document.documentElement.setAttribute('data-theme',t);
+   try{ localStorage.setItem('sr-theme',t); }catch(e){}
+   var sel=document.getElementById('theme-sel'); if(sel&&sel.value!==t) sel.value=t;
+   patchEC(); if(window.__srRetint) window.__srRetint();
+   if(!silent){ try{ window.dispatchEvent(new CustomEvent('srthemechange',{detail:{theme:t}})); }catch(e){} } }
+ function mount(){
+   if(document.querySelector('.sr-theme-pick')) return;
+   var host=document.querySelector('header')||document.body;
+   var flex=false; try{ flex=(getComputedStyle(host).display||'').indexOf('flex')>=0; }catch(e){}
+   var w=document.createElement('label'); w.className='sr-theme-pick'+(flex?'':' fixed');
+   var opts=''; for(var i=0;i<ORD.length;i++){ opts+='<option value="'+ORD[i]+'">'+LBL[ORD[i]]+'</option>'; }
+   w.innerHTML='<select id="theme-sel" aria-label="\u4E3B\u984C\u5207\u63DB" title="\u4E3B\u984C">'+opts+'</select>';
+   host.appendChild(w);
+   var sel=w.querySelector('select'); sel.value=CUR;
+   sel.addEventListener('change',function(){ apply(sel.value); }); }
+ apply(pick(),true);
+ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',function(){ mount(); patchEC(); if(window.__srRetint) window.__srRetint(); });
+ else { mount(); patchEC(); if(window.__srRetint) window.__srRetint(); }
+ window.addEventListener('storage',function(e){ if(e.key==='sr-theme'&&ok(e.newValue)) apply(e.newValue,true); });
+ window.addEventListener('message',function(e){
+   var same=(e.origin===location.origin);
+   var fileok=(location.protocol==='file:'&&(e.origin==='null'||e.origin==='file://'));
+   if(HUB.indexOf(e.origin)<0 && !same && !fileok) return;
+   var t=(e.data&&e.data.theme)||e.data;
+   if(typeof t==='string'&&ok(t)) apply(t,true); });
+ window.SRTheme={apply:apply,get:function(){return CUR;}};
+})();
+</script>
+"""
+
 
 # 淺色主題圖表選項 → 深色終端風的「顏色替換表」（只換底/文字/軸/網格線/tooltip 的顏色，
 # 系列語義色——牛藍 #2563EB、熊紅 #DC2626、南向綠、琥珀等——一律保留，因為正文與圖例都引用咗佢哋）。
@@ -1159,6 +1320,7 @@ def render_html(data: dict, content: str, output_dir) -> None:
 <style>
 {DARK_CSS}
 </style>
+{THEME_JS}
 </head>
 <body>
 <div class="wrap">
