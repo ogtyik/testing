@@ -16,6 +16,35 @@ worker、combine、`scripts/list_scanners.py` 與前端（讀 `results.json` 的
 | `scanners/momentum.py` | momentum-scanner（Rank 掃描器，2026-12-02 新併入） | 動量回調買點（SMA200 上、≤第2波段、回調 0.382–0.618、縮量） |
 | `scanners/bottom_base.py` | 自建（2026-12-05） | 底部橫盤（距 5y 高點跌 ≥70% 後的低檔 base：破底翻／站中軸／突破／貼壓力觀望） |
 
+## 2026-12-16（晚上）：pullback「回調買上漲」加三條硬條件
+
+使用者原話：「破底翻翻回來同時需要打破左邊的一個小箱體才算，否則不入選，箱體的按照我們剛研究出來的要求；
+打破之後，回調 0.618 同時，左邊有箱體或支撐；日線級別只有前兩次觸碰才出訊號，第三次或之後都不再出；回調賣同理。」
+
+三條全部落在 `scanners/pullback.py`，只作用於 production（`cfg['legacy']=True` 的逐欄對照路徑完全不動）：
+
+1. **① 左箱體（`left_box_rule`）**——破底翻必須「繞著左邊一個真箱體」完成，缺一不算：
+   箱體合格（見下）→ 箱體之後**有收盤跌破箱底**（破箱）→ 翻回日（含往後 `left_box_break_window` 根）
+   **收盤收回箱底之上**。破箱離箱體結尾超過 `left_box_end_gap` 根就不算這塊平台。
+   箱體口徑＝雙頂 ④ 中間箱體同一套：兩條邊取「第 k 高的高點／第 k 低的低點」（影線尖頂不算邊）、
+   影線容許 1.5%、上下沿各被觸及 ≥2 次、交錯 ≥3 次、漂移 ≤0.55、
+   **形狀准縮窄不准擴張**（右段 ≤ 左段×1.10、左右差 ≤40%）；尺寸用「小箱體」5–40 根、高度 ≤6%。
+2. **② 0.618 回調（`fib_support_rule`）**——回撤深度必須落在 **0.50–0.70**（`fib_low_min_retr`／`fib_low_max_retr`），
+   且 **0.618 價位 2.5% 內要有箱體／籌碼帶／上升支撐線／前高水平**（`fib_support_tol_pct`）；
+   只有 fib 線自己撐著不算。
+3. **③ 觸碰次數（`fib_touch_max: 2`）**——日線級別，從波段頂往後數「跌進 0.618 帶（Low ≤ 0.618×1.02）」的次數，
+   **只有第 1、2 次觸碰才出訊號**，第 3 次（含）以後一律不出。連續多根在同一個低位區震盪只算一次。
+
+做空側（`scan_retest_short`）走同一支程式：整段在上下翻轉的 K 線上跑，箱體與 fib 判定自動鏡像
+（`plateau_boxes` 的高度／觸及／破箱全部用 `abs()` 計容差，負價格幀不會反向）。
+`row` 多出 `left_box_from/to/hi/lo/bars/height_pct`、`pull_retr`、`fib_touch_ord`
+（`_unmirror_row` 會把 `left_box_lo/hi` 取負並對調），看板會把左箱體畫成 rect（做多 support 色、做空 resist 色）。
+
+實測（**只跑本機 41 檔抽樣，未跑線上全池**——使用者 2026-12-16：不要測試線上掃描）：
+只開 ① 時 10 筆（6 多／4 空）；三條全開 1 筆（做多）。落榜原因分布（同一抽樣）：
+`no_box` 209、`no_reclaim` 213、`no_down_break` 53、`box_stale` 23、`retr` 20、`touch_ord` 13、`fib_support` 12。
+回歸防呆：`tests/verify_pullback_rules.py`（合成資料，A 左箱體／B 0.618 深度／C 觸碰口徑／D 參數契約）。
+
 ## 一次部署
 
 1. GitHub 新建空倉（例：`us-all-scanner`），把本目錄 push 上去（`git init && git add . && git commit && git remote add ... && git push -u origin main`）。
@@ -121,17 +150,22 @@ VCP（`config/vcp_params.yaml`）三條結構規則＋JLAW 明文數字：
   - 兩條都在 `config/vcp_params.yaml`，環境覆蓋 `HERMES_VCP_UPLEG_FIB618_LEVEL` / `HERMES_VCP_UPLEG_FIB618_MAX_DAYS_BELOW`；`RULES_LEGACY` 一律 False，原倉逐欄對照路徑不受影響（fidelity 不變）。
 - **雙頂／雙底回調直接出信號**（head_shoulder `fib_direct_signal: true`）：回踩低點在 0.618 回撤位 ±`fib_direct_touch_pct: 2.0`% 之內，且「左邊有籌碼密集區」∨「左下方有籌碼密集區（密集帶整體在低點之下，差距 ≤`fib_direct_chip_below_max_pct: 8.0`%）」∨「到達上升趨勢線支撐」任一條成立 → **立刻算信號**，不要求 1–5 根內收復前一根高點，也不要求「跌穿 0.618 後 5 根內收回」。雙底回抽做鏡像（右邊／右上方密集區、下降趨勢線阻力）。觸發時 `detail.support_flags.fib_direct_signal=true`、`chip_below_left`/`chip_above_right`，zone 文字寫「回調達 0.618 附近＋籌碼/支撐即出信號（不要求 1–5 日轉強）」。
   - **為什麼要補在 fallback**：主路徑（破底翻→收回→趨勢線突破→回升 ≥6%）在 664 檔快取裡走到 fib 門檻的次數是 **0**（包一層計數器實測），144 筆命中全來自 fallback 的「雙頂→右側回調買點／雙底→右肩回調賣點」→ 只改主路徑等於沒改。兩條路徑現在吃同一組參數。154 檔 artifact 樣本上 head_shoulder 的 production 命中 **29 → 34**（多出来的 5 條就是「回調到 0.618 附近＋籌碼/支撐」直接出的信號，不必等轉強）。
-- **子形態（使用者手繪圖反推，2026-12-15 晚間按新六條規則整段重寫）：雙頂底／雙頂回調買賣／待突破**（`scanners.head_shoulder` 的 `double_top`，`enabled: true`）：這條**只看結構、不算分數**——全部條件 pass/fail，命中即出，`score: 0.0`＋`detail.score_mode='structural'`，不吃裂口加分、不參與品質排序。舊的 `box_top_dt`／`box_under_tops` 兩條分支（常數、函式、YAML 區塊）已**整段刪除**，行為全部由下面六條重新定義：
-  1. **兩頂要夠遠、中間不能有更高的頂**：右頂−左頂 ≥ `gap_min: 61` 根（>60 個交易日），上限 `gap_max: 260`；兩頂價差 ≤ `top_diff_pct: 2.0`%；**兩頂之間（不含兩頂那兩根）任何一根的 High 都不得高過兩頂中較高者**——`between_top_tol_pct: 0.0` 就是「一根都不行」（MAA 型：兩頂同為 119.15，但中間 11-05 高 124.51 → 不是雙頂；口徑同 legacy `scan_long` 的 `has_higher_high_between`）。
+- **子形態（使用者手繪圖反推；2026-12-15～16 三輪重寫）：雙頂底／雙頂回調買賣／待突破**（`scanners.head_shoulder` 的 `double_top`，`enabled: true`）：這條**只看結構、不算分數**——全部條件 pass/fail，命中即出，`score: 0.0`＋`detail.score_mode='structural'`，不吃裂口加分、不參與品質排序。舊的 `box_top_dt`／`box_under_tops` 兩條分支（常數、函式、YAML 區塊）已**整段刪除**；head_shoulder 原本的「雙頂→右側回調買點」「雙頂→破底翻→回調買點」與鏡像的「雙底→右肩回調賣點」「雙底→假突破→回調賣點」也**停止輸出**（`scan_symbol` 只在 `rules['legacy']`＝原倉逐欄比對時才走舊路徑），所以 head_shoulder 現在只出下面這一族：
+  1. **兩頂要夠遠、中間與之後都不能有更高的頂**：右頂−左頂 ≥ `gap_min: 61` 根（>60 個交易日），上限 `gap_max: 260`；兩頂價差 ≤ `top_diff_pct: 2.0`%。兩個「高點」禁令：(a) **兩頂之間**任何一根 High 都不得高過兩頂中較高者（`between_top_tol_pct: 0.0`，MAA 型）；(b) **右頂之後**任何一根 High 都不得再站上雙頂（`after_top2_max_above_pct: 0.0`）——ROLY／TROW／FCNCA／FE／URBN 就是「右頂後面被站上去、出現更高的頂」。
   2. **回調要「夠深、但不破谷」**：fib 錨點 0＝兩頂之間谷的最低點 `valley`、1＝右頂最高點；`retr = (右頂 − 回調低點)/(右頂 − valley)`，最深那一根要落在 `retr_min: 0.50` ～ `retr_max: 0.70`（至少摸過 50–65%，允許到 70%），且回調低點不得低於 `valley`。
-  3. **谷要先升穿左邊那個箱體（破底翻）**：箱體取在 `[左頂, 谷]` 之間，長度 `mid_box_min_bars: 8`～`mid_box_max_bars: 45`、高度 ≤ `mid_box_max_pct: 8.0`%、淨漂移 ≤ `mid_box_max_drift: 0.30`（|收尾−開頭|/箱高，要「橫著走」，否則單邊下滑每 8 根都是一個「小箱體」，這條形同虛設）；谷要**跌破**它（`mid_box_break_down_min_pct: 0.3`%）再在谷之後**收盤升穿**它（`mid_box_break_min_pct: 0.3`%）。
-  4. **買點一＝0.618 回踩**（`DT_BUY1_PATTERN='雙頂回調買點（0.618 回踩）'`）：回撤 >0.5、落在 `fib_buy: 0.618` 左右、**不低於 0.70**（跌穿 `deep_px` 就不買），而且這個位置要**落在左邊那個箱體上**——「落箱」以**箱高為單位**放 `fib_box_tol_pct: 25.0`%（上下各 1/4 箱高）；原本按價格 ±4% 的口徑在 4000 元級標的上等於 ±160 點，93% 的候選都通過（沒有鑑別力），所以換掉。`fib_zone_tol_pct: 2.0`% 是「現在就在 0.618 附近」的時點容忍；回調低點之後要反彈 ≥ `rally_min_bars: 3` 根。
-  5. **買點二＝雙頂下貼上沿的小箱體（待突破／剛突破）**（`DT_PENDING_PATTERN`／`DT_BREAK_PATTERN`）：箱體 `box_min_bars: 5`～`box_max_bars: 20` 根、波幅 ≤ `box_max_pct: 3.0`%（要緊緻）、淨漂移 ≤ `box_max_drift: 0.50`、箱頂距雙頂 ≤ `hug_pct: 3.0`% 且**不得高過雙頂**；箱頂要是「被反覆觸及的水平線」——至少 `box_top_touches: 2` 根的高點落在箱頂 ±`box_touch_tol_pct: 0.3`% 內（否則進場那根的尖頂會把箱體 top 抬成「前高」，突破就變成衝前高，MCD 型假突破重現）。**（待突破）**箱體最後一根就是最新一根、收盤仍在箱內，`levels.trigger`＝箱頂；**（剛突破）**收盤剛站上箱頂 ≥ `breakout_min_pct: 0.5`%（貼線 +0.05% 不算突破）、突破日在最近 `breakout_max_age: 5` 根內、且之後的收盤沒跌回箱頂之下（`breakout_hold: true`/`hold_tol_pct: 0.5`）。三個階段都仍未破雙頂。
+  3. **谷要先升穿左邊那個箱體（破底翻）**：箱體取在 `[左頂, 谷]` 之間，長度 `mid_box_min_bars: 20`～`mid_box_max_bars: 60`（**兩週的停頓不算箱體**：LAMR／PNW 那種 13 根窗是下跌中繼，被使用者判為「連續下跌沒有明顯箱體」）、高度 ≤ `mid_box_max_pct: 8.0`%、淨漂移 ≤ `mid_box_max_drift: 0.55`。三條讓「真箱體」被看全的判據：
+     * **箱體的兩條邊＝「第 3 高的高點／第 3 低的低點」**（`mid_box_touches_each: 3`），影線尖頂不算邊；再加 `mid_box_wick_tol_pct: 2.0`% 的影線容許——真實箱體中間常插一根衝出去又回來的影線（HLI 131–140 中間插到 145.48），用絕對極值當邊會把整段判成「不夠橫」而漏掉。
+     * 上沿、下沿各自要被**反覆打到** ≥3 根（容忍 `mid_box_touch_tol_pct: 0.4`%）。
+     * 觸及序列至少**交錯 5 次**（`mid_box_min_alt: 5`，上→下→上→下→上→下）——單邊下滑只會「先打上沿、最後打下沿」＝交錯 1 次，CRH／CP／LAMR 型直接出局。
+     * **形狀：准縮窄、不准擴張**（`_dt_band_taper_ok`）。左右各取 `length//4` 根（至少 3 根）量這一段自己走出來的高度：右段高度 > 左段 ×(1+`box_expand_tol_pct: 10.0`%) → **擴張三角形**（越走越寬＝趨勢加速段）不成立；`|左−右| / 左 > box_max_taper: 0.40` → 兩端高度差太大（收窄成尖、或斜帶）也不成立。收窄（右 < 左）在 40% 內一律放行。這條擋的正是「連續上漲／連續下跌的斜帶被當成箱體」。實測三段比值：HLI 10.85/10.15＝1.07（勉強在 10% 內，所以放寬到 10 而不是 0）、OTIS 0.65、NVS 0.84、NWSA 0.93。⑥小箱體共用同一組參數。
+     谷要**跌破**它（`mid_box_break_down_min_pct: 0.3`%）再在谷之後**收盤升穿**它（`mid_box_break_min_pct: 0.3`%）。
+  4. **買點一＝0.618 回踩**（`DT_BUY1_PATTERN='雙頂回調買點（0.618 回踩）'`）：最近 `buy1_max_age: 8` 根內曾回踩到 0.618 帶（`fib_zone_tol_pct: 2.0`%），現價仍站在 `max(0.618−2%, 0.70 水位)` 之上——**回撤 >0.5、在 0.618 左右、但不低於 0.70**；0.618 要**落在左邊那個箱體上**（以箱高為單位 `fib_box_tol_pct: 25.0`%，上下各 1/4 箱高）；回調低點之後要反彈 ≥ `rally_min_bars: 3` 根。（OTIS 收在 69.11＝略低於 0.618＝70.08、仍在 0.70＝68.46 之上，就是靠「0.70 硬底」才不會被 1% 硬容忍擋掉。）
+  5. **買點二＝雙頂下方貼上沿的小箱體（待突破／剛突破）**（`DT_PENDING_PATTERN`／`DT_BREAK_PATTERN`）：箱體 `box_min_bars: 5`～`box_max_bars: 20` 根、波幅 ≤ `box_max_pct: 3.0`%（要緊緻）、淨漂移 ≤ `box_max_drift: 0.50`、箱頂距雙頂 ≤ `hug_pct: 3.0`% 且**不得高過雙頂**；箱頂要被 ≥ `box_top_touches: 2` 根高點反覆觸及（±`box_touch_tol_pct: 0.3`%）。**（待突破）**收盤仍在箱內、`levels.trigger`＝箱頂；**（剛突破）**收盤站上箱頂 ≥ `breakout_min_pct: 0.5`%（貼線 +0.05% 不算）、突破日在最近 `breakout_max_age: 5` 根內、之後收盤沒跌回箱頂之下（`breakout_hold: true`／`hold_tol_pct: 0.5`）。
   - **共同防線**：`fresh_bars: 130`（右頂必須在最近 130 根內）、`pb_max_age: 60`（回調低點必須在最近 60 根內）、**回調低點之後的收盤不准站上雙頂**（站上＝形態已兌現，HOMB 就是這樣剔掉的）；三階段共用同一組 ①–⑤，只是收尾條件不同。`max_hits: 3` 每檔上限。
-  - **自帶 2y 切片**：`double_top.period: "2y"`。形態自然跨度 4–18 個月（61–260 根雙頂間距＋右頂後回調＋小箱體），head_shoulder 全域 `period: 8mo`／171 根會把左頂和谷切掉 → worker／replay 透過 `btdt_long_period(cfg)` **多切一份長 frame**，只有這條分支吃 `long_df`，主路徑／fallback 仍看 8mo。
-  - **看板呈現**：雙頂壓力 `hline`（`role:resistance`）、左右頂 `dot`（`top_point`）、回調低點 `dot`（`note`）、谷底→頸線 `path`（`neckline`）、中間箱體 `rect`（`role:box`，標籤「中間箱體 lo–hi（n 根·升穿 x%）」）、0.618 水位 `hline`（`fib`）＋0.70「不得再深」虛線（`stop`）、小箱體 `rect`（`role:tight_range`，標籤「雙頂下小箱體（n 根·波幅 x%·貼頂 x%）」）、箱頂／觸發與箱底 `hline`、突破日 `vline`（「突破小箱體（訊號）」）、進場三角（買點一 0.618／買點二 待突破｜突破）、止損與兩個目標 `hline`（目標1＝前雙頂壓力、目標2＝破雙頂後 +0.618 外擴）。籌碼密集區沿用 legacy `find_chip_dense_zone()`（volume profile），錨在「谷」與「回調低點」各往前 `chip_box_bars: 30` 根算一條、畫成 amber `rect`（`role:base`），互相重疊 >50% 只留一條、與小箱體重疊 >50% 直接跳過，中軸另外塞進圖下方「關鍵位」行。明細面板 `#detail` 是 `display:none`，所以數字都放在圖下那行 `resLine`（階段／雙頂／0.618／觸發／小箱體／波幅／貼頂／突破日／RR）。
-  - **實測（377 檔真實 K 線、505 根、資料止於 2026-12-14）**：**13 條＝0.618 回踩 12＋待突破 1**。0.618 回踩：WTS 378.21、NDSN 340.68、ITW 299.98、CINF 195.72、LAMR 164.46、HLI 158.82、FDXF 135.70、TXT 90.20、SYY 86.04、FHI 66.98、FA 25.15、CPB 24.39；待突破：MAIN（兩頂 58.62 08-07／回調 46.80 10-19／現在 57.25、小箱體 5 根 2.19%）。條件漏斗（pivot 配對層級）：gap 230543 → 價差 17231 → 兩頂間無更高點 1768 → fresh 646 → 有中間箱體 572 → 0.618 落箱 530 → 回調合格 77 對／39 檔 → 時點條件（現在就在 0.618／現在貼上沿有小箱體）收成 13 條。
-  - 已知取捨：`box_max_drift` 收到 0.3 會讓「待突破」直接歸零（只有 MAIN 在 0.5 才回來），所以留 0.5；`between_top_tol_pct: 0.0` 是最嚴格實作，命中偏少，放 0.3–0.5% 大約多一倍；規則④的「支撐」目前只實作「落在中間箱體上」，均線／前低等其他支撐來源還沒接；`tests/verify_double_top.py` 用合成幀守 A 買點一／B 待突破／C 突破／D 十個反例／E `scan_symbol` 接線／F 參數契約（YAML 37 key＝程式預設、`btdt_long_period=2y`）。
+  - **自帶 2y 切片**：`double_top.period: "2y"`。形態自然跨度 4–18 個月，head_shoulder 全域 `period: 8mo`／171 根會把左頂和谷切掉 → worker／replay 透過 `btdt_long_period(cfg)` **多切一份長 frame**，只有這條分支吃 `long_df`。
+  - **看板呈現**：雙頂壓力 `hline`、左右頂 `dot`、回調低點 `dot`、谷底→頸線 `path`、中間箱體 `rect`（`role:box`，標籤「中間箱體 lo–hi（n 根·升穿 x%）」）、0.618 水位 `hline`＋0.70「不得再深」虛線、小箱體 `rect`（`role:tight_range`）、箱頂／觸發與箱底 `hline`、突破日 `vline`、進場三角、止損與兩個目標 `hline`。籌碼密集區沿用 `find_chip_dense_zone()`（volume profile），錨在「谷」與「回調低點」各往前 `chip_box_bars: 30` 根，畫成 amber `rect`（`role:base`），互相重疊 >50% 只留一條、與小箱體重疊 >50% 跳過。
+  - **實測（403 檔真實 K 線、505 根、資料止於 2026-12-15，`D:\new\us-all-scanner-49572453536`）**：**4 條，全部是 0.618 回踩**——HLI 129.71（兩頂 158.82 04-29／156.34 11-05、谷 111.66 07-30、回撤 63.7%、箱體 132.15–143.00 29 根）、OTIS 69.11（兩頂 81.18／80.72、谷 63.21、回撤 67.2%、箱體 69.54–74.41 59 根）、NVS 149.12（回撤 59.9%、箱體 149.09–160.34 52 根）、NWSA 25.92（回撤 69.4%、箱體 25.61–26.42 21 根）。ROLY／TROW／FCNCA／FE／URBN（右頂後被站上）、IDA／IT／FDXF（箱體範圍不够）、CRH／CP／LAMR（連續下跌沒有箱體）全部不命中。全池掃描 10.8 秒。
+  - 已知取捨：這版把「中間箱體」定在 20 根以上，PNW 那種 13 根窄箱因此掉出榜（使用者未驗收過它，按「兩週不算箱體」一併捨棄）；`between_top_tol_pct`／`after_top2_max_above_pct` 都是 0.0 的全嚴格實作；規則④的「支撐」目前只實作「落在中間箱體上」，均線／前低等其他支撐來源還沒接；`tests/verify_double_top.py` 用合成幀守 A 買點一／B 待突破／C 突破／D 十七個反例（含①-b 右頂後被站上、④箱體只有 12 根、④影線尖頂不算邊、④擴張三角與左右高度差）／E `scan_symbol` 接線／F 參數契約（YAML 44 key＝程式預設、`btdt_long_period=2y`）。
 - **顯示用語**（榜單／看板／Discord 附件；只套 production，`legacy` 逐欄對照原倉的路徑不改，所以 fidelity 不變）：
   | 舊 | 新 |
   |---|---|

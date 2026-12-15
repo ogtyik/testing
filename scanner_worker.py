@@ -32,7 +32,8 @@ from core import registry  # noqa: E402
 
 SCANNER_MODULES = registry.SCANNER_MODULES
 
-# universe_b 自 2026-12-14 起不再拉取，data/universe_b/ 也已刪除；
+# universe_b 自 2026-12-14 起不再拉取，且 2026-12-16 已從倉庫/發佈檔實際刪除
+# （原本與 universe_a 幾乎完全重複，純死重）；配置只有 universe_a。
 # 這裡保留鍵名只是為了讓舊 config 報「檔案不存在」而不是 KeyError。
 POOL_DIRS = {"universe_a": "data/universe_a", "universe_b": "data/universe_b"}
 POOL_FALLBACKS = {

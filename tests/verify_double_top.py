@@ -260,6 +260,86 @@ def check_negatives() -> None:
         if hs_:
             problem(f"反例「{name}」不該命中，實得 {len(hs_)} 條（{phases(hs_)}）")
 
+    # ①-b 右頂之後被站上去（更高點）→ 雙頂不成立（ROLY／TROW／FCNCA／FE／URBN 型）
+    df = build("buy1")
+    gp = list(df.index).index(df.index[-1])
+    df2 = df.copy()
+    df2.iloc[-3:, df2.columns.get_loc("High")] = TOP2 * 1.02
+    hs_ = hits_of(df2)
+    print(f"  ①-b 右頂之後 High 超過雙頂 → {len(hs_)} 條 {phases(hs_)}")
+    if hs_:
+        problem(f"反例「右頂後被站上去」不該命中，實得 {len(hs_)} 條（{phases(hs_)}）")
+
+    # ④ 中間箱體太短（只有 12 根）→ 兩週的停頓不算箱體（LAMR／PNW 型：下跌中繼）
+    # ④ 影線尖頂不算邊（第 3 高／第 3 低）→ HLI 那種中間插一根衝出去又回來的影線，仍要抓到箱體
+    P = dict(hs.DOUBLE_TOP_DEFAULTS)
+    H = np.concatenate([np.full(20, 100.0), np.linspace(99.0, 96.5, 12), np.full(20, 100.0)])
+    L = H - 1.0
+    Cb = (H + L) / 2.0
+    short = hs._dt_mid_box(H, L, Cb, 0, 44, 45, 90.0, 97.0, P)
+    print(f"  ④中間箱體只有 12 根 → {short}")
+    if short:
+        problem(f"反例「箱體只有 12 根」不該算箱體，實得 {short['bars']} 根")
+
+    n2 = 60
+    Hh = np.full(n2, 147.0)
+    Ll = np.full(n2, 126.0)
+    Cc = np.full(n2, 147.0)
+    for i in range(15, 41):              # 26 根橫盤：142 / 132 兩條邊輪流被打
+        if i % 4 in (0, 1):
+            Hh[i], Ll[i] = 142.0, 133.5
+        else:
+            Hh[i], Ll[i] = 140.5, 132.0
+        Cc[i] = 137.0
+    Hh[25] = 144.5                       # 影線尖頂（+1.8%）
+    Ll[30] = 130.2                       # 影線尖底（-1.4%）
+    Ll[55] = 110.0                       # 谷：跌破箱底
+    Cc[55] = 111.0
+    Cc[56:] = 150.0                      # 谷之後收復（收盤升穿箱頂）
+    P2 = dict(P, mid_box_min_bars=20)
+    wick = hs._dt_mid_box(Hh, Ll, Cc, 0, 55, 59, 110.0, 137.0, P2)
+    print(f"  ④箱體中間插一根影線 → "
+          f"{'抓到 %s 根 %s–%s' % (wick['bars'], wick['lo'], wick['hi']) if wick else None}")
+    if not wick:
+        problem("影線尖頂不該把整段橫盤判成「不夠橫」（HLI 型）")
+
+    # ④ 形狀單元：准縮窄、不准擴張、左右高度差 ≤ box_max_taper
+    P3 = dict(P, mid_box_min_bars=20)
+    ex_tol = float(P['box_expand_tol_pct']) / 100.0
+    taper = float(P['box_max_taper'])
+    flat_H = np.array([140.0, 138.0] * 10)
+    flat_L = np.array([132.0, 134.0] * 10)
+    cases = {
+        "齊平（左右同高）": (flat_H, flat_L, True),
+        "慢慢縮窄（右＝左的 75%）": (np.concatenate([np.full(10, 140.0), np.full(10, 139.0)]),
+                                    np.concatenate([np.full(10, 132.0), np.full(10, 133.0)]), True),
+        "逐漸擴大（右＝左的 150%）": (np.concatenate([np.full(10, 138.0), np.full(10, 143.0)]),
+                                     np.concatenate([np.full(10, 134.0), np.full(10, 130.0)]), False),
+        "左右差 60%（斜帶）": (np.concatenate([np.full(10, 142.0), np.full(10, 137.0)]),
+                               np.concatenate([np.full(10, 132.0), np.full(10, 133.0)]), False),
+    }
+    for name, (Hc, Lc, want) in cases.items():
+        got = hs._dt_band_taper_ok(Hc, Lc, len(Hc), ex_tol, taper)
+        print(f"  ④形狀 {name} → {'成立' if got else '不成立'}")
+        if got != want:
+            problem(f"形狀「{name}」應為{'成立' if want else '不成立'}")
+
+    # ④ 整合：左右同高、上下沿輪流被踩的箱體 → 仍然要抓到（形狀規則不能誤殺真箱體）
+    Hf = np.full(60, 147.0); Lf = np.full(60, 126.0); Cf = np.full(60, 147.0)
+    for i in range(15, 41):
+        if i % 4 in (0, 1):
+            Hf[i], Lf[i] = 142.0, 133.5
+        else:
+            Hf[i], Lf[i] = 140.5, 132.0
+        Cf[i] = 137.0
+    Lf[55] = 110.0
+    Cf[55] = 111.0
+    Cf[56:] = 150.0
+    flat_box = hs._dt_mid_box(Hf, Lf, Cf, 0, 55, 59, 110.0, 137.0, P3)
+    print(f"  ④整合：齊平箱體 → {'抓到 %s 根' % flat_box['bars'] if flat_box else None}")
+    if not flat_box:
+        problem("齊平箱體被形狀規則誤殺")
+
     # ⑥ 小箱體太寬（不緊緻）→ 不准報買點二；假突破（+0.1%）→ 不准報「突破」（最多待突破）
     hs_ = hits_of(build("box", tail_lo=3900.0, tail_hi=4035.0))
     bad = [h for h in hs_ if h["detail"]["phase"] in ("待突破", "突破")]

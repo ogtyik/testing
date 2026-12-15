@@ -2,7 +2,9 @@
 # adjust: adjusted = 前復權（統一口徑，修復原 FB/VCP/HS 不復權缺陷）；raw = 原樣不復權
 # 每個掃描器可用 adjust 覆蓋全局值做對照
 adjust: adjusted
-stage2_period: 2y          # 統一抓 2 年日線，各掃描器再按自己 period 切片
+stage2_period: 2y          # 下載深度「下限」：worker 取 max(此值, 各啟用掃描器 period)。
+                           # bottom_base period=5y 時實際下載恆為 5y，此處填 2y 不會縮短；
+                           # 它只在「所有掃描器週期都短於此值」時才抬高深度。各掃描器仍按自身 period 切片。
 # ---------------- 2026-12-14 審計新增（全部有程式實際讀取）----------------
 kline_period: 2y           # 看板/單檔版 K 線深度。與下載深度解耦：bottom_base 要 5y 歷史，
                            # 但圖表畫 5y 會讓 site/data/klines 從 ~5MB 漲到 13MB+。
@@ -189,6 +191,36 @@ scanners:
     box_break_tol_pct: 2.0        # 破box 的容忍
     box_count_in_rules: true      # 不合格箱體不當成支撐條件/共振來源（flat_top 不進 levels、不畫框）
                                   #   ＝「箱體不算進去」：其他條件仍照常判定，符合照樣上榜
+    # ================= 2026-12-16 使用者新口徑：破底翻／0.618 回調買的三條硬條件 =================
+    # ① 破底翻必須「繞著左邊一個真箱體」完成：破底那根跌穿箱底、翻回那根收復箱底。
+    #    箱體標準沿用 2026-12-16 定案的口徑（兩條邊＝第 k 高／第 k 低、影線容許、
+    #    上下沿各被觸及、交錯次數、准縮窄不准擴張、左右高度差上限）——只是尺寸用「小箱體」5–40 根。
+    left_box_rule: true           # 關掉＝回到舊口徑（不驗左箱體）
+    left_box_lookback: 120        # 箱體搜尋窗：破底日前 N 根
+    left_box_min_bars: 5          # 小箱體最短根數
+    left_box_max_bars: 40         # 最長根數
+    left_box_max_pct: 6.0         # 箱體高度上限（%）
+    left_box_touches_each: 2      # 上沿、下沿各自至少被觸及幾根
+    left_box_min_alt: 3           # 上→下→上→下 交錯次數（擋單邊趨勢切面）
+    left_box_touch_tol_pct: 0.4   # 「觸及」容差
+    left_box_wick_tol_pct: 1.5    # 影線容許：真正極值不得超出箱邊這麼多
+    left_box_max_drift: 0.55      # |末收盤-首收盤|/(hi-lo)
+    left_box_expand_tol_pct: 10.0 # 形狀：右段高度 ≤ 左段 ×(1+此值)
+    left_box_max_taper: 0.40      # 形狀：|左-右|/左 上限
+    left_box_break_min_pct: 0.3   # 破箱／收回的容差
+    left_box_break_window: 3      # 「同時」的容許：翻回日往後 N 根內收回箱體都算
+    left_box_break_ref: bottom    # bottom＝收回箱底之上（預設）／mid＝中軸／top＝穿箱頂
+    left_box_end_gap: 40          # 破箱離箱體結尾最多幾根（太遠＝中間又走了很久，不算這塊平台）
+    left_box_overhead: false      # true＝箱底須在收復位之上（更嚴；實測幾乎無命中）
+    # ② 打破箱體之後回調到 0.618：回撤深度須落在 0.50–0.70，且 0.618 處左邊要有
+    #    箱體或支撐（不能只有 fib 線自己）。回調賣（做空鏡像）同一套。
+    fib_support_rule: true
+    fib_support_tol_pct: 2.5      # 箱體/支撐與 0.618 的距離上限（%）
+    fib_low_min_retr: 0.50        # 回撤深度下限
+    fib_low_max_retr: 0.70        # 回撤深度上限（超過＝回調過深，不做）
+    # ③ 日線級別只有「前兩次」觸碰 0.618 才出訊號，第三次及以後一律不出。
+    fib_touch_max: 2              # 0＝關掉這條
+    fib_touch_band_pct: 2.0       # 「觸碰」判定帶：Low ≤ 0.618×(1+此值)
     gap_above:                    # 2026-12-03：上方未補下跌裂口（core/gap_lib.py 同口徑）
       enabled: true               #   做多＝裂口上緣是自然目標；做空＝上方還有未補裂口＝反彈有壓力
       min_gap_pct: 2.0
@@ -302,10 +334,18 @@ scanners:
       gap_max: 260                  #    上限（避免把兩年前的頂拿來配）
       top_diff_pct: 2.0             # 「兩頂」價差上限（%）：同一個壓力帶
       between_top_tol_pct: 0.0      # ① 兩頂之間不得有更高點（0＝一根都不行，含上影線）
-      mid_box_min_bars: 8           # ④ 中間箱體長度下限
-      mid_box_max_bars: 45          #    中間箱體長度上限
+      after_top2_max_above_pct: 0.0 # ①-b 右頂之後不得再站上去（0＝右頂後任何一根 High 都不得超過雙頂）
+      mid_box_min_bars: 20          # ④ 中間箱體長度下限（8 根太短：下跌段裡的 8 根窗也是「窄箱體」）
+      mid_box_max_bars: 60          #    中間箱體長度上限（取最寬的橫盤窗，原本 45 常只框到一段）
       mid_box_max_pct: 8.0          #    箱體高度上限（(H-L)/中值 %）
-      mid_box_max_drift: 0.30       #    箱體淨漂移上限（|收尾-開頭| / 箱高）＝要橫著走
+      mid_box_max_drift: 0.55       #    箱體淨漂移上限（|收尾-開頭| / 箱高）＝要橫著走
+      mid_box_touch_tol_pct: 0.4    #    打到上／下沿的容忍（價格 %）
+      mid_box_touches_each: 3       #    上沿、下沿各自至少被觸及幾根（真箱體兩邊都來回踩）
+      mid_box_min_alt: 5            #    觸及序列至少交錯幾次（上→下→上→下；單邊下滑只有 1 次）
+      box_expand_tol_pct: 10.0      #  形狀：箱體右段高度不得超過左段的這個比例（0＝不准擴張三角形）
+      box_max_taper: 0.40           #  形狀：左右兩段高度差上限（|左-右|/左）＝擋連續上漲／下跌的斜帶
+      mid_box_wick_tol_pct: 2.0     #    影線容許：箱體邊取「第 3 高／第 3 低」，極值不得超出箱邊此比例
+                                    #    （真實箱體中間常插一根衝出去又回來的影線，HLI 131–140 就插到 145）
       mid_box_break_min_pct: 0.3    #    收盤要升穿箱頂這麼多才算「升穿」（破底翻）
       mid_box_break_down_min_pct: 0.3   #    谷要跌破箱底這麼多才算「破底」
       retr_min: 0.50                # ② 最少要回測到 50%
@@ -317,7 +357,7 @@ scanners:
       fib_zone_tol_pct: 2.0         #    0.618 帶寬（價格 ±%）
       fib_box_tol_pct: 25.0         # ⑤ 0.618 要落在中間箱體上（以箱高為單位：25＝上下各放 1/4 箱高）
       buy1_max_age: 8               #    觸及 0.618 之後幾根內才算「當下的買點」
-      buy1_hold_tol_pct: 1.0        #    收盤不得跌破 0.618 超過此值
+      buy1_hold_tol_pct: 2.0        #    收盤不得跌破 0.618 超過此值（再低就以 0.70 水位為硬底）
       box_min_bars: 5               # ⑥ 小箱體長度下限（交易日）
       box_max_bars: 20              #    小箱體長度上限（交易日）
       box_max_pct: 3.0              #    小箱體波幅上限（(H-L)/中值 %）＝要緊緻

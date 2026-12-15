@@ -239,6 +239,222 @@ def pivot_lows(d: pd.DataFrame, i: int, lookback: int = LOOKBACK):
     return [int(j) + lo_start for j in idxs]
 
 
+# =====================================================================================
+# 2026-12-16 使用者新口徑（回調買上漲的三條硬條件）
+#   ① 破底翻「翻回來」的那一刻，收盤必須同時**打破左邊的一個小箱體**（overhead box）；
+#      箱體用 2026-12-16 定案的雙頂 ④ 中間箱體同一套標準：20–60 根、高度 ≤8%、
+#      兩條邊＝第 k 高的高點／第 k 低的低點（影線尖頂不算邊）、影線容許、漂移、
+#      上下沿各被觸及 k 次且交錯 ≥ alt 次、形狀准縮窄不准擴張。
+#   ② 打破之後回調到 0.618 時，左邊要有箱體或支撐（不能只有 fib 線自己）。
+#   ③ 日線級別只有**前兩次**觸碰 0.618 才出訊號，第三次及之後不再出（回調賣鏡像同理）。
+# legacy（tests/verify_pullback.py 逐欄對照原倉）一律不套。
+# =====================================================================================
+PB_RULE_DEFAULTS = {
+    'left_box_rule': True,          # ① 總開關
+    'left_box_lookback': 120,       # 箱體搜尋窗：破底日前 N 根
+    'left_box_min_bars': 5,         # 「小箱體」：5–40 根（破底前那塊平台）
+    'left_box_max_bars': 40,
+    'left_box_max_pct': 6.0,        # 箱體高度上限（%）
+    'left_box_touches_each': 2,     # 上沿、下沿各自至少被觸及幾根
+    'left_box_min_alt': 3,          # 上→下→上→下 的交錯次數（擋單邊趨勢切面）
+    'left_box_touch_tol_pct': 0.4,  # 「觸及」容差
+    'left_box_wick_tol_pct': 1.5,   # 影線容許：真正極值不得超出箱邊這麼多
+    'left_box_max_drift': 0.55,     # |末收盤-首收盤|/(hi-lo)
+    'left_box_expand_tol_pct': 10.0,  # 形狀：右段高度 ≤ 左段 ×(1+此值)
+    'left_box_max_taper': 0.40,       # 形狀：|左-右|/左 上限
+    'left_box_break_min_pct': 0.3,  # 破箱/收回的容差（%）
+    'left_box_break_window': 3,     # 「同時」的容許：收復日往後 N 根內收回箱體都算
+    'left_box_break_ref': 'bottom',  # bottom＝收回箱底之上 / mid＝中軸 / top＝穿箱頂
+    'left_box_end_gap': 40,         # 箱體結尾離破底日最多幾根（太舊＝早就破過，不算這次破的）
+    'left_box_overhead': False,     # true＝箱底須在收復位之上（更嚴，實測幾乎無命中）
+    'fib_support_rule': True,       # ② 總開關
+    'fib_support_tol_pct': 2.5,     # 箱體/支撐水平與 0.618 的距離上限（%）
+    'fib_low_min_retr': 0.50,       # 回撤深度下限（0.50 = 半回撤）
+    'fib_low_max_retr': 0.70,       # 上限（0.70 以下才算回調，跌破就不做）
+    'fib_touch_max': 2,             # ③ 只前 N 次觸碰 0.618 出訊號（0＝關掉）
+    'fib_touch_band_pct': 2.0,      # 「觸碰」判定帶：Low ≤ 0.618×(1+此值)
+}
+
+
+def pb_rules(cfg) -> dict:
+    """把 cfg 上與本輪三條硬條件有關的鍵疊到預設值上。"""
+    out = dict(PB_RULE_DEFAULTS)
+    for k, v in (cfg or {}).items():
+        if k in out and v is not None:
+            out[k] = v
+    return out
+
+
+PB_DIAG: list = []          # 診斷用（cfg['diag']=true 時記錄每條閘門的落榜原因）
+
+
+def _pb_diag(on, sym, why, **kw):
+    if on:
+        PB_DIAG.append((sym, why, kw))
+
+
+def _pb_taper_ok(segH, segL, length: int, expand_tol: float, max_taper: float) -> bool:
+    """箱體形狀（同 head_shoulder._dt_band_taper_ok）：准縮窄、不准擴張。"""
+    k = max(3, length // 4)
+    if length < 2 * k:
+        k = max(2, length // 2)
+    if k < 2 or length < 4:
+        return True
+    lh = float(np.max(segH[:k]) - np.min(segL[:k]))
+    rh = float(np.max(segH[-k:]) - np.min(segL[-k:]))
+    if lh <= 0:
+        return False
+    if rh > lh * (1.0 + expand_tol):
+        return False
+    if abs(lh - rh) / lh > max_taper:
+        return False
+    return True
+
+
+def plateau_boxes(H, L, C, a_lo: int, b_hi: int, p: dict, cap: int = 24) -> list:
+    """在 [a_lo, b_hi] 內枚舉合格「橫盤箱體」（雙頂 ④ 中間箱體的同口徑）。
+
+    回傳 list（按 長度→交錯次數 由大到小），每項
+    {'a','b','bars','hi','lo','height_pct','touches_alt'}。
+    """
+    mn = int(p['left_box_min_bars'])
+    mx = int(p['left_box_max_bars'])
+    maxp = float(p['left_box_max_pct'])
+    need_each = int(p['left_box_touches_each'])
+    need_alt = int(p['left_box_min_alt'])
+    touch_tol = float(p['left_box_touch_tol_pct']) / 100.0
+    wick_tol = float(p['left_box_wick_tol_pct']) / 100.0
+    drift = float(p['left_box_max_drift'])
+    exp_tol = float(p['left_box_expand_tol_pct']) / 100.0
+    taper = float(p['left_box_max_taper'])
+    a_lo = max(0, int(a_lo))
+    b_hi = int(b_hi)
+    out = []
+    for a in range(a_lo, b_hi - mn + 2):
+        for b in range(a + mn - 1, min(b_hi, a + mx - 1) + 1):
+            segH = H[a:b + 1]
+            segL = L[a:b + 1]
+            length = b - a + 1
+            k = min(need_each, length)
+            if k <= 0:                      # 不要求觸邊（診斷用）→ 直接用極值當邊
+                hi = float(segH.max())
+                lo = float(segL.min())
+            else:
+                hi = float(np.partition(segH, length - k)[length - k])
+                lo = float(np.partition(segL, k - 1)[k - 1])
+            mid = abs((hi + lo) / 2.0)      # 做空鏡像幀價格為負 → 用絕對值量高度
+            if mid <= 0 or hi <= lo:
+                continue
+            if (hi - lo) / mid * 100.0 > maxp:
+                break                       # 第 k 高的高點只會越高，再往右不會縮
+            if (float(segH.max()) > hi + abs(hi) * wick_tol
+                    or float(segL.min()) < lo - abs(lo) * wick_tol):
+                continue                    # 影線破得太遠＝那根就是突破，不是箱體内的影線
+            if abs(float(C[b]) - float(C[a])) > drift * (hi - lo):
+                continue
+            if not _pb_taper_ok(segH, segL, length, exp_tol, taper):
+                continue
+            seq = []
+            for t in range(a, b + 1):
+                up = float(H[t]) >= hi - abs(hi) * touch_tol
+                dn = float(L[t]) <= lo + abs(lo) * touch_tol
+                if up and not dn:
+                    seq.append(1)
+                elif dn and not up:
+                    seq.append(-1)
+            if seq.count(1) < need_each or seq.count(-1) < need_each:
+                continue
+            alt = sum(1 for kk in range(1, len(seq)) if seq[kk] != seq[kk - 1])
+            if alt < need_alt:
+                continue
+            out.append({'a': a, 'b': b, 'bars': length, 'hi': hi, 'lo': lo,
+                        'height_pct': round((hi - lo) / mid * 100.0, 2), 'touches_alt': alt})
+    if not out:
+        return []
+    out.sort(key=lambda x: (x['bars'], x['touches_alt']), reverse=True)
+    return out[:cap]
+
+
+def left_box_break(d: pd.DataFrame, bidx: int, cidx: int, zone_high: float,
+                   p: dict, memo: dict | None = None):
+    """① 破底翻是否「繞著左邊一個真箱體」完成：破底真的跌穿箱底、翻回真的收回箱底之上。
+
+    ref 口徑（cfg: left_box_break_ref）：
+      'bottom'（預設）＝收復日收盤回到**箱底之上**（經典破底翻：破平台 → 收回平台）；
+      'mid'         ＝回到箱體中軸之上；
+      'top'         ＝收盤直接穿箱頂（V 型收復整個平台；實測幾乎無命中）。
+    overhead=True 時另外要求箱底在收復位（zone_high）之上，否則「收回箱體」是白送的。
+    """
+    if bidx is None or cidx is None:
+        return None
+    bidx, cidx = int(bidx), int(cidx)
+    if bidx < int(p['left_box_min_bars']) + 2 or cidx < bidx:
+        return None
+    key = bidx
+    boxes = None if memo is None else memo.get(key)
+    if boxes is None:
+        H = d['High'].astype(float).to_numpy()
+        L = d['Low'].astype(float).to_numpy()
+        C = d['Close'].astype(float).to_numpy()
+        b_hi = bidx - 1
+        a_lo = max(0, b_hi - int(p['left_box_lookback']) + 1)
+        boxes = plateau_boxes(H, L, C, a_lo, b_hi, p)
+        if memo is not None:
+            memo[key] = boxes
+    if not boxes:
+        p['_why'] = 'no_box'
+        return None
+    brk = float(p['left_box_break_min_pct']) / 100.0
+    C = d['Close'].astype(float).to_numpy()
+    win = max(0, int(p.get('left_box_break_window', 0)))
+    seg = C[cidx:min(len(C), cidx + win + 1)]
+    ref = str(p.get('left_box_break_ref', 'bottom')).lower()
+    end_gap = int(p.get('left_box_end_gap', 40))
+    best = None
+    why = 'box_not_broken'
+    for bx in boxes:
+        hi, lo = float(bx['hi']), float(bx['lo'])
+        line = lo if ref == 'bottom' else ((hi + lo) / 2.0 if ref == 'mid' else hi)
+        if bool(p.get('left_box_overhead', False)) and lo < float(zone_high) - abs(float(zone_high)) * 1e-9:
+            continue                        # 箱底在收復位之下＝「收回箱體」是白送的 → 不算
+        _tol = abs(line) * brk
+        # 箱體成形之後、翻回日之前，必須真的有一根收盤跌破箱底（＝破箱）
+        _down = [t for t in range(int(bx['b']) + 1, cidx + 1) if float(C[t]) < line - _tol]
+        if not _down:
+            why = 'no_down_break'
+            continue
+        if end_gap and (_down[0] - int(bx['b'])) > end_gap:
+            why = 'box_stale'
+            continue                        # 破箱離箱體太遠（中間又走了很久）→ 不算這塊平台
+        if not (seg >= line + _tol).any():
+            why = 'no_reclaim'
+            continue                        # 翻回來（含往後 N 根）沒有收回箱體
+        if best is None or bx['bars'] > best['bars']:
+            best = bx
+    if best is None:
+        p['_why'] = why
+    return best
+
+
+def fib_touch_ordinal(d: pd.DataFrame, top: int, i: int, fib: float, band_pct: float) -> int:
+    """③ 從波段頂（top）到信號根（i），價格「跌進 0.618 帶」是第幾次。
+
+    一次觸碰＝Low 由上方進入 ≤0.618×(1+band)，直到重新收在上方為止算同一次
+    （連續多根在同一個低位區反覆震盪不重複計數）。
+    """
+    if top is None or fib is None or fib <= 0:
+        return 0
+    lows = d['Low'].astype(float).to_numpy()
+    thr = float(fib) * (1.0 + float(band_pct) / 100.0)
+    n, in_zone = 0, False
+    for t in range(int(top) + 1, int(i) + 1):
+        z = float(lows[t]) <= thr
+        if z and not in_zone:
+            n += 1
+        in_zone = z
+    return n
+
+
 def find_base(d: pd.DataFrame, i: int, atr: float, rules: dict | None = None,
               cfg: dict | None = None, flip: bool = False) -> list:
     """最近那次底部結構：枚舉所有達標配對，按「跨度長 → 兩腳貼近 → 翻回/破底/右腳越新」排序。
@@ -254,6 +470,9 @@ def find_base(d: pd.DataFrame, i: int, atr: float, rules: dict | None = None,
     legacy 路徑（cfg['legacy']）排序與門檻全部保持原樣。"""
     rules = rules or resolve_rules(cfg)
     fp = feet_params(cfg)
+    _pr = pb_rules(cfg)
+    _lb_on = bool(_pr['left_box_rule']) and not rules.get('legacy')
+    _box_memo: dict = {}
     closes = d['Close'].astype(float).to_numpy()
     lows = d['Low'].astype(float).to_numpy()
     piv = [j for j in pivot_lows(d, i) if j <= i]
@@ -339,9 +558,18 @@ def find_base(d: pd.DataFrame, i: int, atr: float, rules: dict | None = None,
             _rbars = int(fp['reclaim_max_bars']) if rules['split_2b'] else int(RECLAIM_BARS)
             if cidx is None or cidx - bidx > _rbars:
                 continue
+            # ① 2026-12-16：翻回來的同一刻，收盤必須打破左邊的小箱體（否則這個破底翻不算）
+            _lbx = None
+            if _lb_on:
+                _lbx = left_box_break(d, bidx, cidx, zh, _pr, _box_memo)
+                if _lbx is None:
+                    _pb_diag(bool((cfg or {}).get('diag')), '', 'left_box:' + str(_pr.get('_why')),
+                             bidx=bidx, cidx=cidx)
+                    continue
             found.append({'feet': [(li, p1), (lj, pl)], 'zone_low': zl, 'zone_high': zh,
                           'break_idx': bidx, 'reclaim_idx': cidx,
-                          'signal_kind': sig_kind, 'reclaim_bars': int(cidx - bidx)})
+                          'signal_kind': sig_kind, 'reclaim_bars': int(cidx - bidx),
+                          'left_box': _lbx})
     if not found:
         return []
     def _key(x):
@@ -608,8 +836,10 @@ MIRROR_PRICE_KEYS = ('price', 'zone_level', 'stage_top', 'fib618', 'trendline_no
                      'zone_low', 'zone_high', 'stop', 'target_618', 'target_full', 'target_zone',
                       'last_close',
                      'prior_high_level', 'chip_mid', 'chip_top', 'chip_lo', 'flat_lo', 'flat_hi',
+                     'left_box_lo', 'left_box_hi',
                      'vp_mid', 'zone_lo', 'zone_hi', 'neckline')
 MIRROR_SWAP_KEYS = (('zone_low', 'zone_high'), ('chip_top', 'chip_lo'), ('flat_lo', 'flat_hi'),
+                    ('left_box_lo', 'left_box_hi'),
                     ('zone_hi', 'zone_lo'))
 MIRROR_LEVEL_NAME = {'prior_high': 'prior_low', 'chip_top': 'chip_bottom', 'flat_top': 'flat_bottom',
                      'asc_trendline': 'desc_trendline'}
@@ -857,6 +1087,37 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
             break
     if not hit:
         return None
+    # ---- ②③ 2026-12-16 使用者口徑 ----
+    #   ② 打破左箱體之後回調到 0.618：回撤深度須落在 0.50–0.70，且 0.618 處左邊要有
+    #      箱體或支撐（不能只有 fib 線自己）。
+    #   ③ 日線級別只有「前兩次」觸碰 0.618 才出訊號，第三次及以後一律不出（做空鏡像同理）。
+    _pr2 = pb_rules(cfg)
+    _fib_ord = None
+    _retr2 = None
+    _diag2 = bool((cfg or {}).get('diag'))
+    if not rules.get('legacy'):
+        _kk = int(hit['k'])
+        _low_k = float(d['Low'].iloc[_kk])
+        _span2 = float(leg_high) - float(leg_low)
+        _retr2 = (float(leg_high) - _low_k) / _span2 if _span2 > 0 else None
+        if _pr2['fib_support_rule']:
+            _rmin = float(_pr2['fib_low_min_retr'])
+            _rmax = float(_pr2['fib_low_max_retr'])
+            if _retr2 is None or _retr2 < _rmin or _retr2 > _rmax:
+                _pb_diag(_diag2, symbol, 'retr', retr=_retr2)
+                return None      # 回撤不到 0.5 或超過 0.7 → 不是 0.618 回調買
+            _sup2 = [float(z) for kk, z in levels.items()
+                     if kk != 'fib618' and z is not None]
+            _tol2 = float(fib618) * float(_pr2['fib_support_tol_pct']) / 100.0
+            if not any(abs(z - float(fib618)) <= abs(_tol2) for z in _sup2):
+                _pb_diag(_diag2, symbol, 'fib_support', fib=fib618, sup=len(_sup2))
+                return None      # 0.618 那裡左邊沒有箱體/支撐，只有 fib 自己
+        _tmax = int(_pr2['fib_touch_max'])
+        if _tmax > 0:
+            _fib_ord = fib_touch_ordinal(d, top, i, fib618, float(_pr2['fib_touch_band_pct']))
+            if _fib_ord < 1 or _fib_ord > _tmax:
+                _pb_diag(_diag2, symbol, 'touch_ord', ord=_fib_ord)
+                return None      # 第 3 次（含）以後觸碰 0.618 → 不再出訊號
     prior_touches = prior_touches_before_break = 0
     if rules['prior_level']:
         # 規則 6（F7：實測唯一有區分力的單一條件，+42.6pp）：
@@ -1023,8 +1284,7 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
     else:
         zone_text = '%.2f-%.2f' % (float(d['Low'].iloc[hit['k']]), float(d['High'].iloc[hit['k']]))
     row = {'symbol': symbol,
-            'pattern': ('破底翻回踩提醒' if not flip else
-                        ('假突破回抽提醒（做空）' if rules.get('rename_terms', True)
+            'pattern': ('破底翻回踩提醒' if not flip else                        ('假突破回抽提醒（做空）' if rules.get('rename_terms', True)
                          else '破顶翻回抽提醒（做空镜像）')),
             'direction': '做多' if not flip else '做空',
             'zone': zone_text,
@@ -1047,6 +1307,8 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
             'prior_break_date': str(D.iloc[pb].date()),
             'stage_top_date': str(D.iloc[top].date()), 'stage_top': round(leg_high, 4),
             'fib618': round(fib618, 4),
+            'fib_touch_ord': _fib_ord,
+            'pull_retr': _roundv(_retr2, 3),
             'trendline_now': None if not ch else round(float(ch['line_now']), 4),
             'trendline_top_date': None if not ch else str(D.iloc[ch['top_i']].date()),
             'atr': round(atr, 4),
@@ -1102,6 +1364,14 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
         # production 才寫（legacy 的 88 欄欄位集必須與原倉一致）
         row['signal_kind'] = bs.get('signal_kind')
         row['reclaim_bars'] = int(bs.get('reclaim_bars') or 0)
+    if rules['split_2b'] and not rules.get('legacy') and bs.get('left_box'):
+        _lb = bs['left_box']                     # ① 被「翻回來」打破的左邊小箱體
+        row['left_box_bars'] = int(_lb['bars'])
+        row['left_box_hi'] = round(float(_lb['hi']), 4)
+        row['left_box_lo'] = round(float(_lb['lo']), 4)
+        row['left_box_from'] = str(D.iloc[int(_lb['a'])].date())
+        row['left_box_to'] = str(D.iloc[int(_lb['b'])].date())
+        row['left_box_height_pct'] = float(_lb['height_pct'])
     if rules['prior_level']:
         row['prior_level_touches'] = int(prior_touches)
         row['prior_level_touches_before_break'] = int(prior_touches_before_break)
@@ -1718,6 +1988,17 @@ def _build_marks(row: dict, d: pd.DataFrame, pos_of: dict,
                            f"區間高{_hi:.2f}/低{_lo:.2f}·跨{_bars}根"
                            f"·寬{(_hi - _lo) / _mid * 100:.2f}%" if _mid else "箱体"),
                  "color": "structure", "role": "box"})
+
+    # ① 2026-12-16：破底翻繞著的那個「左邊小箱體」（破底跌穿箱底、翻回收回箱底之上）
+    if row.get('left_box_hi') is not None and row.get('left_box_lo') is not None:
+        _lh, _ll = float(row['left_box_hi']), float(row['left_box_lo'])
+        _lmid = abs((_lh + _ll) / 2.0)
+        add({"type": "rect", "d1": row.get('left_box_from'), "d2": row.get('left_box_to'),
+             "p1": _ll, "p2": _lh,
+             "label": (f"{'左箱体（假突破绕它）' if short else '左箱体（破底翻绕它）'} "
+                       f"{_lh:.2f}/{_ll:.2f}·跨{int(row.get('left_box_bars') or 0)}根"
+                       f"·宽{(abs(_lh - _ll) / _lmid * 100):.2f}%" if _lmid else "左箱体"),
+             "color": "resist" if short else "support", "role": "box"})
 
     stp, stp_dt = row.get('stage_top'), row.get('stage_top_date')
     if stp is not None and stp_dt:
