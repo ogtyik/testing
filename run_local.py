@@ -34,7 +34,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from core import hermes_core as hc  # noqa: E402
 
-ALL_SCANNERS = "fake_breakout,pullback,vcp,head_shoulder,momentum"
+# 2026-12-17：補上 bottom_base（底部橫盤）。此前清單硬編碼漏了它，
+# 導致雲端跑出來只有 5 個引擎；bottom_base 啟用後下載深度會由 30mo 拉到 5y。
+ALL_SCANNERS = "fake_breakout,pullback,vcp,head_shoulder,momentum,bottom_base"
 
 
 def build_pool(cfg, universe_dir, apply_monthly: bool = True):
