@@ -264,7 +264,7 @@ PB_RULE_DEFAULTS = {
     'left_box_lookback': 120,       # 箱體搜尋窗上限：破底日前 N 根（還要再受左腳位置限制）
     'left_box_from_left_foot': True,  # 2026-12-16：窗起點不得早於左腳（＝箱體必須落在雙腳之間／自左腳連著算）
     'left_box_right_foot_slack': 1,   # 箱體終點要「連著右腳」：b ≥ 右腳 − 此值（0＝右腳那根就當箱體結尾）
-    'minor_top_max_retr': 0.382,      # ①-b 階段性頂部高度上限＝兩腳間最高點回撤 0.382 位（越低越嚴）
+    'minor_top_max_retr': 0.382,      # ①-b 階段性頂高度上限＝兩腳間最高點 − 0.382×(最高點−雙腳)；越高越嚴
     'left_box_min_bars': 5,         # 「小箱體」：5–40 根（破底前那塊平台）
     'left_box_max_bars': 40,
     'left_box_max_pct': 6.0,        # 箱體高度上限（%）
@@ -284,6 +284,7 @@ PB_RULE_DEFAULTS = {
     'left_box_hold_feet': True,     # 箱體價格帶必須壓在雙腳水準上（＝「箱體在雙腳內」，破了才有意義）
     'feet_max_slope_pct_per_bar': 0.25,  # 雙底線斜率上限（%/根）：兩腳高低差 ÷ 間隔根數，太斜＝不是水平雙底
     'minor_top_max_gap': 15,        # ①-b 階段頂離破底最多幾根（小反彈要貼著破底，不能是很久以前的反彈）
+                                    #     搜尋窗＝(右腳, 破底日)：右腳右邊、破底日左邊的階段頂
     'left_box_overhead': False,     # true＝箱底須在收復位之上（更嚴，實測幾乎無命中）
     # ①-② 貼右腳小平台（2026-12-16 第三條口徑）：箱體可在右腳右邊、破底日左邊。
     #   這種平台只有 3–8 根（MOH 5 根、VEEV 8 根、PANW 7 根），在「交替次數 ≥3」下排不進去，
@@ -301,6 +302,12 @@ PB_RULE_DEFAULTS = {
     # 做空鏡像（2026-12-16）：翻轉幀的「破箱→收回」窗口要比做多寬一點
     # （假突破頂部之後往往要 4–6 根才收回平台，做多 3 根就夠）。
     'short_box_window': 6,
+    # 2026-12-16：拒絕「趨勢腿的切片」——MTCH 10-06..10-13、RLAY 11-20..11-27 都是
+    # 連續上漲段裡走平幾天的段落，被硬裁成箱體。判據見 _trend_slice()。
+    #   前綴 trend_slice_* 是刻意的：不與 box_tighten 的 box_max_slope_ratio 共用同一個鍵。
+    'trend_slice_max_slope_ratio': 0.40,     # 箱內斜率 / 進箱腿斜率 之上限
+    'trend_slice_max_dir_consistency': 0.75, # 箱內收盤同向比例之上限
+    'trend_slice_leg_lookback': 20,          # 量「進箱腿」斜率時往左看幾根
     'fib_support_rule': True,       # ② 總開關
     'fib_support_tol_pct': 2.5,     # 箱體/支撐水平與 0.618 的距離上限（%）
     'fib_low_min_retr': 0.50,       # 回撤深度下限（0.50 = 半回撤）
@@ -346,6 +353,50 @@ def _pb_taper_ok(segH, segL, length: int, expand_tol: float, max_taper: float) -
     return True
 
 
+def _trend_slice(C, a: int, b: int, hi: float, lo: float, p: dict) -> bool:
+    """這塊「箱體」是不是**一條趨勢腿裡被硬裁出來的一小段**（2026-12-16 使用者口徑）。
+
+    MTCH 2026-10-06..10-13、RLAY 2026-11-20..11-27 都屬這一類：價格正連續上漲，
+    中間有幾天走平一點，就被當成「箱體」畫出來（使用者：那只是連續上漲段的一小段）。
+    真平台的特徵是「箱內斜率遠小於進箱前那條腿的斜率」，且箱內漲跌方向雜亂；
+    趨勢腿的切片則是「斜率與那條腿同級、收盤方向高度一致」。
+
+    兩條判據（任一命中 → 不是箱體）：
+      1) |箱內斜率| / |進箱腿斜率| > box_max_slope_ratio（預設 0.40）；
+      2) 箱內收盤「同向」比例 > box_max_dir_consistency（預設 0.75）。
+    鏡像幀（負價）也直接適用：斜率同時取絕對值、方向一致性與正負無關。
+    """
+    n = b - a + 1
+    if n < 3:
+        return False                       # 2 根以內算不出斜率（left_box_min_bars 最小是 3）
+    seg = np.asarray(C[a:b + 1], dtype=float)
+    if not np.all(np.isfinite(seg)):
+        return False
+    hgt = float(hi) - float(lo)
+    if hgt <= 0:
+        return True
+    t = np.arange(n, dtype=float)
+    box_slope = float(np.polyfit(t, seg, 1)[0])
+    # ② 方向一致性：收盤價同向推進的占比
+    d = np.diff(seg)
+    d = d[d != 0]
+    if d.size >= 2:
+        cons = max(float((d > 0).mean()), float((d < 0).mean()))
+        if cons > float(p.get('trend_slice_max_dir_consistency', 0.75)):
+            return True
+    # ① 與進箱腿的斜率比
+    look = int(p.get('trend_slice_leg_lookback', 20))
+    a0 = max(0, a - look)
+    if a - a0 >= 4:
+        leg = np.asarray(C[a0:a + 1], dtype=float)
+        if np.all(np.isfinite(leg)):
+            leg_slope = float(np.polyfit(np.arange(leg.size, dtype=float), leg, 1)[0])
+            if abs(leg_slope) > 1e-12:
+                if abs(box_slope) / abs(leg_slope) > float(p.get('trend_slice_max_slope_ratio', 0.40)):
+                    return True
+    return False
+
+
 def plateau_boxes(H, L, C, a_lo: int, b_hi: int, p: dict, cap: int = 24) -> list:
     """在 [a_lo, b_hi] 內枚舉合格「橫盤箱體」（雙頂 ④ 中間箱體的同口徑）。
 
@@ -389,6 +440,8 @@ def plateau_boxes(H, L, C, a_lo: int, b_hi: int, p: dict, cap: int = 24) -> list
                 continue
             if not _pb_taper_ok(segH, segL, length, exp_tol, taper):
                 continue
+            if _trend_slice(C, a, b, hi, lo, p):
+                continue                    # 趨勢腿的切片（MTCH／RLAY）→ 不是箱體
             seq = []
             for t in range(a, b + 1):
                 up = float(H[t]) >= hi - abs(hi) * touch_tol
@@ -457,6 +510,8 @@ def flat_boxes(H, L, C, a_lo: int, b_hi: int, p: dict, cap: int = 24) -> list:
                 continue                                   # 逐漸擴大 → 不是箱體
             if abs(lh - rh) / max(lh, rh) > taper:
                 continue                                   # 左右高度差太大 → 不是箱體
+            if _trend_slice(C, a, b, hi, lo, p):
+                continue                                   # 趨勢腿的切片 → 不是箱體
             out.append({'a': a, 'b': b, 'bars': n, 'hi': hi, 'lo': lo,
                         'height_pct': round((hi - lo) / mid * 100.0, 2),
                         'touches_alt': 0, 'kind': 'flat'})
@@ -608,43 +663,44 @@ def left_box_break(d: pd.DataFrame, bidx: int, cidx: int, zone_high: float,
 
 def minor_top_break(d: pd.DataFrame, bidx: int, cidx: int, left_foot: int, right_foot: int,
                     zone_low: float, p: dict, flip: bool = False):
-    """①-替補：兩腳之間沒有合格箱體時，允許用「兩腳之間的階段性頂部」交差
-    （2026-12-16 使用者補充口徑）。
+    """①-替補：左邊沒有合格箱體時，允許用「右腳右邊、破底日左邊的階段性頂部」交差
+    （2026-12-16 使用者第二版口徑）。
 
-    結構：價格在兩腳之間曾由某個階段頂（小反彈高點）回落，跌到右腳；
+    結構：右腳之後、破底之前，價格曾由某個階段頂（小反彈高點）回落；
     破底翻翻回來時收盤**升穿這個頂部** → 一樣成立。
-    頂部高度上限：不得高於「兩腳之間最高點 → 兩腳」這段的 0.382 回撤位
+    視窗＝(右腳, 破底日) 之間（**不再**是兩腳之間）。
+    頂部高度上限：不得高於「兩腳之間最高點 − 0.382×(最高點−雙腳)」
     （cfg: minor_top_max_retr=0.382；越低越像平台內的小反彈，不是第二個頭）。
     回傳 {'kind':'peak','hi','idx','date','between_high','cap'}；不成立回 None。
     """
     if bidx is None or cidx is None or left_foot is None or right_foot is None:
         return None
     li, lj = int(left_foot), int(right_foot)
-    if lj - li < 3:
+    start, end = lj + 1, int(bidx) - 1
+    if end - start < 1:
         p['_why'] = 'peak_window_too_short'
         return None
-    # 做空鏡像：同 left_box_break，價格先換回正價空間判定
-    _s = -1.0 if flip else 1.0
-    # 2026-12-16（修正）：與 left_box_break 同口徑——d 已是鏡像幀，幀內語義即做多語義，
-    # 不可再乘 -1（二次取負會讓「升穿」變「跌破」，做空側永遠不成立）。
+    # 做空鏡像：同 left_box_break，d 已是鏡像幀（幀內語義＝做多語義），不可再乘 -1
     H = d['High'].astype(float).to_numpy()
     C = d['Close'].astype(float).to_numpy()
     zone_low = float(zone_low)
     _between_hi = float(np.nanmax(H[li:lj + 1]))
     retr = float(p.get('minor_top_max_retr', 0.382))
-    # 上限口徑（2026-12-16 修正）：小反彈＝跌進雙腳後的回抽，不能太高——
-    #   以「進雙腳之前那個高點 → 雙腳低位」這一段為尺，反彈最多收復 38.2%。
-    _look = int(p.get('left_box_lookback', 120))
-    _prior_hi = float(np.nanmax(H[max(0, li - _look):li + 1]))
-    if _prior_hi <= float(zone_low):
-        _prior_hi = _between_hi
-    cap = float(zone_low) + retr * (_prior_hi - float(zone_low))
-    cands = [h for h in pivot_highs(d, li, lj)
-             if float(H[h]) <= cap + 1e-9 and float(H[h]) > float(zone_low)]
+    # 上限口徑（2026-12-16 使用者第二版）：以「兩腳之間最高點」為尺，
+    #   小反彈頂最多到 最高點 − 0.382×(最高點 − 雙腳) 的高度。
+    if _between_hi <= zone_low:
+        return None
+    cap = float(_between_hi) - retr * (float(_between_hi) - zone_low)
+    # 2026-12-16（第二版）：擺動高點在窗邊要留 SWING_WINDOW 根確認，
+    #   所以往兩邊各補 SWING_WINDOW 根再篩回 (右腳, 破底日) 之間。
+    _pad = int(getattr(lib, 'SWING_WINDOW', 3))
+    cands = [h for h in pivot_highs(d, max(0, start - _pad), min(len(H) - 1, end + _pad))
+             if start <= h <= end
+             and float(H[h]) <= cap + 1e-9 and float(H[h]) > zone_low]
     if not cands:
         p['_why'] = 'no_minor_top'
         return None
-    # 由右腳往左找最近的合格頂（＝貼著破底的那個小反彈）
+    # 由破底日往左找最近的合格頂（＝貼著破底的那個小反彈）
     cands.sort(reverse=True)
     _max_gap = int(p.get('minor_top_max_gap', 15) or 0)
     cands = [h for h in cands if not _max_gap or (int(bidx) - int(h)) <= _max_gap]
@@ -662,8 +718,8 @@ def minor_top_break(d: pd.DataFrame, bidx: int, cidx: int, left_foot: int, right
         _hit = (seg >= line + _tol).any()
         if not _hit:
             continue                       # 翻回來沒有升穿這個頂
-        # 頂之後必須真的回落到右腳（否則不是「從這個頂跌到右腳」）
-        _fell = float(np.nanmin(C[h + 1:lj + 1])) <= line - _tol
+        # 這個頂之後必須真的回落（一路跌到破底日，跌破該頂）
+        _fell = float(np.nanmin(C[h + 1:bidx + 1])) <= line - _tol
         if not _fell:
             continue
         _dk = ('Date' if 'Date' in d.columns else None)
@@ -761,7 +817,7 @@ def find_base(d: pd.DataFrame, i: int, atr: float, rules: dict | None = None,
                 continue
             _a14 = float(atr14[lj]) if atr14 is not None and lj < len(atr14) and np.isfinite(atr14[lj]) else 0.0
             if rules['feet_pair'] and not feet_pair_ok(lj - li, p1, pl, fp, min_gap=0, atr=_a14):
-                continue   # 規則 2：間隔不在 feet_min_bars–feet_max_bars／價差 >3%／>0.5×ATR14 → 不算雙底
+                continue   # 規則 2：間隔不在 feet_min_bars–feet_max_bars／價差 >feet_max_level_diff_pct%／>0.5×ATR14 → 不算雙底
             # 2026-12-16：雙底線不能太斜（兩腳高低差 ÷ 間隔根數 > 上限 → 不是水平雙底）
             if _pr.get('feet_max_slope_pct_per_bar') and not rules.get('legacy'):
                 _sl = abs(p1 - pl) / max(abs(pl), 1e-9) / max(1, lj - li) * 100.0
@@ -816,7 +872,8 @@ def find_base(d: pd.DataFrame, i: int, atr: float, rules: dict | None = None,
             if cidx is None or cidx - bidx > _rbars:
                 continue
             # ① 2026-12-16：翻回來的同一刻，收盤必須打破左邊那塊平台（否則這個破底翻不算）。
-            #   平台兩種：①-a 連著右腳、夾在兩腳之間的小箱體；①-b 兩腳之間被升穿的階段性頂部。
+            #   平台兩種：①-a 連著右腳、夾在兩腳之間的小箱體；
+            #             ①-b 右腳右邊、破底日左邊、被升穿的階段性頂部（2026-12-16 第二版）。
             _lbx = None
             if _lb_on:
                 _lbx = left_box_break(d, bidx, cidx, zh, _pr, _box_memo,

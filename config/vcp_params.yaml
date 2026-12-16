@@ -12,7 +12,9 @@ trend_filter:
   # 第三輪：0.0（不限制）→ 0.75。dynamic_adjustment=true 時，高 ATR(>3%) 股放寬到 0.70、
   #   低 ATR(<1.5%) 股收緊到 0.75（沿用原倉的動態調整邏輯，未改）。
   # 環境變量: HERMES_VCP_MIN_PRICE_TO_YEAR_HIGH_PCT
-  min_price_to_year_high_pct: 0.75
+  # 2026-12-16 使用者：**取消這道門檻**（原本 0.75＝距 52 週高 ≤25%）。
+  #   設 0 ＝ 完全不限制；連 dynamic_adjustment 的增減與 below_ma 的放寬也一併不生效。
+  min_price_to_year_high_pct: 0.0
 
   # ---------- 2026-12-03 使用者回饋 ①：不要求一定要在 200 天線之上（之下也行） ----------
   # 事實：本掃描器的趨勢結構從來不是硬擋（scanners/vcp.py detect_vcp 內「不再硬性要求，改為加分項」），
@@ -26,7 +28,7 @@ trend_filter:
   trend_ma_period: 150
   report_ma_period: 200
   trend_ma_hard: false
-  min_price_to_year_high_pct_below_ma: 0.55
+  min_price_to_year_high_pct_below_ma: 0.0   # 2026-12-16：門檻已取消，此項同步歸零（0＝不限制）
 
 # ---------- 2026-12-03 使用者回饋 ②：上方有未補的「下跌裂口」更好（例：PSN） ----------
 # 口徑：向下跳空 = 當日 High < 前一日 Low；缺口區間 [當日High, 前一日Low]；
@@ -203,7 +205,12 @@ vcp:
   # ---------- 第七輪新增（2026-12-02 使用者對 PPLI／CASY 的上漲段定義）----------
   # 規則 3c：回調段（收縮）不得跌破它所屬上漲腿的低點。回調是從該腿上盤高點往下算的一段，
   #   連腿的起點都跌破就不是回調、而是原結構被破壞（PPLI 的 C2 原本用 10-30 的 34.79 當腿低）。
-  require_contraction_holds_upleg_low: true
+  # 2026-12-16 使用者：require_contraction_holds_upleg_low（收縮不得跌破所屬上漲腿低點）已刪除，
+  #   由 require_upleg_fib618_held ＋ require_rising_contraction_lows（段級）
+  #   與 require_pattern_above_prior_advance（形態級全局地板）取代。
+  # 2026-12-16 使用者：上漲腿規則改成「第一段豁免、第二段起必備」——
+  #   第一段的上漲前提交給 require_prior_advance（形態前 ≥20% 上漲段）驗，
+  #   第 2 段起仍要求自己的 ≥15% 且 ≥2×ATR14 上漲腿、腿峰＝該段 swing high。
   # 規則 3d：上漲腿取「離該段收縮最近的合格腿」（腿低那根最晚），不是取漲幅最大的那條。
   #   舊口徑會把跨過前一段收縮的陳年長腿當成本段上腿（CASY 的 C2 之前標成 9-23→11-16）。
   upleg_prefer_nearest: true

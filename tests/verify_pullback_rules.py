@@ -163,33 +163,35 @@ def test_left_box():
 
 
 def build_peak_case(*, platform_top=97.0):
-    """跌進雙腳前的反彈尺規：先前高點 115 → 左腳 95 → 小反彈平台 platform_top（要低）→ 右腳 96 → 破底 93 → 升穿平台。
-    上限口徑＝zl + 0.382×(先前高點 − zl) = 95 + 0.382×20 ≈ 102.6。"""
-    seg = list(np.linspace(100, 115, 5)) + [115, 115] + list(np.linspace(114, 96, 8))
-    seg += [95.0] * 12
-    seg += [96, 96, 96.5]
-    seg += [platform_top] * 3                                # 小平台頂（要被升穿的那個）
-    seg += [96, 95.8, 96, 95.9]
-    seg += [95.0, 94.0, 93.0]                                # 破底
-    seg += [95.5, platform_top + 1.5, platform_top + 2.5]     # 翻回、升穿平台頂
+    """2026-12-16 第二版口徑的 ①-b 樣本：
+       下跌 → 左腳 95 → 兩腳間反彈高 103（尺規用）→ 右腳 95.5
+       → 右腳右邊的小反彈平台 platform_top（要低於上限）→ 回落破底 93 → 翻回升穿平台。
+    上限口徑＝兩腳間最高點 − 0.382×(最高點 − 雙腳) ≈ 103 − 0.382×7.5 ≈ 100.1。"""
+    seg = list(np.linspace(108, 103, 10))                # 前段下跌（高點 103 之後才進雙腳）
+    seg += [95.0] * 10                                   # 左腳平台 95
+    seg += list(np.linspace(95, 103, 8))                 # 兩腳間反彈 → 最高點 103
+    seg += list(np.linspace(102, 95.5, 7))               # 回落到右腳 95.5（idx 34）
+    seg += [96.3, platform_top, 96.4, 95.9]              # 右腳右邊的小反彈尖頂（要被升穿的那個）
+    seg += list(np.linspace(95.2, 93, 4))                # 從平台回落 → 破底 93
+    seg += [95.0, platform_top + 1.5, platform_top + 2.5]  # 翻回、升穿平台頂
     return make_df(seg)
 
 
 def test_minor_top():
-    print("\n[E] ①-b 兩腳之間的階段性頂部（沒有合格箱體時的替補）")
+    print("\n[E] ①-b 右腳右邊→破底日左邊的階段性頂部（沒有合格箱體時的替補）")
     d = build_peak_case()
     lo = d['Low'].to_numpy()
-    li, lj = 20, 34                            # 左腳 / 右腳
-    bidx, cidx = 39, 42         # 破底 / 升穿
+    li, lj = 19, 34                            # 左腳 / 右腳（右腳＝95.5 那根，idx 34）
+    bidx, cidx = 42, 45                        # 破底(93) / 翻回升穿
     zone_low = float(min(lo[li], lo[lj]))
     p = cfg_with()
     got = pb.minor_top_break(d, bidx, cidx, li, lj, zone_low, p)
-    check("E1 平台頂被升穿 → 成立（kind=peak）",
+    check("E1 右腳後的小反彈頂被升穿 → 成立（kind=peak）",
           got is not None and got.get('kind') == 'peak', p.get('_why'))
     if got:
-        check("E2 取到的是低平台頂（97 一帶）",
-              float(got['hi']) < 100.0, got['hi'])
-        check("E3 高度上限＝雙腳低位 + 0.382×(先前高點−雙腳)",
+        check("E2 取到的是右腳右邊那個小平台頂（97 一帶）",
+              float(got['hi']) < 100.0 and int(got['idx']) > lj, (got['hi'], got['idx'], lj))
+        check("E3 高度上限＝兩腳間最高點 − 0.382×(最高點−雙腳)",
               float(got['hi']) <= float(got['cap']) + 1e-6, (got['hi'], got['cap']))
     d2 = build_peak_case(platform_top=108.0)   # 平台太高（超過上限）
     p2 = cfg_with()
@@ -197,6 +199,12 @@ def test_minor_top():
     check("E4 平台頂太高（超過上限）→ 不成立",
           got2 is None and p2.get('_why') in ('no_minor_top', 'peak_not_broken'),
           (got2, p2.get('_why')))
+    # 視窗口徑：平台若落在「兩腳之間」（右腳左邊）→ 不再算
+    d3 = build_peak_case()
+    p3 = cfg_with()
+    got3 = pb.minor_top_break(d3, bidx, cidx, li, 20, zone_low, p3)   # 右腳人為抬到平台左邊
+    check("E5 平台在右腳左邊（兩腳之間）→ 不算（新視窗）",
+          got3 is None or int(got3['idx']) > 20, (got3 and got3['idx']))
 
 
 def test_retr_and_support():

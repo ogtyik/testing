@@ -262,9 +262,13 @@ PRIOR_ADVANCE_MIN_PCT = get_env_float("HERMES_VCP_PRIOR_ADVANCE_MIN_PCT", _vcp.g
 PRIOR_ADVANCE_LOOKBACK = get_env_int("HERMES_VCP_PRIOR_ADVANCE_LOOKBACK", _vcp.get("prior_advance_lookback", 120))
 PRIOR_ADVANCE_ANCHOR = str(_vcp.get("prior_advance_anchor", "pattern_start"))
 REQUIRE_PRIOR_ADVANCE = str(_vcp.get("require_prior_advance", True)).lower() not in ("false", "0", "no")
-# 規則 3c：收縮（回調段）不得跌破其所屬上漲腿的低點——跌破就破壞了原結構，不算是回調
-REQUIRE_CONTRACTION_HOLDS_UPLEG_LOW = str(_vcp.get("require_contraction_holds_upleg_low", True)).lower() not in ("false", "0", "no")
-# 規則 3d：上漲腿取「離該段收縮最近的合格腿」（而不是漲幅最大那條），避免把跨過前一段收縮的陳年長腿當成本段的上漲腿
+# 規則 3c（require_contraction_holds_upleg_low）：**2026-12-16 使用者指示刪除**。
+#   原意「收縮不得跌破所屬上漲腿低點」已被規則 7（0.618 不失守）＋規則 6（低點嚴格遞升）覆蓋，
+#   不可替代的全局地板改由形態層的 pattern_above_prior_advance 負責。
+# 2026-12-16 使用者：上漲腿「第一段豁免、第 2 段起必備」。第一段的上漲前提交給 prior_advance
+#   （形態前 ≥20% 上漲段）驗；關掉本開關（false）就回到舊口徑——每段都必須有自己的上漲腿。
+UPLEG_EXEMPT_FIRST = str(os.environ.get("HERMES_VCP_UPLEG_EXEMPT_FIRST",
+                                         _vcp.get("upleg_exempt_first", True))).lower() not in ("false", "0", "no")
 UPLEG_PREFER_NEAREST = str(_vcp.get("upleg_prefer_nearest", True)).lower() not in ("false", "0", "no")
 # prior_advance 也要「新鮮且接在形態之前」：高點距形態起點不超過 prior_advance_fresh_bars 根，
 #   且高點不得比形態的 swing high 高出 prior_advance_max_above_pct%（高於太多的話那是另一段已破壞的結構）
@@ -358,6 +362,7 @@ CONTRACTION_RULES = {
     "decrease_factor": CONTRACTION_DECREASE_FACTOR,
     "min_decrease_pp": CONTRACTION_MIN_DECREASE_PP,
     "upleg": REQUIRE_UPLEG_BEFORE_CONTRACTION,
+    "upleg_exempt_first": UPLEG_EXEMPT_FIRST,
     "upleg_min_gain_pct": UPLEG_MIN_GAIN_PCT,
     "upleg_min_atr_multiple": UPLEG_MIN_ATR_MULTIPLE,
     "upleg_min_bars": UPLEG_MIN_BARS,
@@ -396,7 +401,7 @@ CONTRACTION_RULES = {
     "prior_advance_min_pct": PRIOR_ADVANCE_MIN_PCT,
     "prior_advance_lookback": PRIOR_ADVANCE_LOOKBACK,
     "prior_advance_anchor": PRIOR_ADVANCE_ANCHOR,
-    "holds_upleg_low": REQUIRE_CONTRACTION_HOLDS_UPLEG_LOW,
+    "holds_upleg_low": False,     # 2026-12-16 已刪除（保留鍵值以免外部讀 rules 的舊程式炸掉）
     "upleg_nearest": UPLEG_PREFER_NEAREST,
     "prior_advance_fresh_bars": PRIOR_ADVANCE_FRESH_BARS,
     "prior_advance_max_above_pct": PRIOR_ADVANCE_MAX_ABOVE_PCT,
@@ -427,6 +432,7 @@ RULES_LEGACY = {
     "decrease_factor": 1.0,
     "min_decrease_pp": 0.0,
     "upleg": False,
+    "upleg_exempt_first": False,
     "upleg_min_gain_pct": UPLEG_MIN_GAIN_PCT,
     "upleg_min_atr_multiple": UPLEG_MIN_ATR_MULTIPLE,
     "upleg_min_bars": UPLEG_MIN_BARS,
@@ -1165,6 +1171,16 @@ def _search_best_contraction_sequence(pullbacks: list, recent_len: int, rules: d
                     break
             if not ok:
                 continue
+            # ---- 2026-12-16 使用者：上漲腿「第一段豁免、第 2 段起必備」----
+            #   第一段的上漲前提由 prior_advance（形態前 ≥20% 上漲段）負責；從第 2 段開始，
+            #   每段收縮仍必須有自己的合格上漲腿（≥15% 且 ≥2×ATR14、腿峰＝該段 swing high）。
+            if rules.get('upleg'):
+                _from = 1 if rules.get('upleg_exempt_first') else 0
+                _miss = [i for i in range(_from, len(seq)) if seq[i].get('upleg') is None]
+                if _miss:
+                    if stderr_path:
+                        append_log(stderr_path, f"DEBUG_VCP {symbol}: no_upleg_nonfirst at seq pos {[i + 1 for i in _miss]}")
+                    continue
             for i in range(1, len(seq)):
                 ok, reject = _contraction_pair_ok(seq[i - 1], seq[i], rules, symbol, stderr_path,
                                                   check_depth=check_depth)
@@ -1241,7 +1257,9 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
     # 第三輪：預設 0.75（距 52 週高 ≤25%；【課】03-patterns.md:30/:44 的領導股口徑，
     #   百分比本身屬【未】）。數值走 rules，RULES_LEGACY 釘回原倉的 0.0 以保住逐欄 fidelity。
     min_price_to_year_high = _rgate(rules, 'min_price_to_year_high_pct', MIN_PRICE_TO_YEAR_HIGH_PCT)
-    if DYNAMIC_ADJUSTMENT_ENABLED and len(df) >= ATR_PERIOD + 20:
+    # 2026-12-16 使用者：取消這道 52 週高門檻（min_price_to_year_high_pct = 0 即關閉）。
+    #   關閉時連動態調整也不做，否則高 ATR 股會被 max(0.55, 0-0.05)=0.55 重新打開門檻。
+    if DYNAMIC_ADJUSTMENT_ENABLED and min_price_to_year_high > 0 and len(df) >= ATR_PERIOD + 20:
         atr_series = calculate_atr(df, ATR_PERIOD)
         if not pd.isna(atr_series.iloc[-1]):
             atr_pct = (atr_series.iloc[-1] / latest_close) * 100
@@ -1253,7 +1271,7 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
     # 2026-12-03 ①：收盤在趨勢均線（預設 SMA150）之下時，52 週高門檻改用較寬的值。
     # config 沒給（null）→ 沿用原值，行為與舊版一致；RULES_LEGACY 恆為 None。
     _bma = (rules or {}).get('min_price_to_year_high_pct_below_ma')
-    if _bma is not None and latest_close < sma150:
+    if _bma is not None and min_price_to_year_high > 0 and latest_close < sma150:
         min_price_to_year_high = float(_bma)
 
     min_price_threshold = year_high * min_price_to_year_high
@@ -1321,24 +1339,25 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
             if stderr_path:
                 append_log(stderr_path, f"DEBUG_VCP {symbol}: pullback dd={dd:.2%} out of range [{floor_dd:.0%},{max_dd:.0%}] (rank={cand_rank}, high_idx={hi}, low_idx={li})")
             continue
-        # ---- 規則 3：該段的 swing high 之前必須有合格的上漲腿，否則這段的收縮不成立 ----
+        # ---- 規則 3：該段的 swing high 之前必須有合格的上漲腿 ----
+        #      2026-12-16 使用者：**第一段豁免**——第一段的上漲前提由 prior_advance（形態前 ≥20%
+        #      上漲段）負責，這裡不再因為找不到腿就把候選丟掉。改成「先把候選留下、腿記成 None」，
+        #      真正把關移到序列層（_search_best_contraction_sequence）：序列第 2 段起仍必須有腿。
         upleg = None
         if rules.get('upleg'):
             _pc = pullbacks[-1] if pullbacks else None      # 時間上紧邻的前一段收縮（候補層口徑）
             upleg = _find_upleg(df, recent_offset + hi, h_price, upleg_low_positions, upleg_atr, rules,
                                 prev_low_pos=(recent_offset + int(_pc['low_idx']) if _pc else None),
                                 prev_low_price=(float(_pc['low_price']) if _pc else None))
-            if upleg is None:
+            if upleg is None and not rules.get('upleg_exempt_first'):
                 if stderr_path:
                     append_log(stderr_path, f"DEBUG_VCP {symbol}: pullback no_upleg (high_idx={hi}, high_price={h_price:.2f}, min_gain_pct={float(rules.get('upleg_min_gain_pct', UPLEG_MIN_GAIN_PCT)):.1f}, min_atr_mult={float(rules.get('upleg_min_atr_multiple', UPLEG_MIN_ATR_MULTIPLE)):.2f})")
                 continue
-            # ---- 規則 3c（holds_upleg_low）：回調段不得跌破它所屬上漲腿的低點 ----
-            #      回調是从上漲段的局部高點往下算的一段，若連這條腿的起點都跌破了，
-            #      原結構已被破壞，那不是回調而是新一輪下跌（使用者 2026-12-02 的定義）。
-            if rules.get('holds_upleg_low') and l_price < float(upleg['low_price']) - 1e-9:
-                if stderr_path:
-                    append_log(stderr_path, f"DEBUG_VCP {symbol}: pullback below_upleg_low (收縮低 {l_price:.2f} < 上腿低 {upleg['low_price']:.2f} @ {upleg['low_date']}, high_idx={hi}, low_idx={li})")
-                continue
+            if upleg is None and stderr_path:
+                append_log(stderr_path, f"DEBUG_VCP {symbol}: pullback no_upleg → 允許但只准當序列第 1 段 (high_idx={hi}, high_price={h_price:.2f}, min_gain_pct={float(rules.get('upleg_min_gain_pct', UPLEG_MIN_GAIN_PCT)):.1f}, min_atr_mult={float(rules.get('upleg_min_atr_multiple', UPLEG_MIN_ATR_MULTIPLE)):.2f})")
+            # 2026-12-16 使用者：規則 3c（holds_upleg_low，收縮低不得跌破所屬上漲腿低點）**已刪除**。
+            #   理由：它想防的事已被 規則 7（0.618 不失守）＋規則 6（低點逐段嚴格遞升）
+            #   涵蓋大半，真正不可替代的是形態層的全局地板（pattern_above_prior_advance）。
         # ---- 規則 7（fib618_held）：該段收縮不能把上升腿 0.618 跌破超過 N 根 ----
         fib_chk = None
         if rules.get('fib618_held'):
@@ -1740,7 +1759,7 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
             'pattern_min_bars': int(rules.get('pattern_min_bars', PATTERN_MIN_BARS)),
             'pattern_max_bars': int(rules.get('pattern_max_bars', PATTERN_MAX_BARS)),
             'require_prior_advance': bool(rules.get('prior_advance')),
-            'require_contraction_holds_upleg_low': bool(rules.get('holds_upleg_low')),
+            'require_upleg_from_second': bool(rules.get('upleg')),   # 2026-12-16：第 1 段豁免、第 2 段起必備
             'upleg_prefer_nearest': bool(rules.get('upleg_nearest')),
             'prior_advance_fresh_bars': int(rules.get('prior_advance_fresh_bars', PRIOR_ADVANCE_FRESH_BARS)),
             'prior_advance_max_above_pct': float(rules.get('prior_advance_max_above_pct', PRIOR_ADVANCE_MAX_ABOVE_PCT)),

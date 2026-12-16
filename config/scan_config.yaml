@@ -146,11 +146,12 @@ scanners:
     # 追加：feet ATR 正規化、reclaim_max_bars 收窄（原倉 RECLAIM_BARS=60 只在 legacy 保留，
     # 並標為破底翻分支、不用來證明 2B【統】v2.3:91）、require_prior_level（F7 硬條件）、
     # pattern_completed_invalidates（回踩買點/回抽賣點仍須在形態未完成側）。
-    feet_max_level_diff_pct: 3.0
+    # 2026-12-16 使用者定案（雙腳口徑收緊）：間隔 20–120 根、兩腳價差 ≤2% ∧ ≤0.5×ATR14。
+    feet_max_level_diff_pct: 2.0
     feet_max_atr_multiple: 0.5
     feet_atr_period: 14
-    feet_min_bars: 15
-    feet_max_bars: 80
+    feet_min_bars: 20
+    feet_max_bars: 120
     break_invalid_pct: 2.0
     break_invalid_streak: 2
     zone_hold: true                # 規則 10（2026-12-04）：水準帶被收盤連續/深擊穿 → 配對作廢
@@ -199,7 +200,8 @@ scanners:
     left_box_from_left_foot: true # 2026-12-16（第二版）：箱體要連著右腳往左數、且夾在兩腳之間——
                                   #   起點 ≥ 左腳、終點 ≥ 右腳−slack（見下）；false＝回到只看 lookback 的舊窗
     left_box_right_foot_slack: 1  # 箱體終點與右腳最多差幾根（0＝右腳那根就是箱體結尾）
-    minor_top_max_retr: 0.382     # ①-b 兩腳之間「階段性頂部」的高度上限：不得高於 兩腳間最高點−0.382×(最高點−雙腳)
+    minor_top_max_retr: 0.382     # ①-b「階段性頂部」高度上限：不得高於 兩腳間最高點−0.382×(最高點−雙腳)
+                                  #   2026-12-16 第二版：搜尋窗＝右腳右邊 → 破底日左邊（不再是兩腳之間）
     left_box_lookback: 120        # 箱體搜尋窗上限：破底日前 N 根（與左腳取較晚者）
     left_box_min_bars: 5          # 小箱體最短根數
     left_box_max_bars: 40         # 最長根數
@@ -245,6 +247,11 @@ scanners:
     short_mirror: true
     # 鏡像幀的「破箱→收回」窗口（做多預設 3 根，翻轉幀要多給幾根）
     short_box_window: 6
+    # 2026-12-16：拒絕「趨勢腿切片」型假箱體（MTCH 10-06..10-13、RLAY 11-20..11-27）
+    #   注意：這裡刻意用 trend_slice_* 前綴，不與上面 box_tighten 的 box_max_slope_ratio 混用。
+    trend_slice_max_slope_ratio: 0.40
+    trend_slice_max_dir_consistency: 0.75
+    trend_slice_leg_lookback: 20
     # ③ 日線級別只有「前兩次」觸碰 0.618 才出訊號，第三次及以後一律不出。
     fib_touch_max: 2              # 0＝關掉這條
     fib_touch_band_pct: 2.0       # 「觸碰」判定帶：Low ≤ 0.618×(1+此值)
