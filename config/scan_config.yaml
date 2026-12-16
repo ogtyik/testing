@@ -196,8 +196,10 @@ scanners:
     #    箱體標準沿用 2026-12-16 定案的口徑（兩條邊＝第 k 高／第 k 低、影線容許、
     #    上下沿各被觸及、交錯次數、准縮窄不准擴張、左右高度差上限）——只是尺寸用「小箱體」5–40 根。
     left_box_rule: true           # 關掉＝回到舊口徑（不驗左箱體）
-    left_box_from_left_foot: true # 2026-12-16：箱體起點不得早於「左腳」——必須夾在雙腳之間或自左腳連著算，
-                                  #   不能拿很久以前那塊舊平台來交差（false＝回到只看 lookback 的舊窗）
+    left_box_from_left_foot: true # 2026-12-16（第二版）：箱體要連著右腳往左數、且夾在兩腳之間——
+                                  #   起點 ≥ 左腳、終點 ≥ 右腳−slack（見下）；false＝回到只看 lookback 的舊窗
+    left_box_right_foot_slack: 1  # 箱體終點與右腳最多差幾根（0＝右腳那根就是箱體結尾）
+    minor_top_max_retr: 0.382     # ①-b 兩腳之間「階段性頂部」的高度上限：不得高於 兩腳間最高點−0.382×(最高點−雙腳)
     left_box_lookback: 120        # 箱體搜尋窗上限：破底日前 N 根（與左腳取較晚者）
     left_box_min_bars: 5          # 小箱體最短根數
     left_box_max_bars: 40         # 最長根數

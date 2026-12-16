@@ -239,6 +239,16 @@ def pivot_lows(d: pd.DataFrame, i: int, lookback: int = LOOKBACK):
     return [int(j) + lo_start for j in idxs]
 
 
+def pivot_highs(d: pd.DataFrame, a: int, b: int):
+    """[a, b] 內的擺動高點（絕對索引）。"""
+    a, b = int(max(0, a)), int(b)
+    if b <= a:
+        return []
+    sub = d.iloc[a:b + 1].reset_index(drop=True)
+    _s, idxs = lib.find_pivots_uncapped(sub, 'high', len(sub), lib.SWING_WINDOW)
+    return [int(j) + a for j in idxs]
+
+
 # =====================================================================================
 # 2026-12-16 使用者新口徑（回調買上漲的三條硬條件）
 #   ① 破底翻「翻回來」的那一刻，收盤必須同時**打破左邊的一個小箱體**（overhead box）；
@@ -253,6 +263,8 @@ PB_RULE_DEFAULTS = {
     'left_box_rule': True,          # ① 總開關
     'left_box_lookback': 120,       # 箱體搜尋窗上限：破底日前 N 根（還要再受左腳位置限制）
     'left_box_from_left_foot': True,  # 2026-12-16：窗起點不得早於左腳（＝箱體必須落在雙腳之間／自左腳連著算）
+    'left_box_right_foot_slack': 1,   # 箱體終點要「連著右腳」：b ≥ 右腳 − 此值（0＝右腳那根就當箱體結尾）
+    'minor_top_max_retr': 0.382,      # ①-b 階段性頂部高度上限＝兩腳間最高點回撤 0.382 位（越低越嚴）
     'left_box_min_bars': 5,         # 「小箱體」：5–40 根（破底前那塊平台）
     'left_box_max_bars': 40,
     'left_box_max_pct': 6.0,        # 箱體高度上限（%）
@@ -377,7 +389,8 @@ def plateau_boxes(H, L, C, a_lo: int, b_hi: int, p: dict, cap: int = 24) -> list
 
 
 def left_box_break(d: pd.DataFrame, bidx: int, cidx: int, zone_high: float,
-                   p: dict, memo: dict | None = None, left_foot: int | None = None):
+                   p: dict, memo: dict | None = None, left_foot: int | None = None,
+                   right_foot: int | None = None):
     """① 破底翻是否「繞著左邊一個真箱體」完成：破底真的跌穿箱底、翻回真的收回箱底之上。
 
     ref 口徑（cfg: left_box_break_ref）：
@@ -386,10 +399,10 @@ def left_box_break(d: pd.DataFrame, bidx: int, cidx: int, zone_high: float,
       'top'         ＝收盤直接穿箱頂（V 型收復整個平台；實測幾乎無命中）。
     overhead=True 時另外要求箱底在收復位（zone_high）之上，否則「收回箱體」是白送的。
 
-    2026-12-16（使用者）：要打破的那塊箱體必須在**翻回日左邊、且在雙腳之間**
-    （或自左腳連著往右算），不能是「很久以前」那塊。
-    → 箱體起點 a 必須 ≥ 左腳索引 left_foot（left_box_from_left_foot=True 時）；
-      窗的另一端仍受 left_box_lookback 限制，兩者取較晚者。
+    2026-12-16（使用者，第二版口徑）：要打破的那塊箱體要**連著右腳往左數**，
+    而且要落在**兩腳之間**——起點不早於左腳、終點貼著右腳（中間不准空一段）。
+    → left_box_from_left_foot=True 時：a ≥ 左腳索引；b ≥ 右腳索引 − left_box_right_foot_slack；
+      窗的右端直接收到右腳（b ≤ 右腳），左端再受 left_box_lookback 限制。
     """
     if bidx is None or cidx is None:
         return None
@@ -397,8 +410,9 @@ def left_box_break(d: pd.DataFrame, bidx: int, cidx: int, zone_high: float,
     if bidx < int(p['left_box_min_bars']) + 2 or cidx < bidx:
         return None
     _lf = None if left_foot is None else int(left_foot)
+    _rf = None if right_foot is None else int(right_foot)
     _from_lf = bool(p.get('left_box_from_left_foot', True)) and _lf is not None
-    key = (bidx, _lf if _from_lf else None)
+    key = (bidx, _lf if _from_lf else None, _rf if _from_lf else None)
     boxes = None if memo is None else memo.get(key)
     if boxes is None:
         H = d['High'].astype(float).to_numpy()
@@ -407,15 +421,21 @@ def left_box_break(d: pd.DataFrame, bidx: int, cidx: int, zone_high: float,
         b_hi = bidx - 1
         a_lo = max(0, b_hi - int(p['left_box_lookback']) + 1)
         if _from_lf:
-            a_lo = max(a_lo, _lf)          # 起點不得早於左腳：箱體必須夾在雙腳之間／自左腳起算
+            a_lo = max(a_lo, _lf)          # 起點不得早於左腳：箱體必須夾在雙腳之間
+            _slack = p.get('left_box_right_foot_slack', 1)
+            _slack = None if _slack is None else int(_slack)
+            if _rf is not None and _slack is not None and _slack >= 0:
+                b_hi = min(b_hi, _rf + _slack)
             if b_hi - a_lo + 1 < int(p['left_box_min_bars']):
                 p['_why'] = 'foot_window_too_short'
                 return None
         boxes = plateau_boxes(H, L, C, a_lo, b_hi, p)
+        if _from_lf and _rf is not None and _slack is not None and _slack >= 0:
+            boxes = [bx for bx in boxes if int(bx['b']) >= _rf - _slack]   # 連著右腳（中間不許空一段）
         if memo is not None:
             memo[key] = boxes
     if not boxes:
-        p['_why'] = 'no_box'
+        p['_why'] = p.get('_why') if p.get('_why') == 'foot_window_too_short' else 'no_box'
         return None
     brk = float(p['left_box_break_min_pct']) / 100.0
     C = d['Close'].astype(float).to_numpy()
@@ -444,9 +464,60 @@ def left_box_break(d: pd.DataFrame, bidx: int, cidx: int, zone_high: float,
             continue                        # 翻回來（含往後 N 根）沒有收回箱體
         if best is None or bx['bars'] > best['bars']:
             best = bx
+    if best is not None:
+        best = dict(best)
+        best['kind'] = 'box'
     if best is None:
         p['_why'] = why
     return best
+
+
+def minor_top_break(d: pd.DataFrame, bidx: int, cidx: int, left_foot: int, right_foot: int,
+                    zone_low: float, p: dict):
+    """①-替補：兩腳之間沒有合格箱體時，允許用「兩腳之間的階段性頂部」交差
+    （2026-12-16 使用者補充口徑）。
+
+    結構：價格在兩腳之間曾由某個階段頂（小反彈高點）回落，跌到右腳；
+    破底翻翻回來時收盤**升穿這個頂部** → 一樣成立。
+    頂部高度上限：不得高於「兩腳之間最高點 → 兩腳」這段的 0.382 回撤位
+    （cfg: minor_top_max_retr=0.382；越低越像平台內的小反彈，不是第二個頭）。
+    回傳 {'kind':'peak','hi','idx','date','between_high','cap'}；不成立回 None。
+    """
+    if bidx is None or cidx is None or left_foot is None or right_foot is None:
+        return None
+    li, lj = int(left_foot), int(right_foot)
+    if lj - li < 3:
+        p['_why'] = 'peak_window_too_short'
+        return None
+    H = d['High'].astype(float).to_numpy()
+    C = d['Close'].astype(float).to_numpy()
+    _between_hi = float(np.nanmax(H[li:lj + 1]))
+    retr = float(p.get('minor_top_max_retr', 0.382))     # 0.382 → 上限 = hi - 0.382×(hi-zl)
+    cap = _between_hi - retr * (_between_hi - float(zone_low))
+    cands = [h for h in pivot_highs(d, li, lj)
+             if float(H[h]) <= cap + 1e-9 and float(H[h]) > float(zone_low)]
+    if not cands:
+        p['_why'] = 'no_minor_top'
+        return None
+    # 由右腳往左找最近的合格頂（＝貼著右腳的那個反彈頂）
+    cands.sort(reverse=True)
+    brk = float(p['left_box_break_min_pct']) / 100.0
+    win = max(0, int(p.get('left_box_break_window', 0)))
+    seg = C[cidx:min(len(C), cidx + win + 1)]
+    for h in cands:
+        line = float(H[h])
+        _tol = abs(line) * brk
+        if not (seg >= line + _tol).any():
+            continue                       # 翻回來沒有升穿這個頂
+        # 頂之後必須真的回落到右腳（否則不是「從這個頂跌到右腳」）
+        if float(np.nanmin(C[h + 1:lj + 1])) > line - _tol:
+            continue
+        _dk = ('Date' if 'Date' in d.columns else None)
+        _dt = str(pd.Timestamp(d[_dk].iloc[h] if _dk else d.index[h]).date())
+        return {'kind': 'peak', 'hi': line, 'idx': int(h), 'date': _dt,
+                'between_high': _between_hi, 'cap': cap}
+    p['_why'] = 'peak_not_broken'
+    return None
 
 
 def fib_touch_ordinal(d: pd.DataFrame, top: int, i: int, fib: float, band_pct: float) -> int:
@@ -571,13 +642,19 @@ def find_base(d: pd.DataFrame, i: int, atr: float, rules: dict | None = None,
             _rbars = int(fp['reclaim_max_bars']) if rules['split_2b'] else int(RECLAIM_BARS)
             if cidx is None or cidx - bidx > _rbars:
                 continue
-            # ① 2026-12-16：翻回來的同一刻，收盤必須打破左邊的小箱體（否則這個破底翻不算）
+            # ① 2026-12-16：翻回來的同一刻，收盤必須打破左邊那塊平台（否則這個破底翻不算）。
+            #   平台兩種：①-a 連著右腳、夾在兩腳之間的小箱體；①-b 兩腳之間被升穿的階段性頂部。
             _lbx = None
             if _lb_on:
-                _lbx = left_box_break(d, bidx, cidx, zh, _pr, _box_memo, left_foot=li)
+                _lbx = left_box_break(d, bidx, cidx, zh, _pr, _box_memo,
+                                      left_foot=li, right_foot=lj)
+                _why_box = str(_pr.get('_why'))
                 if _lbx is None:
-                    _pb_diag(bool((cfg or {}).get('diag')), '', 'left_box:' + str(_pr.get('_why')),
-                             bidx=bidx, cidx=cidx)
+                    _lbx = minor_top_break(d, bidx, cidx, li, lj, zl, _pr)
+                    _why = ('left_peak:' if _lbx is not None
+                            else 'left_box:%s|left_peak:%s' % (_why_box, _pr.get('_why')))
+                    _pb_diag(bool((cfg or {}).get('diag')), '', _why, bidx=bidx, cidx=cidx)
+                if _lbx is None:
                     continue
             found.append({'feet': [(li, p1), (lj, pl)], 'zone_low': zl, 'zone_high': zh,
                           'break_idx': bidx, 'reclaim_idx': cidx,
@@ -849,7 +926,7 @@ MIRROR_PRICE_KEYS = ('price', 'zone_level', 'stage_top', 'fib618', 'trendline_no
                      'zone_low', 'zone_high', 'stop', 'target_618', 'target_full', 'target_zone',
                       'last_close',
                      'prior_high_level', 'chip_mid', 'chip_top', 'chip_lo', 'flat_lo', 'flat_hi',
-                     'left_box_lo', 'left_box_hi',
+                     'left_box_lo', 'left_box_hi', 'pre_peak_hi', 'pre_peak_cap',
                      'vp_mid', 'zone_lo', 'zone_hi', 'neckline')
 MIRROR_SWAP_KEYS = (('zone_low', 'zone_high'), ('chip_top', 'chip_lo'), ('flat_lo', 'flat_hi'),
                     ('left_box_lo', 'left_box_hi'),
@@ -1055,6 +1132,10 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
         levels['flat_top'] = flat['hi']
     levels['fib618'] = fib618
     levels['prior_high'] = leg_high          # 注意：這是**本段見頂價**（=stage_top）
+    _lbk = (bs.get('left_box') or {})
+    if _lbk.get('kind') == 'peak':
+        # 2026-12-16：兩腳之間被升穿的那個階段頂，回踩到它也算支撐（與箱體同權）
+        levels['pre_peak'] = float(_lbk['hi'])
     if asc:
         levels['asc_trendline'] = asc['line_now']
     HIGHW = d['High'].astype(float).to_numpy()
@@ -1378,16 +1459,29 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
         row['signal_kind'] = bs.get('signal_kind')
         row['reclaim_bars'] = int(bs.get('reclaim_bars') or 0)
     if rules['split_2b'] and not rules.get('legacy') and bs.get('left_box'):
-        _lb = bs['left_box']                     # ① 被「翻回來」打破的左邊小箱體
-        row['left_box_bars'] = int(_lb['bars'])
-        row['left_box_hi'] = round(float(_lb['hi']), 4)
-        row['left_box_lo'] = round(float(_lb['lo']), 4)
-        row['left_box_from'] = str(D.iloc[int(_lb['a'])].date())
-        row['left_box_to'] = str(D.iloc[int(_lb['b'])].date())
-        row['left_box_height_pct'] = float(_lb['height_pct'])
-        # 2026-12-16：記下左腳日期，方便核對「箱體是否真的在雙腳之間／自左腳起算」
-        _ft = (bs.get('feet') or [(None, None)])[0][0]
-        row['left_box_foot'] = None if _ft is None else str(D.iloc[int(_ft)].date())
+        _lb = bs['left_box']                     # ① 被「翻回來」打破的左邊平台
+        _fts = bs.get('feet') or []
+        if len(_fts) >= 2:
+            # 兩腳日期（核對「箱體是否夾在兩腳之間、連著右腳」用；看板也拿它畫點）
+            row['foot_l_date'] = str(D.iloc[int(_fts[0][0])].date())
+            row['foot_r_date'] = str(D.iloc[int(_fts[1][0])].date())
+        if _lb.get('kind') == 'peak':
+            # ①-b：兩腳之間被升穿的階段性頂部（沒有合格小箱體時的替補）
+            row['pre_peak_hi'] = round(float(_lb['hi']), 4)
+            row['pre_peak_date'] = str(_lb['date'])
+            row['pre_peak_cap'] = round(float(_lb['cap']), 4)
+            _ft = (bs.get('feet') or [(None, None)])[0][0]
+            row['left_box_foot'] = None if _ft is None else str(D.iloc[int(_ft)].date())
+        else:
+            row['left_box_bars'] = int(_lb['bars'])
+            row['left_box_hi'] = round(float(_lb['hi']), 4)
+            row['left_box_lo'] = round(float(_lb['lo']), 4)
+            row['left_box_from'] = str(D.iloc[int(_lb['a'])].date())
+            row['left_box_to'] = str(D.iloc[int(_lb['b'])].date())
+            row['left_box_height_pct'] = float(_lb['height_pct'])
+            # 2026-12-16：記下左腳日期，方便核對「箱體是否真的在雙腳之間／自左腳起算」
+            _ft = (bs.get('feet') or [(None, None)])[0][0]
+            row['left_box_foot'] = None if _ft is None else str(D.iloc[int(_ft)].date())
     if rules['prior_level']:
         row['prior_level_touches'] = int(prior_touches)
         row['prior_level_touches_before_break'] = int(prior_touches_before_break)
@@ -2015,6 +2109,15 @@ def _build_marks(row: dict, d: pd.DataFrame, pos_of: dict,
                        f"{_lh:.2f}/{_ll:.2f}·跨{int(row.get('left_box_bars') or 0)}根"
                        f"·宽{(abs(_lh - _ll) / _lmid * 100):.2f}%" if _lmid else "左箱体"),
              "color": "resist" if short else "support", "role": "box"})
+
+    # ①-b 2026-12-16：沒有合格箱體時，改用「兩腳之間被升穿的階段性頂部」
+    if row.get('pre_peak_hi') is not None:
+        add({"type": "hline", "p": float(row['pre_peak_hi']), "role": "sr",
+             "color": "resist" if short else "support",
+             "label": f"前高（兩腳之間·被升穿）{float(row['pre_peak_hi']):.2f}"})
+        if row.get('pre_peak_date'):
+            add({"type": "point", "d": str(row['pre_peak_date']), "p": float(row['pre_peak_hi']),
+                 "label": "前高", "color": "support", "shape": "dot", "role": "note"})
 
     stp, stp_dt = row.get('stage_top'), row.get('stage_top_date')
     if stp is not None and stp_dt:
