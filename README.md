@@ -45,6 +45,21 @@ worker、combine、`scripts/list_scanners.py` 與前端（讀 `results.json` 的
 `no_box` 209、`no_reclaim` 213、`no_down_break` 53、`box_stale` 23、`retr` 20、`touch_ord` 13、`fib_support` 12。
 回歸防呆：`tests/verify_pullback_rules.py`（合成資料，A 左箱體／B 0.618 深度／C 觸碰口徑／D 參數契約）。
 
+### 2026-12-16（深夜）：① 再加「箱體必須在左腳之後」，看板雙頂分支固定給勾選框
+
+- **箱體位置（`left_box_from_left_foot`，預設 true）**：使用者原話「破底翻翻回來要打破的箱體需要在破底回來日的
+  左邊且在雙腳中間，或者從左腳開始數，連著左腳開始算，不能是很久以前的」。實作＝箱體起點索引
+  `a ≥ 左腳索引`（左腳＝`find_base` 那組雙底配對中較早的一腳），與原本 `left_box_lookback`（120 根）
+  取**較晚**者；窗不足最小箱體根數時直接 `foot_window_too_short` 落榜。`row` 另加 `left_box_foot`（左腳日期）
+  供核對。設 false 可回到只看 lookback 的舊窗（回歸對照用）。
+- **本機比對（180 檔真 K 線，`D:\new\us-all-scanner-49608525406\site\data\klines`，只跑 pullback，離線）**：
+  舊窗命中 11 筆 → 新窗 7 筆（砍 ABG／GM／NE／PKG／SBLK 這 5 檔，它們交差的箱體都起於左腳之前）。
+- **看板勾選項**：`web/index.html` 的形態勾選框原本只列「本次有命中的形態」，所以雙頂的
+  「待突破小箱體／突破小箱體」本次 0 筆時整個勾選框都不出現（使用者反饋「沒看到進貼雙頂待突破的勾選項」）。
+  已加 `DT_PATTERNS` 固定清單（0.618 回踩／待突破小箱體／突破小箱體），與 `bottom_base` 的 `BB_PATTERNS` 同口徑，
+  0 筆也照樣給勾選框並顯示筆數 0。
+- 測試：`verify_pullback_rules.py` 新增 A7（給左腳→箱體起點不早於左腳）、A8（左腳離破底太近→不成立），全 PASS。
+
 ## 一次部署
 
 1. GitHub 新建空倉（例：`us-all-scanner`），把本目錄 push 上去（`git init && git add . && git commit && git remote add ... && git push -u origin main`）。

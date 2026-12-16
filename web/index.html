@@ -460,6 +460,10 @@ let SC_ORDER = SC_ORDER_FALLBACK.slice();
 // 底部橫盤四個信號狀態（2026-12-05 使用者要求：狀態勾選篩選要固定出現，
 // 即使本次 0 筆也要可勾；順序＝掃描器信號優先序 ①破底翻→③剛突破→②中軸→④觀測中）
 const BB_PATTERNS = ["底部橫盤·破底翻當日","底部橫盤·剛突破盤整區","底部橫盤·中軸突破","底部橫盤·觀測中待突破"];
+// 2026-12-16：雙頂家族三條分支固定列出（買點一 0.618／買點二 待突破小箱體／買點二 突破小箱體）。
+// 使用者反饋「沒看到貼雙頂待突破的勾選項」——因為原本只列本次有命中的形態，0 筆就不出現勾選框；
+// 這三條是固定分支，即使本次 0 筆也要可勾（與 BB_PATTERNS 同口徑）。
+const DT_PATTERNS = ["雙頂回調買點（0.618 回踩）","雙頂回調買點（待突破小箱體）","雙頂回調買點（突破小箱體）"];
 const COLORS = {support:"#2e9e6b",resist:"#e05252",fib:"#e8a33d",stop:"#9aa0a6",
                 target:"#8e7cc3",structure:"#4aa3df",trigger:"#f2c14e",note:"#7f8c8d"};
 let DATA=null, klineCache={}, filtered=[], sortK="sigdate", sortDesc=true,
@@ -538,7 +542,9 @@ function buildFilters(){
     const cnt=total||(DATA.summary&&DATA.summary[s]&&DATA.summary[s].ranked_hits)||0;
     const div=document.createElement("div");div.className="grp";
     // bottom_base：四個信號狀態固定列出（本次沒命中也給勾選框）；其他引擎只列本次出現過的形態
-    const pats=s==="bottom_base"?[...new Set([...BB_PATTERNS,...(bySC[s]||[])])]:[...(bySC[s]||[])];
+    const pats=s==="bottom_base"?[...new Set([...BB_PATTERNS,...(bySC[s]||[])])]
+              :(s==="head_shoulder"?[...new Set([...DT_PATTERNS,...(bySC[s]||[])])]
+              :[...(bySC[s]||[])]);
     div.innerHTML=`<label class="scg-${s}"><input type="checkbox" data-sc="${s}" checked> ${SC_LABEL[s]}<span class="cnt">${cnt}</span></label>
       <div class="sub">${pats.map(p=>`<label><input type="checkbox" data-sc="${s}" data-pat="${esc(p)}" checked> ${esc(p)}<span class="cnt">${DATA.hits.filter(h=>h.scanner===s&&h.pattern===p).length}</span></label>`).join("")}${total?"":`<span class="cnt" style="opacity:.6">本次 0 筆（引擎已跑）</span>`}</div>`;
     box.appendChild(div);

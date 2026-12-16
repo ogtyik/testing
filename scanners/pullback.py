@@ -251,7 +251,8 @@ def pivot_lows(d: pd.DataFrame, i: int, lookback: int = LOOKBACK):
 # =====================================================================================
 PB_RULE_DEFAULTS = {
     'left_box_rule': True,          # ① 總開關
-    'left_box_lookback': 120,       # 箱體搜尋窗：破底日前 N 根
+    'left_box_lookback': 120,       # 箱體搜尋窗上限：破底日前 N 根（還要再受左腳位置限制）
+    'left_box_from_left_foot': True,  # 2026-12-16：窗起點不得早於左腳（＝箱體必須落在雙腳之間／自左腳連著算）
     'left_box_min_bars': 5,         # 「小箱體」：5–40 根（破底前那塊平台）
     'left_box_max_bars': 40,
     'left_box_max_pct': 6.0,        # 箱體高度上限（%）
@@ -376,7 +377,7 @@ def plateau_boxes(H, L, C, a_lo: int, b_hi: int, p: dict, cap: int = 24) -> list
 
 
 def left_box_break(d: pd.DataFrame, bidx: int, cidx: int, zone_high: float,
-                   p: dict, memo: dict | None = None):
+                   p: dict, memo: dict | None = None, left_foot: int | None = None):
     """① 破底翻是否「繞著左邊一個真箱體」完成：破底真的跌穿箱底、翻回真的收回箱底之上。
 
     ref 口徑（cfg: left_box_break_ref）：
@@ -384,13 +385,20 @@ def left_box_break(d: pd.DataFrame, bidx: int, cidx: int, zone_high: float,
       'mid'         ＝回到箱體中軸之上；
       'top'         ＝收盤直接穿箱頂（V 型收復整個平台；實測幾乎無命中）。
     overhead=True 時另外要求箱底在收復位（zone_high）之上，否則「收回箱體」是白送的。
+
+    2026-12-16（使用者）：要打破的那塊箱體必須在**翻回日左邊、且在雙腳之間**
+    （或自左腳連著往右算），不能是「很久以前」那塊。
+    → 箱體起點 a 必須 ≥ 左腳索引 left_foot（left_box_from_left_foot=True 時）；
+      窗的另一端仍受 left_box_lookback 限制，兩者取較晚者。
     """
     if bidx is None or cidx is None:
         return None
     bidx, cidx = int(bidx), int(cidx)
     if bidx < int(p['left_box_min_bars']) + 2 or cidx < bidx:
         return None
-    key = bidx
+    _lf = None if left_foot is None else int(left_foot)
+    _from_lf = bool(p.get('left_box_from_left_foot', True)) and _lf is not None
+    key = (bidx, _lf if _from_lf else None)
     boxes = None if memo is None else memo.get(key)
     if boxes is None:
         H = d['High'].astype(float).to_numpy()
@@ -398,6 +406,11 @@ def left_box_break(d: pd.DataFrame, bidx: int, cidx: int, zone_high: float,
         C = d['Close'].astype(float).to_numpy()
         b_hi = bidx - 1
         a_lo = max(0, b_hi - int(p['left_box_lookback']) + 1)
+        if _from_lf:
+            a_lo = max(a_lo, _lf)          # 起點不得早於左腳：箱體必須夾在雙腳之間／自左腳起算
+            if b_hi - a_lo + 1 < int(p['left_box_min_bars']):
+                p['_why'] = 'foot_window_too_short'
+                return None
         boxes = plateau_boxes(H, L, C, a_lo, b_hi, p)
         if memo is not None:
             memo[key] = boxes
@@ -561,7 +574,7 @@ def find_base(d: pd.DataFrame, i: int, atr: float, rules: dict | None = None,
             # ① 2026-12-16：翻回來的同一刻，收盤必須打破左邊的小箱體（否則這個破底翻不算）
             _lbx = None
             if _lb_on:
-                _lbx = left_box_break(d, bidx, cidx, zh, _pr, _box_memo)
+                _lbx = left_box_break(d, bidx, cidx, zh, _pr, _box_memo, left_foot=li)
                 if _lbx is None:
                     _pb_diag(bool((cfg or {}).get('diag')), '', 'left_box:' + str(_pr.get('_why')),
                              bidx=bidx, cidx=cidx)
@@ -1372,6 +1385,9 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
         row['left_box_from'] = str(D.iloc[int(_lb['a'])].date())
         row['left_box_to'] = str(D.iloc[int(_lb['b'])].date())
         row['left_box_height_pct'] = float(_lb['height_pct'])
+        # 2026-12-16：記下左腳日期，方便核對「箱體是否真的在雙腳之間／自左腳起算」
+        _ft = (bs.get('feet') or [(None, None)])[0][0]
+        row['left_box_foot'] = None if _ft is None else str(D.iloc[int(_ft)].date())
     if rules['prior_level']:
         row['prior_level_touches'] = int(prior_touches)
         row['prior_level_touches_before_break'] = int(prior_touches_before_break)

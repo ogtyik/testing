@@ -130,6 +130,18 @@ def test_left_box():
         if bx2 is not None and float(bx2['lo']) >= 99.5:
             ok = False
     check("A6 只翻回到 96（箱底 100 未收回）→ 不算那塊箱體", ok)
+    # 2026-12-16：箱體必須夾在雙腳之間／自左腳連著算，不能拿很久以前那塊
+    _li = int(b0['feet'][0][0])
+    p3 = cfg_with()
+    bx3 = pb.left_box_break(d, b0['break_idx'], b0['reclaim_idx'], b0['zone_high'], p3, None,
+                            left_foot=_li)
+    check("A7 給左腳 → 箱體起點不早於左腳（雙腳之間／自左腳起算）",
+          bx3 is not None and int(bx3['a']) >= _li, (p3.get('_why'), bx3 and (bx3['a'], _li)))
+    p4 = cfg_with()
+    bx4 = pb.left_box_break(d, b0['break_idx'], b0['reclaim_idx'], b0['zone_high'], p4, None,
+                            left_foot=int(b0['break_idx']) - 4)
+    check("A8 左腳太近破底（窗不足最小箱體）→ 不成立",
+          bx4 is None and p4.get('_why') == 'foot_window_too_short', p4.get('_why'))
 
 
 def test_retr_and_support():
