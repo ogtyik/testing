@@ -1,0 +1,48 @@
+{
+ "meta": {
+  "generated_at_utc": "2026-12-16T13:25:03Z",
+  "run_stamp": "offvcp4",
+  "as_of_trade_date": "2026-12-14",
+  "as_of_basis": "mode",
+  "stale_days": 2,
+  "shard_files": 1,
+  "downloaded_symbols": 223,
+  "expected_symbols": 223,
+  "coverage": 1.0,
+  "miss_symbols": 0,
+  "kline_symbols": 12,
+  "period": "2y",
+  "kline_period": "2y",
+  "confluence_window_days": 3,
+  "confluence_hits": 0,
+  "conflict_hits": 0,
+  "scanner_order": [
+   "vcp"
+  ],
+  "scanner_labels": {
+   "vcp": "VCP/杯柄"
+  },
+  "counts": {
+   "vcp": {
+    "raw": 12,
+    "ranked": 12
+   }
+  }
+ },
+ "summary": {
+  "vcp": {
+   "label": "VCP／杯柄",
+   "raw_hits": 12,
+   "ranked_hits": 12,
+   "patterns": {
+    "VCP": 12
+   },
+   "stats": {
+    "pool_in_shard": 222,
+    "liquid": 222,
+    "too_few_bars": 1,
+    "hits": 12
+   }
+  }
+ }
+}
