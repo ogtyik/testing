@@ -2451,6 +2451,7 @@ DT_BREAK_PATTERN = '雙頂回調買點（突破小箱體）'
 
 DOUBLE_TOP_DEFAULTS = {
     'enabled': True,
+    'short_enabled': True,        # 做空鏡像（雙底回調賣點三支）：同一套 detector 跑翻轉幀
     'score': 0.0,                 # 結構判定：不比分數（想讓它排前面可自己改）
     # ① 兩頂跨 60 個交易日以上＋形態本身橫跨一年 → 這條分支自帶長窗口，
     #    不吃 head_shoulder 全域 8mo（171 根）切片，否則前一個頂一定被切掉。
@@ -2614,9 +2615,11 @@ def _dt_mid_box(H, L, C, top1: int, valley: int, top2: int, vl: float,
             hi = float(np.partition(segH, length - k)[length - k])
             lo = float(np.partition(segL, k - 1)[k - 1])
             mid = (hi + lo) / 2.0
-            if mid <= 0 or hi <= lo:
+            # 做空鏡像（2026-12-16）：翻轉幀價格為負，mid 也是負的 → 用 |mid| 量高度，
+            # 只擋「mid 恰好為 0」與退化區間。
+            if mid == 0 or hi <= lo:
                 continue
-            if (hi - lo) / mid * 100.0 > maxp:
+            if (hi - lo) / abs(mid) * 100.0 > maxp:
                 break                       # 第 k 高的高點只會越高，再往右不會縮
             # 影線容許：真正的極值不得超出箱邊這麼多（否則那根就是「突破箱體」了）
             if (float(segH.max()) > hi * (1.0 + wick_tol)
@@ -2665,7 +2668,7 @@ def _dt_mid_box(H, L, C, top1: int, valley: int, top2: int, vl: float,
     return {'a': a, 'b': b, 'bars': bars, 'hi': bhi, 'lo': blo,
             'hi_i': int(a + int(np.argmax(H[a:b + 1]))),
             'lo_i': int(a + int(np.argmin(L[a:b + 1]))),
-            'height_pct': round((bhi - blo) / mid * 100.0, 2) if mid > 0 else 999.0,
+            'height_pct': round((bhi - blo) / abs(mid) * 100.0, 2) if mid else 999.0,
             'break_i': bi, 'fib_in': fib_in, 'touches_alt': alt,
             'break_pct': round((float(C[bi]) / bhi - 1.0) * 100.0, 2)}
 
@@ -2688,9 +2691,9 @@ def _dt_small_box(H, L, C, end_idx: int, p: dict, right_top: float):
         hi = float(H[a:end_idx + 1].max())
         lo = float(L[a:end_idx + 1].min())
         mid = (hi + lo) / 2.0
-        if mid <= 0:
+        if mid == 0:                      # 做空鏡像：負價下 mid 必為負，只有 0 才是退化
             continue
-        height_pct = (hi - lo) / mid * 100.0
+        height_pct = (hi - lo) / abs(mid) * 100.0
         if height_pct > maxp:
             continue
         if abs(float(C[end_idx]) - float(C[a])) > drift * (hi - lo):
@@ -2781,7 +2784,7 @@ def _dt_hit(symbol, df, p: dict, c: dict) -> dict:
         'tops_high': round(right_top, 2),
         'between_tops_high': round(float(df['High'].iloc[top1:top2 + 1].max()), 2),
         'valley_date': d(c['valley']), 'valley_low': round(vl, 2),
-        'valley_depth_pct': round((right_top / vl - 1.0) * 100.0, 2) if vl > 0 else None,
+        'valley_depth_pct': round((right_top / vl - 1.0) * 100.0, 2) if vl else None,
         'mid_box_start_date': d(mbox['a']), 'mid_box_end_date': d(mbox['b']),
         'mid_box_low': round(float(mbox['lo']), 2), 'mid_box_high': round(float(mbox['hi']), 2),
         'mid_box_bars': int(mbox['bars']), 'mid_box_height_pct': mbox['height_pct'],
@@ -2829,7 +2832,7 @@ def _dt_hit(symbol, df, p: dict, c: dict) -> dict:
             if not _z:
                 continue
             _lo, _hi, _mid = float(_z[0]), float(_z[1]), float(_z[2])
-            if _lo <= 0 or _hi <= _lo:
+            if _lo == 0 or _hi <= _lo:      # 做空鏡像：負價下只擋退化，不擋負值
                 continue
             if box is not None:
                 _ovb = min(_hi, float(box['hi'])) - max(_lo, float(box['lo']))
@@ -3012,7 +3015,9 @@ def scan_double_top(symbol, df, cfg=None) -> list:
                 continue
             valley = int(top1 + 1 + int(np.argmin(L[top1 + 1:top2]))) if top2 - top1 > 1 else top1
             vl = float(L[valley])
-            if vl <= 0 or right_top <= vl:
+            # 2026-12-16：原本寫 vl <= 0（假設價格為正）。做空鏡像跑在「取負」的幀上，
+            # 所有價格都是負的 → 這條會把所有做空候選一次砍光。改成只擋 0 與退化情形。
+            if vl == 0.0 or right_top <= vl:
                 continue
             if n - 1 - top2 > int(p['fresh_bars']):
                 continue                     # 右頂太舊：形態已經翻頁，不再算「當下的回調買點」
@@ -3116,6 +3121,135 @@ def scan_double_top(symbol, df, cfg=None) -> list:
     out.sort(key=lambda h: (h.get('trigger_date') or '', h.get('pattern') or ''), reverse=True)
     return out[:int(p['max_hits'])]
 
+
+# ===================== 雙頂底：做空鏡像（雙底回調賣點） =====================
+# 2026-12-16（使用者）：雙頂底引擎要補做空鏡像，三支與做多一一對應：
+#   做多 雙頂回調買點（0.618 回踩）      ↔ 做空 雙底回調賣點（0.618 反抽）
+#   做多 雙頂回調買點（待突破小箱體）    ↔ 做空 雙底回調賣點（待跌破小箱體）
+#   做多 雙頂回調買點（突破小箱體）      ↔ 做空 雙底回調賣點（跌破小箱體）
+# 做法與 pullback 的鏡像同一套：把 K 線上下翻轉（High'=-Low、Low'=-High、Close'=-Close），
+# 同一支 detector 原封不動再跑一次——雙底在翻轉幀上就是「雙頂」，破底翻變成假突破，
+# 回調變成反抽；算完把價格取負還原、標籤改寫成做空讀法。門檻與權重一條都不改。
+DT_SHORT_BUY1_PATTERN = '雙底回調賣點（0.618 反抽）'
+DT_SHORT_PENDING_PATTERN = '雙底回調賣點（待跌破小箱體）'
+DT_SHORT_BREAK_PATTERN = '雙底回調賣點（跌破小箱體）'
+
+_DT_PAT_SHORT = {
+    DT_BUY1_PATTERN: DT_SHORT_BUY1_PATTERN,
+    DT_PENDING_PATTERN: DT_SHORT_PENDING_PATTERN,
+    DT_BREAK_PATTERN: DT_SHORT_BREAK_PATTERN,
+}
+
+_DT_MIRROR_PRICE_KEYS = {
+    # top-level / levels
+    'price', 'zone_low', 'zone_high', 'trigger', 'entry', 'stop', 'fib618', 'fib070',
+    'neckline', 'p', 'p1', 'p2', 'mid_level',
+    # detail
+    'double_top_mid', 'tops_high', 'between_tops_high', 'valley_low', 'mid_box_low',
+    'mid_box_high', 'pullback_low', 'fib_0618', 'fib_zone_low', 'fib_zone_high', 'fib_070',
+    'buy1_price', 'trigger_price', 'entry_price', 'stop_price', 'last_close',
+    'target_1', 'target_2',
+}
+# 取負之後要對調的成對欄位（low/high 的數值順序會被翻轉）
+_DT_MIRROR_SWAP_PAIRS = (('zone_low', 'zone_high'),
+                         ('fib_zone_low', 'fib_zone_high'),
+                         ('mid_box_low', 'mid_box_high'))
+
+# 標籤改寫：先做「整詞」再逐字，避免「雙頂壓力」被拆成兩個詞各翻一次
+_DT_LABEL_SEQ = (
+    ('雙頂壓力', '雙底支撐'), ('前雙頂', '前雙底'), ('破雙頂', '破雙底'),
+    ('雙頂中軸', '雙底中軸'), ('雙頂', '雙底'),
+    ('左頂', '左底'), ('右頂', '右底'),
+    ('壓力', '壓力\u0000S'), ('支撐', '壓力'), ('壓力\u0000S', '支撐'),   # 支撐↔壓力 對調
+    ('箱頂', '箱頂\u0000S'), ('箱底', '箱頂'), ('箱頂\u0000S', '箱底'),   # 箱頂↔箱底 對調
+    ('買點', '賣點'), ('回調低點', '反抽高點'), ('跌穿', '升穿'), ('跌破', '升穿'),
+)
+
+
+def _dt_label(txt):
+    if not isinstance(txt, str) or not txt:
+        return txt
+    s = txt
+    for a, b in _DT_LABEL_SEQ:
+        s = s.replace(a, b)
+    return s.replace('\u0000S', '')
+
+
+def mirror_frame_ohlc(df: pd.DataFrame) -> pd.DataFrame:
+    """做空鏡像幀：上下翻轉（High'=-Low、Low'=-High、Close'=-Close），日期與量不動。"""
+    m = df.copy()
+    h = df['High'].astype(float)
+    l = df['Low'].astype(float)
+    c = df['Close'].astype(float)
+    m['Open'] = -c
+    m['High'] = -l
+    m['Low'] = -h
+    m['Close'] = -c
+    return m
+
+
+def _dt_unmirror(hit: dict) -> dict:
+    """把「翻轉幀上的雙頂買點」還原成「真實幀上的雙底賣點」。"""
+    import copy as _copy
+    r = _copy.deepcopy(hit)
+    r['direction'] = '做空'
+    r['pattern'] = _DT_PAT_SHORT.get(hit.get('pattern'), hit.get('pattern'))
+
+    def neg(d: dict):
+        for k, v in list(d.items()):
+            if isinstance(v, dict):
+                neg(v)
+            elif isinstance(v, list):
+                for it in v:
+                    if isinstance(it, dict):
+                        neg(it)
+                    elif isinstance(it, (int, float)) and k in _DT_MIRROR_PRICE_KEYS:
+                        pass            # list of numbers 少見，交給下面 dict 分支處理
+                # 清單裡的成對欄位（marks 的 p1/p2）
+                for it in v:
+                    if isinstance(it, dict) and 'p1' in it and 'p2' in it:
+                        it['p1'], it['p2'] = -float(it['p2']), -float(it['p1'])
+            elif isinstance(v, (int, float)) and not isinstance(v, bool):
+                if k in _DT_MIRROR_PRICE_KEYS:
+                    d[k] = -float(v)
+            elif isinstance(v, str):
+                d[k] = _dt_label(v)
+        # 成對欄位對調
+        for a, b in _DT_MIRROR_SWAP_PAIRS:
+            if a in d and b in d and d[a] is not None and d[b] is not None:
+                d[a], d[b] = d[b], d[a]
+    neg(r)
+
+    # 支撐／壓力兩個桶對調（做空的支撐＝做多的壓力）
+    lv = r.get('levels') or {}
+    if isinstance(lv.get('support'), list) and isinstance(lv.get('resistance'), list):
+        lv['support'], lv['resistance'] = lv['resistance'], lv['support']
+    # 標記角色對調（shapes 不動，看板靠 role 決定顏色/圖例）
+    for mk in (r.get('marks') or []):
+        if mk.get('role') == 'support':
+            mk['role'] = 'resistance'
+        elif mk.get('role') == 'resistance':
+            mk['role'] = 'support'
+    r['dedup_key'] = 'dts:' + str(hit.get('dedup_key') or '')
+    return r
+
+
+def scan_double_bottom(symbol, df, cfg=None) -> list:
+    """雙底回調賣點：把同一支 scan_double_top 跑在鏡像幀上，再還原成做空讀法。"""
+    p = _dt_params(cfg)
+    if not bool(p.get('short_enabled', True)):
+        return []
+    work = df.drop(columns=['AdjClose'], errors='ignore').copy()
+    if 'Date' not in work.columns:
+        idx = pd.to_datetime(work.index)
+        if getattr(idx.dtype, 'tz', None) is not None:
+            idx = idx.tz_localize(None)
+        work.insert(0, 'Date', idx)
+    work = work.dropna(subset=['Open', 'High', 'Low', 'Close', 'Volume']).reset_index(drop=True)
+    if len(work) < 120:
+        return []
+    return [_dt_unmirror(h) for h in scan_double_top(symbol, mirror_frame_ohlc(work), cfg)]
+
 def scan_symbol(symbol, df, cfg, long_df=None):
     """df = 已按 8mo 切片、已按口徑復權的 OHLCV（DatetimeIndex + Open/High/Low/Close/Volume；
     AdjClose 若存在會被丟掉，偵測器不使用）。
@@ -3186,6 +3320,9 @@ def scan_symbol(symbol, df, cfg, long_df=None):
             except Exception:  # noqa: BLE001
                 src = long_df
         hits.extend(scan_double_top(symbol, src, cfg))
+        # 做空鏡像（2026-12-16）：雙底回調賣點三支，跑在同一份長窗口 src 上
+        if bool(_dt_params(cfg).get('short_enabled', True)):
+            hits.extend(scan_double_bottom(symbol, src, cfg))
 
     # 只擋完全重複的同一事件（去重鍵含 direction+pattern，不用 symbol 單鍵）
     seen, out = set(), []

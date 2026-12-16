@@ -350,6 +350,7 @@ html[data-theme="light"] .score{color:#B4600F}
       <label><input type="checkbox" data-layer="box" checked> 形態框／整理區</label>
       <label><input type="checkbox" data-layer="struct" checked> 雙頂雙底連線與腳頂點</label>
       <label><input type="checkbox" data-layer="trade" checked> 回調買賣點</label>
+      <label><input type="checkbox" data-layer="peak" checked> 破底翻升穿的前高（圓圈）</label>
       <label><input type="checkbox" data-layer="chip"> 籌碼箱體線（chip_top/mid/lo）</label>
       <label><input type="checkbox" data-layer="fib"> 0.618</label>
       <label><input type="checkbox" data-layer="sr"> 支撐／壓力線</label>
@@ -464,6 +465,11 @@ const BB_PATTERNS = ["底部橫盤·破底翻當日","底部橫盤·剛突破盤
 // 使用者反饋「沒看到貼雙頂待突破的勾選項」——因為原本只列本次有命中的形態，0 筆就不出現勾選框；
 // 這三條是固定分支，即使本次 0 筆也要可勾（與 BB_PATTERNS 同口徑）。
 const DT_PATTERNS = ["雙頂回調買點（0.618 回踩）","雙頂回調買點（待突破小箱體）","雙頂回調買點（突破小箱體）"];
+// 2026-12-16：雙頂底引擎的做空鏡像三支（雙底回調賣點）固定列出，與做多三支一一對應。
+// 對應關係：0.618 回踩↔0.618 反抽、待突破小箱體↔待跌破小箱體、突破小箱體↔跌破小箱體。
+const DT_SHORT_PATTERNS = ["雙底回調賣點（0.618 反抽）","雙底回調賣點（待跌破小箱體）","雙底回調賣點（跌破小箱體）"];
+// 2026-12-16：破底翻回踩引擎的兩個方向固定列出（回調買／回調賣＝假突破回抽）。
+const PB_PATTERNS = ["破底翻回踩提醒","假突破回抽提醒（做空）"];
 const COLORS = {support:"#2e9e6b",resist:"#e05252",fib:"#e8a33d",stop:"#9aa0a6",
                 target:"#8e7cc3",structure:"#4aa3df",trigger:"#f2c14e",note:"#7f8c8d"};
 let DATA=null, klineCache={}, filtered=[], sortK="sigdate", sortDesc=true,
@@ -543,8 +549,9 @@ function buildFilters(){
     const div=document.createElement("div");div.className="grp";
     // bottom_base：四個信號狀態固定列出（本次沒命中也給勾選框）；其他引擎只列本次出現過的形態
     const pats=s==="bottom_base"?[...new Set([...BB_PATTERNS,...(bySC[s]||[])])]
-              :(s==="head_shoulder"?[...new Set([...DT_PATTERNS,...(bySC[s]||[])])]
-              :[...(bySC[s]||[])]);
+              :(s==="head_shoulder"?[...new Set([...DT_PATTERNS,...DT_SHORT_PATTERNS,...(bySC[s]||[])])]
+              :(s==="pullback"?[...new Set([...PB_PATTERNS,...(bySC[s]||[])])]
+              :[...(bySC[s]||[])]));
     div.innerHTML=`<label class="scg-${s}"><input type="checkbox" data-sc="${s}" checked> ${SC_LABEL[s]}<span class="cnt">${cnt}</span></label>
       <div class="sub">${pats.map(p=>`<label><input type="checkbox" data-sc="${s}" data-pat="${esc(p)}" checked> ${esc(p)}<span class="cnt">${DATA.hits.filter(h=>h.scanner===s&&h.pattern===p).length}</span></label>`).join("")}${total?"":`<span class="cnt" style="opacity:.6">本次 0 筆（引擎已跑）</span>`}</div>`;
     box.appendChild(div);
@@ -728,7 +735,8 @@ const ROLE_LAYER={contraction:"box",box:"box",base:"box",tight_range:"box",
                   pullback:"box",wave_leg:"struct",pullback_low:"struct",
                   feet_line:"struct",tops_line:"struct",neckline:"struct",
                   foot_point:"struct",top_point:"struct",shoulder:"struct",
-                  fib:"fib",support:"sr",resist:"sr",stop:"stop",target:"stop",trigger:"trigger"};
+                  fib:"fib",support:"sr",resist:"sr",stop:"stop",target:"stop",trigger:"trigger",
+                  peak:"peak"};   // 2026-12-16：破底翻升穿的那個前高（圓圈標註，可單獨關）
 function layerOf(mk){
   if(mk.type==="point"&&(mk.shape==="buy"||mk.shape==="sell"||mk.shape==="x"))return "trade";
   // 籌碼箱體三條線（chip_top/chip_mid/chip_lo）掃描器給的 role 是 box，但視覺上要能單獨關掉
@@ -1066,13 +1074,17 @@ function pushPointSeries(series,pts,dates,labels,h){
       data:list.map(mk=>{
         const i=nearestDateIdx(dates,mk.d); if(i<0)return null;
         const sym=g.shape==="buy"?"triangle":g.shape==="sell"?"triangle":(mk.shape==="x"?"diamond":"circle");
+        // 2026-12-16：role=peak＝破底翻升穿的前高，用「空心圓圈」圈起來（大一點、只描邊）
+        const isPeak=mk.role==="peak";
         return {value:[dates[i],mk.p],symbol:sym,
-                symbolRotate:g.shape==="sell"?180:0,symbolSize:g.shape?12:(mk.shape==="x"?12:9),
-                itemStyle:{color:COLORS[mk.color]||COLORS.note,borderColor:"#101418",borderWidth:1},
+                symbolRotate:g.shape==="sell"?180:0,
+                symbolSize:isPeak?20:(g.shape?12:(mk.shape==="x"?12:9)),
+                itemStyle:isPeak?{color:"transparent",borderColor:COLORS[mk.color]||COLORS.support,borderWidth:2}
+                                 :{color:COLORS[mk.color]||COLORS.note,borderColor:"#101418",borderWidth:1},
                 label:{show:labels&&!!mk.label,formatter:shortLabel(mk),
                        color:COLORS[mk.color]||COLORS.note,fontSize:11,
                        position:g.shape==="sell"?"bottom":(mk.role==="foot_point"?"bottom":"top"),
-                       distance:4}};
+                       distance:isPeak?12:4}};
       }).filter(Boolean),
       labelLayout:{hideOverlap:true,moveOverlap:"shiftY"},emphasis:{disabled:true},silent:true});
   });

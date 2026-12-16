@@ -278,12 +278,34 @@ PB_RULE_DEFAULTS = {
     'left_box_break_min_pct': 0.3,  # 破箱/收回的容差（%）
     'left_box_break_window': 3,     # 「同時」的容許：收復日往後 N 根內收回箱體都算
     'left_box_break_ref': 'bottom',  # bottom＝收回箱底之上 / mid＝中軸 / top＝穿箱頂
-    'left_box_end_gap': 40,         # 箱體結尾離破底日最多幾根（太舊＝早就破過，不算這次破的）
+    'left_box_end_gap': 6,          # 破箱離箱體結尾最多幾根——箱體必須是「緊接著被跌破的那塊平台」
+                                    #   （2026-12-16 第二版：40→6。EGP 箱體 09-15 結束、破底 10-07 隔 15 根，
+                                    #    中間還衝到 203，那塊箱體不是被跌破的那塊 → 不算）
+    'left_box_hold_feet': True,     # 箱體價格帶必須壓在雙腳水準上（＝「箱體在雙腳內」，破了才有意義）
+    'feet_max_slope_pct_per_bar': 0.25,  # 雙底線斜率上限（%/根）：兩腳高低差 ÷ 間隔根數，太斜＝不是水平雙底
+    'minor_top_max_gap': 15,        # ①-b 階段頂離破底最多幾根（小反彈要貼著破底，不能是很久以前的反彈）
     'left_box_overhead': False,     # true＝箱底須在收復位之上（更嚴，實測幾乎無命中）
+    # ①-② 貼右腳小平台（2026-12-16 第三條口徑）：箱體可在右腳右邊、破底日左邊。
+    #   這種平台只有 3–8 根（MOH 5 根、VEEV 8 根、PANW 7 根），在「交替次數 ≥3」下排不進去，
+    #   所以另開純結構口徑（flat_boxes）：全燭落在區間、容許縮窄、不容許擴大、左右高度差受限；
+    #   箱頂箱底取第 2 高／第 2 低。
+    'right_box_flat_enable': True,
+    'right_box_min_bars': 3,
+    'right_box_max_bars': 20,
+    'right_box_max_pct': 7.0,       # 波幅上限（%）：PANW 那塊 6.3%
+    'right_box_expand_tol': 0.10,   # 右端帶高最多比左端高 10%
+    'right_box_max_taper': 0.60,    # 左右兩端帶高差上限
+    'right_box_max_above_feet_pct': 6.0,  # 箱底最多高過雙腳幾 %
+    'right_box_break_use_low': True,      # 破箱可用影線（VEEV 12-04 長下影穿箱底、當根收回）
+    'right_box_back_bars': 10,      # 平台起點可往左吃到右腳前 N 根（PANW 右腳 11-16 貼著破底 11-17）
+    # 做空鏡像（2026-12-16）：翻轉幀的「破箱→收回」窗口要比做多寬一點
+    # （假突破頂部之後往往要 4–6 根才收回平台，做多 3 根就夠）。
+    'short_box_window': 6,
     'fib_support_rule': True,       # ② 總開關
     'fib_support_tol_pct': 2.5,     # 箱體/支撐水平與 0.618 的距離上限（%）
     'fib_low_min_retr': 0.50,       # 回撤深度下限（0.50 = 半回撤）
     'fib_low_max_retr': 0.70,       # 上限（0.70 以下才算回調，跌破就不做）
+    'fib_low_min_retr_confluence': 0.45,  # 0.45–0.50 之間：0.5 回撤若同時有前高/箱體共振，也算
     'fib_touch_max': 2,             # ③ 只前 N 次觸碰 0.618 出訊號（0＝關掉）
     'fib_touch_band_pct': 2.0,      # 「觸碰」判定帶：Low ≤ 0.618×(1+此值)
 }
@@ -388,9 +410,66 @@ def plateau_boxes(H, L, C, a_lo: int, b_hi: int, p: dict, cap: int = 24) -> list
     return out[:cap]
 
 
+def flat_boxes(H, L, C, a_lo: int, b_hi: int, p: dict, cap: int = 24) -> list:
+    """①-② 專用：貼右腳小平台的**純結構**箱體（2026-12-16 使用者口徑）。
+
+    只看結構、不計「陰陽燭交替次數」—— 短平台（MOH 5 根、VEEV 8 根）在交替條款下
+    永遠排不出 3 次交替。條件：
+      1) 所有陰陽燭的 High/Low 都落在 [lo, hi]（lo/hi 取區間極值，天生成立）；
+      2) 高度 (hi-lo)/mid ≤ right_box_max_pct（要緊緻）；
+      3) 容許「慢慢縮窄」，不容許「逐漸擴大」：右端帶高 ≤ 左端帶高 ×(1+right_box_expand_tol)；
+      4) 左右兩端帶高差 ≤ right_box_max_taper（避免連續上漲／連續下跌被誤判成箱體）。
+    回傳 [{'a','b','bars','hi','lo','height_pct','kind':'flat'}]（長→短）。
+    """
+    mn = int(p.get('right_box_min_bars', 3))
+    mx = int(p.get('right_box_max_bars', 20))
+    maxp = float(p.get('right_box_max_pct', 6.0))
+    exp_tol = float(p.get('right_box_expand_tol', 0.10))
+    taper = float(p.get('right_box_max_taper', 0.60))
+    a_lo = max(0, int(a_lo))
+    b_hi = int(b_hi)
+    out = []
+    if b_hi - a_lo + 1 < mn:
+        return []
+    for a in range(a_lo, b_hi - mn + 2):
+        for b in range(a + mn - 1, min(b_hi, a + mx - 1) + 1):
+            segH = H[a:b + 1]
+            segL = L[a:b + 1]
+            n = b - a + 1
+            kk = min(2, n - 1)
+            # 箱頂／箱底取「第 2 高 / 第 2 低」：至少要兩根燭碰到同一條邊，
+            # 避免一根插針就把區間撐成箱體（2026-12-16）
+            hi = float(np.partition(segH, n - 1 - kk)[n - 1 - kk])
+            lo = float(np.partition(segL, kk - 1)[kk - 1])
+            if hi <= lo:
+                continue
+            mid = abs((hi + lo) / 2.0)
+            if mid <= 0:
+                continue
+            if (hi - lo) / mid * 100.0 > maxp:
+                continue
+            m = max(2, n // 3)
+            lh = float(segH[:m].max() - segL[:m].min())
+            rh = float(segH[-m:].max() - segL[-m:].min())
+            if lh <= 0 or rh <= 0:
+                continue
+            if rh > lh * (1.0 + exp_tol):
+                continue                                   # 逐漸擴大 → 不是箱體
+            if abs(lh - rh) / max(lh, rh) > taper:
+                continue                                   # 左右高度差太大 → 不是箱體
+            out.append({'a': a, 'b': b, 'bars': n, 'hi': hi, 'lo': lo,
+                        'height_pct': round((hi - lo) / mid * 100.0, 2),
+                        'touches_alt': 0, 'kind': 'flat'})
+    if not out:
+        return []
+    out.sort(key=lambda x: x['bars'], reverse=True)
+    return out[:cap]
+
+
 def left_box_break(d: pd.DataFrame, bidx: int, cidx: int, zone_high: float,
                    p: dict, memo: dict | None = None, left_foot: int | None = None,
-                   right_foot: int | None = None):
+                   right_foot: int | None = None, zone_low: float | None = None,
+                   flip: bool = False):
     """① 破底翻是否「繞著左邊一個真箱體」完成：破底真的跌穿箱底、翻回真的收回箱底之上。
 
     ref 口徑（cfg: left_box_break_ref）：
@@ -409,6 +488,14 @@ def left_box_break(d: pd.DataFrame, bidx: int, cidx: int, zone_high: float,
     bidx, cidx = int(bidx), int(cidx)
     if bidx < int(p['left_box_min_bars']) + 2 or cidx < bidx:
         return None
+    # 2026-12-16（修正）：**不要**在這裡再取負。做空側的 d 已經是 mirror_bars() 產生的
+    # 鏡像幀（High=-Low、Low=-High、Close=-Close），價格雖為負，但「幀內高低」的語義
+    # 與做多完全相同（幀內高＝真實低）——所以比較式直接沿用 long 寫法即可。
+    # 之前版本的 _s=-1 是「二次取負」，會把每條方向判斷再反一次，做空因此永遠 0 命中。
+    # 唯一需要處理的是「乘上百分比」的寫法：負價下 x*(1+pct) 會往反方向跑，
+    # 一律改成 x + abs(x)*pct（下面 _up/_dn 兩個小工具）。
+    if zone_low is not None:
+        zone_low = float(zone_low)
     _lf = None if left_foot is None else int(left_foot)
     _rf = None if right_foot is None else int(right_foot)
     _from_lf = bool(p.get('left_box_from_left_foot', True)) and _lf is not None
@@ -420,18 +507,29 @@ def left_box_break(d: pd.DataFrame, bidx: int, cidx: int, zone_high: float,
         C = d['Close'].astype(float).to_numpy()
         b_hi = bidx - 1
         a_lo = max(0, b_hi - int(p['left_box_lookback']) + 1)
+        _slack = p.get('left_box_right_foot_slack', 1)
+        _slack = None if _slack is None else int(_slack)
         if _from_lf:
-            a_lo = max(a_lo, _lf)          # 起點不得早於左腳：箱體必須夾在雙腳之間
-            _slack = p.get('left_box_right_foot_slack', 1)
-            _slack = None if _slack is None else int(_slack)
-            if _rf is not None and _slack is not None and _slack >= 0:
-                b_hi = min(b_hi, _rf + _slack)
+            a_lo = max(a_lo, _lf)          # 起點不得早於左腳
+            # 窗右端不再收在右腳：允許「右腳右邊、破底日左邊」的小平台（2026-12-16 第三條口徑）
             if b_hi - a_lo + 1 < int(p['left_box_min_bars']):
                 p['_why'] = 'foot_window_too_short'
                 return None
         boxes = plateau_boxes(H, L, C, a_lo, b_hi, p)
+        for _bx in boxes:
+            _bx.setdefault('kind', 'plateau')
+        if _from_lf and _rf is not None and bool(p.get('right_box_flat_enable', False)):
+            # 貼右腳小平台的純結構箱體（MOH 5 根 / VEEV 8 根 / PANW 7 根）。
+            # 起點允許往左吃到右腳前 right_box_back_bars 根：PANW 的右腳 11-16 貼著破底 11-17，
+            # 平台 11-06..11-16 整塊都在右腳左邊，若從「右腳+1」起算就沒有窗口。
+            _back = int(p.get('right_box_back_bars', 10) or 0)
+            _rlo = max(a_lo, _rf - _back)
+            boxes = list(boxes) + flat_boxes(H, L, C, _rlo, b_hi, p)
+            boxes = sorted(boxes, key=lambda x: (-x['bars'], -x.get('touches_alt', 0)))
         if _from_lf and _rf is not None and _slack is not None and _slack >= 0:
-            boxes = [bx for bx in boxes if int(bx['b']) >= _rf - _slack]   # 連著右腳（中間不許空一段）
+            # 窗右端放到破底前一根（2026-12-16 第三條）：箱體可以是「連著右腳往左」的那塊，
+            # 也可以是「右腳右邊、破底日左邊」的小平台——兩者都滿足 b ≥ 右腳−slack。
+            boxes = [bx for bx in boxes if int(bx['b']) >= _rf - _slack]
         if memo is not None:
             memo[key] = boxes
     if not boxes:
@@ -439,29 +537,65 @@ def left_box_break(d: pd.DataFrame, bidx: int, cidx: int, zone_high: float,
         return None
     brk = float(p['left_box_break_min_pct']) / 100.0
     C = d['Close'].astype(float).to_numpy()
-    win = max(0, int(p.get('left_box_break_window', 0)))
+    Lo = d['Low'].astype(float).to_numpy()
+    win = (max(0, int(p.get('short_box_window', 6))) if flip
+           else max(0, int(p.get('left_box_break_window', 0))))
     seg = C[cidx:min(len(C), cidx + win + 1)]
+    end_gap = int(p.get('left_box_end_gap', 6))
+    _hold = bool(p.get('left_box_hold_feet', True))
+    _zl = None if zone_low is None else float(zone_low)
+    _bt = float(p.get('left_box_touch_tol_pct', 0.4)) / 100.0
     ref = str(p.get('left_box_break_ref', 'bottom')).lower()
-    end_gap = int(p.get('left_box_end_gap', 40))
     best = None
     why = 'box_not_broken'
+    # 有號距離：+ 表示「朝形態內部」（＝腳的上方；鏡像幀同樣是「幀內腳的上方」）。
+    # 幀座標只需一條式子，不再分做多／做空（2026-12-16 修正：見函式開頭註釋）。
+    _span = abs(_zl) if _zl else 1.0
+
+    def _rel(x: float) -> float:
+        return (float(x) - _zl) / _span
     for bx in boxes:
         hi, lo = float(bx['hi']), float(bx['lo'])
         line = lo if ref == 'bottom' else ((hi + lo) / 2.0 if ref == 'mid' else hi)
+        # 「箱體貼著腳」：箱體價格帶要壓在雙腳水準上（箱底不離腳太遠、箱頂要覆蓋腳位）
+        if _hold and _zl is not None:
+            if bx.get('kind') == 'flat':
+                # 貼右腳小平台：允許箱底比雙腳高一點（MOH +2.5%、VEEV +1.4%）
+                _lim = float(p.get('right_box_max_above_feet_pct', 6.0)) / 100.0
+                if _rel(lo) > _lim or _rel(hi) < 0.0:
+                    why = 'box_off_feet'
+                    continue
+            elif _rel(lo) > 8.0 * _bt or _rel(hi) < -_bt:
+                why = 'box_off_feet'
+                continue
         if bool(p.get('left_box_overhead', False)) and lo < float(zone_high) - abs(float(zone_high)) * 1e-9:
             continue                        # 箱底在收復位之下＝「收回箱體」是白送的 → 不算
         _tol = abs(line) * brk
-        # 箱體成形之後、翻回日之前，必須真的有一根收盤跌破箱底（＝破箱）
+        # 箱體成形之後、翻回日之前，必須真的有一根收盤跌破箱底（＝破箱）。
+        # 鏡像幀價格為負但語義相同：幀內「跌破箱底」＝真實「升穿箱頂」。
         _down = [t for t in range(int(bx['b']) + 1, cidx + 1) if float(C[t]) < line - _tol]
+        if (not _down and bx.get('kind') == 'flat'
+                and bool(p.get('right_box_break_use_low', True))):
+            # 貼右腳小平台：一根長影線穿箱、當根就收回（VEEV 12-04 低 242.35 收 274.73）也算破箱
+            _down = [t for t in range(int(bx['b']) + 1, cidx + 1) if float(Lo[t]) < line - _tol]
         if not _down:
             why = 'no_down_break'
             continue
         if end_gap and (_down[0] - int(bx['b'])) > end_gap:
             why = 'box_stale'
             continue                        # 破箱離箱體太遠（中間又走了很久）→ 不算這塊平台
-        if not (seg >= line + _tol).any():
+        # 翻回來（含往後 N 根）要收回箱體：收盤站上箱底
+        _rec = (seg >= line + _tol).any()
+        if not _rec:
             why = 'no_reclaim'
-            continue                        # 翻回來（含往後 N 根）沒有收回箱體
+            continue
+        if bx.get('kind') == 'flat' and bool(p.get('right_box_clear_top', True)):
+            # 貼右腳小平台：要**整塊收復**（收盤站上箱頂）
+            #   PANW 11-18 收 339.92 > 箱頂 332.89；VEEV 12-07 收 280.92 > 276.14；MOH 10-05 收 194.05 > 192.05
+            _clr = (seg >= hi + abs(hi) * brk).any()
+            if not _clr:
+                why = 'no_clear_top'
+                continue
         if best is None or bx['bars'] > best['bars']:
             best = bx
     if best is not None:
@@ -473,7 +607,7 @@ def left_box_break(d: pd.DataFrame, bidx: int, cidx: int, zone_high: float,
 
 
 def minor_top_break(d: pd.DataFrame, bidx: int, cidx: int, left_foot: int, right_foot: int,
-                    zone_low: float, p: dict):
+                    zone_low: float, p: dict, flip: bool = False):
     """①-替補：兩腳之間沒有合格箱體時，允許用「兩腳之間的階段性頂部」交差
     （2026-12-16 使用者補充口徑）。
 
@@ -489,50 +623,84 @@ def minor_top_break(d: pd.DataFrame, bidx: int, cidx: int, left_foot: int, right
     if lj - li < 3:
         p['_why'] = 'peak_window_too_short'
         return None
+    # 做空鏡像：同 left_box_break，價格先換回正價空間判定
+    _s = -1.0 if flip else 1.0
+    # 2026-12-16（修正）：與 left_box_break 同口徑——d 已是鏡像幀，幀內語義即做多語義，
+    # 不可再乘 -1（二次取負會讓「升穿」變「跌破」，做空側永遠不成立）。
     H = d['High'].astype(float).to_numpy()
     C = d['Close'].astype(float).to_numpy()
+    zone_low = float(zone_low)
     _between_hi = float(np.nanmax(H[li:lj + 1]))
-    retr = float(p.get('minor_top_max_retr', 0.382))     # 0.382 → 上限 = hi - 0.382×(hi-zl)
-    cap = _between_hi - retr * (_between_hi - float(zone_low))
+    retr = float(p.get('minor_top_max_retr', 0.382))
+    # 上限口徑（2026-12-16 修正）：小反彈＝跌進雙腳後的回抽，不能太高——
+    #   以「進雙腳之前那個高點 → 雙腳低位」這一段為尺，反彈最多收復 38.2%。
+    _look = int(p.get('left_box_lookback', 120))
+    _prior_hi = float(np.nanmax(H[max(0, li - _look):li + 1]))
+    if _prior_hi <= float(zone_low):
+        _prior_hi = _between_hi
+    cap = float(zone_low) + retr * (_prior_hi - float(zone_low))
     cands = [h for h in pivot_highs(d, li, lj)
              if float(H[h]) <= cap + 1e-9 and float(H[h]) > float(zone_low)]
     if not cands:
         p['_why'] = 'no_minor_top'
         return None
-    # 由右腳往左找最近的合格頂（＝貼著右腳的那個反彈頂）
+    # 由右腳往左找最近的合格頂（＝貼著破底的那個小反彈）
     cands.sort(reverse=True)
+    _max_gap = int(p.get('minor_top_max_gap', 15) or 0)
+    cands = [h for h in cands if not _max_gap or (int(bidx) - int(h)) <= _max_gap]
+    if not cands:
+        p['_why'] = 'minor_top_too_far'
+        return None
     brk = float(p['left_box_break_min_pct']) / 100.0
-    win = max(0, int(p.get('left_box_break_window', 0)))
+    win = (max(0, int(p.get('short_box_window', 6))) if flip
+           else max(0, int(p.get('left_box_break_window', 0))))
     seg = C[cidx:min(len(C), cidx + win + 1)]
     for h in cands:
         line = float(H[h])
         _tol = abs(line) * brk
-        if not (seg >= line + _tol).any():
+        # 翻回時收盤升穿小反彈的頂（在幀座標上兩個方向都是「向上」）
+        _hit = (seg >= line + _tol).any()
+        if not _hit:
             continue                       # 翻回來沒有升穿這個頂
         # 頂之後必須真的回落到右腳（否則不是「從這個頂跌到右腳」）
-        if float(np.nanmin(C[h + 1:lj + 1])) > line - _tol:
+        _fell = float(np.nanmin(C[h + 1:lj + 1])) <= line - _tol
+        if not _fell:
             continue
         _dk = ('Date' if 'Date' in d.columns else None)
         _dt = str(pd.Timestamp(d[_dk].iloc[h] if _dk else d.index[h]).date())
-        return {'kind': 'peak', 'hi': line, 'idx': int(h), 'date': _dt,
-                'between_high': _between_hi, 'cap': cap}
+        return {'kind': 'peak', 'hi': float(line), 'idx': int(h), 'date': _dt,
+                'between_high': float(_between_hi), 'cap': float(cap)}
     p['_why'] = 'peak_not_broken'
     return None
 
 
-def fib_touch_ordinal(d: pd.DataFrame, top: int, i: int, fib: float, band_pct: float) -> int:
+def fib_touch_ordinal(d: pd.DataFrame, top: int, i: int, fib: float, band_pct: float,
+                      flip: bool = False) -> int:
     """③ 從波段頂（top）到信號根（i），價格「跌進 0.618 帶」是第幾次。
 
     一次觸碰＝Low 由上方進入 ≤0.618×(1+band)，直到重新收在上方為止算同一次
     （連續多根在同一個低位區反覆震盪不重複計數）。
-    """
-    if top is None or fib is None or fib <= 0:
+
+    2026-12-16（做空鏡像）：鏡像幀上回調是「向上反抽」，觸碰要用 High 由**下方**接觸
+    fib 位，故 flip=True 時改用 High 並把帶子放到 fib 位下方
+    （負價下 fib*(1+band) 會往反方向跑，改用 fib − |fib|×band 這種絕對量寫法）。"""
+    if top is None or fib is None:
         return 0
-    lows = d['Low'].astype(float).to_numpy()
-    thr = float(fib) * (1.0 + float(band_pct) / 100.0)
+    fib = float(fib)
+    if not flip and fib <= 0:
+        return 0
+    tol = abs(fib) * float(band_pct) / 100.0
+    if flip:
+        px = d['High'].astype(float).to_numpy()
+        thr = fib - tol                 # 價格（High）升到 fib 位下方 tol 以內即算觸碰
+        z_of = lambda t: float(px[t]) >= thr
+    else:
+        px = d['Low'].astype(float).to_numpy()
+        thr = fib + tol
+        z_of = lambda t: float(px[t]) <= thr
     n, in_zone = 0, False
     for t in range(int(top) + 1, int(i) + 1):
-        z = float(lows[t]) <= thr
+        z = z_of(t)
         if z and not in_zone:
             n += 1
         in_zone = z
@@ -594,6 +762,11 @@ def find_base(d: pd.DataFrame, i: int, atr: float, rules: dict | None = None,
             _a14 = float(atr14[lj]) if atr14 is not None and lj < len(atr14) and np.isfinite(atr14[lj]) else 0.0
             if rules['feet_pair'] and not feet_pair_ok(lj - li, p1, pl, fp, min_gap=0, atr=_a14):
                 continue   # 規則 2：間隔不在 feet_min_bars–feet_max_bars／價差 >3%／>0.5×ATR14 → 不算雙底
+            # 2026-12-16：雙底線不能太斜（兩腳高低差 ÷ 間隔根數 > 上限 → 不是水平雙底）
+            if _pr.get('feet_max_slope_pct_per_bar') and not rules.get('legacy'):
+                _sl = abs(p1 - pl) / max(abs(pl), 1e-9) / max(1, lj - li) * 100.0
+                if _sl > float(_pr['feet_max_slope_pct_per_bar']):
+                    continue
             mid = lows[li + 1:lj]
             if len(mid) == 0 or float(np.nanmin(mid)) < min(p1, pl) - 0.8 * atr:
                 continue      # 中間有更低的價 = 不是雙底形狀（允許 0.8 ATR 的假摔）
@@ -647,10 +820,10 @@ def find_base(d: pd.DataFrame, i: int, atr: float, rules: dict | None = None,
             _lbx = None
             if _lb_on:
                 _lbx = left_box_break(d, bidx, cidx, zh, _pr, _box_memo,
-                                      left_foot=li, right_foot=lj)
+                                      left_foot=li, right_foot=lj, zone_low=zl, flip=flip)
                 _why_box = str(_pr.get('_why'))
                 if _lbx is None:
-                    _lbx = minor_top_break(d, bidx, cidx, li, lj, zl, _pr)
+                    _lbx = minor_top_break(d, bidx, cidx, li, lj, zl, _pr, flip=flip)
                     _why = ('left_peak:' if _lbx is not None
                             else 'left_box:%s|left_peak:%s' % (_why_box, _pr.get('_why')))
                     _pb_diag(bool((cfg or {}).get('diag')), '', _why, bidx=bidx, cidx=cidx)
@@ -1136,6 +1309,12 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
     if _lbk.get('kind') == 'peak':
         # 2026-12-16：兩腳之間被升穿的那個階段頂，回踩到它也算支撐（與箱體同權）
         levels['pre_peak'] = float(_lbk['hi'])
+    elif _lbk.get('hi') is not None:
+        # 2026-12-16：破底翻繞過的那塊箱體，回踩到它的**上沿**同樣算支撐共振
+        #   （PANW 11-25 回踩 0.477，0.5 位 334.26，箱頂 332.89 差 0.41%）
+        levels['left_box_hi'] = float(_lbk['hi'])
+        if _lbk.get('lo') is not None:
+            levels['left_box_lo'] = float(_lbk['lo'])
     if asc:
         levels['asc_trendline'] = asc['line_now']
     HIGHW = d['High'].astype(float).to_numpy()
@@ -1191,24 +1370,41 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
     _diag2 = bool((cfg or {}).get('diag'))
     if not rules.get('legacy'):
         _kk = int(hit['k'])
-        _low_k = float(d['Low'].iloc[_kk])
+        # 2026-12-16（做空鏡像）：鏡像幀上的「回調」是向上反抽，量到的是 High，
+        # 回撤深度改由下往上算（(High_k − leg_low)/span），與做多口徑完全對稱。
         _span2 = float(leg_high) - float(leg_low)
-        _retr2 = (float(leg_high) - _low_k) / _span2 if _span2 > 0 else None
+        if flip:
+            _ext_k = float(d['High'].iloc[_kk])
+            _retr2 = (_ext_k - float(leg_low)) / _span2 if _span2 > 0 else None
+        else:
+            _ext_k = float(d['Low'].iloc[_kk])
+            _retr2 = (float(leg_high) - _ext_k) / _span2 if _span2 > 0 else None
         if _pr2['fib_support_rule']:
             _rmin = float(_pr2['fib_low_min_retr'])
             _rmax = float(_pr2['fib_low_max_retr'])
-            if _retr2 is None or _retr2 < _rmin or _retr2 > _rmax:
+            # 2026-12-16 使用者：0.5 回撤如果能同時獲得「前高或箱體」的支撐共振，也算成立。
+            #   → 回撤 0.45–0.50 之間時，改看 0.5 位有沒有支撐（PANW 11-25：0.477，
+            #     0.5 位 335.64，箱頂 332.89 只差 0.8%）
+            _rsoft = float(_pr2.get('fib_low_min_retr_confluence', 0.45))
+            if _retr2 is None or _retr2 > _rmax or _retr2 < min(_rmin, _rsoft):
                 _pb_diag(_diag2, symbol, 'retr', retr=_retr2)
-                return None      # 回撤不到 0.5 或超過 0.7 → 不是 0.618 回調買
+                return None      # 回撤不到下限或超過 0.7 → 不是回調買
+            _fib_used = float(fib618)
+            if _retr2 < _rmin:
+                # 0.5 位：做多＝由頂往下量；做空鏡像＝由底往上量（span 不變，位置對稱）
+                _fib_used = (float(leg_low) + 0.5 * float(_span2)) if flip else \
+                            (float(leg_high) - 0.5 * float(_span2))
+                hit['fib_anchor'] = 0.5
             _sup2 = [float(z) for kk, z in levels.items()
                      if kk != 'fib618' and z is not None]
-            _tol2 = float(fib618) * float(_pr2['fib_support_tol_pct']) / 100.0
-            if not any(abs(z - float(fib618)) <= abs(_tol2) for z in _sup2):
-                _pb_diag(_diag2, symbol, 'fib_support', fib=fib618, sup=len(_sup2))
-                return None      # 0.618 那裡左邊沒有箱體/支撐，只有 fib 自己
+            _tol2 = float(_fib_used) * float(_pr2['fib_support_tol_pct']) / 100.0
+            if not any(abs(z - _fib_used) <= abs(_tol2) for z in _sup2):
+                _pb_diag(_diag2, symbol, 'fib_support', fib=_fib_used, sup=len(_sup2))
+                return None      # 該 fib 位左邊沒有箱體/支撐，只有 fib 自己
         _tmax = int(_pr2['fib_touch_max'])
         if _tmax > 0:
-            _fib_ord = fib_touch_ordinal(d, top, i, fib618, float(_pr2['fib_touch_band_pct']))
+            _fib_ord = fib_touch_ordinal(d, top, i, _fib_used,
+                                         float(_pr2['fib_touch_band_pct']), flip=flip)
             if _fib_ord < 1 or _fib_ord > _tmax:
                 _pb_diag(_diag2, symbol, 'touch_ord', ord=_fib_ord)
                 return None      # 第 3 次（含）以後觸碰 0.618 → 不再出訊號
@@ -2112,12 +2308,14 @@ def _build_marks(row: dict, d: pd.DataFrame, pos_of: dict,
 
     # ①-b 2026-12-16：沒有合格箱體時，改用「兩腳之間被升穿的階段性頂部」
     if row.get('pre_peak_hi') is not None:
-        add({"type": "hline", "p": float(row['pre_peak_hi']), "role": "sr",
-             "color": "resist" if short else "support",
-             "label": f"前高（兩腳之間·被升穿）{float(row['pre_peak_hi']):.2f}"})
+        # 2026-12-16：使用者要「破底翻升穿的前高」用圓圈圈出來（role=peak，看板可單獨勾選/關閉）
         if row.get('pre_peak_date'):
             add({"type": "point", "d": str(row['pre_peak_date']), "p": float(row['pre_peak_hi']),
-                 "label": "前高", "color": "support", "shape": "dot", "role": "note"})
+                 "label": f"前高（破底翻升穿）{float(row['pre_peak_hi']):.2f}",
+                 "color": "resist" if short else "support", "shape": "circle", "role": "peak"})
+        add({"type": "hline", "p": float(row['pre_peak_hi']), "role": "sr",
+             "color": "resist" if short else "support",
+             "label": f"前高 {float(row['pre_peak_hi']):.2f}"})
 
     stp, stp_dt = row.get('stage_top'), row.get('stage_top_date')
     if stp is not None and stp_dt:

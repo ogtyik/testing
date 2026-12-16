@@ -214,7 +214,23 @@ scanners:
     left_box_break_min_pct: 0.3   # 破箱／收回的容差
     left_box_break_window: 3      # 「同時」的容許：翻回日往後 N 根內收回箱體都算
     left_box_break_ref: bottom    # bottom＝收回箱底之上（預設）／mid＝中軸／top＝穿箱頂
-    left_box_end_gap: 40          # 破箱離箱體結尾最多幾根（太遠＝中間又走了很久，不算這塊平台）
+    left_box_end_gap: 6           # 破箱離箱體結尾最多幾根（＝箱體必須是「緊接著被跌破的那塊平台」）
+    left_box_hold_feet: true      # 箱體價格帶必須壓在雙腳水準上（＝箱體在雙腳內）
+    feet_max_slope_pct_per_bar: 0.25  # 雙底線斜率上限（%/根）：兩腳高低差 ÷ 間隔根數
+    minor_top_max_gap: 15         # ①-b 階段頂離破底最多幾根（小反彈要貼著破底）
+    # ①-② 貼右腳小平台（2026-12-16 第三條口徑）：箱體可以在右腳右邊、破底日左邊。
+    #   這種平台通常只有 3–8 根（MOH 5 根、VEEV 8 根），在「交替次數 ≥3」的舊條款下
+    #   永遠排不進去，所以另開一套純結構口徑（flat_boxes）：陰陽燭全落在區間內、容許
+    #   縮窄、不容許擴大、左右兩端高度差受限；箱頂箱底取第 2 高／第 2 低（要兩根燭碰邊）。
+    right_box_flat_enable: true   # 啟用 ② 貼右腳小平台的純結構箱體
+    right_box_min_bars: 3         # 最短 3 根（MOH 那塊只有 5 根）
+    right_box_max_bars: 20        # 最長 20 根
+    right_box_max_pct: 6.0        # 波幅上限（%）：要緊緻
+    right_box_expand_tol: 0.10    # 右端帶高最多比左端高 10%（再高＝逐漸擴大，不算箱體）
+    right_box_max_taper: 0.60     # 左右兩端帶高差上限（避免連續上漲/下跌被當箱體）
+    right_box_max_above_feet_pct: 6.0  # 箱底最多高過雙腳幾 %（MOH +2.5%、VEEV +1.4%）
+    right_box_break_use_low: true # 破箱可用影線：一根長下影穿箱底、當根收回也算破底翻
+    right_box_back_bars: 10       # 平台起點可往左吃到右腳前 N 根（PANW 右腳 11-16 貼著破底 11-17）
     left_box_overhead: false      # true＝箱底須在收復位之上（更嚴；實測幾乎無命中）
     # ② 打破箱體之後回調到 0.618：回撤深度須落在 0.50–0.70，且 0.618 處左邊要有
     #    箱體或支撐（不能只有 fib 線自己）。回調賣（做空鏡像）同一套。
@@ -222,6 +238,13 @@ scanners:
     fib_support_tol_pct: 2.5      # 箱體/支撐與 0.618 的距離上限（%）
     fib_low_min_retr: 0.50        # 回撤深度下限
     fib_low_max_retr: 0.70        # 回撤深度上限（超過＝回調過深，不做）
+    # 2026-12-16：0.45–0.50 之間改看 0.5 位；0.5 位若有箱體上沿/前高撐住，也算買點
+    #   （PANW 11-25 低 337.23，回撤 47.7%，0.5 位 334.26，箱頂 332.89 差 0.41%）
+    fib_low_min_retr_confluence: 0.45
+    # 2026-12-16：做空鏡像（回調賣＝假突破回抽）總開關；關掉就只跑做多。
+    short_mirror: true
+    # 鏡像幀的「破箱→收回」窗口（做多預設 3 根，翻轉幀要多給幾根）
+    short_box_window: 6
     # ③ 日線級別只有「前兩次」觸碰 0.618 才出訊號，第三次及以後一律不出。
     fib_touch_max: 2              # 0＝關掉這條
     fib_touch_band_pct: 2.0       # 「觸碰」判定帶：Low ≤ 0.618×(1+此值)
@@ -331,6 +354,9 @@ scanners:
     double_top:
       enabled: true
       score: 0.0                    # 不評分；要讓它在榜單排前面再自己改
+      # 2026-12-16：做空鏡像（雙底回調賣點）總開關。開啟後同一份參數會在
+      # 鏡像幀（O=-C, H=-L, L=-H, C=-C）上再跑一次，命中輸出 direction=做空。
+      short_enabled: true
       period: "2y"                  # 這條子形態專用的長窗口（worker/replay 會多切一份 frame）；
                                     # 留空＝沿用 head_shoulder 的 8mo。兩頂跨 >60 根＋中間箱體，
                                     # 8mo（171 根）一定會把前一個頂切掉，實測命中會被吃成 0。
@@ -473,3 +499,4 @@ benchmark:
   symbol: SPY
   period: 2y
   cache_dir: data/cache/benchmark
+
