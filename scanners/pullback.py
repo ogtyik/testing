@@ -89,7 +89,10 @@ LEG_MIN_ATR = 2.0             # 「腿高」硬門檻：leg 高度 ÷ ATR < N �
 # 入榜下限（不在判定層，由 combine 讀 get_list_filters() 套用）
 LIST_SCORE_MIN = 80.0
 LIST_CONF_MIN = 2
-# 做空 ∧ 200 天線加分（2026-11-18 用戶提的规则；**開關預設 0 = 關**）
+# 長天期均線窗口（港版＝250 日線；美股版 200）。欄名 s200_* / sma200_* 沿用 combine 契約不改。
+MA_LONG = int(os.environ.get("HERMES_MA_LONG", "250"))
+
+# 做空 ∧ 250 天線加分（2026-11-18 用戶提的规则；**開關預設 0 = 關**）
 S200_SHORT_BELOW_BONUS = 0.0
 S200_NEAR_ATR = 1.0
 S200_SHORT_NEAR_BONUS = 0.0
@@ -1925,13 +1928,13 @@ def s200_touch_count(d, k, flip: bool = False):
         L = d['Low'].astype(float)
         if flip:                                   # 鏡像幀 → 還原真實價格口徑
             C, H, L = -C, -L, -H
-        sm = C.rolling(200).mean().to_numpy()
+        sm = C.rolling(MA_LONG).mean().to_numpy()
         pc = C.shift(1)
         tr = pd.concat([H - L, (H - pc).abs(), (L - pc).abs()], axis=1).max(axis=1)
         av = tr.rolling(19).mean().to_numpy()
         cv, hv = C.to_numpy(), H.to_numpy()
         flags = np.zeros(len(cv), dtype=bool)
-        for j in range(199, len(cv)):              # SMA200 要 200 根，之前無從判起
+        for j in range(MA_LONG - 1, len(cv)):      # SMA250 要 250 根，之前無從判起
             if not (np.isfinite(sm[j]) and np.isfinite(av[j])):
                 continue
             if cv[j] < sm[j] and hv[j] >= sm[j] - S200_TOUCH_NEAR_ATR * av[j]:
@@ -1985,11 +1988,11 @@ def ma_overlay_fields(real_d, k, atr, flip: bool = False):
             out[key] = round(sgn * (px - float(win.max())) / atr, 2)
             if N == 20:
                 out['ded_below_frac_20'] = round(float((sgn * (px - win) > 0).mean()), 3)
-    if k - 199 >= 0:
-        s200 = float(np.mean(C[k - 199:k + 1]))
+    if k - (MA_LONG - 1) >= 0:
+        s200 = float(np.mean(C[k - (MA_LONG - 1):k + 1]))
         if s200 != 0.0:
             out['px_vs_sma200_pct'] = round((px - s200) / s200 * 100.0, 2)
-            out['sma200_dist_atr'] = round((px - s200) / atr, 2)       # 真實幀符號：<0 = 在 200 天線下方
+            out['sma200_dist_atr'] = round((px - s200) / atr, 2)       # 真實幀符號：<0 = 在 250 天線下方
     w = C[max(0, k - 119):k + 1].astype(float)
     if len(w) >= 60:
         x = np.arange(len(w), dtype=float)
