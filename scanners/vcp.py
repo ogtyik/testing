@@ -284,6 +284,27 @@ PATTERN_PRIOR_ADVANCE_TOL_PCT = get_env_float("HERMES_VCP_PATTERN_PRIOR_ADVANCE_
 
 # ③分段深度帶（軟性）：【課】03-patterns.md:31-33（10–25 / 5–12 / 3–8）
 CONTRACTION_DEPTH_BANDS = _vcp.get("contraction_depth_pct_bands", [[10, 25], [5, 12], [3, 8], [3, 8]]) or []
+# 2026-12-16 使用者：收縮必須「嵌套」（後一段壓在前一段的上方、且不整段抬走）。
+#   nest_hi ＝ 後段高點相對前段高點的上移%；nest_lo ＝ 後段低點相對前段低點的上移%。
+#   階梯式（後段整段抬到前段上方 10%+）＝上漲途中的兩次回檔，不是壓縮，直接不算 VCP。
+NEST_MAX_HIGH_RISE_PCT = get_env_float("HERMES_VCP_NEST_MAX_HIGH", _vcp.get("nest_max_high_rise_pct", 6.0))
+NEST_MAX_LOW_RISE_PCT = get_env_float("HERMES_VCP_NEST_MAX_LOW", _vcp.get("nest_max_low_rise_pct", 8.0))
+# 收縮品質等級門檻：A＝像樣（首段 ≤11%、末段 ≤6.6%、整段收縮區 ≤18%、且 SMA50>SMA150）
+#   B＝可接受（首段 ≤15%、末段 ≤10%）
+GRADE_A_FIRST_DEPTH_PCT = get_env_float("HERMES_VCP_GRADE_A_FIRST", _vcp.get("grade_a_first_depth_pct", 11.0))
+GRADE_A_LAST_DEPTH_PCT = get_env_float("HERMES_VCP_GRADE_A_LAST", _vcp.get("grade_a_last_depth_pct", 6.6))
+GRADE_A_MAX_PATTERN_HEIGHT_PCT = get_env_float("HERMES_VCP_GRADE_A_PAT_H", _vcp.get("grade_a_max_pattern_height_pct", 18.0))
+GRADE_A_REQUIRE_MA_STACK = str(os.environ.get("HERMES_VCP_GRADE_A_MA_STACK",
+                                             _vcp.get("grade_a_require_ma_stack", True))).lower() not in ("false", "0", "no")
+GRADE_B_FIRST_DEPTH_PCT = get_env_float("HERMES_VCP_GRADE_B_FIRST", _vcp.get("grade_b_first_depth_pct", 15.0))
+GRADE_B_LAST_DEPTH_PCT = get_env_float("HERMES_VCP_GRADE_B_LAST", _vcp.get("grade_b_last_depth_pct", 10.0))
+# B 級也要站在趨勢線（SMA150）之上：INVH（現價 −2.7%）、UGI（−11.3%）收縮再緊也不算，
+#   它們的 VCP 是在跌破中期均線之後畫出來的，屬於「下跌中的整理」而不是 Stage-2 的收縮。
+GRADE_B_REQUIRE_ABOVE_TREND_MA = str(os.environ.get("HERMES_VCP_GRADE_B_ABOVE_MA",
+                                                    _vcp.get("grade_b_require_above_trend_ma", True))).lower() not in ("false", "0", "no")
+# 只要 A 級才進榜（硬閘，預設關）：設 true 等於把「一般」的收縮整批排除，不是只降級
+REQUIRE_GRADE_A = str(os.environ.get("HERMES_VCP_REQUIRE_GRADE_A",
+                                     _vcp.get("require_grade_a", False))).lower() in ("true", "1", "yes")
 DEPTH_BAND_PENALTY = get_env_float("HERMES_VCP_DEPTH_BAND_PENALTY", _vcp.get("depth_band_penalty", -6.0))
 # ④口袋樞紐點（軟性加分＋標籤）：【課】03-patterns.md:55-61、trading_checklist.md:12-14
 POCKET_PIVOT_ENABLED = str(_vcp.get("pocket_pivot", True)).lower() not in ("false", "0", "no")
@@ -409,6 +430,21 @@ CONTRACTION_RULES = {
     "pattern_above_prior_advance": REQUIRE_PATTERN_ABOVE_PRIOR_ADVANCE,
     "pattern_prior_advance_tol_pct": PATTERN_PRIOR_ADVANCE_TOL_PCT,
     "depth_bands": CONTRACTION_DEPTH_BANDS, "depth_band_penalty": DEPTH_BAND_PENALTY,
+    # ---- 2026-12-16 使用者：「像樣」收縮＝緊緻＋嵌套＋逐段收斂 ----
+    "require_nested_contractions": str(os.environ.get("HERMES_VCP_REQUIRE_NESTED",
+                                                     _vcp.get("require_nested_contractions", True))).lower() not in ("false", "0", "no"),
+    "nest_max_high_rise_pct": NEST_MAX_HIGH_RISE_PCT,
+    "nest_max_low_rise_pct": NEST_MAX_LOW_RISE_PCT,
+    "grade_a_first_depth_pct": GRADE_A_FIRST_DEPTH_PCT,
+    "grade_a_last_depth_pct": GRADE_A_LAST_DEPTH_PCT,
+    "grade_a_max_pattern_height_pct": GRADE_A_MAX_PATTERN_HEIGHT_PCT,
+    "grade_a_require_ma_stack": GRADE_A_REQUIRE_MA_STACK,
+    "require_grade_a": REQUIRE_GRADE_A,
+    "grade_b_require_above_trend_ma": GRADE_B_REQUIRE_ABOVE_TREND_MA,
+    "grade_b_first_depth_pct": GRADE_B_FIRST_DEPTH_PCT,
+    "grade_b_last_depth_pct": GRADE_B_LAST_DEPTH_PCT,
+    "grade_a_bonus": get_env_float("HERMES_VCP_GRADE_A_BONUS", _vcp.get("grade_a_bonus", 8.0)),
+    "grade_c_penalty": get_env_float("HERMES_VCP_GRADE_C_PENALTY", _vcp.get("grade_c_penalty", -8.0)),
     "pocket_pivot": POCKET_PIVOT_ENABLED,
     "pp_vol_window": PP_VOL_WINDOW, "pp_min_pivot_age_bars": PP_MIN_PIVOT_AGE_BARS,
     "pp_max_above_pivot_pct": PP_MAX_ABOVE_PIVOT_PCT, "pp_bonus": PP_BONUS,
@@ -447,6 +483,9 @@ RULES_LEGACY = {
     "rising_lows": False, "fib618_held": False,
     "upleg_from_prev": False, "low_floor": False, "playbook": False,
     "holds_upleg_low": False, "upleg_nearest": False,
+    "require_nested_contractions": False,      # 舊口徑（回歸測試用）不做嵌套閘
+    "nest_max_high_rise_pct": 999.0, "nest_max_low_rise_pct": 999.0,
+    "grade_a_bonus": 0.0, "grade_c_penalty": 0.0,
     "prior_advance_fresh_bars": 0, "prior_advance_max_above_pct": 999.0,
     "prior_advance_nearest": False,
     "pattern_above_prior_advance": False, "pattern_prior_advance_tol_pct": 0.0,
@@ -1536,6 +1575,27 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
             append_log(stderr_path, f"DEBUG_VCP {symbol}: last contraction > first ({contraction_pcts})")
         return None
 
+    # ---- 2026-12-16 使用者：「像樣」的收縮＝緊緻＋嵌套＋逐段收斂 ----
+    #   實測 2026-12-16 全池 32 筆 VCP，被使用者認定「像樣」的 AWR／MAIN／CUZ 共同特徵：
+    #     後段收縮高點只比前段高 2.6–5.3%、低點只高 3.9–6.9%、最後一段深度 5.5–6.3%、首段 ≤10.1%。
+    #   被評為「一般」的多數是「階梯式」：第二段整段抬到第一段上方（高 +8~22%、低 +11~27%），
+    #   那只是上漲途中的兩次回檔，兩段之間沒有壓縮關係，不是 VCP 的收縮序列。
+    nest_hi_pct = nest_lo_pct = None
+    if len(best) >= 2:
+        _c_prev, _c_last = best[-2], best[-1]
+        _ph = float(_c_prev['high_price']) or 1e-9
+        _pl = float(_c_prev['low_price']) or 1e-9
+        nest_hi_pct = round((float(_c_last['high_price']) / _ph - 1.0) * 100.0, 2)
+        nest_lo_pct = round((float(_c_last['low_price']) / _pl - 1.0) * 100.0, 2)
+    if rules.get('require_nested_contractions') and nest_hi_pct is not None:
+        _max_hi = float(rules.get('nest_max_high_rise_pct', NEST_MAX_HIGH_RISE_PCT))
+        _max_lo = float(rules.get('nest_max_low_rise_pct', NEST_MAX_LOW_RISE_PCT))
+        if nest_hi_pct > _max_hi or nest_lo_pct > _max_lo:
+            if stderr_path:
+                append_log(stderr_path, f"DEBUG_VCP {symbol}: 收縮階梯式 nest_hi={nest_hi_pct:.1f}% nest_lo={nest_lo_pct:.1f}% "
+                                        f"(上限 {_max_hi:.1f}/{_max_lo:.1f}) → 不算嵌套收縮")
+            return None
+
     last_low = best[-1]
     last_low_global = len(df) - len(recent) + last_low['low_idx']
     if last_low_global < 20:
@@ -1592,6 +1652,43 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
     if stderr_path and depth_band_miss:
         append_log(stderr_path, f"DEBUG_VCP {symbol}: depth band misses={depth_band_detail} -6/段")
 
+    # ---- 2026-12-16：收縮品質等級（A＝像樣、B＝可接受、C＝一般）----
+    #   A：首段 ≤12%、末段 ≤7%、後段高點 ≤前段高+6%、後段低點 ≤前段低+8%（＝真壓縮）
+    #   B：首段 ≤15%、末段 ≤10%，其餘同上不過關也給 B（結構仍在，只是不夠緊）
+    contr_grade = 'C'
+    pattern_height_pct = None
+    ma_stack_ok = None
+    above_trend_ma = None
+    if nest_hi_pct is not None:
+        _last_pct = contraction_pcts[-1]
+        _first_pct = contraction_pcts[0]
+        # 整段收縮區高度＝樞紐點到首段低點（VCP 的「底」有多深）；A 級要求 ≤18%
+        pattern_height_pct = round((pivot - float(best[0]['low_price'])) / float(best[0]['low_price']) * 100.0, 2)
+        # 均線多頭排列：SMA50 在 SMA150 之上（INVH 這種中期均線還沒翻正的，收縮再緊也只是 B）
+        ma_stack_ok = bool(sma50 > sma150)
+        # 現價是否站在趋势線之上（2026-12-16：UGI 現價比 SMA150 低 11%，是跌破後的低位整理）
+        above_trend_ma = bool(latest_close > sma150)
+        _a = (_last_pct <= float(rules.get('grade_a_last_depth_pct', GRADE_A_LAST_DEPTH_PCT))
+              and _first_pct <= float(rules.get('grade_a_first_depth_pct', GRADE_A_FIRST_DEPTH_PCT))
+              and pattern_height_pct <= float(rules.get('grade_a_max_pattern_height_pct', GRADE_A_MAX_PATTERN_HEIGHT_PCT))
+              and (ma_stack_ok or not rules.get('grade_a_require_ma_stack', GRADE_A_REQUIRE_MA_STACK))
+              and above_trend_ma
+              and nest_hi_pct <= float(rules.get('grade_a_nest_high_pct', NEST_MAX_HIGH_RISE_PCT))
+              and nest_lo_pct <= float(rules.get('grade_a_nest_low_pct', NEST_MAX_LOW_RISE_PCT)))
+        _b = (_last_pct <= float(rules.get('grade_b_last_depth_pct', GRADE_B_LAST_DEPTH_PCT))
+              and _first_pct <= float(rules.get('grade_b_first_depth_pct', GRADE_B_FIRST_DEPTH_PCT))
+              and (above_trend_ma or not rules.get('grade_b_require_above_trend_ma', GRADE_B_REQUIRE_ABOVE_TREND_MA)))
+        contr_grade = 'A' if _a else ('B' if _b else 'C')
+    if stderr_path:
+        append_log(stderr_path, f"DEBUG_VCP {symbol}: 收縮等級 {contr_grade} nest_hi={nest_hi_pct} nest_lo={nest_lo_pct} "
+                                f"pat_h={pattern_height_pct} ma_stack={ma_stack_ok} above_ma150={above_trend_ma} depths={contraction_pcts}")
+    # 2026-12-16 使用者：可選的硬閘——只要 A 級（像樣收縮）才進榜，其餘直接丟掉。
+    #   預設關（false）；設 require_grade_a: true 或 HERMES_VCP_REQUIRE_GRADE_A=1 才生效。
+    if str(rules.get('require_grade_a', REQUIRE_GRADE_A)).lower() in ("true", "1", "yes") and contr_grade != 'A':
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: 只收 A 級 → 本筆為 {contr_grade}，丟棄")
+        return None
+
     # ---- 第三輪④（pocket_pivot）：口袋樞紐點＝加分＋標籤，不做硬門檻。----
     pp = _pocket_pivot_check(df, pivot, rules) if rules.get('pocket_pivot') else None
     pocket_pivot = bool(pp['pocket_pivot']) if pp else False
@@ -1623,6 +1720,10 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
         score += float(rules.get('pp_bonus', PP_BONUS))          # 口袋樞紐點加分
     if depth_band_miss:
         score += float(rules.get('depth_band_penalty', DEPTH_BAND_PENALTY)) * depth_band_miss
+    # 收縮品質：A 級（緊緻＋嵌套＋收斂）加權，C 級（一般）扣分，讓像樣的排前面
+    score += {'A': float(rules.get('grade_a_bonus', 8.0)),
+              'B': 0.0,
+              'C': float(rules.get('grade_c_penalty', -8.0))}.get(contr_grade, 0.0)
 
     # pivot 距離三档標記（【課】trading_checklist.md:30-32：<2%/<3%/<5%）
     tiers = [float(t) for t in (rules.get('pivot_tiers_pct') or PIVOT_TIERS_PCT)]
@@ -1676,6 +1777,18 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
                           + ("＋口袋樞紐" if pocket_pivot else "")),
         'contractions': contraction_pcts,
         'contraction_count': len(contraction_pcts),
+        # ---- 2026-12-16：「像樣」與「一般」的分級（A＝緊緻嵌套、B＝可接受、C＝一般）----
+        'contraction_grade': contr_grade,
+        'contraction_grade_label': {'A': 'A 像樣收縮', 'B': 'B 可接受', 'C': 'C 一般'}.get(contr_grade, contr_grade),
+        'nest_high_rise_pct': nest_hi_pct,
+        'nest_low_rise_pct': nest_lo_pct,
+        'nest_high_max_pct': float(rules.get('nest_max_high_rise_pct', NEST_MAX_HIGH_RISE_PCT)),
+        'nest_low_max_pct': float(rules.get('nest_max_low_rise_pct', NEST_MAX_LOW_RISE_PCT)),
+        'pattern_height_pct': pattern_height_pct,
+        'pattern_height_max_pct': float(rules.get('grade_a_max_pattern_height_pct', GRADE_A_MAX_PATTERN_HEIGHT_PCT)),
+        'ma_stack_ok': ma_stack_ok,
+        'above_trend_ma': above_trend_ma,
+        'above_trend_ma_pct': (round((latest_close / sma150 - 1.0) * 100.0, 2) if sma150 else None),
         'pivot': round(pivot, 2),
         'price': round(latest_close, 2),
         'distance_to_pivot_pct': round(distance_to_pivot_pct, 2),
@@ -1742,6 +1855,11 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
             'upleg_peak_max_above_pct': float(rules.get('upleg_peak_max_above_pct', UPLEG_PEAK_MAX_ABOVE_PCT)),
             # ---- 第五輪（2026-12-02）----
             'require_rising_contraction_lows': bool(rules.get('rising_lows')),
+            # 2026-12-16：收縮必須嵌套（階梯式上移不算 VCP）＋品質分級
+            'require_nested_contractions': bool(rules.get('require_nested_contractions')),
+            'nest_max_high_rise_pct': float(rules.get('nest_max_high_rise_pct', NEST_MAX_HIGH_RISE_PCT)),
+            'nest_max_low_rise_pct': float(rules.get('nest_max_low_rise_pct', NEST_MAX_LOW_RISE_PCT)),
+            'contraction_grade': contr_grade,
             'require_upleg_fib618_held': bool(rules.get('fib618_held')),
             'upleg_fib618_level': float(rules.get('fib618_level', UPLEG_FIB618_LEVEL)),
             'upleg_fib618_max_days_below': int(rules.get('fib618_max_days_below', UPLEG_FIB618_MAX_DAYS_BELOW)),

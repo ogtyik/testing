@@ -269,6 +269,44 @@ vcp:
   contraction_depth_pct_bands: [[10, 25], [5, 12], [3, 8], [3, 8]]
   depth_band_penalty: -6.0
 
+  # ---------- 2026-12-16 使用者：「像樣」的收縮＝緊緻＋嵌套＋逐段收斂 ----------
+  # 全池 32 筆實測：被認定「像樣」的 AWR／MAIN／CUZ，後段收縮高點只比前段高 2.6–5.3%、
+  #   低點只高 3.9–6.9%、末段深度 5.5–6.3%、首段 ≤10.1%；被評「一般」的多數是階梯式
+  #   （後段整段抬到前段上方 8–27%），那只是上漲途中的兩次回檔，不是壓縮序列。
+  # require_nested_contractions: 後段高點 > 前段高點 +nest_max_high_rise_pct%，
+  #   或後段低點 > 前段低點 +nest_max_low_rise_pct% → 直接不算 VCP（結構性，非口味）。
+  # 等級：A 像樣（首段 ≤11%、末段 ≤6.6%、整段收縮區 ≤18%、SMA50>SMA150、且滿足嵌套）
+  #       B 可接受（首段 ≤15%、末段 ≤10%）／C 一般。
+  #   2026-12-16 第二輪：把 A 的門檻收到「AWR／MAIN／CUZ 三隻」的特徵上——
+  #     末段 6.3/5.5/5.5%（原本 7.0 會放進 WMG 6.8、PBA 7.0、UGI 7.0、HSIC 7.8），
+  #     首段 10.1/5.9/6.0%（11.0 可擋 GRMN 11.7、FOX 12.0、FOXA 12.3），
+  #     整段收縮區 15.2/11.0/12.0%（18.0 擋 WMG 18.6、PBA 19.0、FOX 19.9、FOXA 19.9），
+  #     均線排列（INVH 收縮最緊但 SMA50 < SMA150，中期趨勢未翻正 → B）。
+  #   分數：A +grade_a_bonus，C +grade_c_penalty（負值）。看板可只挑 A 級。
+  # 環境變量：HERMES_VCP_REQUIRE_NESTED / HERMES_VCP_NEST_MAX_HIGH / HERMES_VCP_NEST_MAX_LOW
+  #           / HERMES_VCP_GRADE_A_FIRST / HERMES_VCP_GRADE_A_LAST / HERMES_VCP_GRADE_A_PAT_H
+  #           / HERMES_VCP_GRADE_A_MA_STACK / HERMES_VCP_GRADE_B_FIRST / HERMES_VCP_GRADE_B_LAST
+  require_nested_contractions: true
+  nest_max_high_rise_pct: 6.0
+  nest_max_low_rise_pct: 8.0
+  grade_a_first_depth_pct: 11.0
+  grade_a_last_depth_pct: 6.6
+  # 2026-12-15 資料實測：AWR 整段收縮區 18.16%（pivot 隨新高上移），18.0 會把它踢到 B；
+  # 放寬到 18.5 可保住 AWR，同時 WMG(18.63)、PBA(19.0)、FOX/FOXA(19.9) 仍在門外。
+  grade_a_max_pattern_height_pct: 18.5
+  grade_a_require_ma_stack: true
+  grade_b_first_depth_pct: 15.0
+  grade_b_last_depth_pct: 10.0
+  # B 級也必須站在趨勢線（SMA150）之上：INVH（現價低於線 −2.7%）、UGI（−11.3%）的收縮
+  #   再緊也不算——那是在跌破中期均線之後畫出來的整理，不是 Stage-2 的收縮。
+  #   這條一開，B 級就只剩「題材還活著、只是收縮不夠緊」的（WMG／FOX／FOXA／PBA／HSIC／GRMN）。
+  grade_b_require_above_trend_ma: true
+  grade_a_bonus: 8.0
+  grade_c_penalty: -8.0
+  # 只要 A 級才進榜（硬閘，預設關）。設 true＝B/C 級整批不輸出，掃描結果只剩「像樣收縮」。
+  #   223 檔樣本實測：false → 12 筆（A 3／B 8／C 1）；true → 3 筆（AWR／MAIN／CUZ）。
+  require_grade_a: false
+
   # ---------- 第三輪新增 ④：口袋樞紐點（Pocket Pivot，只做加分＋標籤）----------
   # 【課】JLAW 03-patterns.md:55-61、data/trading_checklist.md:12-14（P4）：
   #   ①當日量 > 前 pp_vol_window(=50) 根均量 ②收高（收盤>開盤 且 收盤>前收）

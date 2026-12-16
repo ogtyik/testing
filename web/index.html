@@ -141,6 +141,11 @@
        background:rgba(74,163,223,.18);color:#7cc0ea;border:1px solid rgba(74,163,223,.45)}
   .cf{display:inline-block;margin-left:4px;padding:0 6px;border-radius:999px;font-size:10.5px;
       background:rgba(224,82,82,.16);color:#e05252;border:1px solid rgba(224,82,82,.45)}
+  /* 2026-12-16：VCP 收縮品質徽章（A 像樣／B 可接受／C 一般） */
+  .gr{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;font-size:10.5px;cursor:default}
+  .gr-A{background:rgba(46,158,107,.16);color:#4fc78c;border:1px solid rgba(46,158,107,.5)}
+  .gr-B{background:rgba(210,153,34,.14);color:#d9a531;border:1px solid rgba(210,153,34,.45)}
+  .gr-C{background:rgba(139,148,158,.12);color:#8b949e;border:1px solid rgba(139,148,158,.4)}
   #mAsOf.stale{color:#e05252;font-weight:600}
   /* 2026-12-07 playbook 裁決徽章（VCP ACTIONABLE／WATCH／REJECTED；title=audit note） */
   .vd{display:inline-flex;align-items:center;gap:5px;margin-left:6px;padding:1px 7px;border-radius:999px;
@@ -383,6 +388,12 @@ html[data-theme="light"] .score{color:#B4600F}
           <option value="0">不限</option><option value="2">≥2 次</option>
           <option value="3">≥3 次</option><option value="4">≥4 次</option>
         </select></div>
+      <div class="f"><label>VCP 收縮品質</label>
+        <select id="contrGrade">
+          <option value="A" selected>只 A 級（像樣收縮）</option>
+          <option value="AB">A＋B（結構成立）</option>
+          <option value="0">全部（含 C 一般）</option>
+        </select></div>
       <div class="f"><label>底部橫盤 底部時長</label>
         <select id="minBaseDur">
           <option value="0">不限</option><option value="3">≥3 個月</option>
@@ -567,6 +578,7 @@ function buildFilters(){
   $("#recencySel").addEventListener("change",applyFilter);
   $("#minScore").addEventListener("input",()=>{$("#minScoreLbl").textContent=$("#minScore").value;applyFilter();});
   $("#minContr").addEventListener("change",applyFilter);
+  $("#contrGrade").addEventListener("change",applyFilter);
   $("#minBaseDur").addEventListener("change",applyFilter);
   $("#minRank").addEventListener("change",applyFilter);
   $("#minConf").addEventListener("change",applyFilter);
@@ -576,7 +588,7 @@ function buildFilters(){
     // 2026-12-07 使用者#5：重置回預設＝做空不勾
     document.querySelectorAll("#dirChks input[type=checkbox]").forEach(c=>{c.checked=c.dataset.dir==="做多";});
     $("#recencySel").value="0";$("#minScore").value=0;$("#minScoreLbl").textContent=0;$("#searchBox").value="";
-    $("#minContr").value="0";$("#minConf").value="0";$("#minRank").value="0";$("#minBaseDur").value="0";
+    $("#minContr").value="0";$("#minConf").value="0";$("#minRank").value="0";$("#minBaseDur").value="0";$("#contrGrade").value="A";
     applyFilter();
   });
 }
@@ -595,6 +607,7 @@ function currentFilters(){
   return {scs,dirs,bands,recency:+$("#recencySel").value,minScore:+$("#minScore").value,
           minContr:+$("#minContr").value,minConf:+$("#minConf").value,minRank:+$("#minRank").value,
           minBaseDur:+$("#minBaseDur").value,
+          contrGrade:(document.querySelector("#contrGrade")||{}).value||"A",
           q:$("#searchBox").value.trim().toUpperCase()};
 }
 function applyFilter(){render();}
@@ -655,6 +668,15 @@ function render(){
       if(n==null){if(h.scanner==="vcp")return false;}
       else if(n<f.minContr)return false;
     }
+    // 2026-12-16 使用者：VCP 收縮品質（A 像樣／B 可接受／C 一般）——預設只看 A
+    // 杯柄（pattern=杯柄）沒有收縮分級，不受此濾網影響，照常顯示
+    if(f.contrGrade&&f.contrGrade!=="0"&&h.scanner==="vcp"){
+      const g=h.detail&&h.detail.contraction_grade;
+      if(g==="A"||g==="B"||g==="C"){
+        if(f.contrGrade==="A"){if(g!=="A")return false;}
+        else if(g!=="A"&&g!=="B")return false;
+      }
+    }
     // 2026-12-05 底部橫盤底部時長：只對 bottom_base 生效（掃描器已算 months＝bars/21）
     if(f.minBaseDur&&h.scanner==="bottom_base"){
       const m=h.detail&&h.detail.base&&h.detail.base.months;
@@ -674,6 +696,7 @@ function render(){
   });
   const hint=[];
   if(f.minContr)hint.push(`VCP 收縮≥${f.minContr} 次`);
+  if(f.contrGrade&&f.contrGrade!=="0")hint.push(f.contrGrade==="A"?"VCP 收縮只 A 級":"VCP 收縮 A＋B");
   if(f.minBaseDur)hint.push(`底部時長≥${f.minBaseDur>=12?"1 年":f.minBaseDur+" 個月"}`);
   if(f.minConf)hint.push(`共振≥${f.minConf} 種`);
   if(f.minRank)hint.push(`動量排名≥${f.minRank}`);
@@ -686,7 +709,7 @@ function render(){
   const tb=$("#tbody");
   tb.innerHTML=filtered.map(h=>`<tr data-id="${esc(h.id)}" ${h.id===selHitId?'class="sel"':""}>
     <td>${h.rank??""}</td><td><b>${esc(h.symbol)}</b></td>
-    <td>${esc(h.pattern)}${h.verdict?`<span class="vd vd-${h.verdict}" title="${esc(h.audit_note||"")}">${h.verdict}</span>`:""}${(h.confluence_count||1)>=2?`<span class="cnf" title="同向引擎：${esc((h.confluence_engines||[]).join("、"))}（±${esc((h.detail&&h.detail.confluence&&h.detail.confluence.window_days)??"")} 日）">共振×${h.confluence_count}</span>`:""}${h.conflict?`<span class="cf" title="反向引擎：${esc((h.conflict_engines||[]).join("、"))}">衝突</span>`:""}<div class="sc-tag">${SC_LABEL[h.scanner]||h.scanner}</div></td>
+    <td>${esc(h.pattern)}${h.scanner==="vcp"&&h.detail&&h.detail.contraction_grade?`<span class="gr gr-${esc(h.detail.contraction_grade)}" title="收縮等級 ${esc(h.detail.contraction_grade)}（${esc(h.detail.contraction_grade_label||"")}）${h.detail.nest_high_rise_pct!=null?`｜後段高點 +${esc(h.detail.nest_high_rise_pct)}%、低點 +${esc(h.detail.nest_low_rise_pct)}%`:""}">收縮${esc(h.detail.contraction_grade)}</span>`:""}${h.verdict?`<span class="vd vd-${h.verdict}" title="${esc(h.audit_note||"")}">${h.verdict}</span>`:""}${(h.confluence_count||1)>=2?`<span class="cnf" title="同向引擎：${esc((h.confluence_engines||[]).join("、"))}（±${esc((h.detail&&h.detail.confluence&&h.detail.confluence.window_days)??"")} 日）">共振×${h.confluence_count}</span>`:""}${h.conflict?`<span class="cf" title="反向引擎：${esc((h.conflict_engines||[]).join("、"))}">衝突</span>`:""}<div class="sc-tag">${SC_LABEL[h.scanner]||h.scanner}</div></td>
     <td class="${h.direction==="做多"?"dir-l":"dir-s"}">${esc(h.direction)}</td>
     <td>${h.band==="50m_plus"?"≥50M":h.band==="20m_to_50m"?"20-50M":""}</td>
     <td class="score">${h.score??""}</td>
@@ -1198,6 +1221,12 @@ function renderDetail(h,volStats){
   if(l.pivot!=null)kv.push(["樞紐點",l.pivot+(det.distance_to_pivot_pct!=null?`（距 ${det.distance_to_pivot_pct>0?"+":""}${det.distance_to_pivot_pct}%）`:"")]);
   if(Array.isArray(det.contractions))kv.push(["收縮序列",det.contractions.join("% → ")+"%"]);
   if(det.contraction_count!=null)kv.push(["收縮次數",det.contraction_count]);
+  // 2026-12-16：收縮品質（A 像樣／B 可接受／C 一般）＋嵌套指標（後段相對前段的高/低點上移）
+  if(det.contraction_grade)kv.push(["收縮品質",`${det.contraction_grade}（${det.contraction_grade_label||""}）`+
+    (det.nest_high_rise_pct!=null?`｜後段高點 ${det.nest_high_rise_pct>0?"+":""}${det.nest_high_rise_pct}%、低點 ${det.nest_low_rise_pct>0?"+":""}${det.nest_low_rise_pct}%（上限 +${det.nest_high_max_pct}/+${det.nest_low_max_pct}%）`:"")+
+    (det.pattern_height_pct!=null?`｜整段收縮區 ${det.pattern_height_pct}%（A 級要 ≤${det.pattern_height_max_pct??18.5}%）`:"")+
+    (det.ma_stack_ok!=null?`｜均線 ${det.ma_stack_ok?"SMA50>SMA150（多頭）":"SMA50<SMA150（未翻正）"}`:"")+
+    (det.above_trend_ma_pct!=null?`｜現價距 SMA150 ${det.above_trend_ma_pct>0?"+":""}${det.above_trend_ma_pct}%${det.above_trend_ma===false?"（線下，不算）":""}`:"")]);
   // 2026-12-07 playbook 層（裁決／交易品質閘／Stage-2／VCP 清單／AVWAP／部位）
   if(h.verdict){
     kv.push(["裁決",h.verdict+(h.audit_note?`｜${h.audit_note}`:"")]);
