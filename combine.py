@@ -514,18 +514,26 @@ def main():
         if stale_days is not None and stale_days > 0:
             fh.write(f"｜⚠ 數據落後 {stale_days} 天")
         fh.write("\n")
+        # 2026-12-16：報告只列「結構成立」的 VCP（A/B 級），C 級（如跌破 SMA150 的 INVH／UGI）
+        # 不再出現在 MD 榜；要看全部請設 HERMES_REPORT_SHOW_C=1。
+        show_c = str(os.environ.get("HERMES_REPORT_SHOW_C", "0")).strip() in ("1", "true", "True")
         for sc in SCANNER_ORDER:
-            lst = [h for h in hits_out if h["scanner"] == sc][:15]
+            pool = [h for h in hits_out if h["scanner"] == sc]
+            if sc == "vcp" and not show_c:
+                pool = [h for h in pool
+                        if ((h.get("detail") or {}).get("contraction_grade") or "") != "C"]
+            lst = pool[:15]
             if not lst:
                 # 空榜也要列出來：否則附件看起來只有四個掃描器（第五個引擎其實跑過了）
                 st = (summary.get(sc) or {}).get("stats") or {}
                 fh.write(f"\n## {SCANNER_LABELS.get(sc, sc)}\n\n本次 0 筆"
                          f"（引擎已跑：流動性池 {st.get('liquid', 0)} 檔、根數不足 {st.get('too_few_bars', 0)} 檔）\n")
                 continue
-            fh.write(f"\n## {SCANNER_LABELS.get(sc, sc)}\n\n| # | 代碼 | 形態 | 方向 | 信號日 | 分數 | 共振 |\n|---|---|---|---|---|---|---|\n")
+            fh.write(f"\n## {SCANNER_LABELS.get(sc, sc)}\n\n| # | 代碼 | 形態 | 品質 | 方向 | 信號日 | 分數 | 共振 |\n|---|---|---|---|---|---|---|---|\n")
             for h in lst:
                 conf = h.get("confluence_count") or 1
-                fh.write(f"| {h['rank']} | {h['symbol']} | {h.get('pattern')} | {h.get('direction')} |"
+                gr = ((h.get("detail") or {}).get("contraction_grade") or "") if sc == "vcp" else ""
+                fh.write(f"| {h['rank']} | {h['symbol']} | {h.get('pattern')} | {gr or '-'} | {h.get('direction')} |"
                          f" {signal_date(h)[:10]} | {h.get('score')} | {('×%d' % conf) if conf >= 2 else '-'}"
                          f"{'｜衝突' if h.get('conflict') else ''} |\n")
 
