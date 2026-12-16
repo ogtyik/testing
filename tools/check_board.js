@@ -18,8 +18,16 @@ if (meta.benchmark !== '2800.HK') bad('meta.benchmark 不是 2800.HK:', meta.ben
 if (meta.ma_long !== 250) bad('meta.ma_long 不是 250:', meta.ma_long);
 ok(`results: hits=${res.hits.length} as_of=${meta.as_of_trade_date} benchmark=${meta.benchmark} ma${meta.ma_long}`);
 
-// 2) 五個引擎都要在 summary 裡（空榜也要出現）
-const SC = ['fake_breakout', 'pullback', 'vcp', 'head_shoulder', 'momentum'];
+// 2) 所有啟用的引擎都要在 summary 裡（空榜也要出現）
+// 2026-12-17：原本硬編碼 5 個引擎，bottom_base 上線後它的每一筆 hit 都被判「不在 SC_ORDER」
+// （14 筆 → exit 1，整個 job 掛掉、不推送）。改為「預設清單 ∪ summary ∪ meta.scanner_order」，
+// 之後再加引擎只要 combine 有寫 summary 就不會漏。
+const DEFAULT_SC = ['fake_breakout', 'pullback', 'vcp', 'head_shoulder', 'momentum', 'bottom_base'];
+const SC = Array.from(new Set([].concat(
+  DEFAULT_SC,
+  Object.keys(sum.summary || {}),
+  meta.scanner_order || []
+)));
 for (const s of SC) {
   if (!sum.summary[s]) bad(`summary 缺引擎 ${s}`);
   else ok(`engine ${s}: raw=${sum.summary[s].stats && sum.summary[s].stats.pool_in_shard} liquid=${sum.summary[s].stats && sum.summary[s].stats.liquid} hits=${sum.summary[s].ranked_hits} patterns=${JSON.stringify(sum.summary[s].patterns)}`);

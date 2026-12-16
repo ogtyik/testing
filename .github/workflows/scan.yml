@@ -67,7 +67,7 @@ on:
         options: ["disabled", "repo", "self"]
         default: repo
       check_board:
-        description: "enabled = 推送前跑 node tools/check_board.js site（五引擎都在榜、欄位齊、JS 編譯過）"
+        description: "enabled = 推送前跑 node tools/check_board.js site（所有引擎都在榜、欄位齊、JS 編譯過）"
         type: choice
         options: ["enabled", "disabled"]
         default: "enabled"
@@ -181,7 +181,7 @@ jobs:
           echo "--- 池行數 ---"
           wc -l < data/universe/hk_symbols.csv
 
-      - name: Run scan（5 引擎 × 分片 → site/）
+      - name: Run scan（6 引擎 × 分片 → site/）
         env:
           HERMES_BUILD_STANDALONE: ${{ inputs.build_standalone || 'disabled' }}
           REFRESH: ${{ inputs.refresh_cache || 'disabled' }}
