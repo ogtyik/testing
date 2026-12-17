@@ -1,0 +1,132 @@
+{
+ "as_of": "2026-12-16",
+ "ticker": "XLE",
+ "holdings": [
+  {
+   "ticker": "XOM",
+   "name": "EXXONMOBIL HOLDINGS CORP",
+   "weight": 23.464057,
+   "_sector_name": "能源"
+  },
+  {
+   "ticker": "CVX",
+   "name": "CHEVRON CORP",
+   "weight": 18.33892,
+   "_sector_name": "能源"
+  },
+  {
+   "ticker": "COP",
+   "name": "CONOCOPHILLIPS",
+   "weight": 7.167376,
+   "_sector_name": "能源"
+  },
+  {
+   "ticker": "WMB",
+   "name": "WILLIAMS COS INC",
+   "weight": 4.662874,
+   "_sector_name": "能源"
+  },
+  {
+   "ticker": "PSX",
+   "name": "PHILLIPS 66",
+   "weight": 4.533919,
+   "_sector_name": "能源"
+  },
+  {
+   "ticker": "VLO",
+   "name": "VALERO ENERGY CORP",
+   "weight": 4.325474,
+   "_sector_name": "能源"
+  },
+  {
+   "ticker": "MPC",
+   "name": "MARATHON PETROLEUM CORP",
+   "weight": 4.316149,
+   "_sector_name": "能源"
+  },
+  {
+   "ticker": "EOG",
+   "name": "EOG RESOURCES INC",
+   "weight": 4.110887,
+   "_sector_name": "能源"
+  },
+  {
+   "ticker": "TRGP",
+   "name": "TARGA RESOURCES CORP",
+   "weight": 3.601816,
+   "_sector_name": "能源"
+  },
+  {
+   "ticker": "SLB",
+   "name": "SLB LTD",
+   "weight": 3.583932,
+   "_sector_name": "能源"
+  },
+  {
+   "ticker": "KMI",
+   "name": "KINDER MORGAN INC",
+   "weight": 3.492127,
+   "_sector_name": "能源"
+  },
+  {
+   "ticker": "OKE",
+   "name": "ONEOK INC",
+   "weight": 3.142794,
+   "_sector_name": "能源"
+  },
+  {
+   "ticker": "DVN",
+   "name": "DEVON ENERGY CORP",
+   "weight": 2.510743,
+   "_sector_name": "能源"
+  },
+  {
+   "ticker": "BKR",
+   "name": "BAKER HUGHES CO",
+   "weight": 2.502089,
+   "_sector_name": "能源"
+  },
+  {
+   "ticker": "OXY",
+   "name": "OCCIDENTAL PETROLEUM CORP",
+   "weight": 2.017707,
+   "_sector_name": "能源"
+  },
+  {
+   "ticker": "FANG",
+   "name": "DIAMONDBACK ENERGY INC",
+   "weight": 1.923646,
+   "_sector_name": "能源"
+  },
+  {
+   "ticker": "EQT",
+   "name": "EQT CORP",
+   "weight": 1.676765,
+   "_sector_name": "能源"
+  },
+  {
+   "ticker": "HAL",
+   "name": "HALLIBURTON CO",
+   "weight": 1.298387,
+   "_sector_name": "能源"
+  },
+  {
+   "ticker": "EXE",
+   "name": "EXPAND ENERGY CORP",
+   "weight": 1.079018,
+   "_sector_name": "能源"
+  },
+  {
+   "ticker": "TPL",
+   "name": "TEXAS PACIFIC LAND CORP",
+   "weight": 0.869349,
+   "_sector_name": "能源"
+  },
+  {
+   "ticker": "APA",
+   "name": "APA CORP",
+   "weight": 0.770313,
+   "_sector_name": "能源"
+  }
+ ]
+}

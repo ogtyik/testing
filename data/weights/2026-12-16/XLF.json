@@ -1,0 +1,468 @@
+{
+ "as_of": "2026-12-16",
+ "ticker": "XLF",
+ "holdings": [
+  {
+   "ticker": "BRK.B",
+   "name": "BERKSHIRE HATHAWAY INC CL B",
+   "weight": 13.867635,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "JPM",
+   "name": "JPMORGAN CHASE + CO",
+   "weight": 10.368298,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "V",
+   "name": "VISA INC CLASS A SHARES",
+   "weight": 9.54819,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "MA",
+   "name": "MASTERCARD INC   A",
+   "weight": 6.951517,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "BAC",
+   "name": "BANK OF AMERICA CORP",
+   "weight": 3.862914,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "GS",
+   "name": "GOLDMAN SACHS GROUP INC",
+   "weight": 3.027375,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "WFC",
+   "name": "WELLS FARGO + CO",
+   "weight": 2.9754,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "MS",
+   "name": "MORGAN STANLEY",
+   "weight": 2.537937,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "C",
+   "name": "CITIGROUP INC",
+   "weight": 2.350634,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "BLK",
+   "name": "BLACKROCK INC",
+   "weight": 2.053779,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "AXP",
+   "name": "AMERICAN EXPRESS CO",
+   "weight": 2.049753,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "SCHW",
+   "name": "SCHWAB (CHARLES) CORP",
+   "weight": 1.94672,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "SPGI",
+   "name": "S+P GLOBAL INC",
+   "weight": 1.782702,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "PGR",
+   "name": "PROGRESSIVE CORP",
+   "weight": 1.721276,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "CB",
+   "name": "CHUBB LTD",
+   "weight": 1.646138,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "CME",
+   "name": "CME GROUP INC",
+   "weight": 1.511636,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "COF",
+   "name": "CAPITAL ONE FINANCIAL CORP",
+   "weight": 1.351011,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "MRSH",
+   "name": "MARSH + MCLENNAN COS",
+   "weight": 1.319155,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "ICE",
+   "name": "INTERCONTINENTAL EXCHANGE IN",
+   "weight": 1.319138,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "BNY",
+   "name": "BANK OF NEW YORK MELLON CORP",
+   "weight": 1.210692,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "BX",
+   "name": "BLACKSTONE INC",
+   "weight": 1.096169,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "USB",
+   "name": "US BANCORP",
+   "weight": 1.056569,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "TRV",
+   "name": "TRAVELERS COS INC/THE",
+   "weight": 1.044098,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "PNC",
+   "name": "PNC FINANCIAL SERVICES GROUP",
+   "weight": 1.020249,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "AJG",
+   "name": "ARTHUR J GALLAGHER + CO",
+   "weight": 0.948157,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "MCO",
+   "name": "MOODY S CORP",
+   "weight": 0.910679,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "AON",
+   "name": "AON PLC CLASS A",
+   "weight": 0.89509,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "ALL",
+   "name": "ALLSTATE CORP",
+   "weight": 0.837734,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "KKR",
+   "name": "KKR + CO INC",
+   "weight": 0.789444,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "HOOD",
+   "name": "ROBINHOOD MARKETS INC   A",
+   "weight": 0.678885,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "APO",
+   "name": "APOLLO GLOBAL MANAGEMENT INC",
+   "weight": 0.672161,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "AFL",
+   "name": "AFLAC INC",
+   "weight": 0.668294,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "TFC",
+   "name": "TRUIST FINANCIAL CORP",
+   "weight": 0.660745,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "NDAQ",
+   "name": "NASDAQ INC",
+   "weight": 0.644585,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "MSCI",
+   "name": "MSCI INC",
+   "weight": 0.612953,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "MET",
+   "name": "METLIFE INC",
+   "weight": 0.611398,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "PYPL",
+   "name": "PAYPAL HOLDINGS INC",
+   "weight": 0.609543,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "STT",
+   "name": "STATE STREET CORP",
+   "weight": 0.550522,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "FITB",
+   "name": "FIFTH THIRD BANCORP",
+   "weight": 0.544723,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "AMP",
+   "name": "AMERIPRISE FINANCIAL INC",
+   "weight": 0.540262,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "XYZ",
+   "name": "BLOCK INC",
+   "weight": 0.524322,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "CBOE",
+   "name": "CBOE GLOBAL MARKETS INC",
+   "weight": 0.524264,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "AIG",
+   "name": "AMERICAN INTERNATIONAL GROUP",
+   "weight": 0.507969,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "PRU",
+   "name": "PRUDENTIAL FINANCIAL INC",
+   "weight": 0.479424,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "IBKR",
+   "name": "INTERACTIVE BROKERS GRO CL A",
+   "weight": 0.457258,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "ACGL",
+   "name": "ARCH CAPITAL GROUP LTD",
+   "weight": 0.451009,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "HIG",
+   "name": "HARTFORD INSURANCE GROUP INC",
+   "weight": 0.44862,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "WTW",
+   "name": "WILLIS TOWERS WATSON PLC",
+   "weight": 0.418912,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "CPAY",
+   "name": "CORPAY INC",
+   "weight": 0.381734,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "ARES",
+   "name": "ARES MANAGEMENT CORP   A",
+   "weight": 0.369656,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "NTRS",
+   "name": "NORTHERN TRUST CORP",
+   "weight": 0.367892,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "CINF",
+   "name": "CINCINNATI FINANCIAL CORP",
+   "weight": 0.357692,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "MTB",
+   "name": "M + T BANK CORP",
+   "weight": 0.357504,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "HBAN",
+   "name": "HUNTINGTON BANCSHARES INC",
+   "weight": 0.342735,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "RJF",
+   "name": "RAYMOND JAMES FINANCIAL INC",
+   "weight": 0.342507,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "FISV",
+   "name": "FISERV INC",
+   "weight": 0.334401,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "CFG",
+   "name": "CITIZENS FINANCIAL GROUP",
+   "weight": 0.298448,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "BRO",
+   "name": "BROWN + BROWN INC",
+   "weight": 0.279961,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "COIN",
+   "name": "COINBASE GLOBAL INC  CLASS A",
+   "weight": 0.270241,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "RF",
+   "name": "REGIONS FINANCIAL CORP",
+   "weight": 0.267177,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "TROW",
+   "name": "T ROWE PRICE GROUP INC",
+   "weight": 0.260681,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "SYF",
+   "name": "SYNCHRONY FINANCIAL",
+   "weight": 0.259349,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "GPN",
+   "name": "GLOBAL PAYMENTS INC",
+   "weight": 0.25431,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "PFG",
+   "name": "PRINCIPAL FINANCIAL GROUP",
+   "weight": 0.243962,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "L",
+   "name": "LOEWS CORP",
+   "weight": 0.22694,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "WRB",
+   "name": "WR BERKLEY CORP",
+   "weight": 0.221345,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "KEY",
+   "name": "KEYCORP",
+   "weight": 0.211377,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "RKT",
+   "name": "ROCKET COS INC CLASS A",
+   "weight": 0.202247,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "AIZ",
+   "name": "ASSURANT INC",
+   "weight": 0.195712,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "EG",
+   "name": "EVEREST GROUP LTD",
+   "weight": 0.18521,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "FIS",
+   "name": "FIDELITY NATIONAL INFO SERV",
+   "weight": 0.159659,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "IVZ",
+   "name": "INVESCO LTD",
+   "weight": 0.155834,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "GL",
+   "name": "GLOBE LIFE INC",
+   "weight": 0.146562,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "FDS",
+   "name": "FACTSET RESEARCH SYSTEMS INC",
+   "weight": 0.139075,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "JKHY",
+   "name": "JACK HENRY + ASSOCIATES INC",
+   "weight": 0.138443,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "BEN",
+   "name": "FRANKLIN TEMPLETON INC",
+   "weight": 0.118376,
+   "_sector_name": "金融"
+  },
+  {
+   "ticker": "ERIE",
+   "name": "ERIE INDEMNITY COMPANY CL A",
+   "weight": 0.087516,
+   "_sector_name": "金融"
+  }
+ ]
+}
