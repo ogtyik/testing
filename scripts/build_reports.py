@@ -16,7 +16,7 @@ import json
 import os
 import re
 import sys
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import (fmt_money, load_price_cache, load_universe, price_bars,  # noqa: E402
@@ -25,6 +25,7 @@ from style import CSS, JS  # noqa: E402
 
 CHART_DAYS = 250          # 走勢圖最長一年
 MA_LONG = 200
+HKT = timezone(timedelta(hours=8), "HKT")   # 頁面時鐘一律香港時間
 EXTRA_NAMES = {}          # 大類資產等非板塊標的的中文名
 
 # 短期／中期狀態門檻（與原版 build_report.py 的 ST / MT / ACTION_RULES 一致）
@@ -760,7 +761,9 @@ def method_block(attr, flow, spy):
 
 # ---------------------------------------------------------------- 組裝
 def page(title, as_of, mode, parts, payload):
-    sub = (f'基準日 <b>{esc(as_of)}</b> · L1 貢獻歸因 / L2 資金流 / L4 延續性 / L5 個股動能 · '
+    gen = datetime.now(HKT).strftime("%Y-%m-%d %H:%M")
+    sub = (f'基準日 <b>{esc(as_of)}</b> · 生成於 {esc(gen)} HKT · '
+           f'L1 貢獻歸因 / L2 資金流 / L4 延續性 / L5 個股動能 · '
            f'口徑：相對 SPY 超額')
     head = (f"<!DOCTYPE html><html lang='zh-Hant' data-theme='dark'><head><meta charset='utf-8'>"
             f"<meta name='viewport' content='width=device-width,initial-scale=1'>"
