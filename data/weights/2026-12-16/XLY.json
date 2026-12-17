@@ -1,0 +1,294 @@
+{
+ "as_of": "2026-12-16",
+ "ticker": "XLY",
+ "holdings": [
+  {
+   "ticker": "AMZN",
+   "name": "AMAZON.COM INC",
+   "weight": 22.535801,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "TSLA",
+   "name": "TESLA INC",
+   "weight": 17.447624,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "HD",
+   "name": "HOME DEPOT INC",
+   "weight": 5.568897,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "MCD",
+   "name": "MCDONALD S CORP",
+   "weight": 4.947597,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "TJX",
+   "name": "TJX COMPANIES INC",
+   "weight": 4.012469,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "LOW",
+   "name": "LOWE S COS INC",
+   "weight": 3.238747,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "SBUX",
+   "name": "STARBUCKS CORP",
+   "weight": 3.126202,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "BKNG",
+   "name": "BOOKING HOLDINGS INC",
+   "weight": 2.933776,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "MAR",
+   "name": "MARRIOTT INTERNATIONAL  CL A",
+   "weight": 2.26814,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "HLT",
+   "name": "HILTON WORLDWIDE HOLDINGS IN",
+   "weight": 2.109202,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "RCL",
+   "name": "ROYAL CARIBBEAN CRUISES LTD",
+   "weight": 2.051411,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "ABNB",
+   "name": "AIRBNB INC CLASS A",
+   "weight": 2.013856,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "GM",
+   "name": "GENERAL MOTORS CO",
+   "weight": 1.89153,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "ORLY",
+   "name": "O REILLY AUTOMOTIVE INC",
+   "weight": 1.850386,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "DASH",
+   "name": "DOORDASH INC   A",
+   "weight": 1.683426,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "ROST",
+   "name": "ROSS STORES INC",
+   "weight": 1.645801,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "CVNA",
+   "name": "CARVANA CO",
+   "weight": 1.464828,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "AZO",
+   "name": "AUTOZONE INC",
+   "weight": 1.285061,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "CMG",
+   "name": "CHIPOTLE MEXICAN GRILL INC",
+   "weight": 1.25114,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "YUM",
+   "name": "YUM  BRANDS INC",
+   "weight": 1.224724,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "GRMN",
+   "name": "GARMIN LTD",
+   "weight": 1.197965,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "F",
+   "name": "FORD MOTOR CO",
+   "weight": 1.18682,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "NKE",
+   "name": "NIKE INC  CL B",
+   "weight": 1.082829,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "EBAY",
+   "name": "EBAY INC",
+   "weight": 1.07024,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "CCL",
+   "name": "CARNIVAL CORP LTD",
+   "weight": 0.961016,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "DHI",
+   "name": "DR HORTON INC",
+   "weight": 0.912335,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "EXPE",
+   "name": "EXPEDIA GROUP INC",
+   "weight": 0.698262,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "DRI",
+   "name": "DARDEN RESTAURANTS INC",
+   "weight": 0.68728,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "ULTA",
+   "name": "ULTA BEAUTY INC",
+   "weight": 0.686533,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "TPR",
+   "name": "TAPESTRY INC",
+   "weight": 0.624986,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "PHM",
+   "name": "PULTEGROUP INC",
+   "weight": 0.580164,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "WSM",
+   "name": "WILLIAMS SONOMA INC",
+   "weight": 0.553387,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "BBY",
+   "name": "BEST BUY CO INC",
+   "weight": 0.480395,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "TSCO",
+   "name": "TRACTOR SUPPLY COMPANY",
+   "weight": 0.476283,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "HAS",
+   "name": "HASBRO INC",
+   "weight": 0.43646,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "GPC",
+   "name": "GENUINE PARTS CO",
+   "weight": 0.417556,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "RL",
+   "name": "RALPH LAUREN CORP",
+   "weight": 0.377835,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "LEN",
+   "name": "LENNAR CORP A",
+   "weight": 0.368799,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "SN",
+   "name": "SHARKNINJA INC",
+   "weight": 0.341911,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "NVR",
+   "name": "NVR INC",
+   "weight": 0.333355,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "DPZ",
+   "name": "DOMINO S PIZZA INC",
+   "weight": 0.317479,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "DECK",
+   "name": "DECKERS OUTDOOR CORP",
+   "weight": 0.26494,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "LULU",
+   "name": "LULULEMON ATHLETICA INC",
+   "weight": 0.25188,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "LVS",
+   "name": "LAS VEGAS SANDS CORP",
+   "weight": 0.251722,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "NCLH",
+   "name": "NORWEGIAN CRUISE LINE HOLDIN",
+   "weight": 0.217217,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "APTV",
+   "name": "APTIV PLC",
+   "weight": 0.189075,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "WYNN",
+   "name": "WYNN RESORTS LTD",
+   "weight": 0.159199,
+   "_sector_name": "可選消費"
+  },
+  {
+   "ticker": "MGM",
+   "name": "MGM RESORTS INTERNATIONAL",
+   "weight": 0.153197,
+   "_sector_name": "可選消費"
+  }
+ ]
+}
