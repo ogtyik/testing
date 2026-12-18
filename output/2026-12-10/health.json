@@ -19,12 +19,12 @@
   "options_pos": "ok",
   "futures_oi": "ok",
   "validation": [
-    "採集時刻不在盤前窗（採集時今日已收市：預測與回填對應下一交易日開盤）",
-    "美股時窗：美股**正在盤中**（09:45 ET）：本表「常規盤收盤」實為盤中最新價，ADR/七巨頭 likewise 為盤中口徑；模組 1 標題與解讀請按「隔夜收盤＋今日盤中進行」寫，勿稱作已收市"
+    "美股盤后可能仍在進行：本輪 AH 數值為進行中快照",
+    "美股時窗：美股盤後時段進行中（19:47 ET）：盤後數值為進行中快照"
   ],
   "missing_modules": [],
   "number_check": [],
-  "afterhours_count": 7,
+  "afterhours_count": 23,
   "source_streak": {
     "us": 0,
     "us_futures": 0,

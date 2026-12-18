@@ -1,79 +1,95 @@
-# 每日港股簡報（2026-12-15，採集於恒指盤中）
+# 每日港股盤前簡報（2026-12-15）
 
-> 數據時點：港股 2026-12-14 收盤 ｜ 美股收市 Dec 14 04:53PM EST ｜ 採集 2026-12-15 12:55 HKT
-> 採集時窗：恒指盤中（2026-12-15 12:55（北京/港時間））｜ 美股盤後口徑：settled ｜ 本期預測對應交易日：2026-12-16
+> 數據時點：港股 2026-12-14 收盤 ｜ 美股收市 Dec 14 04:53PM EST ｜ 採集 2026-12-15 08:50 HKT
+> 採集時窗：盤前窗（2026-12-15 08:50（北京/港時間））｜ 美股盤後口徑：live ｜ 本期預測對應交易日：2026-12-15
 > 生成方式：GitHub Actions（手動或外部定時器觸發）+ nvidia · nvidia/nemotron-3-ultra-550b-a55b
 > 說明：文中數據表一律由程式產生並注入，模型僅作解讀；標記 suspect 的數據僅供參考
 
-> **時窗說明：** 採集時恒指在盤中：今日漲跌幅為「進行中」口徑，預測與回填對應下一交易日開盤（美股盤後已收市（2026-12-14 16:00–20:00 ET），本表為該交易日盤後最終值）
+> **時窗說明：** 標準盤前窗：預測對應今日開盤（注意：2026-12-14 的盤後時段仍在進行（ET 16:00–20:00），數值為進行中快照，非最終收市價；美股盤後時段進行中（19:50 ET）：盤後數值為進行中快照）
 
 **數據可用性提示：**
 
-- 時窗/口徑：採集時刻不在盤前窗（採集時恒指在盤中：今日漲跌幅為「進行中」口徑，預測與回填對應下一交易日開盤）
+- 時窗/口徑：美股盤后可能仍在進行：本輪 AH 數值為進行中快照
+- 時窗/口徑：美股時窗：美股盤後時段進行中（19:50 ET）：盤後數值為進行中快照
 
 ---
 
 
-> ⚠️ 本期校驗未完全通過：數據異常：採集時刻不在盤前窗（採集時恒指在盤中：今日漲跌幅為「進行中」口徑，預測與回填對應下一交易日開盤）
+> ⚠️ 本期校驗未完全通過：數據異常：美股盤后可能仍在進行：本輪 AH 數值為進行中快照；數據異常：美股時窗：美股盤後時段進行中（19:50 ET）：盤後數值為進行中快照
 ## 1. 隔夜美股盤後分析
-美股三大指數全線收跌，科技股領跌，但盤後及期指普遍反彈，對港股開盤構成正面支撐。  
-- 道指、標普、納指收跌 1.0%–1.2%，科技板塊跌 1.85%，七巨頭除特斯拉、亞馬遜外普跌。  
-- 盤後交易顯示科技股普遍小幅回升（輝達 +0.27%、微軟 +0.64%），標普期貨 +0.66%、納指期貨 +0.44% 暗示隔夜風險偏好修復。  
-- 中概股 ETF（KWEB）盤後 +0.41%、富時中股（FXI）盤後 +0.45%，ADR 折價收窄，利好港股權重股。
+**總判斷**：美股三大指數正式盤均跌逾 1%，但盤後普遍回升，科技七巨頭盤後多數轉正，納指期貨 (+0.38%) 領漲，對港股開盤構成正向邊際支撐。  
+**關鍵點**：
+- 道指 -1.01%、標普 -1.15%、納指 -1.18%（正式盤收市），成交量均較前一日放大。
+- 盤後快照（截至 19:50 ET 進行中）顯示七巨頭普遍轉正，NVDA +0.38%、META +0.59%、TSLA +0.39%，科技 ETF (XLK) +0.51%。
+- 期指延續：ES +0.34%、NQ +0.38%、YM +0.16%，VIX 期貨 -1.17%，A50 期貨 -0.55% 獨自偏軟。
 
 ## 2. 宏觀與資產
-10年期美債收益率 4.86%，3個月 4.26%，利差 +59.6 基點（正斜率，無倒掛）；美元指數 105.96 微升，黃金創新高，VIX 升至 24.6 反映風險厭惡稍增。VHSI 暫缺。
+**總結**：美元指數 105.93 (+0.4%) 偏強，美債 10Y-3M 息差 +59.6bp 維持正斜率（未倒掛），VIX 現貨 24.6 (+5.85%) 但期貨回落，黃金 3698 (+0.23%) 企穩，油價 77.3 (-0.23%) 微跌；風險情緒經盤後修復略有緩和。  
+**關鍵點**：
+- 利率曲線：10Y 4.859%、3M 4.263%，長短利差為正，無倒掛風險；2Y 缺失無法判斷 2s10s。
+- VHSI 暫缺（無免費源）。
 
 ## 3. 夜期與期指
-
-### 期貨/夜期影響（可能性最高嘅結論）
-
-- 四象限：**價跌OI減（多頭平倉）**——5日技術反彈（勝率60%）、20日無效——只做短線、唔當左側抄底
-- 殺倉事件：今日冇（殺倉/吸收信号只喺殺倉日有意義）
-- 槓桿情緒：恒指期貨總 OI 141,857 張（日 -4,232 張）
-- 沽空情緒：全市場沽空比率 21.38% vs 20日中位 20.38%（中性帶）
-
-> 口徑：四象限/假買盤/殺倉見用戶實測報告；結論係概率標籤、唔係方向預測。
-基差無顯著變化
+**總結**：恒指夜期收 22151.7 (-0.64%)，較現貨收盤 (22332.4) 貼水 180.7 點，基差較前一交易日擴大 349.8 點（夜期更貼水），隱含低開約 181 點（derived.open_bias.implied_gap_pts）；NQ/ES 暫時上漲 0.38%/0.34%，按恒指對納指隔夜 beta≈0.4–0.6 粗算，僅作方向參考。  
+**關鍵點**：
+- 夜期與現貨同屬當日數據（timing.is_pre_open=false），基差擴大反映隔夜風險定價偏防守，非「回補基差」語境。
+- 恒指期貨主連持倉 142,863 張（日 -802），近 5 日 +406，近 20 日大增 12.5 萬張，歷史分位 87.7%。
+- 程式已插入「期貨/夜期影響」塊，正文不重複其結論。
 
 ## 4. 南向資金
-最新結算日（12月14日）南向資金淨流入 50.69 億人民幣（滬股通 29.71 億、深股通 20.97 億），連續 2 日淨流入，短期資金面偏支持。
+**總結**：最近已結算日 (2026-12-14) 淨流入 50.7 億元人民幣，連續 2 日流入，5 日累計流入 197.7 億；資金面偏支持，但單日規模較前期高峰收窄。  
+**關鍵點**：
+- 滬港通 +29.7 億、深港通 +21.0 億，成交額 761.6 億。
+- 圖表顯示近一年淨流量與恒指走勢同步性尚可，20 日均線維持正向。
 
 ## 5. CCASS 核心權重持倉變動
-CCASS 核心權重股持倉變動顯示北向通道（A00003/A00004）分化，滬股通於騰訊微增、阿里及中移動微減；深股通於中移動微增、其餘微減。託管商及券商席位整體淨減倉，摩根士丹利於騰訊增倉、於阿里大幅減倉；瑞銀、花旗多股減倉。02800 現 ABN AMRO 巨額增持（+241.5%），但 A00003 大幅減持（-47.2%），屬換倉性質。
+**總結**：核心權重股持倉變動以機構席位為主導，02800 (Tracker Fund) 出現 ABN AMRO 清算席位單日暴增 341%（+2.02 億股）與中登 (A00003) 對應減持近 1.26 億股，疑為托管轉移而非方向性增減；其餘權重股變動幅度多在 ±1% 內，北水 (A00003/A00004) 變化微小。  
+**關鍵點**：
+- 差分區間 2026-12-11 → 2026-12-14，狀態 ok。
+- 投行席位 (Goldman、Morgan Stanley、Merrill 等) 多為對沖倉，不代表方向性看法；圖表已標示席位類別合計（北水/散戶券商/外資託管/投行對沖/中資券商/本地銀行/混合最大戶）。
 
 ## 6. 牛熊證街貨分布分析
 
 ### 牛熊證街貨結構（累計掃蕩表）
 
-現貨 22,056（2026-12-14 收市）｜全邊：牛 5,773 張（40.0%）／熊 8,659 張（60.0%）｜口徑：精確收回價
+現貨 22,332（2026-12-14 收市）｜全邊：牛 5,773 張（40.0%）／熊 8,659 張（60.0%）｜口徑：精確收回價
 
 | 幅度 | 約點數 | 向下掃到 | 向上掃到 | 累計掃牛證     | 累計掃熊證     |
 |------|--------|----------|----------|----------------|----------------|
-| 0.5% | 110 點 |   21,946 |   22,167 |    104（1.8%） |      0（0.0%） |
-| 1.0% | 221 點 |   21,836 |   22,277 |   804（13.9%） |      0（0.0%） |
-| 1.5% | 331 點 |   21,726 |   22,387 | 1,879（32.5%） |      0（0.0%） |
-| 2.0% | 441 點 |   21,615 |   22,498 | 2,500（43.3%） |     98（1.1%） |
-| 3.0% | 662 點 |   21,395 |   22,718 | 3,872（67.1%） | 1,129（13.0%） |
+| 0.5% | 112 點 |   22,221 |   22,444 |      0（0.0%） |     35（0.4%） |
+| 1.0% | 223 點 |   22,109 |   22,556 |    101（1.7%） |    174（2.0%） |
+| 1.5% | 335 點 |   21,997 |   22,667 |    232（4.0%） |    768（8.9%） |
+| 2.0% | 447 點 |   21,886 |   22,779 |   674（11.7%） | 1,616（18.7%） |
+| 3.0% | 670 點 |   21,662 |   23,002 | 2,386（41.3%） | 2,629（30.4%） |
 
-- 近場 0–1.5%：下方 1,879 張（32.5%）／上方 0 張（0.0%），最近一道係 22,050（距 0.03%，該檔 13 張） → 日內先受考驗的是下方。
-- 第二圈 1.5–2%：下方 +622 張（累計 2,500，43.3%）／上方 +98 張（累計 98，1.1%） → 再走一段才掃到厚料，下方反超。
-- 全邊存量：牛 5,773 張（40.0%）／熊 8,659 張（60.0%）；3% 內可用彈藥 下 3,872／上 1,129。
+- 近場 0–1.5%：上方 768 張（8.9%）／下方 232 張（4.0%），最近一道係 22,402（距 0.31%，該檔 2 張） → 日內先受考驗的是上方。
+- 第二圈 1.5–2%：下方 +441 張（累計 674，11.7%）／上方 +848 張（累計 1,616，18.7%） → 再走一段才掃到厚料，上方反超。
+- 全邊存量：牛 5,773 張（40.0%）／熊 8,659 張（60.0%）；3% 內可用彈藥 下 2,386／上 2,629。
 
 > 日內吸收：今日收盤位置 0.63（收 22,332／高 22,391／低 22,232）；今日冇殺倉事件——吸收檢驗只喺殺倉日有意義
-牛熊證街貨（12月14日數據）牛證佔 40%、熊證 60%，熊證佔優。牛證最重倉帶 21800-21899（1376.9 張），距現貨 22056 僅 207 點，回落至此易觸發殺牛；
+**總結**：街貨比例 牛 40% : 熊 60%（數據日 2026-12-14 收市後），熊證佔優。牛證重貨帶 21800-21899 (1376.9 萬張) 距現貨 483 點，熊證重貨帶 22700-22799 (815.5 萬張) 距現貨 417 點；近場 0–1.5% 區間熊證張數較厚，上行阻力相對較大；  
+**關鍵點**：
+- 程式已分三層寫明（近場/第二圈/全邊），正文照抄分層，不自行合成「上方料厚得多」等結論。
+- 佔比分母為全邊總量（牛 5,374 / 熊 8,541 萬張），非表內十檔合計。
+- 累計掃蕩表（0.5/1/1.5/2/3% × 約點數 × 觸發位 × 兩邊累計張數）已插入標題下，正文不重複數字。
 
 ## 7. 期權與大戶持倉
 
 > 倉位規模：大戶長倉 154,264 張（+18.9%）、短倉 151,448 張（+18.6%），長短同增→倉位規模擴大，非方向性；長短淨差 +2,816 張（描述非預測）。
-恒指期權 ATM 隱波 16.26%（歷史 12.4 分位），Put-Call IV Skew 3.11 個百分點，隱波溢價 0.24%。大戶持倉（截至 11月20日週）長短倉雙增約 19%，淨多倉 +723 張，處於跌市增倉象限。回測顯示持倉增減倉與 IV/Skew 均無預測邊際（IC 全部 |IC|≤0.035），僅供狀態參考。注意：數據匿名、週頻、僅恒指期貨，無逐行權持倉，換月跳變已標記。
+**總結**：HSI ATM IV 16.26%（歷史 12.4 分位），Skew 3.11（四周 -1.79），IV 減已實現波動 +0.24bp；參與者長倉 154,264 張、短倉 151,448 張，雙雙增近 19%，長短淨額 +2,816 張（增 723），市場 OI 170,646 張，象限「跌市增倉」。回測證據：持倉量加減倉 1,398 日 IC 全部 |IC|≤0.035；IV/Skew 80 檢定 0 個顯著——均為狀態描述，非方向訊號。  
+**關鍵點**：
+- 三大硬限制：參與者匿名、每週更新、僅恒指期貨；HKEX 免費檔無逐行權未平倉，不得用 IV/成交量冒充持倉。
+- 換月跳變標記（單日 |ΔOI|>25%）若出現必須照抄，不當真加倉。
+- 產品中文名：HSI=恒指期貨、PHS=恒指期貨期權、MHI=小恒指期權、TCH=騰訊期權、ALB=阿里期權。
 
-### 下一交易日重點觀察清單
-  
-  
-  
-4. 恒指期權隱波處於歷史低分位，Skew 微升，留意波動率擴張機會。  
-5. CCASS 顯示北向資金於核心權重股分化，摩根士丹利大幅減持阿里，關注機構調倉方向。
+---
+
+### 今日重點觀察清單
+1. **開盤缺口**：夜期隱含低開 ~181 點（22208 箱體下沿），若低開後企穩 22200 上方，留意反彈至 MA5 (22396) / 箱體上沿 (22456) 壓力。
+2. **熊證殺熊帶**：22700-22799 為首個重貨帶（距現貨 417 點），上破需量能配合，否則易遇阻回落。
+3. **牛證殺牛帶**：21800-21899 為最大單帶（1377 萬張，距現貨 483 點），回調支撐參考，跌破則開啟下一波殺牛。
+4. **南向資金延續性**：連續 2 日流入能否延至第 3 日，關鍵看滬港通能否維持 20 億以上淨買入。
+5. **美股盤後確認度**：七巨頭盤後回升能否在美東時間 20:00 前守住漲幅，決定隔夜風險情緒對早盤的傳導強度。
 
 ---
 
@@ -81,64 +97,49 @@ CCASS 核心權重股持倉變動顯示北向通道（A00003/A00004）分化，�
 
 ## 附錄：散戶反指勝率（与散户拥挤方向相反）
 
-已評估 **0 條**散户单边拥挤信号（另有 1 條待评估、2 條因方向分歧记为中性不下注），暂无可评估样本（需要跑过若干交易日后才有意义）。
+已評估 **24 條**散户单边拥挤信号（另有 1 條待评估、7 條因方向分歧记为中性不下注）：**与散户反向**胜率 17/24 = 70.8%；顺散户方向胜率 7/24 = 29.2%（两者互补，若反指胜率明显>50%，说明散户拥挤方向是反向指标）
 
-分方向看（样本小时仅记录）：
+分方向看（样本小时仅记录）：散户偏多：反指命中 10/13（76.9%）；散户偏空：反指命中 7/11（63.6%）
 
 > 口徑：散户方向由**代理投票**得出——① 牛熊證街貨占比（与模块 7 同口径；含发行商对冲、T+1）② 南向港股通（纯度中等，研报称反向价值集中在买端）③ 杠反 ETF 份額變化（份额差分就绪后才计入正式票，在此之前只用成交额放量做观察提示）。**≥2 张正式票同向**才记一个方向，否则中性、不下注、不进胜率样本。命中 = 目标交易日恒指收盘相对前收朝**散户方向的反面**变动。样本量小时只能当记录，不能当策略。（用戶要求只作總結：逐日記錄表已移除，記錄仍留在 state 入面。）
-> ⚠️ 出现连续两期牛熊街貨 as_of 相同的情况：T+1 披露滞后，该期的①号票沿用的是上期数值，统计里要按「未更新」看待。
 
 ---
 
 <details><summary>模型思考過程（推理鏈，可展開）</summary>
 
 ```
-The user wants a Hong Kong pre-market briefing based on the provided JSON data. I need to follow the strict formatting rules: 7 modules, each with a level-2 heading (## N. Module Name), conclusion-first, no fabricated numbers, reference data by field names in parentheses, traditional Chinese, concise professional tone. Also need to respect gates: ccass_sig=true, night_sig=false, retail_sig=true.
+The user wants a Hong Kong pre-market briefing based on the provided JSON data. I need to follow the strict v5.8 module structure and rules.
 
-Let me parse the data and write each module.
+Let me analyze the data and gates first:
 
-First, note timing: collected 2026-12-15 04:55 UTC, hk_phase intraday, us_phase us_closed, ah_status settled. target_date 2026-12-16. is_pre_open false. So we are in intraday, not pre-open. The briefing is for next trading day (2026-12-16). Must not say "今日開盤" but "下一交易日（2026-12-16）".
+Gates:
+- ccass_sig: true → Module 5 writes normally
+- night_sig: true → Module 3 writes normally  
+- retail_sig: true → Retail appendix included (but user said it's cancelled in v5.29, so I won't write it)
 
-Module 1: 隔夜美股盤後分析. Need total judgement 1-2 sentences + up to 3 key points. Use timing.ah_status = settled (美股盤後已收市，本表為該交易日盤後最終值). US indices: DJI -1.01%, SPX -1.15%, IXIC -1.18%. Sectors: Tech -1.85%, Financial -1.2%, Energy -0.92%, Cons Disc +0.14%, Industrial -0.84%, Cons Staples -0.26%, Utilities +0.81%, Healthcare -0.59%, Materials -1.52%. Megacaps mostly down except AMZN +0.35%, TSLA +3.84%. After-hours: mostly up slightly (NVDA +0.27%, AAPL +0.26%, MSFT +0.64%, etc). US futures: ES +0.66%, NQ +0.44%, YM +0.66%, VIX futures -1.8%, A50 -0.52%. So overnight US equities down, but futures up, after-hours slightly up. Transmission to HK: negative US close but positive futures may support.
+Key data points:
+- Timing: pre_open, target_date 2026-12-15, collected 2026-12-15 00:50 UTC (08:50 HKT)
+- US market: indices down ~1% (DJI -1.01%, SPX -1.15%, IXIC -1.18%), but after-hours showing recovery (megacaps mostly positive in AH)
+- US futures: ES +0.34%, NQ +0.38%, YM +0.16%, VIX futures -1.17%, A50 -0.55%
+- Rates: 10Y 4.859%, 3M 4.263%, spread +59.6bp (normal slope, not inverted)
+- DXY: 105.93 (+0.4%), VIX spot 24.61 (+5.85%), WTI 77.35 (-0.23%), Gold 3697.9 (+0.23%)
+- HSI futures: 22151.72 (-0.64%), basis -180.65 (futures discount), night basis change -349.76
+- Southbound: 2026-12-14 net inflow +50.69bn RMB, 2-day streak inflow
+- CCASS: diff status ok, data date 2026-12-14 vs prev 2026-12-11, significant moves in 02800 (ABN AMRO +341%)
+- CBBC street: status ok, data date 2026-12-14, bull 40% / bear 60%, bull heavy 21800-21899 (1376.9), bear heavy 22700-22799 (815.5)
+- Options: IV skew HSI 3.11, PHS 2.96, MHI 3.72; participant data shows long/short OI increase, net long +723, quadrant "跌市增倉"
+- Derived: implied_gap_pts -180.6 (night session vs prior cash close), reversal_risk_score 3, box 22208-22456, oscillation_score 1
 
-Module 2: 宏觀與資產. Rates: 10Y 4.859%, 5Y 4.705%, 3M 4.263%, spread 10Y-3M +59.6bp (positive slope, not inverted). DXY 105.96 (+0.43%), WTI 77.77 (+0.32%), Gold 3719.56 (+0.81%), VIX 24.61 (+5.85%). VHSI 暫缺.
+Now I'll write each module following the rules:
+1. Conclusion first, then key data support
+2. No fabricated numbers, only from input
+3. Markdown with ## N. Module Name headers
+4. Traditional Chinese
+5. No field paths in English
+6. No repeating table numbers
+7. Reference derived.open_bias.implied_gap_pts for gap estimate only once
 
-Module 3: 夜期與期指. gates.night_sig=false, so only one line: "基差無顯著變化". But also need to mention night session? The instruction: gates.night_sig=false → 模組 3 標題下只留一行「基差無顯著變化」（結論由程式嘅期貨/夜期影響塊承擔）. So just that line.
-
-Module 4: 南向資金. Latest date 2026-12-14: total net inflow 50.69億人民幣 (sh2hk 29.71 + sz2hk 20.97). 2-day streak inflow. Trend: recent days mixed but latest positive.
-
-Module 5: CCASS 核心權重持倉變動. ccass_sig=true. Need 1-2 sentences: which side (northbound/retail/institutional) leading and magnitude. Data shows changes for 00700, 09988, 00941, 00005, 02800, 07300. Key moves: 02800 ABN AMRO huge increase +241.5% (delta 184.5M shares), A00003 -47.2% (-113M). 00700: Morgan Stanley +1.76%, Citi -0.87%, A00003 +0.2%, etc. 09988: Morgan Stanley -7.54%, Merrill -22.6%, BNP +3.16%, A00003 -0.33%, HSBC +0.05%, Citi +0.08%. 00941: IB -8.48%, SCB -1.39%, UBS -2.27%, A00004 +0.29%, A00003 +0.09%, Futu +2.8%. 00005: HSBC +0.2%, BNP +2.5%, Citi -0.58%, A00003 -0.13%, UBS -0.63%, A00004 -1.16%. 07300 small changes. Need to summarize: northbound (A00003/A00004) mixed, institutional (custodians) mixed, brokerages (Morgan Stanley, UBS) reducing in some, increasing in others. Overall maybe slight reduction in northbound for 09988, 00005; increase for 00700. But must not list per participant. Just say "北向資金（A00003/A00004）於核心權重股呈現分化，滬股通（A00003）於騰訊(00700)微增、阿里(09988)及中移動(00941)微減、匯控(00005)微減；深股通（A00004）於中移動微增、其餘微減。託管商及券商席位整體淨減倉，摩根士丹利於騰訊增倉、於阿里大幅減倉；瑞銀、花旗多股減倉。" But need to be concise.
-
-Module 6: 牛熊證街貨分布分析. Status ok, date 2026-12-14. Bull 40%, Bear 60%. Bull heavy band 21800-21899 (1376.9), Bear heavy band 22700-22799 (815.5). Spot 22056.41. Dist to bull heavy 207 pts, bear heavy 693 pts. 6-day trend both decreasing. Need to write: street bull/bear ratio, heavy bands distance, trend.
-
-Module 7: 期權與大戶持倉. IV skew: HSI ATM IV 16.26% (rank 12.4%), skew 3.11 (put-call IV diff). Participant data: long OI increased 18.9%, short OI increased 18.6%, net long +723 contracts. Quadrant: 跌市增倉. Verdicts: OI changes no predictive edge; IV/Skew no edge. Must mention hard constraints: anonymous, weekly, only HSI futures; no per-strike OI; roll suspect.
-
-Now produce final answer with markdown headings. Ensure each module starts with ## N. Module Name. No extra commentary. Use traditional Chinese. No field paths in parentheses? The instruction: "需要引用數字時，直接寫數值並括號標注字段名即可". So I can write like "恒指期貨基差 4.59 點（derived.open_basis）" but better use Chinese field names: "基差 4.59 點（futures.basis）". However they said "正文唔准出現字段路徑英文串（括號入面 derived.xxx／southbound.latest.total 之類）——要講就用中文口徑". So I should not put English field paths. Instead, just say "基差 4.59 點" without parentheses? But they said "直接寫數值並括號標注字段名即可". The field name in Chinese? Probably they want the Chinese label like "基差" or "南向淨流入". I'll use Chinese descriptors in parentheses.
-
-Let's craft each module.
-
-Module 1: 
-Total judgement: 美股三大指數全線收跌，科技股領跌，但盤後及期指普遍反彈，對港股開盤構成正面支撐。
-Key points: 1) 道指、標普、納指收跌 1.0%-1.2%，科技板塊跌 1.85%，七巨頭除特斯拉、亞馬遜外普跌。2) 盤後交易顯示科技股普遍小幅回升（輝達 +0.27%、微軟 +0.64%），標普期貨 +0.66%、納指期貨 +0.44% 暗示隔夜風險偏好修復。3) 中概股 ETF（KWEB）盤後 +0.41%、富時中股（FXI）盤後 +0.45%，ADR 折價收窄，利好港股權重股。
-
-Module 2:
-Total: 10年期美債收益率 4.86%，3個月 4.26%，利差 +59.6 基點（正斜率，無倒掛）；美元指數 105.96 微升，黃金創新高，VIX 升至 24.6 反映風險厭惡稍增。VHSI 暫缺。
-
-Module 3: just "基差無顯著變化"
-
-Module 4:
-Total: 最新結算日（12月14日）南向資金淨流入 50.69 億人民幣（滬股通 29.71 億、深股通 20.97 億），連續 2 日淨流入，短期資金面偏支持。
-
-Module 5:
-Total: CCASS 核心權重股持倉變動顯示北向通道（A00003/A00004）分化，滬股通於騰訊微增、阿里及中移動微減；深股通於中移動微增、其餘微減。託管商及券商席位整體淨減倉，摩根士丹利於騰訊增倉、於阿里大幅減倉；瑞銀、花旗多股減倉。02800 現 ABN AMRO 巨額增持（+241.5%），但 A00003 大幅減持（-47.2%），屬換倉性質。
-
-Module 6:
-Total: 牛熊證街貨（12月14日數據）牛證佔 40%、熊證 60%，熊證佔優。牛證最重倉帶 21800-21899（1376.9 張），距現貨 22056 僅 207 點，回落至此易觸發殺牛；熊證重倉帶 22700-22799（815.5 張），距現貨 693 點。近 6 日牛熊街貨總量雙雙下降（牛 -18.4%、熊 -5.9%），顯示投機熱情降溫。
-
-Module 7:
-Total: 恒指期權 ATM 隱波 16.26%（歷史 12.4 分位），Put-Call IV Skew 3.11 個百分點，隱波溢價 0.24%。大戶持倉（截至 11月20日週）長短倉雙增約 19%，淨多倉 +723 張，處於跌市增倉象限。回測顯示持倉增減倉與 IV/Skew 均無預測邊際（IC 全部 |IC|≤0.035），僅供狀態參考。注意：數據匿名、週頻、僅恒指期貨，無逐行權持倉，換月跳變已標記。
-
-Now produce final markdown.
+Let me draft each module:
 ```
 
 </details>

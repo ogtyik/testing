@@ -19,7 +19,7 @@
   "options_pos": "ok",
   "futures_oi": "ok",
   "validation": [
-    "採集時刻不在盤前窗（採集時恒指在盤中：今日漲跌幅為「進行中」口徑，預測與回填對應下一交易日開盤）"
+    "美股時窗：美股盤後時段進行中（19:49 ET）：盤後數值為進行中快照"
   ],
   "missing_modules": [],
   "number_check": [],

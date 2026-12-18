@@ -2000,6 +2000,27 @@ def _build_charts_js(data: dict, tables: Optional[dict] = None) -> str:
                 mark["data"] = [{"yAxis": cat[0]}]
                 mark["label"]["formatter"] = f"現貨 {spot:,.0f}（在本圖展示區間之外）"
             option["series"][0]["markLine"] = mark
+        # v5.31：紅色虛線＝恆指夜期（期貨）收盤價，與現貨線對照看升水/貼水位置
+        nf = (fut.get("futures") or {}).get("last")
+        if nf:
+            nf_band = next((f"{s}-{s + 99}" for s in full if s <= nf < s + 100), None)
+            nf_label = (f"夜期收盤 {nf:,.0f}（落在 {nf_band} 檔）" if nf_band
+                        else f"夜期收盤 {nf:,.0f}（在本圖展示區間之外）")
+            nf_mark = {
+                "silent": True, "symbol": "none",
+                "lineStyle": {"color": config.CHART_STYLE["night_color"], "type": "dashed", "width": 1.5},
+                "label": {"formatter": nf_label, "position": "insideStartTop",
+                          "color": config.CHART_STYLE["night_color"]},
+                # data 項 label 優先級高過 markLine 級，顏色要喺項上再標一次，
+                # 否則深色主題補色 helper 會把佢覆成淺灰
+                "data": [{"yAxis": nf_band or cat[0],
+                          "label": {"color": config.CHART_STYLE["night_color"]}}],
+            }
+            option["series"].append({"name": "夜期收盤", "type": "bar", "stack": "s",
+                                     "data": [0] * len(full),
+                                     "itemStyle": {"color": "transparent"},
+                                     "tooltip": {"show": False},
+                                     "markLine": nf_mark})
         if street.get("status") == "stale":
             # 用缓存值嘅时候要喺張圖上面直接講明數據日，唔准睇落似當日值
             option["title"] = {"text": f"⚠️ 源本期取唔到：以下為數據日 {street.get('date')} 嘅最近可用值",

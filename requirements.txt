@@ -1,13 +1,22 @@
-# 這條流水線只用 Python 標準庫（urllib / json / csv / re / subprocess），
-# 在乾淨的 actions/setup-python 上不需要任何第三方套件，所以下面沒有必要依賴。
-#
-# CI 仍然會跑 `pip install -r requirements.txt`：只有註解的檔案是合法的，
-# pip 會直接回報「nothing to install」而不報錯。這樣做的好處是
-# workflow 不必因為「今天要不要裝套件」而改，未來真的需要 pandas 之類，
-# 只要往下面加一行，CI 自動就裝上。
-#
-# 目前狀態：0 個必要依賴。以下為選用（本機除錯、或改成 DataFrame 版才需要），
-# 取消註解即可：
-# pandas>=2.2,<3.0
-# numpy>=1.26,<3.0
-# pyyaml>=6.0,<7.0
+# 依赖（v2）
+# 说明：yfinance 曾因大版本升级改掉 API（1.7.0 里 history() 不再接受 include_prepost，
+# 本项目统一用 prepost= 参数，0.2.x 与 1.7.x 实测都能接），故给「下限 + 上限」而不是钉死旧版，
+# 避免旧版本因 Yahoo 接口变动失效；升级 yfinance 前请先跑 tests/run_all.py 再用 probe 验盘后字段。
+requests>=2.31,<3
+openai>=1.30,<2
+yfinance>=0.2.44,<2
+beautifulsoup4>=4.12,<5
+lxml>=5.0,<6
+python-dotenv>=1.0,<2
+
+# ---- 可選：30 分鐘層備源（唔係硬依賴，pre-deployment 唔使裝）----
+# easy-tdx（通達信 MAC-EX）實測可以俾恒指指數 30m（market=HK_INDEX, code=HSI），
+# 同騰訊 fqkline 逐日互證 63 日收市價完全一致；但：
+#   1) **PyPI 上冇呢個包**（`pip install easy-tdx` → 404），只能 git+https 裝，故唔寫進上面嘅硬依賴；
+#   2) 服務器全部係中國境內機房 IP（7709/7727），GitHub Runner（境外）好可能連唔到 →
+#      代碼用 try/except ImportError + 短超時保護，連唔到就自動用返 Yahoo/騰訊，唔會拖垮任務。
+# 本機已實測安裝（commit 4820b4a04968, v1.1.0, MIT）。想喺本機啟用：
+#   python -m pip install "git+https://github.com/clong365/easy_tdx.git@4820b4a04968"
+# 另一推薦 `stock-sdk` **唔建議**：佢 summary 係 A股 SDK、homepage 係 `github.com/your-repo/...` 佔位地址、
+# 無 license 欄、且 requires-python>=3.12（本項目 Runner 用 3.11 → 裝咗會直接 break 環境）。
+curl_cffi>=0.7  # v5.14：CCASS SDW 係 Akamai Bot Manager，要 Chrome TLS impersonation（runner 先攞到數）
