@@ -17,15 +17,17 @@ us-all-scanner/
 ├── .github/workflows/scan.yml      # 唯一 workflow（workflow_dispatch，用戶自己用 API 觸發）
 ├── core/
 │   ├── hermes_core.py              # 共用抓數/股票池/流動性/切片/復權層（勿改動函數簽名）
-│   ├── registry.py                 # 六引擎唯一登記表（name/module/label/period/pool）
-│   └── momentum_lib.py             # 動量/波段/相對強度共用函式
-├── scanners/                       # 六個偵測器模組
+│   ├── registry.py                 # 七引擎唯一登記表（name/module/label/period/pool）
+│   ├── momentum_lib.py             # 動量/波段/相對強度共用函式
+│   └── chan_lib.py                 # 纏論結構（包含/筆/線段/中樞/力度/背馳，純 pandas+numpy）
+├── scanners/                       # 七個偵測器模組
 │   ├── fake_breakout.py            # ← us-fake-breakout-scanner 的 us_pattern_scan.py
 │   ├── pullback.py                 # ← US-pullback-scanner 的 retest_scan.py(+shelf/line 工具库)
 │   ├── vcp.py                      # ← VCP-Scanner 的 us_vcp_scan.py
 │   ├── head_shoulder.py            # ← head-shoulder 的 us_pattern_scan.py
 │   ├── momentum.py                 # 自建（2026-12-02）
-│   └── bottom_base.py              # 自建（2026-12-05）
+│   ├── bottom_base.py              # 自建（2026-12-05）
+│   └── chanlun.py                  # 自建（2026-12-18，移植 chanlun-diagnosis 技能）
 ├── config/
 │   ├── scan_config.yaml            # 開關/週期/復權口徑/流動性/共振/覆蓋率/黑名單/台账
 │   ├── vcp_params.yaml             # 原 VCP 參數檔
@@ -82,7 +84,7 @@ def get_list_filters() -> dict:
 ```
 
 - 前四個引擎的判定邏輯必須忠實移植原倉（含常數與打分），只準改：import 來源、去重鍵、標記輸出。
-- 後兩個引擎（momentum／bottom_base）的參數一律放 `config/scan_config.yaml`，不得寫死在碼內。
+- 後三個引擎（momentum／bottom_base／chanlun）的參數一律放 `config/scan_config.yaml`，不得寫死在碼內。
 - 每條 Hit 的結構：
 
 ```python
@@ -107,13 +109,14 @@ def get_list_filters() -> dict:
 ```
 
 - **`dedup_key` 規則**：引擎自己給（momentum＝`mom:{波段序}:{回調低點日}`、
-  bottom_base＝`bb:{base起點}:{信號日}`）；沒給的引擎由 combine 落回
+  bottom_base＝`bb:{base起點}:{信號日}`、chanlun＝`cl:{pattern}:{中樞起日}:{信號日}`）；沒給的引擎由 combine 落回
   `dedup_key or pullback_date or event_date`。同一 `(scanner, symbol, direction, pattern, 去重鍵)` 只留分數最高那條。
 - `detail` 裡**不要**重複放 `h.momentum`（combine 已提升到頂層），避免 results.json 雙倍膨脹。
 
 ## 4. 標記 marks 規格（web 繪圖協定）
 每個 mark 是 dict，公共欄位：`type`、可選 `label`、`color` ∈
-`support | resist | fib | stop | target | structure | trigger | note`（**只有這八個**，其他值會落回預設色）。
+`support | resist | fib | stop | target | structure | trigger | note | bi | seg | center`
+（**只有這十一個**，其他值會落回預設色；後三個是 2026-12-18 為纏論加的，`bi/seg/center` 各有獨立圖層開關）。
 日期一律 `"YYYY-MM-DD"` 字串；價格一律 float；`d2` 省略 = 畫到今天。
 
 ```jsonc
@@ -122,7 +125,17 @@ def get_list_filters() -> dict:
 {"type":"point","d":"2026-10-12","p":116.2,"label":"假突破","color":"trigger","shape":"x"}      // shape: x|dot|buy|sell
 {"type":"path","pts":[["2026-08-06",216.1],["2026-09-14",184.0],["2026-11-03",215.8]],"label":"頸線","color":"structure"}
 {"type":"vline","d":"2026-11-25","label":"回調日","color":"note"}
+// 纏論專用：path 可帶 width（線寬，筆 1.2／線段 2.2）與 dots（false = 不畫頂底圓點，線段用）
+{"type":"path","pts":[["2026-09-02",188.4],["2026-09-21",176.1]],"label":"筆","color":"bi","width":1.2,"dots":true}
+{"type":"rect","d1":"2026-06-11","d2":"2026-07-30","p1":176.1,"p2":188.4,"label":"中樞L1","color":"center"}
+// point 可帶 size（像素，預設 9／三角 12）與 hollow（true = 空心小三角，歷史信號用；
+// 今天這筆仍是實心大三角，一眼分得出「現在」與「過去」）
+{"type":"point","d":"2025-07-16","p":56.72,"label":"三買","color":"support","shape":"buy","size":9,"hollow":true}
+{"type":"point","d":"2026-04-17","p":70.1,"label":"賣3","color":"resist","shape":"dot","size":7}
 ```
+
+**窗口裁剪（重要）**：`path` 的點與 `rect` 的四角只要**完全**落在當前可見日期區間外就整段丟棄，
+跨界則保留並由 ECharts 裁切。2 年週期切到 1 年窗口時，若不裁會出現「一堆筆／中樞堆在左邊界」的假影（已實測修過）。
 
 各掃描器起碼要輸出的標記：
 - **fake_breakout**：雙頂(或雙底)兩腳 `point` + 連線 `path`、突破區間 `rect`、收復/跌回水準 `hline`、`fib618` hline、確認日 vline。
@@ -131,6 +144,18 @@ def get_list_filters() -> dict:
 - **head_shoulder**：兩頂/兩底+中間谷(峰) 三點 `path`（頸線）+ 三點 `point`、破底翻日、回調日、fib50/fib618、chip 區 rect、stop_price/target_1/target_2。
 - **momentum**：上漲腿 `path`、回調 `rect`、fib618 hline、`trigger_level` hline（用回調高點，不是 `max(pb_high,price)`）、stop/target hline、回調低點 point。
 - **bottom_base**：base 區間 `rect`、中軸／上下緣 hline、破底翻日 vline、止損 `stop`。
+- **chanlun**：近 `max_bi_marks` 筆 `path`（color `bi`，頂/底各一個 `point` 標「頂 87」／「底 62」，分數是結構分）、近 `max_seg_marks` 條線段 `path`（color `seg`，`width` 2.2）、線段徽章畫在**該段終點＝轉折點**（向上段結束＝頂＝`賣N` color `resist`；向下段結束＝底＝`買N` color `support`；N＝該段在全序列的序號）、近 `max_center_marks` 個中樞 `rect`（color `center`，label 只寫級別 `L1`／`L2`，ZG/ZD 放 detail）、穿越筆與回抽筆 `hline`、信號日 `vline` + 買賣 `point`。
+- **chanlun 的歷史信號層**：近 `max_past_marks` 個「歷史預警」`point`（`shape` buy/sell、`size` 9、`hollow: true`，label 只有 `三買`／`三賣`／`一買`／`一賣`，日期與價位放 `note`）。口徑＝實盤同一組結構門檻，只去掉 recency；`past_close_max_pct`／`past_rr_min` 預設 0＝不看時效門與風報（那是「今天還能不能追」的判斷），要與榜單/回測完全同口徑就把兩個值設成 `third_close_max_pct`／`rr_min`。今天這筆仍用實心三角 + 價位標籤，兩者視覺上必須分得開。
+
+### 4.1 纏論「指標」層（2026-12-18 新增，chan_*）
+使用者要的不是第 7 個引擎，而是**指標**：任何引擎的圖，勾一下就看得到纏論的買賣點，預設不勾。
+
+- 資料：`combine.py` 對 `data/klines/` 的**每一檔**跑 `build_chan_indicator()`（同一組 `chanlun.P_DEFAULT`），寫 `data/chan_marks.json`（`{代碼: [marks]}`，約 0.8 MB／197 檔），同時內嵌進 `board-standalone.html` 的 `__PACK__.chan_marks`。`HERMES_CHAN_IND=off` 可整段關掉。
+- role：`chan_bi` / `chan_seg` / `chan_center` / `chan_signal`，四者都歸到前端圖層 `chan_ind`（複選框「纏論指標（全引擎·預設關）」）。`layerOf()` 對 `chan_*` 前綴先行判定，避免空心買賣點被當成 `trade` 層的「回調買賣點」。
+- 幾何與 label 完全沿用 §4 的 chanlun 口徑（筆／線段／中樞／轉折點徽章 `賣N`／`買N`／歷史空心信號），只是 role 換前綴，不另立一套畫法。
+- 前端 `chanOverlay(sym)` 首次勾選才 `fetch`（單檔版走內嵌 `DATA.chan_marks`），結果快取；預設狀態零請求。
+- 日期口徑：`chan_lib.analyze()` 若 DataFrame 有 `Date` 欄就用它當日期來源（`vcp.py`／`combine.py` 傳的是 RangeIndex + Date 欄；只取 index 會讓 `Bi.d0` 變成 `"7"` 這種行號，筆/線段在圖上整條畫不出來）。
+- **引擎預設關閉**：`config/scan_config.yaml` → `scanners.chanlun.enabled: false`（2026-12-18）。代碼、參數、`tests/verify_chanlun.py`、前端三個舊圖層開關全部保留，改回 `true` 即恢復進榜單；關閉後榜單少 25 筆、共振次數會降（少一個引擎投票），指標層不受影響（它不依賴這個開關）。勾了「纏論指標」後，仍可用「纏論筆／線段／中樞」三個舊開關單獨關掉其中一類。
 
 ## 5. combine.py 職責
 讀 `output/<STAMP>/shards/worker_*.json` →

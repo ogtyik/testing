@@ -1,4 +1,4 @@
-"""replay_from_site — 用已產出看板的 K 線快取重跑四個引擎（不抓網路），用來預覽 marks 幾何改動的結果。
+"""replay_from_site — 用已產出看板的 K 線快取重跑引擎（不抓網路），用來預覽 marks 幾何改動的結果。
 
 用途：改了掃描器的画框/標記後，不必等 CI，也能把新的 marks 灌回同一批股票資料，
 產生可比較的新 site/。注意這是開發/預覽路徑：股票池與流動性改用快取 K 線自己算，
@@ -38,6 +38,7 @@ SCANNER_MODULES = {
     "head_shoulder": "scanners.head_shoulder",
     "momentum": "scanners.momentum",
     "bottom_base": "scanners.bottom_base",
+    "chanlun": "scanners.chanlun",
 }
 
 

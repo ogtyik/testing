@@ -1,4 +1,4 @@
-"""registry — 六個掃描引擎的唯一登記表（single source of truth）。
+"""registry — 七個掃描引擎的唯一登記表（single source of truth）。
 
 過去新增一個引擎要改五處（run_all.sh 的預設清單、scanner_worker 的 SCANNER_MODULES、
 combine 的 SCANNER_MODULES/SCANNER_LABELS、web/index.html 的 SC_ORDER/SC_LABEL），
@@ -35,6 +35,9 @@ SCANNERS = [
     {"name": "bottom_base", "module": "scanners.bottom_base",
      "report_label": "底部橫盤（歷史低點base）", "board_label": "底部橫盤/歷史低點base",
      "default_period": "5y", "pool": "universe_a"},
+    {"name": "chanlun", "module": "scanners.chanlun",
+     "report_label": "纏論結構（筆／線段／中樞／三買三賣／背馳）", "board_label": "纏論結構",
+     "default_period": "2y", "pool": "universe_a"},
 ]
 
 ORDER = [s["name"] for s in SCANNERS]

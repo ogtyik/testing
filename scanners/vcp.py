@@ -132,6 +132,18 @@ _parallel = CONFIG.get("parallel", {})
 _output = CONFIG.get("output", {})
 _quality_filter = CONFIG.get("quality_filter", {})
 _cup = CONFIG.get("cup_handle", {})
+# ---- 2026-12-18 使用者：纏論口徑（筆＝收縮段、線段＝形態前上漲段）開關與參數 ----
+_chan_seg = CONFIG.get("chan_seg", {}) or {}
+CHAN_SEG_ENABLED = str(os.environ.get("HERMES_VCP_CHAN_SEG",
+                                      _chan_seg.get("enabled", True))).lower() not in ("false", "0", "no")
+CHAN_MIN_BI_LEN = get_env_int("HERMES_VCP_CHAN_MIN_BI_LEN", _chan_seg.get("min_bi_len", 4))
+CHAN_MIN_SEG_BI = get_env_int("HERMES_VCP_CHAN_MIN_SEG_BI", _chan_seg.get("min_seg_bi", 3))
+CHAN_DEDUP_BARS = get_env_int("HERMES_VCP_CHAN_DEDUP_BARS", _chan_seg.get("dedup_bars", 2))
+CHAN_VOL_BONUS = get_env_float("HERMES_VCP_CHAN_VOL_BONUS", _chan_seg.get("vol_bonus", 4.0))
+CHAN_SEQ_BONUS = get_env_float("HERMES_VCP_CHAN_SEQ_BONUS", _chan_seg.get("seq_bonus", 2.0))
+CHAN_DRAW_BARS = get_env_int("HERMES_VCP_CHAN_DRAW_BARS", _chan_seg.get("draw_bars", 250))
+CHAN_DRAW_SEGS = str(os.environ.get("HERMES_VCP_CHAN_DRAW_SEGS",
+                                    _chan_seg.get("draw_segs", True))).lower() not in ("false", "0", "no")
 _risk = CONFIG.get("risk_disclaimer", "這是 AI 掃描出的參考買賣點，不涉及投資建議，做多/做空有風險。")
 
 # VCP 核心參數（收紧版）
@@ -436,8 +448,7 @@ CONTRACTION_RULES = {
     "nest_max_high_rise_pct": NEST_MAX_HIGH_RISE_PCT,
     "nest_max_low_rise_pct": NEST_MAX_LOW_RISE_PCT,
     "grade_a_first_depth_pct": GRADE_A_FIRST_DEPTH_PCT,
-    "grade_a_last_depth_pct": GRADE_A_LAST_DEPTH_PCT,
-    "grade_a_max_pattern_height_pct": GRADE_A_MAX_PATTERN_HEIGHT_PCT,
+    "grade_a_last_depth_pct": GRADE_A_LAST_DEPTH_PCT,    "grade_a_max_pattern_height_pct": GRADE_A_MAX_PATTERN_HEIGHT_PCT,
     "grade_a_require_ma_stack": GRADE_A_REQUIRE_MA_STACK,
     "require_grade_a": REQUIRE_GRADE_A,
     "grade_b_require_above_trend_ma": GRADE_B_REQUIRE_ABOVE_TREND_MA,
@@ -460,6 +471,16 @@ CONTRACTION_RULES = {
     "trend_ma_period": TREND_MA_PERIOD,
     "report_ma_period": REPORT_MA_PERIOD,
     "min_price_to_year_high_pct_below_ma": MIN_PRICE_TO_YH_BELOW_MA,
+    # ---- 2026-12-18 使用者：纏論口徑（筆＝收縮段、線段＝形態前上漲段）----
+    #  只補候選與加分，不改任何硬門檻；chan_seg=False 時行為與舊版完全相同。
+    "chan_seg": CHAN_SEG_ENABLED,
+    "chan_min_bi_len": CHAN_MIN_BI_LEN,
+    "chan_min_seg_bi": CHAN_MIN_SEG_BI,
+    "chan_dedup_bars": CHAN_DEDUP_BARS,
+    "chan_vol_bonus": CHAN_VOL_BONUS,
+    "chan_seq_bonus": CHAN_SEQ_BONUS,
+    "chan_draw_bars": CHAN_DRAW_BARS,
+    "chan_draw_segs": CHAN_DRAW_SEGS,
 }
 # 原倉規則（只供測試做逐欄 fidelity 比對用）：結構規則全關 ＋ 數值門檻釘回 CI 那次跑的放寬值。
 RULES_LEGACY = {
@@ -1426,34 +1447,132 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
     if rules.get('disjoint'):
         pullbacks = _group_pullbacks_by_swing_high(pullbacks)
 
+    # ---- 2026-12-18 使用者：用纏論的筆找「上漲段／收縮段」（波浪線比 swing 口徑乾淨）----
+    #  規則 chan_seg 開著時，把「向下的筆」也轉成同 schema 的候選一起進序列搜尋：
+    #    · 收縮段 = 向下的筆（深度＝筆起點價→終點價，就是圖上那條藍線的兩端）
+    #    · 逐段上腿 = 該筆之前那一筆（向上）
+    #    · 大級別上漲段 = 形態起點之前最近的向上「線段」（存進 detail.chan_seg.advance）
+    #  與既有 swing 候選重疊（同一轉折，索引差 <= chan_dedup_bars）時只留一條並標 src='both'，
+    #  所以 chan_seg 打開只會「補」候選、不會把原本能上的形態弄掉（序列仍要過同一套規則）。
+    chan_view = None
+    chan_added = 0
+    pullbacks_swing = None
+    if rules.get('chan_seg'):
+        try:
+            from core import vcp_chan as _vc
+            chan_view = _vc.build(df, rules)
+            if chan_view:
+                # 先留一份「純 swing」候選：chan 只負責補，不能把原本能上榜的形態擠掉
+                pullbacks_swing = [dict(p) for p in pullbacks]
+                tol = int(rules.get('chan_dedup_bars', 2))
+                extra = _vc.pullback_candidates(chan_view, df, rules, recent_offset,
+                                                len(recent), dd_floors, max_dd)
+                for e in extra:
+                    dup = None
+                    for p in pullbacks:
+                        if (abs(int(p['high_idx']) - int(e['high_idx'])) <= tol
+                                and abs(int(p['low_idx']) - int(e['low_idx'])) <= tol):
+                            dup = p
+                            break
+                    if dup is not None:
+                        dup['src'] = 'both'
+                        dup.setdefault('chan_vol', e.get('chan_vol'))
+                        dup.setdefault('chan_vol_ratio_upleg', e.get('chan_vol_ratio_upleg'))
+                        continue
+                    pullbacks.append(e)
+                    chan_added += 1
+                pullbacks.sort(key=lambda p: int(p['low_idx']))
+        except Exception:
+            chan_view = None
+            pullbacks_swing = None
+
     if len(pullbacks) < MIN_PULLBACKS:
         if stderr_path:
             append_log(stderr_path, f"DEBUG_VCP {symbol}: pullbacks={len(pullbacks)} < MIN_PULLBACKS={MIN_PULLBACKS}")
         return None
 
     best = _search_best_contraction_sequence(pullbacks, len(recent), rules, symbol, stderr_path)
-
-    if not best:
+    alt = None
+    if pullbacks_swing:
+        alt = _search_best_contraction_sequence(pullbacks_swing, len(recent), rules, symbol,
+                                                stderr_path)
+    if best is None:
+        best = alt
+    if best is None:
         if stderr_path:
             append_log(stderr_path, f"DEBUG_VCP {symbol}: no valid contraction sequence found")
         return None
+    _alt = alt if (alt is not None and alt is not best and alt != best) else None
 
-    # ---- 規則 4（require_strict_decreasing）：段數選好之後，整條序列的深度必須
-    #      d1 > d2 > d3 > d4（1 位小數顯示口徑也遞減）。不遞減 → 整筆不進榜，
-    #      不會回頭把不符合的段修剪掉。----
-    if rules.get('strict_decreasing'):
-        ok_seq, why_seq = True, ''
-        for i in range(1, len(best)):
-            ok_seq, why_seq = _contraction_depth_pair_ok(best[i - 1], best[i], rules, symbol, stderr_path)
-            if not ok_seq:
-                break
-        if not ok_seq:
-            seq_pcts = [round(x['drawdown'] * 100.0, 1) for x in best]
-            if stderr_path:
-                append_log(stderr_path, f"DEBUG_VCP {symbol}: sequence not strictly decreasing -> drop whole hit (reason={why_seq}, depths={seq_pcts})")
-            return None
+    # ---- 規則 4（require_strict_decreasing）：整條序列的深度必須 d1 > d2 > d3 > d4
+    #      （1 位小數顯示口徑也遞減）。
+    #  2026-12-18（纏論口徑）：序列搜尋本身不看深度（check_depth=False），加入纏論候選後
+    #      可能選到一條更長、但不遞減的序列，舊寫法會把整筆命中判死（實測 197 檔掉了 7 筆）。
+    #      現在同時算「併入筆候選」與「純 swing」兩條序列，按下面的順序取第一條合格者：
+    #        ① 純 swing（＝開啟纏論前的原結果，保證不倒退）
+    #        ② 併入筆候選（只有 ① 不存在／不遞減時才用，也就是「纏論幫到原本找不到的形態」）
+    #      這樣 chan_seg 只會**多出**命中，不會把已經上榜的形態擠掉。
+    def _seq_ok(seq) -> bool:
+        if not rules.get('strict_decreasing'):
+            return True
+        for i in range(1, len(seq)):
+            ok_i, why_i = _contraction_depth_pair_ok(seq[i - 1], seq[i], rules, symbol, stderr_path)
+            if not ok_i:
+                if stderr_path:
+                    seq_pcts = [round(x['drawdown'] * 100.0, 1) for x in seq]
+                    append_log(stderr_path, f"DEBUG_VCP {symbol}: sequence not strictly decreasing (reason={why_i}, depths={seq_pcts})")
+                return False
+        return True
 
-    # ---- 第三輪①（require_pattern_age）：形態存在 25–75 根（5–15 週，【課】03-patterns.md:43）。
+    ordered = [seq for seq in (_alt, best) if seq]
+    legit = [seq for seq in ordered if _seq_ok(seq)]
+    if not legit:
+        if stderr_path:
+            append_log(stderr_path, f"DEBUG_VCP {symbol}: no strictly decreasing sequence -> drop")
+        return None
+    best = legit[0]
+
+    # ---- 2026-12-18：纏論口徑的序列統計（量能逐段收縮＋大級別上漲段）----
+    #  只做「標記＋有限加分」，不改任何硬門檻：序列本身已經過同一套結構規則，
+    #  這裡補的是 swing 口徑看不到的兩件事——每段收縮的量 vs 前一段量、形态前的段級上漲段。
+    chan_seg_info = None
+    if chan_view:
+        try:
+            from core import vcp_chan as _vc
+            st = _vc.seq_stats(best)
+            # 形態起點（第一段收縮的 swing high，df 絕對位置）之前最近的向上線段
+            _anchor = recent_offset + int(best[0]['high_idx'])
+            adv = _vc.advance_segment(chan_view, _anchor)
+            # 畫圖往回多看一段（預設 250 根），讓波浪線鋪滿整張圖；找形態仍然只用 80 根窗口
+            _draw_from = max(0, _anchor - int(rules.get('chan_draw_bars', 250)))
+            _pm = _vc.bi_path_marks(chan_view, _draw_from)
+            _path = (_pm[0].get('pts') if _pm else [])
+            _sm = (_vc.seg_path_marks(chan_view, _draw_from)
+                   if rules.get('chan_draw_segs', True) else [])
+            _spath = (_sm[0].get('pts') if _sm else [])
+            chan_seg_info = {
+                'enabled': True,
+                'n_bi': int(chan_view.get('n_bi') or 0),
+                'n_seg': int(chan_view.get('n_seg') or 0),
+                'candidates_added': int(chan_added),
+                'seq_src': [p.get('src', 'swing') for p in best],
+                'seq_from_chan': sum(1 for p in best if p.get('src') in ('chan', 'both')),
+                'vols_m': [round(v / 1_000_000, 2) if v else None for v in st['vols']],
+                'vol_ratios': st['vol_ratios'],
+                'vol_shrink_all': bool(st['vol_shrink_all']),
+                'vol_shrink_n': int(st['vol_shrink_n']),
+                'vol_shrink_of': int(st['vol_shrink_of']),
+                'last_vs_upleg': st['last_vs_upleg'],
+                'advance': adv,
+                'advance_pct': (adv or {}).get('gain_pct'),
+                'path': _path,
+                'spath': _spath,
+                'min_bi_len': int((chan_view.get('params') or {}).get('min_bi_len', 4)),
+            }
+        except Exception:
+            chan_seg_info = None
+
+
     #      形態起點 = 第一段收縮之前那條上腿的低點（規則 3 已算好，用的是全 frame 位置）；
     #      規則 3 關掉時退回第一段收縮的 swing high。終點 = 最後一根 K。----
     first_upleg = best[0].get('upleg')
@@ -1725,6 +1844,15 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
               'B': 0.0,
               'C': float(rules.get('grade_c_penalty', -8.0))}.get(contr_grade, 0.0)
 
+    # ---- 2026-12-18：纏論口徑加分（只加分、不擋）----
+    #  量能逐段收縮（筆的量 vs 前一段）＝VCP 教科書的核心，swing 口徑看不到；
+    #  再加一條「序列有兩段以上來自纏論筆」的輕加分，讓乾淨結構排前面。
+    if chan_seg_info:
+        if chan_seg_info.get('vol_shrink_all'):
+            score += float(rules.get('chan_vol_bonus', 4.0))
+        elif int(chan_seg_info.get('seq_from_chan') or 0) >= 2:
+            score += float(rules.get('chan_seq_bonus', 2.0))
+
     # pivot 距離三档標記（【課】trading_checklist.md:30-32：<2%/<3%/<5%）
     tiers = [float(t) for t in (rules.get('pivot_tiers_pct') or PIVOT_TIERS_PCT)]
     pivot_tier = ''
@@ -1837,6 +1965,8 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
         # ---- 第三輪④：口袋樞紐點（加分＋標籤，不是硬門檻）----
         'pocket_pivot': pocket_pivot,
         'pocket_pivot_detail': pp,
+        # ---- 2026-12-18：纏論口徑（筆＝收縮段、段＝形態前上漲段）----
+        'chan_seg': chan_seg_info,
         # ---- 第三輪⑤＋P3：剛突破的量比、距 pivot 的三档標記 ----
         'breakout_vol_ratio': breakout_vol_ratio,
         'pivot_tier': pivot_tier,
@@ -2585,6 +2715,46 @@ def _build_marks(row: dict) -> list[dict]:
                 "label": (f"口袋樞紐點｜量比 {ppd.get('vol_ratio')}｜樞紐已 {ppd.get('pivot_age_bars')} 根"),
                 "color": "trigger",
             })
+        # ---- 2026-12-18：纏論口徑（筆的波浪線 + 段級上漲段 + 每段量比）----
+        cs = row.get('chan_seg') or {}
+        if cs.get('enabled'):
+            # 線段層（粗一級）先畫，筆層（細）疊在上面
+            spts = cs.get('spath') or []
+            adv = cs.get('advance') or {}
+            if len(spts) >= 2:
+                marks.append({"type": "path", "role": "seg", "pts": spts,
+                              "label": (f"纏論線段 {cs.get('n_seg')} 段"
+                                        + (f"（形態前上漲段 {adv.get('gain_pct')}%"
+                                           f"｜{adv.get('sdt')}→{adv.get('edt')}）"
+                                           if adv.get('sdt') else "")),
+                              "color": "seg"})
+            pts = cs.get('path') or []
+            if len(pts) >= 2:
+                marks.append({"type": "path", "role": "bi", "pts": pts,
+                              "label": (f"纏論筆 {cs.get('n_bi')} 筆"
+                                        f"（收縮段取自向下的筆，量比見各框）"),
+                              "color": "bi"})
+            if not (len(spts) >= 2) and adv.get('sdt') and adv.get('edt'):
+                marks.append({
+                    "type": "path", "role": "seg",
+                    "pts": [[adv['sdt'], adv['low']], [adv['edt'], adv['high']]],
+                    "label": (f"上漲段（段層 {adv.get('n_bi')} 筆）"
+                              f"{adv.get('gain_pct')}%｜{adv['sdt']}→{adv['edt']}"),
+                    "color": "seg",
+                })
+            ratios = cs.get('vol_ratios') or []
+            if len(ratios) == len(contractions) and any(r is not None for r in ratios):
+                for i, c in enumerate(contractions):
+                    r = ratios[i]
+                    if r is None or not c.get('end_date'):
+                        continue
+                    word = "量／前段" if i else "量／上腿"
+                    marks.append({
+                        "type": "point", "role": "chan_vol", "d": c['end_date'],
+                        "p": c['low_price'], "shape": "dot",
+                        "label": f"收縮{i + 1} {word} {r:.2f}×",
+                        "color": "support" if (r <= 1.0) else "resist",
+                    })
 
     if pattern in ('杯柄', 'BOTH') or row.get('left_rim_date'):
         pts = []

@@ -1,0 +1,246 @@
+"""纏論口徑的 VCP 幾何層（2026-12-18）。
+
+為什麼要有這個檔案
+------------------
+VCP 原本的收縮段是「局部極值（local_extrema, window=3）→ 每個低點配前一個高點」，
+高點低點各自獨立挑，噪聲大、同一個回檔會被切成兩段（所以才需要 _group_pullbacks_by_swing_high
+去重），而且深度是「swing high 收盤段高 → 局部最低」這種拼湊出來的區間。
+纏論的筆（Bi）本身就是「相鄰兩個反向分型之間、至少 min_bi_len 根 K」的轉折，
+高低點天然成對、依時間嚴格交替、端點連續，畫在圖上就是使用者說的「波浪線」。
+
+實測（197 檔、10 個月、lookback 80 根）：
+  線段（Seg，>=3 筆）在這個窗口內只有 1–4 條（中位 2）——太粗，裝不下 3 段收縮；
+  筆（Bi）在同一個窗口有 8–25 條，正好對得上 VCP 的 2–4 次回檔。
+所以分工是：
+  收縮段  = 向下的筆（bi.dirn == -1），深度 = (筆起點價 - 筆終點價) / 筆起點價；
+  上漲段  = 該收縮段之前那一筆向上的筆（逐段的上腿），
+            以及形態之前的「段」（Seg, dirn == +1）＝大級別上漲段（prior_advance 的纏論版）。
+
+介面
+----
+build(df, rules)                      → {'legs': [...], 'n_bi': .., 'n_seg': .., 'params': ..}
+pullback_candidates(view, df, rules, recent_offset, n_recent, dd_floors, max_dd)
+                                      → 與 vcp.py 的 pullbacks 同 schema 的候選（src='chan'）
+advance_segment(view, df, before_pos) → 形態之前最近一條向上線段（含漲幅）
+seq_stats(seq)                        → 序列的量能收縮/段數統計（給 detail 與評分用）
+bi_path_marks(view, df, start_pos)    → 圖上用的波浪線 path（role='bi'）
+
+所有函數失敗都回空值，呼叫端（vcp.detect_vcp）包 try，壞了不會連坐既有命中。
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from . import chan_lib
+
+# 預設結構參數：與 scanners/chanlun.py 的 production 口徑一致（min_bi_len=4）。
+DEFAULTS = dict(min_bi_len=4, min_seg_bi=3, fractal_mode="strict_both", gap_mode="no_gap",
+                merge_features=True, center_promote="log3", expansion="gg_dd")
+
+
+def _params(rules: dict | None) -> dict:
+    r = rules or {}
+    P = dict(chan_lib.DEFAULTS)
+    P.update({k: v for k, v in DEFAULTS.items() if v is not None})
+    for key, ck in (("chan_min_bi_len", "min_bi_len"), ("chan_min_seg_bi", "min_seg_bi"),
+                    ("chan_fractal_mode", "fractal_mode"), ("chan_gap_mode", "gap_mode")):
+        if r.get(key) not in (None, ""):
+            P[ck] = r[key]
+    return P
+
+
+def build(df: pd.DataFrame, rules: dict | None = None, params: dict | None = None) -> dict | None:
+    """跑一次纏論結構，把筆整理成「段」的序列（位置用 df 的絕對位置）。"""
+    if df is None or len(df) < 60:
+        return None
+    P = params or _params(rules)
+    res = chan_lib.analyze(df, P)
+    bis, segs = res["bis"], res["segs"]
+    if not bis:
+        return None
+    vol = df["Volume"].astype(float).to_numpy()
+    highs = df["High"].astype(float).to_numpy()
+    lows = df["Low"].astype(float).to_numpy()
+    # 日期來源：vcp.py 傳進來的 frame 是「RangeIndex + Date 欄」，chanlun 那條路才是 DatetimeIndex
+    if "Date" in df.columns:
+        _idx = [str(pd.Timestamp(x).date()) for x in df["Date"]]
+    else:
+        _idx = [str(pd.Timestamp(x).date()) for x in df.index]
+
+    def _d(pos: int) -> str:
+        return _idx[max(0, min(int(pos), len(_idx) - 1))]
+    legs = []
+    for b in bis:
+        r0, r1 = int(b.r0), int(b.r1)
+        if r1 >= len(df):
+            continue
+        legs.append({
+            "dirn": int(b.dirn), "r0": r0, "r1": r1,
+            "d0": _d(r0), "d1": _d(r1),
+            "p0": round(float(b.p0), 4), "p1": round(float(b.p1), 4),
+            "bars": r1 - r0 + 1,
+            "vol": float(np.nanmean(vol[r0:r1 + 1])) if r1 >= r0 else float("nan"),
+            "hi": round(float(np.max(highs[r0:r1 + 1])), 4),
+            "lo": round(float(np.min(lows[r0:r1 + 1])), 4),
+        })
+    if not legs:
+        return None
+    seg_list = []
+    for s in segs:
+        seg_list.append({"dirn": int(s.dirn), "r0": int(s.r0), "r1": int(s.r1),
+                         "sdt": _d(s.r0), "edt": _d(s.r1), "high": round(float(s.high), 4),
+                         "low": round(float(s.low), 4), "n_bi": int(s.n_bi),
+                         "provisional": bool(getattr(s, "provisional", False))})
+    return {"legs": legs, "segs": seg_list, "n_bi": len(legs), "n_seg": len(seg_list),
+            "params": P, "dates": res["dates"]}
+
+
+def _find_leg(view: dict, r1: int) -> dict | None:
+    """找出終點在 r1 的筆（二分；筆按 r1 單調）。"""
+    legs = view["legs"]
+    lo, hi = 0, len(legs) - 1
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        if legs[mid]["r1"] == r1:
+            return legs[mid]
+        if legs[mid]["r1"] < r1:
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    return None
+
+
+def pullback_candidates(view: dict, df: pd.DataFrame, rules: dict, recent_offset: int,
+                        n_recent: int, dd_floors: list, max_dd: float) -> list[dict]:
+    """把「向下的筆」轉成 vcp.py 的 pullback 候選（schema 完全相同，只多 src/chan_* 欄）。
+
+    收縮段＝向下的筆；深度用筆的起點價→終點價（就是那條波浪線的兩端），
+    比 swing 口徑乾淨：不會出現「同一個回檔被拆成兩段」或「框比實際回撤還寬」。
+    """
+    if not view:
+        return []
+    upleg_min_pct = float(rules.get("upleg_min_gain_pct", 15.0))
+    need_upleg = bool(rules.get("upleg"))
+    out: list[dict] = []
+    rank = 0
+    for leg in view["legs"]:
+        if leg["dirn"] != -1:
+            continue
+        if leg["r0"] < recent_offset or leg["r1"] > recent_offset + n_recent - 1:
+            continue
+        hi_idx = leg["r0"] - recent_offset
+        lo_idx = leg["r1"] - recent_offset
+        if lo_idx - hi_idx < 2:
+            continue
+        h_price, l_price = float(leg["p0"]), float(leg["p1"])
+        if h_price <= 0 or l_price <= 0 or l_price >= h_price:
+            continue
+        rank += 1
+        dd = (h_price - l_price) / h_price
+        floor_dd = float(dd_floors[min(rank - 1, len(dd_floors) - 1)]) if dd_floors else 0.0
+        if not (floor_dd <= dd <= max_dd):
+            continue
+        # 上腿＝這筆之前那一筆（向上）；gain 不夠就記 None（序列第 2 段起會被擋）
+        upleg = None
+        prev = _find_leg(view, leg["r0"])
+        if prev is not None and prev["dirn"] == 1:
+            gain = (float(prev["p1"]) / float(prev["p0"]) - 1.0) * 100.0 if prev["p0"] else 0.0
+            if (not need_upleg) or gain >= upleg_min_pct - 1e-9:
+                upleg = {"low_pos": prev["r0"] - recent_offset, "low_date": prev["d0"],
+                         "low_price": round(float(prev["p0"]), 4),
+                         "high_date": prev["d1"], "high_price": round(float(prev["p1"]), 4),
+                         "bars": prev["bars"], "gain_pct": round(gain, 2),
+                         "gain_atr": None, "via": "chan"}
+        span_vol = leg["vol"] if np.isfinite(leg["vol"]) else None
+        out.append({
+            "high_idx": hi_idx, "low_idx": lo_idx,
+            "high_price": h_price, "low_price": l_price,
+            "drawdown": dd,
+            "date": df.index[leg["r1"]],
+            "upleg": upleg,
+            "seg_high": float(leg["hi"]), "seg_low": float(leg["lo"]),
+            "seg_bars": int(leg["bars"]),
+            "fib618_check": None,
+            "src": "chan",
+            "chan_vol": (round(span_vol, 1) if span_vol else None),
+            "chan_vol_ratio_upleg": (round(span_vol / prev["vol"], 3)
+                                     if (span_vol and prev is not None and prev.get("vol"))
+                                     else None),
+            "chan_bars": leg["bars"],
+            "chan_d0": leg["d0"], "chan_d1": leg["d1"],
+        })
+    return out
+
+
+def advance_segment(view: dict, before_pos: int) -> dict | None:
+    """形態起點之前最近的一條「向上線段」＝大級別上漲段（prior_advance 的纏論版）。"""
+    if not view:
+        return None
+    best = None
+    for s in view["segs"]:
+        if s["dirn"] != 1 or s["r1"] > before_pos:
+            continue
+        best = s
+    if not best:
+        return None
+    gain = (best["high"] / best["low"] - 1.0) * 100.0 if best["low"] > 0 else None
+    return {**best, "gain_pct": (round(gain, 2) if gain is not None else None),
+            "bars": best["r1"] - best["r0"] + 1}
+
+
+def seq_stats(seq: list[dict]) -> dict:
+    """序列的量能/幾何統計：每段量 vs 前一段量、vs 自己的上腿量。"""
+    vols, ratios, shrink = [], [], []
+    for i, p in enumerate(seq):
+        v = p.get("chan_vol")
+        if v is None:
+            vols.append(None)
+            continue
+        vols.append(v)
+        if i == 0:
+            ratios.append(p.get("chan_vol_ratio_upleg"))
+        else:
+            prev = seq[i - 1].get("chan_vol")
+            ratios.append(round(v / prev, 3) if prev else None)
+            if prev:
+                shrink.append(bool(v < prev))
+    good = [r for r in ratios if r is not None]
+    return {"vols": vols, "vol_ratios": ratios,
+            "vol_shrink_all": bool(shrink) and all(shrink) if shrink else False,
+            "vol_shrink_n": int(sum(1 for x in shrink if x)), "vol_shrink_of": len(shrink),
+            "last_vs_upleg": next((r for r in reversed(ratios) if r is not None), None),
+            "ratio_span": (round(max(good) - min(good), 3) if len(good) >= 2 else None)}
+
+
+def seg_path_marks(view: dict, start_pos: int, label: str = "纏論線段（粗一級）") -> list[dict]:
+    """線段層的 polyline（role='seg'）：比筆粗一級，用來標大級別上漲段／下跌段。"""
+    if not view:
+        return []
+    pts = []
+    for s in view["segs"]:
+        if s["r1"] < start_pos:
+            continue
+        if not pts:
+            pts.append([s["sdt"], s["low"] if s["dirn"] == 1 else s["high"]])
+        pts.append([s["edt"], s["high"] if s["dirn"] == 1 else s["low"]])
+    if len(pts) < 2:
+        return []
+    return [{"type": "path", "role": "seg", "pts": pts, "label": label, "color": "seg"}]
+
+
+def bi_path_marks(view: dict, start_pos: int, label: str = "纏論筆（波浪線）") -> list[dict]:
+    """形態窗口內的筆 → 一條 polyline（前端 role='bi'，可跟「纏論筆」複選框一起關）。"""
+    if not view:
+        return []
+    pts = []
+    for leg in view["legs"]:
+        if leg["r1"] < start_pos:
+            continue
+        if not pts:
+            pts.append([leg["d0"], leg["p0"]])
+        pts.append([leg["d1"], leg["p1"]])
+    if len(pts) < 2:
+        return []
+    return [{"type": "path", "role": "bi", "pts": pts, "label": label, "color": "bi"}]
