@@ -1,14 +1,12 @@
-# 執行產物
-out/
-!out/.gitkeep
-
-# Python
 __pycache__/
-*.py[cod]
-.venv/
-venv/
-
-# 快取
-*.bars_cache.gz
+*.pyc
+output/
+# benchmark kline cache (SPY etc.): runtime artifact, not in repo
+data/cache/
+site/
+tests/harness/node_modules/
+tests/harness/package-lock.json
+tests/_*
+.tmp/
 .DS_Store
-Thumbs.db
+_scratch/
