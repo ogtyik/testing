@@ -458,9 +458,9 @@ def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict | None = None) -> list:
         past = _past_marks(d, res, P, {(h["pattern"], h["date"]) for h in hits})
         if past:
             for h in hits:
-                # 2026-12-18 港版實測（1177.HK）：同一檔可能同時有 12-14 的榜單信號與
-                # 12-15 的歷史信號，兩者都成立，但「歷史」不該比這筆 hit 的信號還新
-                # （否則圖上會出現一個空心點壓在實心徽章右邊）。所以逐筆只留更早的點。
+                # 2026-12-18 港版實測（1177.HK）：同一檔可能同時有較舊的榜單信號與較新的
+                # 歷史信號，兩者都成立，但「歷史」不該比這筆 hit 的信號還新（否則圖上會
+                # 出現一個空心點壓在實心徽章右邊）。所以逐筆只留更早的點。
                 keep = [m for m in past if str(m.get("d")) < str(h["date"])]
                 h["marks"].extend(keep)
                 h["detail"]["past_signals"] = len(keep)

@@ -105,19 +105,28 @@ def test_marks_draw_box_and_lower_edge_line():
     assert (rects[0]["p1"], rects[0]["p2"]) == (10.5, 11.5)
     assert rects[0]["rpos"] == "insideTopLeft"         # 做多時下沿線佔框底，框文字擺框頂
     assert rects[0]["label"] == "中樞 L2"              # 框窄，標籤只留級別
-    assert hlines[0]["p"] == 10.5                      # 水平線＝框下沿
-    assert hlines[0]["lpos"] == "end"                  # 標籤掛右端點
-    assert "中樞下沿" in hlines[0]["label"]
+    assert rects[0]["border"] is False                 # 不畫四邊框（豎邊會壓在陰陽燭上）
+    main = [h for h in hlines if h.get("label")][0]
+    assert main["p"] == 10.5                           # 主線＝框下沿
+    assert main["lpos"] == "end"                       # 標籤掛右端點
+    assert "中樞下沿" in main["label"]
+    edge = [h for h in hlines if not h.get("label")]
+    assert len(edge) == 1 and edge[0]["p"] == 11.5     # 另一條橫邊（無標籤），框只剩兩條橫線
 
 
 def test_short_label_reads_upper_edge():
     d = _frame()
     pos = {str(x.date()): i for i, x in enumerate(d["Date"])}
     marks = pb._build_marks(_row("做空"), d, pos, 24, 2.0, None)
-    hl = [m for m in marks if m.get("role") == "center" and m["type"] == "hline"][0]
+    cs = [m for m in marks if m.get("role") == "center"]
+    hl = [m for m in cs if m["type"] == "hline" and m.get("label")][0]
     assert "中樞上沿" in hl["label"]                    # 做空的 zd 是原上沿，標籤不能騙人
-    rc = [m for m in marks if m.get("role") == "center" and m["type"] == "rect"][0]
-    assert rc["rpos"] == "insideBottomLeft"             # 做空時上沿線佔框頂，框文字擺框底
+    rc = [m for m in cs if m["type"] == "rect"][0]
+    # 做空的 zd 數值＝原框底（10.5），主水平線貼框底 → 框文字擺框頂，避免壓線
+    assert rc["rpos"] == "insideTopLeft"
+    assert rc["border"] is False
+    edge = [m for m in cs if m["type"] == "hline" and not m.get("label")]
+    assert len(edge) == 1 and edge[0]["p"] == 11.5      # 框的另一條橫邊（zd=10.5，補邊在 11.5）
 
 
 def test_no_chan_fields_no_center_marks():
