@@ -89,7 +89,10 @@ LEG_MIN_ATR = 2.0             # 「腿高」硬門檻：leg 高度 ÷ ATR < N �
 # 入榜下限（不在判定層，由 combine 讀 get_list_filters() 套用）
 LIST_SCORE_MIN = 80.0
 LIST_CONF_MIN = 2
-# 做空 ∧ 200 天線加分（2026-11-18 用戶提的规则；**開關預設 0 = 關**）
+# 長天期均線窗口（港版＝250 日線；美股版 200）。欄名 s200_* / sma200_* 沿用 combine 契約不改。
+MA_LONG = int(os.environ.get("HERMES_MA_LONG", "250"))
+
+# 做空 ∧ 250 天線加分（2026-11-18 用戶提的规则；**開關預設 0 = 關**）
 S200_SHORT_BELOW_BONUS = 0.0
 S200_NEAR_ATR = 1.0
 S200_SHORT_NEAR_BONUS = 0.0
@@ -1158,11 +1161,11 @@ MIRROR_PRICE_KEYS = ('price', 'zone_level', 'stage_top', 'fib618', 'trendline_no
                      'prior_high_level', 'chip_mid', 'chip_top', 'chip_lo', 'flat_lo', 'flat_hi',
                      'left_box_lo', 'left_box_hi', 'pre_peak_hi', 'pre_peak_cap',
                      'vp_mid', 'zone_lo', 'zone_hi', 'neckline',
-                     'chan_mid', 'chan_mid_zg', 'chan_mid_zd')   # 2026-12-19 中樞水平（下沿共振）
+                      'chan_mid', 'chan_mid_zg', 'chan_mid_zd')   # 2026-12-18 中樞中軸
 MIRROR_SWAP_KEYS = (('zone_low', 'zone_high'), ('chip_top', 'chip_lo'), ('flat_lo', 'flat_hi'),
                     ('left_box_lo', 'left_box_hi'),
-                    ('zone_hi', 'zone_lo'),
-                    ('chan_mid_zg', 'chan_mid_zd'))
+                    ('chan_mid_zg', 'chan_mid_zd'),
+                    ('zone_hi', 'zone_lo'))
 MIRROR_LEVEL_NAME = {'prior_high': 'prior_low', 'chip_top': 'chip_bottom', 'flat_top': 'flat_bottom',
                      'asc_trendline': 'desc_trendline'}
 
@@ -1206,7 +1209,8 @@ def _unmirror_row(row: dict) -> dict:
 
 
 def _scan_on_clean(symbol: str, d: pd.DataFrame, flip: bool = False, liq_df=None,
-                   rules: dict | None = None, cfg: dict | None = None) -> dict | None:
+                   rules: dict | None = None, cfg: dict | None = None,
+                   real_centers: list | None = None) -> dict | None:
     """d 已 dropna/reset_index，且帶 'Date' 欄。flip=True 表示 d 是鏡像幀。"""
     d = d.copy()
     n = len(d); i = n - 1
@@ -1222,49 +1226,55 @@ def _scan_on_clean(symbol: str, d: pd.DataFrame, flip: bool = False, liq_df=None
         zp = lib.volume_profile_zone(d, i, flip=flip)
     except Exception:
         zp = None
-    # 2026-12-19：中樞只在真實幀算一次（同一檔多空共用）。做空時 liq_df 就是真實幀。
-    _rc = None
+    # 2026-12-18 使用者：纏論中樞的中軸＝籌碼密集區，可當回踩支撐做共振。
+    # 中樞在**真實幀**上算（鏡像幀價格為負，會把寬度百分比算壞），再翻成工作幀口徑。
     _cm_p = dict(((cfg or {}).get('chan_mid') or {})) if isinstance(cfg, dict) else {}
-    if _cm_p.get('enabled', True) and not rules.get('legacy'):
-        # legacy 逐欄對照路徑不開（多了中樞水平會改分數，88 欄 parity 就破了）
+    chan_centers = None
+    # 2026-12-19（與美股版同口徑）：legacy 逐欄對照路徑不開中樞 ——
+    # 多了中樞水平會改分數，欄位集也多出 10 欄，88 欄 parity 直接破。
+    if bool(_cm_p.get('enabled', True)) and not rules.get('legacy'):
         try:
             from core import chan_levels as _clv
-            _rc = _clv.centers(liq_df if (flip and liq_df is not None) else d, _cm_p)
+            # 同一檔的做多/做空共用一次 real_centers（scan_symbol 先算好傳進來），
+            # 這裡只做「換幀」這個 O(n) 的小動作，不重跑纏論。
+            if real_centers is None:
+                real_centers = _clv.centers(liq_df if liq_df is not None else d, _cm_p)
+            chan_centers = _clv.for_frame(real_centers, flip=flip)
         except Exception:
-            _rc = None
+            chan_centers = None
     for bs in find_base(d, i, atr, rules, cfg, flip=flip)[:MAX_BASE_CANDIDATES]:
         r = _eval_base(symbol, d, i, atr, ch, asc, zp, bs, flip=flip, liq_df=liq_df,
-                       rules=rules, cfg=cfg, real_centers=_rc)
+                       rules=rules, cfg=cfg, chan_centers=chan_centers, chan_params=_cm_p)
         if r:
             return r
     return None
 
 
 def scan_retest_long(symbol: str, df: pd.DataFrame, rules: dict | None = None,
-                     cfg: dict | None = None) -> dict | None:
+                     cfg: dict | None = None, real_centers: list | None = None) -> dict | None:
     d = df.dropna(subset=['Open', 'High', 'Low', 'Close']).reset_index(drop=True)
     if len(d) < 120:
         return None
-    return _scan_on_clean(symbol, d, rules=rules, cfg=cfg)
+    return _scan_on_clean(symbol, d, rules=rules, cfg=cfg, real_centers=real_centers)
 
 
 def scan_retest_short(symbol: str, df: pd.DataFrame, rules: dict | None = None,
-                      cfg: dict | None = None) -> dict | None:
+                      cfg: dict | None = None, real_centers: list | None = None) -> dict | None:
     """做空鏡像：同一套判定在上下翻轉的 K 線上跑，結果取負還原。閾值與權重不改。
     規則 2/3 也在鏡像幀上對稱套用（雙頂在翻轉幀上就是「雙底」，頸線 = 兩頂之間
     的最低 Low 取負；「向上突破頸線」在鏡像幀 = 真實幀的「向下跌破頸線」）。"""
     d = df.dropna(subset=['Open', 'High', 'Low', 'Close']).reset_index(drop=True)
     if len(d) < 120:
         return None
-    return _scan_on_clean(symbol, mirror_bars(d), flip=True, liq_df=d, rules=rules, cfg=cfg)
+    return _scan_on_clean(symbol, mirror_bars(d), flip=True, liq_df=d, rules=rules, cfg=cfg,
+                          real_centers=real_centers)
 
 
 def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_df=None,
-               rules: dict | None = None, cfg: dict | None = None, real_centers=None):
+               rules: dict | None = None, cfg: dict | None = None,
+               chan_centers: list | None = None, chan_params: dict | None = None):
     '''在「給定這一对腳」的前提下走完整判定；不成立返回 None。'''
     rules = rules or resolve_rules(cfg)
-    # 2026-12-19：中樞水平的參數（config 的 scanners.pullback.chan_mid）
-    _cm_p = dict(((cfg or {}).get('chan_mid') or {})) if isinstance(cfg, dict) else {}
     _fp = feet_params(cfg)
     _li, _lj = int(bs['feet'][0][0]), int(bs['feet'][1][0])
     _neck, _neck_idx = neckline_level(d, _li, _lj, 'bottom')
@@ -1395,19 +1405,18 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
         return k > s0 and float(np.nanmax(HIGHW[s0:k])) >= z + CHIP_FROM_ABOVE_ATR * atr
     hit = None
     _px_now = float(d['Close'].astype(float).to_numpy()[i])
-    # 2026-12-19（港股先做、同步到美股）：纏論中樞「下沿」當支撐共振。
-    # 真實幀算好的中樞（real_centers）在這裡換成工作幀口徑；做空鏡像時下沿＝原上沿。
+    # 2026-12-18 使用者：纏論中樞中軸當支撐。挑「價格在中樞內或之上、中軸在下方且不遠」的
+    # 那一層（見 core/chan_levels.pick_support），加進 levels 就會自動進入共振計數與
+    # 「回踩是否真的到位」的判定，不用另外寫一套命中邏輯。
     _cm = None
-    chan_centers = None
-    if real_centers is not None:
+    if chan_centers:
         try:
             from core import chan_levels as _clv
-            chan_centers = _clv.for_frame(real_centers, flip)
-            # 中樞在真實幀算（鏡像幀價格為負會把寬度百分比算壞），比較在工作幀做
-            _cm = _clv.pick_support(chan_centers, _px_now, atr, _cm_p)
+            _cm = _clv.pick_support(chan_centers, _px_now, atr, chan_params or {})
         except Exception:
-            chan_centers, _cm = None, None
+            _cm = None
         if _cm is not None:
+            # 2026-12-18 使用者：用「框的下沿」當共振水平（chan_mid.level 可切 zd/mid/zg）
             levels['chan_mid'] = float(_cm['p'])
     if _px_now < bs['zone_high'] - FLIP_HOLD_ATR * atr:
         return None
@@ -1425,9 +1434,10 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
         for kind, z in levels.items():
             if abs(lv - z) / atr > NEAR_ZONE_ATR:
                 continue
+            # 箱體／中樞中軸：必須是「先在上方、回落才觸及」，否則這條水平不是支撐
             if (kind.startswith('chip') or kind.startswith('chan_mid')
                     or kind == 'flat_top') and not was_above(k, z):
-                continue                      # 箱體／中樞水平：必須是回落觸及
+                continue
             # 支撐必須**仍然成立**：今天的收盤不能已經跌穿該水平超過 SUPPORT_BROKEN_ATR×ATR。
             if now_c < z - SUPPORT_BROKEN_ATR * atr:
                 continue
@@ -1536,8 +1546,9 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
     D = d['Date']
     LEVEL_W = {'asc_trendline': 13.0, 'fib618': 10.0, 'flat_top': 10.0,
                'chip_mid': 7.0, 'chip_top': 7.0, 'prior_high': 5.0,
-               # 2026-12-19：中樞下沿（籌碼密集區）→ 比前高稍高；權重可在 config 的 chan_mid.bonus 覆寫
-               'chan_mid': float(_cm_p.get('bonus', 6.0))}
+               # 2026-12-18：纏論中樞中軸（籌碼密集區）—— 結構區，比量價帶稍低、
+               # 比前高稍高；權重可在 config 的 chan_mid.bonus 覆寫。
+               'chan_mid': float((chan_params or {}).get('bonus', 6.0))}
     CONF_BONUS = {1: 0.0, 2: 10.0, 3: 16.0, 4: 22.0, 5: 28.0}
     score = 25.0
     prox = (1.0 if hit['dist'] <= 0.3 else 0.8 if hit['dist'] <= 0.6
@@ -1693,6 +1704,8 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
             'trendline_top_date': None if not ch else str(D.iloc[ch['top_i']].date()),
             'atr': round(atr, 4),
             'hit_levels': '+'.join(conf), 'hit_confluence': len(conf),
+            # 共振池上限（hit_confluence_max）與 chan_mid* 都改到下面 legacy 判斷後才寫：
+            # legacy 逐欄對照不能多欄位
             # 底部時長/位置（加分依據；不進共振，所以 conf 計數不變）
             'base_span_bars': int(base_span), 'base_pos_in_range': _roundv(base_pos, 3),
             'ref_bars': int(n_ref_bars),
@@ -1741,20 +1754,21 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
             'rr_money_zone': hunt_rr(px_i, stop, _tz),
             'last_close': round(float(d['Close'].iloc[i]), 4), 'score': round(score, 1)}
     if not rules.get('legacy'):
-        # 2026-12-19：纏論中樞支撐（工作幀口徑；做空時 kind 仍是工作幀寫法，標籤靠 direction 翻）。
-        # legacy（tests/verify_pullback.py 逐欄對照原倉）不寫，才不會多出欄位破壞 88 欄 parity。
+        # 2026-12-19（與美股版同口徑）：中樞水平＋共振池上限，只在 production 寫。
+        # 上限用 bool(chan_centers)：只「算過但 0 個合格中樞」時分母仍是 5，不會出現 5/6。
         row['hit_confluence_max'] = 6 if chan_centers else 5
-        row['chan_mid'] = None if _cm is None else round(float(_cm['p']), 4)
-        row['chan_mid_kind'] = None if _cm is None else _cm.get('kind')
-        row['chan_mid_zg'] = None if _cm is None else round(float(_cm['zg']), 4)
-        row['chan_mid_zd'] = None if _cm is None else round(float(_cm['zd']), 4)
-        row['chan_mid_from'] = None if _cm is None else _cm.get('sdt')
-        row['chan_mid_to'] = None if _cm is None else _cm.get('edt')
-        row['chan_mid_units'] = None if _cm is None else _cm.get('units')
-        row['chan_mid_level'] = None if _cm is None else _cm.get('level')
-        row['chan_mid_width_pct'] = (None if _cm is None
-                                     else round(float(_cm.get('width_pct') or 0.0), 2))
-        row['chan_mid_age_bars'] = None if _cm is None else _cm.get('age_bars')
+        # 2026-12-18：纏論中樞的水平（與 hit_levels 的 'chan_mid' 同一條水平）。
+        # chan_mid 存的是「被選中的那一條」＝預設框的下沿 ZD（level 可切 mid/zg）。
+        row['chan_mid'] = None if not hit.get('chan_mid') else round(float(hit['chan_mid']['p']), 4)
+        row['chan_mid_kind'] = None if not hit.get('chan_mid') else str(hit['chan_mid'].get('kind') or 'zd')
+        row['chan_mid_zg'] = None if not hit.get('chan_mid') else round(float(hit['chan_mid']['zg']), 4)
+        row['chan_mid_zd'] = None if not hit.get('chan_mid') else round(float(hit['chan_mid']['zd']), 4)
+        row['chan_mid_from'] = None if not hit.get('chan_mid') else str(hit['chan_mid']['sdt'])
+        row['chan_mid_to'] = None if not hit.get('chan_mid') else str(hit['chan_mid']['edt'])
+        row['chan_mid_units'] = None if not hit.get('chan_mid') else int(hit['chan_mid']['units'])
+        row['chan_mid_level'] = None if not hit.get('chan_mid') else int(hit['chan_mid']['level'])
+        row['chan_mid_width_pct'] = None if not hit.get('chan_mid') else float(hit['chan_mid']['width_pct'])
+        row['chan_mid_age_bars'] = None if not hit.get('chan_mid') else int(hit['chan_mid'].get('age_bars') or 0)
     if rules['split_2b']:
         # production 才寫（legacy 的 88 欄欄位集必須與原倉一致）
         row['signal_kind'] = bs.get('signal_kind')
@@ -1973,13 +1987,13 @@ def s200_touch_count(d, k, flip: bool = False):
         L = d['Low'].astype(float)
         if flip:                                   # 鏡像幀 → 還原真實價格口徑
             C, H, L = -C, -L, -H
-        sm = C.rolling(200).mean().to_numpy()
+        sm = C.rolling(MA_LONG).mean().to_numpy()
         pc = C.shift(1)
         tr = pd.concat([H - L, (H - pc).abs(), (L - pc).abs()], axis=1).max(axis=1)
         av = tr.rolling(19).mean().to_numpy()
         cv, hv = C.to_numpy(), H.to_numpy()
         flags = np.zeros(len(cv), dtype=bool)
-        for j in range(199, len(cv)):              # SMA200 要 200 根，之前無從判起
+        for j in range(MA_LONG - 1, len(cv)):      # SMA250 要 250 根，之前無從判起
             if not (np.isfinite(sm[j]) and np.isfinite(av[j])):
                 continue
             if cv[j] < sm[j] and hv[j] >= sm[j] - S200_TOUCH_NEAR_ATR * av[j]:
@@ -2033,11 +2047,11 @@ def ma_overlay_fields(real_d, k, atr, flip: bool = False):
             out[key] = round(sgn * (px - float(win.max())) / atr, 2)
             if N == 20:
                 out['ded_below_frac_20'] = round(float((sgn * (px - win) > 0).mean()), 3)
-    if k - 199 >= 0:
-        s200 = float(np.mean(C[k - 199:k + 1]))
+    if k - (MA_LONG - 1) >= 0:
+        s200 = float(np.mean(C[k - (MA_LONG - 1):k + 1]))
         if s200 != 0.0:
             out['px_vs_sma200_pct'] = round((px - s200) / s200 * 100.0, 2)
-            out['sma200_dist_atr'] = round((px - s200) / atr, 2)       # 真實幀符號：<0 = 在 200 天線下方
+            out['sma200_dist_atr'] = round((px - s200) / atr, 2)       # 真實幀符號：<0 = 在 250 天線下方
     w = C[max(0, k - 119):k + 1].astype(float)
     if len(w) >= 60:
         x = np.arange(len(w), dtype=float)
@@ -2119,12 +2133,12 @@ def too_deep(d: pd.DataFrame, i: int, k: int, top: int, brk_idx: int,
 # hit_levels 裡的水平名 → row 欄位（做空行經 _unmirror_row 改名，先還原成基礎名）
 _LEVEL_FIELD = {'chip_mid': 'chip_mid', 'chip_top': 'chip_top', 'flat_top': 'flat_hi',
                 'fib618': 'fib618', 'prior_high': 'prior_high_level', 'asc_trendline': 'trendline_now',
-                'chan_mid': 'chan_mid'}     # 2026-12-19 纏論中樞水平（下沿／中軸／上沿）
+                'chan_mid': 'chan_mid'}     # 2026-12-18 纏論中樞中軸
 _LEVEL_LABEL = {'chip_mid': '筹码中轴', 'chip_top': '筹码上沿', 'chip_bottom': '筹码下沿',
                 'flat_top': '箱体上沿', 'flat_bottom': '箱体下沿', 'fib618': '0.618',
                 'prior_high': '本段见顶价', 'prior_low': '本段见底价',
                 'asc_trendline': '上升支撑线', 'desc_trendline': '下降压力线',
-                'chan_mid': '纏論中樞水平'}   # 實際名稱看 chan_mid_kind
+                'chan_mid': '纏論中樞水平'}   # 2026-12-18（實際名稱看 chan_mid_kind）
 # 中樞水平的三種取法 → 中文名（chan_mid.level 決定）
 _CHAN_LEVEL_NAME = {'zd': '中樞下沿', 'mid': '中樞中軸', 'zg': '中樞上沿'}
 _CHAN_LEVEL_NAME_SHORT = {'zd': '中樞上沿', 'mid': '中樞中軸', 'zg': '中樞下沿'}
@@ -2180,8 +2194,7 @@ def _support_from_hit_levels(row: dict) -> list:
         if val is None:
             continue
         lbl = _LEVEL_LABEL.get(name, name)
-        if base_name == 'chan_mid':
-            # 2026-12-19：中樞水平的中文名要看取的是哪條（下沿/中軸/上沿），做空再翻一次
+        if base_name == 'chan_mid':        # 依 level 與方向顯示「中樞下沿／中樞中軸／中樞上沿」
             lbl = _chan_level_label(str(row.get('chan_mid_kind') or 'zd'), row.get('direction'))
         out.append({"price": float(val), "label": lbl})
     return out
@@ -2364,8 +2377,8 @@ def _build_marks(row: dict, d: pd.DataFrame, pos_of: dict,
         add({"type": "hline", "p": float(v), "d1": d_hline or None, "d2": None,
              "label": key, "color": "support", "role": "box"})
 
-    # 2026-12-19（由港股版同步）：纏論中樞框＝籌碼密集區，而**框的下沿**才是支撐位（中軸只是半程），
-    # 所以共振與圖上那條粗線都畫在框的下沿（chan_mid.level="zd"；切成 mid/zg 這裡跟著改）。
+    # 2026-12-18 使用者：纏論中樞框＝籌碼密集區，而**框的下沿**才是支撐位（中軸只是半程），
+    # 所以共振與圖上那條粗線都畫在框的下沿（chan_mid.level="zd"；若切成 mid/zg 這裡跟著改）。
     if row.get('chan_mid') is not None:
         _cm_lv = float(row['chan_mid'])
         _cm_kind = str(row.get('chan_mid_kind') or 'zd')
@@ -2375,15 +2388,24 @@ def _build_marks(row: dict, d: pd.DataFrame, pos_of: dict,
             _w = row.get('chan_mid_width_pct')
             add({"type": "rect", "d1": row.get('chan_mid_from'), "d2": row.get('chan_mid_to'),
                  "p1": _lo, "p2": _hi,
-                 # 2026-12-19：中樞框通常只有 10~20 根寬，框內文字一長就被裁，
-                 # 圖上只留「中樞 L{級別}」；單元數／寬度留在 row（詳情面板可查）
+                 # 2026-12-19（與美股版同口徑）：中樞框通常只有 10~20 根寬，長標籤會被裁，
+                 # 圖上只留「中樞 L{級別}」；單元數／寬度留在 row。
                  "label": f"中樞 L{int(row.get('chan_mid_level') or 0)}",
                  "color": "center", "role": "center", "dash": True,
-                 # 框裡那條粗線會佔掉框的一邊（做多下沿＝框底、做空鏡像後上沿＝框頂），
-                 # 框自己的文字就擺到另一邊，兩者才不會疊在一起
+                 # 2026-12-19 使用者：豎邊會壓在陰陽燭上（尤其右邊那條），改成都不要四邊框，
+                 # 只留上下兩條橫線（下面那條固定由 chan_mid 那條 hline 畫）
+                 "border": False,
+                 # 框裡那條粗線會佔掉框的一邊（做多下沿＝框底、做空時 zd 數值不鏡像、仍在下沿），
+                 # 依「主線實際貼哪一邊」把框文字擺到另一邊，兩者才不會疊在一起
                  "rpos": ("insideTopLeft"
-                          if (_cm_kind == "zd") == (str(row.get('direction')) != "做空")
+                          if abs(_cm_lv - _lo) <= abs(_cm_lv - _hi)
                           else "insideBottomLeft")})
+            # 框的另一條橫邊（沒被 chan_mid 選中的那條）：不帶標籤、與主線同樣式，只當框的邊界
+            _other = _hi if abs(_cm_lv - _lo) <= abs(_cm_lv - _hi) else _lo
+            if abs(_other - _cm_lv) > 1e-9:
+                add({"type": "hline", "p": _other, "d1": row.get('chan_mid_from'),
+                     "d2": row.get('chan_mid_to'), "label": None,
+                     "color": "center", "role": "center"})
         add({"type": "hline", "p": _cm_lv, "d1": row.get('chan_mid_from'),
              "d2": row.get('chan_mid_to'), "lpos": "end",
              "label": f"{_chan_level_label(_cm_kind, row.get('direction'))} {_cm_lv:.2f}",
@@ -2490,10 +2512,10 @@ def _to_hit(row: dict, d: pd.DataFrame, pos_of: dict, box_cfg=None,
         "retest_level": row.get('zone_level'),
         "chip_mid": row.get('chip_mid'), "chip_top": row.get('chip_top'),
         "chip_lo": row.get('chip_lo'),
-        # 2026-12-19：纏論中樞水平（chan_mid.level 決定是下沿/中軸/上沿）
-        "chan_mid": row.get('chan_mid'), "chan_mid_zone": (
-            [float(row['chan_mid_zd']), float(row['chan_mid_zg'])]
-            if row.get('chan_mid_zd') is not None and row.get('chan_mid_zg') is not None else None),
+        "chan_mid": row.get('chan_mid'),          # 2026-12-18 纏論中樞中軸（籌碼密集區）
+        "chan_mid_zone": ([row.get('chan_mid_zd'), row.get('chan_mid_zg')]
+                          if row.get('chan_mid_zd') is not None else None),
+        "chan_mid_from": row.get('chan_mid_from'), "chan_mid_to": row.get('chan_mid_to'),
         "flat_lo": row.get('flat_lo'), "flat_hi": row.get('flat_hi'),
         "support": _support_from_hit_levels(row),
         "targets": [{"price": row[k], "label": lbl} for k, lbl in
@@ -2603,7 +2625,16 @@ def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict) -> list:
                'short': _ml.wave_gate(symbol, d, cfg, direction='short')}
 
     hits: list = []
-    r = scan_retest_long(symbol, d, rules, cfg)
+    # 2026-12-18 使用者：纏論中樞中軸。做多／做空共用同一份真實幀中樞（只跑一次纏論）。
+    _cm_p = dict((cfg.get('chan_mid') or {})) if isinstance(cfg, dict) else {}
+    _rc = None
+    if bool(_cm_p.get('enabled', True)):
+        try:
+            from core import chan_levels as _clv
+            _rc = _clv.centers(d, _cm_p)
+        except Exception:
+            _rc = None
+    r = scan_retest_long(symbol, d, rules, cfg, real_centers=_rc)
     if r and _wg:
         _g = _wg['long']
         r['wave_gate'] = _g
@@ -2614,7 +2645,7 @@ def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict) -> list:
         hits.append(_to_hit(r, d, pos_of, box_cfg, rules))
     if cfg.get('short_mirror', SHORT_MIRROR):
         # 做空鏡像：同一隻標的在翻轉 K 線上再跑一遍（獨立 try，做多行已落地）。
-        r2 = scan_retest_short(symbol, d, rules, cfg)
+        r2 = scan_retest_short(symbol, d, rules, cfg, real_centers=_rc)
         if r2 and _wg:
             _g2 = _wg['short']
             r2['wave_gate'] = _g2

@@ -1,14 +1,22 @@
-# 執行產物
-out/
-!out/.gitkeep
+# 跑出來的東西一律不進版本庫／不進純淨包
+data/cache/
+output/
+site/
+_scratch/
+_smoke/
+reports/
 
-# Python
+# 名冊的歷史快照（rebuild_universe 會自動留，不進包）
+data/universe/*_prev.*
+data/universe/hkex_ListOfSecurities_latest.xlsx
+# stage1 每次重算的產物（可重生）
+data/universe/liquid_symbols_stage1.json
+data/universe/monthly_excluded_symbols.json
+data/universe/monthly_excluded_symbols.stale.json
+# stage_universe 的狀態與備份（本機跑共享池時才出現；倉內正本仍是 data/universe/hk_symbols.csv）
+data/universe/pool_source.json
+data/universe/hk_symbols_local.csv
+
 __pycache__/
-*.py[cod]
-.venv/
-venv/
-
-# 快取
-*.bars_cache.gz
-.DS_Store
-Thumbs.db
+*.pyc
+.pytest_cache/

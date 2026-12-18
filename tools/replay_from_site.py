@@ -66,7 +66,8 @@ def main():
     ap.add_argument("--config", default="config/scan_config.yaml")
     ap.add_argument("--scanners", default=",".join(SCANNER_MODULES))
     ap.add_argument("--shards", type=int, default=6)
-    ap.add_argument("--min-avg20d", type=float, default=20_000_000)
+    ap.add_argument("--min-avg20d", type=float, default=15_000_000,
+                    help="港版口徑：30 日均成交額門檻用港元的 1500 萬（美股版是 2000 萬美元）")
     a = ap.parse_args()
 
     cfg = hc.load_config(a.config)
@@ -75,12 +76,12 @@ def main():
     kls = load_site_klines(a.site)
     print(f"載入快取 K 線 {len(kls)} 檔")
 
-    # 動量基準：SPY（抓得到就一併算 REL20/60/120，抓不到就留 None，結構照樣重放）
+    # 動量基準：港版＝盈富基金 2800.HK（抓得到就一併算 REL20/60/120，抓不到就留 None，結構照樣重放）
     bench = None
     if "momentum" in enabled or (cfg.get("benchmark") or {}).get("enabled"):
         try:
             from core import momentum_lib as _ml
-            bench = _ml.fetch_benchmark(str((cfg.get("benchmark") or {}).get("symbol", "SPY")),
+            bench = _ml.fetch_benchmark(str((cfg.get("benchmark") or {}).get("symbol", "2800.HK")),
                                         period=str((cfg.get("benchmark") or {}).get("period", "2y")),
                                         cache_dir=str((cfg.get("benchmark") or {}).get("cache_dir",
                                                                                       "data/cache/benchmark")))
@@ -156,7 +157,7 @@ def main():
             "shard_symbols": len(chunk), "downloaded_symbols": len(chunk), "miss_symbols": [],
             "pool_errors": {}, "stats": stats, "hits": hits, "klines": out_k,
             "benchmark": (None if bench is None else
-                          {"symbol": str((cfg.get("benchmark") or {}).get("symbol", "SPY")),
+                          {"symbol": str((cfg.get("benchmark") or {}).get("symbol", "2800.HK")),
                            "bars": int(len(bench)), "last_date": str(bench.index[-1])[:10]}),
             "mom_pool": {s: mom_pool[s] for s in chunk if s in mom_pool},
             "replay_note": "tools/replay_from_site.py：K 線取自 site/data/klines，命中數僅供 marks 預覽比對",
