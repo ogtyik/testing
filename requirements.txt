@@ -1,5 +1,4 @@
-yfinance==0.2.65
-pandas>=2.2,<3.0
-numpy>=1.26,<2.3
-pyyaml>=6.0
-openpyxl>=3.1,<4.0
+# 本專案刻意不引入第三方套件：抓取、xlsx 解析、SVG 圖表全部用 Python 標準庫完成。
+# 這樣 CI 不會因為依賴版本或來源掛掉而整條流水線失敗。
+#
+# 若日後要加 pandas / numpy，寫在這裡即可，workflow 的安裝步驟不用改。

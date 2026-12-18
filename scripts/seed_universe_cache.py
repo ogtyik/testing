@@ -6,7 +6,7 @@
   python scripts/seed_universe_cache.py          # 三市場全抓
   python scripts/seed_universe_cache.py us cn    # 隻抓指定市場
 
-只抓「清單源」（Nasdaq screener／HKEX 清單＋快照／新浪 A 股清單），
+只抓「清單源」（TradingView 掃描／Nasdaq screener／HKEX 清單＋快照／新浪 A 股清單），
 不抓日線，本機 Yahoo 不通也能跑。預置完記得把 data/cache/ 提交進仓库，
 CI 才讀得到；之後每輪成功的 workflow 會自動刷新快取。
 """
@@ -22,10 +22,16 @@ from run_all import settings, load_config, save_universe
 
 def seed_us(cfg):
     mcfg = cfg["us"]
-    rows = sources.us_snapshot(min_price=float(mcfg.get("min_price", 3)),
-                               min_mcap=float(mcfg.get("min_mcap", 0)))
+    # 與管線相同優先序：TradingView 掃描第一順位，Nasdaq screener 備用。
+    try:
+        rows = sources.us_snapshot_tv(min_price=float(mcfg.get("min_price", 3)),
+                                      min_mcap=float(mcfg.get("min_mcap", 0)))
+    except Exception as e:  # noqa: BLE001
+        warn(f"TradingView 掃描失敗（{e}），改用 Nasdaq screener")
+        rows = sources.us_snapshot(min_price=float(mcfg.get("min_price", 3)),
+                                   min_mcap=float(mcfg.get("min_mcap", 0)))
     if not rows:
-        raise RuntimeError("Nasdaq screener 回空名單")
+        raise RuntimeError("TradingView 與 Nasdaq screener 都回空名單")
     save_universe("us", [{"symbol": r["symbol"], "name": r["name"],
                           "mcap": r.get("mcap"), "sector": r.get("sector")}
                          for r in rows])

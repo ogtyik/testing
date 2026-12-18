@@ -201,17 +201,20 @@ def build_us(cfg, fetcher, cap):
     min_price = float(mcfg.get("min_price", 3))
     min_mcap = float(mcfg.get("min_mcap", 0))
     try:
-        rows = sources.us_snapshot(min_price=min_price, min_mcap=min_mcap)
+        # TradingView scanner 列第一順位：CI 上數秒完成，覆蓋 NASDAQ/NYSE/AMEX
+        # 全市場，自帶當日 pct／市值／行業；Nasdaq screener 在 CI 頻繁
+        # read timeout（每天白耗約 4 分鐘），降為備用。
+        rows = sources.us_snapshot_tv(min_price=min_price, min_mcap=min_mcap)
     except Exception as exc:  # noqa: BLE001
-        # screener 偶發 read timeout 不該讓整輪失敗：先試 TradingView 後備，
-        # 再退快取名單，最後退保底權值名單。
+        # TV 掛掉時改試 Nasdaq screener；再掛就退快取名單，
+        # 最後退保底權值名單。
         # 報告照樣有三市場，只是覆蓋變小、sector_note 會標明降級。
-        warn(f"美股 Nasdaq screener 抓取失敗（{exc}），改用 TradingView 後備")
+        warn(f"美股 TradingView 掃描失敗（{exc}），改用 Nasdaq screener 備用")
         try:
-            rows = sources.us_snapshot_tv(min_price=min_price, min_mcap=min_mcap)
-            degraded = "tv"
+            rows = sources.us_snapshot(min_price=min_price, min_mcap=min_mcap)
+            degraded = "nasdaq"
         except Exception as exc2:  # noqa: BLE001
-            warn(f"TradingView 後備也失敗（{exc2}）")
+            warn(f"Nasdaq screener 備用也失敗（{exc2}）")
             blob = load_universe("us")
             if blob:
                 rows = blob["rows"]
@@ -223,16 +226,16 @@ def build_us(cfg, fetcher, cap):
                 degraded = "core"
                 if not rows:
                     raise RuntimeError("美股 screener 與保底名單都未抓到")
-    # Nasdaq 與 TradingView 都是当日全市場清單，成功抓到就刷新快取，
+    # TradingView 與 Nasdaq 都是当日全市場清單，成功抓到就刷新快取，
     # 之後降級轮才有得退；cache/core 降級輪不改寫快取。
     # 快取只留降級用得上的欄位（symbol/name/mcap 排名/sector），
     # 舊的 price/pct 不存，省檔size也不讓舊數字被誤用。
-    if degraded in ("", "tv"):
+    if degraded in ("", "nasdaq"):
         save_universe("us", [{"symbol": r["symbol"], "name": r["name"],
                               "mcap": r.get("mcap"), "sector": r.get("sector")}
                              for r in rows])
     log(f"美股 screener 有效標的 {len(rows)} 檔"
-        + ("（後備：TradingView）" if degraded == "tv" else
+        + ("（備用：Nasdaq screener）" if degraded == "nasdaq" else
            "（降級：快取名單）" if degraded == "cache" else
            "（降級：保底名單）" if degraded == "core" else ""))
     rows.sort(key=lambda r: -(r.get("mcap") or 0))
@@ -257,7 +260,7 @@ def build_us(cfg, fetcher, cap):
         adv, dec = _adv_dec_from_bars(bars)
         total = len(bars)
     else:
-        # Nasdaq 與 TradingView 的清單都自帶當日 pct，直接算全市場漲跌家數。
+        # TradingView 與 Nasdaq 的清單都自帶當日 pct，直接算全市場漲跌家數。
         adv = sum(1 for r in rows if (r.get("pct") or 0) > 0)
         dec = sum(1 for r in rows if (r.get("pct") or 0) < 0)
         total = len(rows)
@@ -265,13 +268,13 @@ def build_us(cfg, fetcher, cap):
     if adv + dec:
         res["stats"]["adv_ratio"] = round(adv / (adv + dec) * 100, 1)
     res["stats"]["sector_note"] = (
-        "行業為 Nasdaq screener 的分類，僅覆蓋樣本池個股。"
+        "行業為 TradingView 全市場掃描的分類，僅覆蓋樣本池個股。"
         if not degraded else
-        "本輪 Nasdaq screener 不可用，改用 TradingView 全市場掃描（含 NASDAQ/NYSE/AMEX），行業為 TradingView 的分類。"
-        if degraded == "tv" else
-        "本輪 Nasdaq screener 不可用，樣本池與行業分類採快取名單（降級執行），漲跌家數由樣本池日線計算。"
+        "本輪 TradingView 不可用，改用 Nasdaq screener 全市場掃描（含 NASDAQ/NYSE/AMEX），行業為 Nasdaq 的分類。"
+        if degraded == "nasdaq" else
+        "本輪 TradingView 與 Nasdaq 皆不可用，樣本池與行業分類採快取名單（降級執行），漲跌家數由樣本池日線計算。"
         if degraded == "cache" else
-        "本輪 Nasdaq screener 不可用，樣本池為保底權值名單（降級執行），行業拆分與市值缺失。")
+        "本輪 TradingView 與 Nasdaq 皆不可用，樣本池為保底權值名單（降級執行），行業拆分與市值缺失。")
     return breadth.refresh_interpret(res)
 
 

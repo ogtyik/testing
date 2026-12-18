@@ -236,7 +236,7 @@ def us_core_snapshot(symbols):
     out = []
     for sym in symbols:
         try:
-            ds, _, _, _, c, _, a = yahoo_series(str(sym).strip().upper(), "1mo")
+            ds, _, _, _, c, _, a = yahoo_series(yahoo_us_symbol(sym), "1mo")
         except Exception as e:  # noqa: BLE001
             warn(f"美股備援 {sym} 抓取失敗：{e}")
             continue
@@ -404,6 +404,12 @@ def yahoo_series(sym, rng="3y"):
     if len(ds) < 2:
         raise ValueError(f"{sym}: Yahoo 有效 bars 不足")
     return ds, O, H, L, C, V, A
+
+
+def yahoo_us_symbol(sym):
+    """美股 Yahoo 符號正規化：Yahoo 特股用連字號（BRK-A），
+    清單與 Nasdaq API 用點號（BRK.A），點號格式在 Yahoo 永遠 404。"""
+    return str(sym).strip().upper().replace(".", "-")
 
 
 def nasdaq_series(sym, years=3, assetclass="stocks"):
@@ -709,7 +715,8 @@ class Fetcher:
 
         if market == "us":
             try:
-                d, _, _, _, _, _, a = yahoo_series(code, "3y")
+                # Yahoo 特股符號用連字號（BRK-A），點號格式（BRK.A）會 404，先正規化。
+                d, _, _, _, _, _, a = yahoo_series(yahoo_us_symbol(code), "3y")
                 ds, cs, src = d, a, "yahoo"
             except Exception as e:  # noqa: BLE001
                 errors.append(f"yahoo:{e}")
@@ -750,6 +757,10 @@ class Fetcher:
                     errors.append(f"tx:{e}")
 
         if ds is None or len(ds) < 30:
+            if ds is not None:
+                # 源正常回傳但歷史太短（新掛牌等）：把原因記下來，
+                # 否則警告訊息冒號後是空的，看不出被剔除的原因。
+                errors.append(f"{src}: 僅 {len(ds)} 根日線，少於 30 根門檻")
             with self._lock:
                 self.stats["fail"] += 1
                 self.failures.append({"key": key, "err": "; ".join(errors)[:180]})
