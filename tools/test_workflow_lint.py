@@ -3,6 +3,7 @@
 做法是把壞的 if 暫存成 _scratch/scan_bad.yml，用同樣的 linter 邏輯跑它（不動正式檔）。
 """
 import ast
+import os
 import re
 import shutil
 import subprocess
@@ -13,10 +14,13 @@ GOOD = ".github/workflows/scan.yml"
 BAD = "_scratch/scan_bad.yml"
 TMP = "_scratch/scan_under_test.yml"
 
+os.makedirs("_scratch", exist_ok=True)
 t = open(GOOD, encoding="utf-8").read()
-needle = "if: ${{ inputs.post_discord != 'off' }}"
+# 港股版 workflow 的 Discord step 是 `!cancelled() && inputs.post_discord != 'disabled'`
+# （美股版寫法不同，這裡跟著本倉的實際寫法抓 needle）
+needle = "inputs.post_discord != 'disabled'"
 assert needle in t, "找不到要驗證的步驟，linter 回歸測試沒意義"
-bad = t.replace(needle, "if: ${{ inputs.post_discord != 'off' && secrets.DISCORD_WEBHOOK_URL != '' }}", 1)
+bad = t.replace(needle, needle + " && secrets.DISCORD_WEBHOOK_URL != ''", 1)
 open(BAD, "w", encoding="utf-8").write(bad)
 
 linter = open("tools/check_workflow.py", encoding="utf-8").read()

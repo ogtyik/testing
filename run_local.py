@@ -69,7 +69,8 @@ def main():
     ap.add_argument("--shards", type=int, default=8)
     ap.add_argument("--workers", type=int, default=6, help="同時跑幾個 worker 行程")
     ap.add_argument("--fetch-workers", type=int, default=6, help="每個 worker 內部抓數執行緒數")
-    ap.add_argument("--scanners", default=ALL_SCANNERS)
+    ap.add_argument("--scanners", default=None,
+                    help="逗號分隔；不傳則依 config 的 scanners.<name>.enabled（chanlun 預設關）")
     ap.add_argument("--limit", type=int, default=0, help="只掃前 N 檔（0＝全量）")
     ap.add_argument("--period", default=None)
     ap.add_argument("--standalone", default=os.environ.get("HERMES_BUILD_STANDALONE", "on"))
@@ -142,8 +143,11 @@ def main():
         log = os.path.join(shard_dir, f"worker_{i:02d}.log")
         cmd = [sys.executable, "scanner_worker.py",
                "--shard-file", sym_file, "--out", out,
-               "--config", args.config, "--scanners", args.scanners,
+               "--config", args.config,
                "--cache-dir", args.cache_dir, "--workers", str(args.fetch_workers)]
+        # 2026-12-18：不指定 --scanners 就讓 worker 依 config 的 enabled 決定（chanlun 預設關）
+        if args.scanners:
+            cmd += ["--scanners", args.scanners]
         if args.period:
             cmd += ["--period", args.period]
         if args.refresh_cache:
