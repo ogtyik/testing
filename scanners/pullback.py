@@ -1414,7 +1414,8 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
         except Exception:
             _cm = None
         if _cm is not None:
-            levels['chan_mid'] = float(_cm['mid'])
+            # 2026-12-18 使用者：用「框的下沿」當共振水平（chan_mid.level 可切 zd/mid/zg）
+            levels['chan_mid'] = float(_cm['p'])
     if _px_now < bs['zone_high'] - FLIP_HOLD_ATR * atr:
         return None
     # 鏡像：這條是「現價離階段頂不能超過 MAX_DROP_FROM_TOP」的比例判據，負價格幀上乘數必須
@@ -1722,8 +1723,10 @@ def _eval_base(symbol: str, d, i, atr, ch, asc, zp, bs, flip: bool = False, liq_
             'chip_mid': None if not zp else round(zp['mid'], 4),
             'chip_top': None if not zp else round(zp['hi'], 4),
             'chip_lo': None if not zp else round(zp['lo'], 4),
-            # 2026-12-18：纏論中樞中軸（與 hit_levels 的 'chan_mid' 同一條水平）
-            'chan_mid': None if not hit.get('chan_mid') else round(float(hit['chan_mid']['mid']), 4),
+            # 2026-12-18：纏論中樞的水平（與 hit_levels 的 'chan_mid' 同一條水平）。
+            # chan_mid 存的是「被選中的那一條」＝預設框的下沿 ZD（level 可切 mid/zg）。
+            'chan_mid': None if not hit.get('chan_mid') else round(float(hit['chan_mid']['p']), 4),
+            'chan_mid_kind': None if not hit.get('chan_mid') else str(hit['chan_mid'].get('kind') or 'zd'),
             'chan_mid_zg': None if not hit.get('chan_mid') else round(float(hit['chan_mid']['zg']), 4),
             'chan_mid_zd': None if not hit.get('chan_mid') else round(float(hit['chan_mid']['zd']), 4),
             'chan_mid_from': None if not hit.get('chan_mid') else str(hit['chan_mid']['sdt']),
@@ -2129,7 +2132,17 @@ _LEVEL_LABEL = {'chip_mid': '筹码中轴', 'chip_top': '筹码上沿', 'chip_bo
                 'flat_top': '箱体上沿', 'flat_bottom': '箱体下沿', 'fib618': '0.618',
                 'prior_high': '本段见顶价', 'prior_low': '本段见底价',
                 'asc_trendline': '上升支撑线', 'desc_trendline': '下降压力线',
-                'chan_mid': '纏論中樞中軸'}   # 2026-12-18
+                'chan_mid': '纏論中樞水平'}   # 2026-12-18（實際名稱看 chan_mid_kind）
+# 中樞水平的三種取法 → 中文名（chan_mid.level 決定）
+_CHAN_LEVEL_NAME = {'zd': '中樞下沿', 'mid': '中樞中軸', 'zg': '中樞上沿'}
+_CHAN_LEVEL_NAME_SHORT = {'zd': '中樞上沿', 'mid': '中樞中軸', 'zg': '中樞下沿'}
+
+
+def _chan_level_label(kind: str, direction: str | None) -> str:
+    """工作幀的 zd 在做空鏡像裡是「原上沿」，所以做空要換名字，不然標籤會騙人。"""
+    if str(direction or '').startswith('做空') or str(direction or '') == 'short':
+        return _CHAN_LEVEL_NAME_SHORT.get(str(kind or 'zd'), '中樞上沿')
+    return _CHAN_LEVEL_NAME.get(str(kind or 'zd'), '中樞下沿')
 _NAME_REVERSE = {v: k for k, v in MIRROR_LEVEL_NAME.items()}
 
 
@@ -2174,7 +2187,10 @@ def _support_from_hit_levels(row: dict) -> list:
         val = row.get(field) if field else None
         if val is None:
             continue
-        out.append({"price": float(val), "label": _LEVEL_LABEL.get(name, name)})
+        lbl = _LEVEL_LABEL.get(name, name)
+        if base_name == 'chan_mid':        # 依 level 與方向顯示「中樞下沿／中樞中軸／中樞上沿」
+            lbl = _chan_level_label(str(row.get('chan_mid_kind') or 'zd'), row.get('direction'))
+        out.append({"price": float(val), "label": lbl})
     return out
 
 
@@ -2355,11 +2371,11 @@ def _build_marks(row: dict, d: pd.DataFrame, pos_of: dict,
         add({"type": "hline", "p": float(v), "d1": d_hline or None, "d2": None,
              "label": key, "color": "support", "role": "box"})
 
-    # 2026-12-18 使用者：纏論中樞的中軸＝籌碼密集區。畫法＝中樞框（淡黃）+ 中軸一條實線，
-    # 中軸就是「回踩支撐」那一條。role 一律給 center：前端「纏論中樞」開關（預設開）同時管
-    # 框與中軸，與纏論指標層的中樞同色同一個開關，不用多一個勾選項。
+    # 2026-12-18 使用者：纏論中樞框＝籌碼密集區，而**框的下沿**才是支撐位（中軸只是半程），
+    # 所以共振與圖上那條粗線都畫在框的下沿（chan_mid.level="zd"；若切成 mid/zg 這裡跟著改）。
     if row.get('chan_mid') is not None:
-        _cm_mid = float(row['chan_mid'])
+        _cm_lv = float(row['chan_mid'])
+        _cm_kind = str(row.get('chan_mid_kind') or 'zd')
         _cm_zg, _cm_zd = row.get('chan_mid_zg'), row.get('chan_mid_zd')
         if _cm_zg is not None and _cm_zd is not None:
             _lo, _hi = min(float(_cm_zg), float(_cm_zd)), max(float(_cm_zg), float(_cm_zd))
@@ -2370,11 +2386,12 @@ def _build_marks(row: dict, d: pd.DataFrame, pos_of: dict,
                            f"·{int(row.get('chan_mid_units') or 0)}單元"
                            f"·寬{float(_w or 0):.1f}%"),
                  "color": "center", "role": "center", "dash": True,
-                 # 中軸線的標籤一定落在框的上緣附近，框自己的文字擺底部才不會兩個疊在一起
+                 # 水平線的標籤一定落在框的上緣附近，框自己的文字擺底部才不會兩個疊在一起
                  "rpos": "insideBottomLeft"})
-        add({"type": "hline", "p": _cm_mid, "d1": row.get('chan_mid_from'),
+        add({"type": "hline", "p": _cm_lv, "d1": row.get('chan_mid_from'),
              "d2": row.get('chan_mid_to'), "lpos": "end",
-             "label": f"中樞中軸 {_cm_mid:.2f}", "color": "center", "role": "center"})
+             "label": f"{_chan_level_label(_cm_kind, row.get('direction'))} {_cm_lv:.2f}",
+             "color": "center", "role": "center"})
 
     # flat 箱體 rect：起訖用 frame 上 break_date 往前 FLAT_LOOKBACK 根（與 flat_region_before 同幾何）
     if row.get('flat_lo') is not None and row.get('flat_hi') is not None:

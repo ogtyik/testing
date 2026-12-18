@@ -19,6 +19,12 @@ DEFAULTS = {
     "max_age_bars": 250,   # 中樞在最後 N 根內結束才算現役（2 年窗口約半年）
     "lookback_bars": 0,    # 0＝用整段 K 線（與「纏論指標」圖層同一個窗口，框才會重合）
     "max_out": 4,          # 最多留幾個中樞（＝纏論指標層 max_center_marks，畫面上同一批框）
+    # 2026-12-18 使用者：黃框「下沿」才是支撐位（中軸只是半程）。所以共振取框的下沿：
+    #   level="zd"  → 工作幀的下沿（做多＝ZD、做空鏡像＝−ZG，也就是原上沿，語意正確）
+    #   level="mid" → 退回中軸（舊口徑）
+    #   level="zg"  → 工作幀的上沿
+    "level": "zd",
+    "touch_tol_atr": 0.5,  # 水平可以高於現價多少（×ATR）仍算「貼著下沿插破」，超過＝已跌穿
 }
 
 
@@ -115,24 +121,37 @@ def for_frame(centers_: list[dict], flip: bool = False) -> list[dict]:
 
 def pick_support(centers_: list[dict], px: float, atr: float,
                  params: dict | None = None) -> dict | None:
-    """挑「這一段回踩的中軸支撐」：價格在中樞內或之上、中軸在價格下方且距離不過遠。
+    """挑「這一段回踩的中樞水平」：預設用框的**下沿**（level="zd"）。
 
+    * 水平線 = 工作幀的中樞下沿（做多是 ZD；做空在鏡像幀上就是原 ZG，語意對稱）
+    * 水平可以略高於現價（≤ touch_tol_atr×ATR）→ 容許「貼著下沿插破一下」的經典回踩
+    * 水平不能在現價上方太遠（那是壓力，不是支撐）
+    * |px − 水平| ≤ max_below_atr × ATR（太遠的水平跟這次回踩無關）
     * px 必須 ≥ 中樞下沿 − 0.5×ATR（跌穿整個中樞＝該密集區已失效）
-    * 中軸必須 ≤ px（在下方才算支撐；在上方那是壓力，不進共振）
-    * |px − mid| ≤ max_below_atr × ATR（太遠的中軸跟這次回踩無關）
-    多個合格時取**最高**的那條（最近的一層支撐）。
+    多個合格時取**離現價最近**的那條（回踩實際貼到的那條線；同距離取較高者）。
     """
     p = _params(params)
     max_atr = float(p.get("max_below_atr", 10.0))
-    best = None
+    tol = float(p.get("touch_tol_atr", 0.5))
+    kind = str(p.get("level") or "zd").lower()
+    if kind not in ("zd", "mid", "zg"):
+        kind = "zd"
+    best = None            # (排序鍵, 水平價, centers)
     for c in centers_ or []:
-        mid = float(c["mid"])
-        if mid > px * 1.002:
+        lv = float(c[kind])
+        d = lv - px
+        if d > tol * atr:                # 水平在現價上方太多 → 已跌穿，不當支撐
             continue
-        if (px - mid) > max_atr * atr:
+        if -d > max_atr * atr:           # 水平在現價下方太遠 → 與這次回踩無關
             continue
         if px < float(c["zd"]) - 0.5 * atr:
             continue
-        if best is None or mid > float(best["mid"]):
-            best = c
-    return best
+        key = (abs(d), -lv)              # 最近者優先；同距離取較高（較貼近現價的上一層）
+        if best is None or key < best[0]:
+            best = (key, lv, c)
+    if best is None:
+        return None
+    out = dict(best[2])
+    out["p"] = float(best[1])
+    out["kind"] = kind
+    return out

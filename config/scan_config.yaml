@@ -168,13 +168,15 @@ scanners:
     # 「回踩是否真的到位」。只加分不改硬條件；enabled: false 即完全等同舊行為。
     chan_mid:
       enabled: true
+      level: zd              # 共振取哪條：zd＝框下沿（預設，使用者 2026-12-18：下沿才是支撐）／mid＝中軸／zg＝上沿
+      touch_tol_atr: 0.5     # 水平可高出現價多少（×ATR）仍算「貼著下沿插破」，超過就當已跌穿
       min_units: 3            # 中樞至少 3 個單元（9 段）才算密集區
       max_width_pct: 35.0     # 中樞寬度（ZG−ZD）/中軸 ≤35%：太寬是趨勢段、不是密集區
       max_age_bars: 250       # 中樞須在最近 250 根內結束（約一年）才算現役
-      max_below_atr: 10.0     # 中軸距現價超過 10×ATR 就與這次回踩無關
+      max_below_atr: 10.0     # 水平距現價超過 10×ATR 就與這次回踩無關
       lookback_bars: 0        # 0＝整段 K 線（與「纏論指標」圖層同窗口，黃框才會跟指標層重合）
       max_out: 4
-      bonus: 6.0              # 共振權重：chip 7 > 中軸 6 > 前高 5
+      bonus: 6.0              # 共振權重：chip 7 > 中樞水平 6 > 前高 5
 
   vcp:
     enabled: true
