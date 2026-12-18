@@ -211,6 +211,27 @@ def annotate_confluence(hits: list[dict], window_days: int) -> tuple[int, int]:
 _WIN_RESERVED = re.compile(r"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$", re.I)
 
 
+def prune_wave_lines(hits: list[dict]) -> int:
+    """2026-12-18 使用者：VCP 圖上「只留收縮框」，前期上漲／纏論筆／線段這些浪線不畫。
+
+    只動 marks（畫什麼），不動 hit 本身、不動分數、不動命中數——把
+    config/vcp_params.yaml 的 display.vcp_wave_lines 設 true 就整批回來。
+    回傳被拿掉的 mark 數，方便在 stderr 留一行可核對的紀錄。
+    """
+    wave_roles = {"prior_advance", "advance", "wave_leg", "seg", "bi",
+                  "chan_bi", "chan_seg", "chan_center"}
+    dropped = 0
+    for h in hits:
+        if h.get("scanner") != "vcp":
+            continue
+        marks = h.get("marks") or []
+        keep = [m for m in marks if str(m.get("role") or "") not in wave_roles]
+        if len(keep) != len(marks):
+            dropped += len(marks) - len(keep)
+            h["marks"] = keep
+    return dropped
+
+
 def kline_file(sym: str) -> str:
     return f"{sym}~.json" if _WIN_RESERVED.match(sym or "") else f"{sym}.json"
 
@@ -502,6 +523,17 @@ def main():
     conf_cfg = _cfg_all.get("confluence") or {}
     win = int(conf_cfg.get("window_days", 3) or 0)
     conf_hits, conf_pairs = annotate_confluence(hits_out, win)
+
+    # ---- VCP 圖面瘦身（2026-12-18）----
+    # 只留收縮框：把 role=prior_advance/seg/bi… 的浪線從 marks 拿掉（見 prune_wave_lines）。
+    # 開關在 config/vcp_params.yaml：display.vcp_wave_lines（預設 false＝不畫）。
+    _vcp_cfg_path = os.environ.get("HERMES_VCP_PARAMS", "config/vcp_params.yaml")
+    _vcp_cfg = hc.load_config(_vcp_cfg_path) if os.path.exists(_vcp_cfg_path) else {}
+    _disp_cfg = (_vcp_cfg.get("display") or {})
+    _show_wave = str(_disp_cfg.get("vcp_wave_lines", False)).strip().lower() in ("1", "true", "yes", "on")
+    if not _show_wave:
+        _dropped = prune_wave_lines(hits_out)
+        print(f"vcp wave lines hidden: -{_dropped} marks (display.vcp_wave_lines=false)", file=sys.stderr)
 
     # results.json
     data_dir = os.path.join(args.out_dir, "data")

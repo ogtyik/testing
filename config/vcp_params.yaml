@@ -405,6 +405,14 @@ chan_seg:
   draw_bars: 250            # 波浪線往回畫幾根（只影響畫圖，不影響找形態的 80 根窗口）
   draw_segs: true            # 是否另外畫「線段」層（比筆粗一級，適合看大級別上漲段）
 
+# ---------- 圖面顯示（2026-12-18 使用者）----------
+# VCP 命中的圖上只留「收縮框」：前期上漲、纏論筆、纏論線段這些浪線一律不畫。
+# 實作在 combine.py: prune_wave_lines()，只過濾 marks（role=prior_advance/advance/
+#   wave_leg/seg/bi/chan_*），不動 hit、不動分數、不動命中數；要畫回來設 true。
+# 環境變量: HERMES_VCP_PARAMS 可指向別的參數檔。
+display:
+  vcp_wave_lines: false      # false＝只畫收縮框（預設）；true＝浪線照舊
+
 # ---------- 結構 / 趨勢線參數 ----------
 structure:
   short_trend_lookback: 30
