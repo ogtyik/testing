@@ -86,15 +86,15 @@ def interpret(market, ma_long, stats, divergence, sectors, table, table_bottom):
     if chg is None:
         trend = "20 日對照不足"
     elif chg >= 5:
-        trend = f"20 日明顯改善 {chg:+.1f}pp"
+        trend = f"20 日明顯改善 {chg:+.1f}%"
     elif chg >= 1:
-        trend = f"20 日小幅回升 {chg:+.1f}pp"
+        trend = f"20 日小幅回升 {chg:+.1f}%"
     elif chg <= -5:
-        trend = f"20 日明顯惡化 {chg:+.1f}pp"
+        trend = f"20 日明顯惡化 {chg:+.1f}%"
     elif chg <= -1:
-        trend = f"20 日小幅走弱 {chg:+.1f}pp"
+        trend = f"20 日小幅走弱 {chg:+.1f}%"
     else:
-        trend = f"20 日大致持平（{chg:+.1f}pp）"
+        trend = f"20 日大致持平（{chg:+.1f}%）"
     points.append(f"位置：站上 MA{ma_long} 的樣本佔 {p:.1f}%，落在{band}；{trend}。")
 
     if adv is not None and dec is not None and adv_ratio is not None:
@@ -278,9 +278,13 @@ def compute_market(market, label, cfg, bars, candles, names, sectors, listed_tot
         if (adv[-1] + dec[-1]) else None,
         "ad_line": ad_line[-1],
         "ad_line_chg20": (ad_line[-1] - ad_line[-21]) if T > 21 else None,
+        # A/D 用百分比才直觀：最近 20 個交易日「每日平均淨漲跌」佔樣本的比例
+        "ad_pct20": round((ad_line[-1] - ad_line[-21]) / (num_ma[-1] * 20) * 100, 1)
+        if T > 21 and num_ma[-1] else None,
         "mcclellan": mcc[-1],
         "nh": nh[-1], "nl": nl[-1],
         "pct_nh": pct_nh[-1],
+        "n_hl": num_hl[-1],
         "listed_total": listed_total,
         "pct_ma_min": min([v for v in pct_ma if v is not None], default=None),
         "pct_ma_max": max([v for v in pct_ma if v is not None], default=None),

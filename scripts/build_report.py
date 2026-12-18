@@ -1,12 +1,27 @@
 # -*- coding: utf-8 -*-
 """
-把 payload 渲染成單一 HTML。版面：總覽 / 港股 / 美股 / 方法 四個分頁，
+把 payload 渲染成單一 HTML。版面：總覽 / 港股 / 美股 / A股 四個分頁，
 每個市場各自一組陰陽燭與寬度圖，兩邊不共用時間軸。
+方法與限制只寫在 README，頁面不再提供「方法」分頁。
 """
 import html
 import json
+from datetime import datetime, timedelta, timezone
 
 from style import CSS, JS
+
+
+def hkt_label(s):
+    """相容舊 payload：UTC 字串一律換算成香港時間再顯示。"""
+    s = (s or "").strip()
+    if not s or "UTC" not in s:
+        return s
+    try:
+        dt = datetime.strptime(s.replace("UTC", "").strip(), "%Y-%m-%d %H:%M")
+        dt = dt.replace(tzinfo=timezone.utc) + timedelta(hours=8)
+        return dt.strftime("%Y-%m-%d %H:%M HKT")
+    except ValueError:
+        return s
 
 
 def esc(s):
@@ -133,10 +148,12 @@ def market_pane(mkey, m):
         stat("全市場漲／跌", f"{intc(s.get('market_adv'))} / {intc(s.get('market_dec'))}",
              f"上漲占比 {pct(s.get('adv_ratio'), 1, False)}"),
         stat("52 週新高／低", f"{intc(s.get('nh'))} / {intc(s.get('nl'))}",
-             f"新高占比 {pct(s.get('pct_nh'), 1, False)}"),
-        stat("A/D Line", f"{int(s.get('ad_line') or 0):,}",
-             f"20 日變化 {s.get('ad_line_chg20'):+,.0f}"
-             if s.get("ad_line_chg20") is not None else "窗口起點為 0"),
+             f"新高占比 {pct(s.get('pct_nh'), 1, False)}　分母 {intc(s.get('n_hl'))} 檔（滿 250 根）"),
+        stat("A/D 淨漲跌（20 日）", pct(s.get("ad_pct20"), 1),
+             "日均佔樣本 " + f"{intc(s.get('n_latest'))} 檔"
+             + (f"｜20 日累計 {int(s.get('ad_line_chg20') or 0):+,}"
+                if s.get("ad_line_chg20") is not None else ""),
+             "up" if (s.get("ad_pct20") or 0) >= 0 else "down"),
         stat("McClellan", num(s.get("mcclellan"), 1),
              "19 EMA − 39 EMA", "up" if (s.get("mcclellan") or 0) >= 0 else "down"),
     ])
@@ -242,9 +259,10 @@ def overview_card(mkey, m):
       <div id="spark-{mkey}" style="margin-top:10px"></div>
       <div class="stat-row">
         {stat('寬度 20 日變化',
-              f"{s.get('pct_ma_chg20'):+.1f}pp" if s.get('pct_ma_chg20') is not None else 'n/a',
+              f"{s.get('pct_ma_chg20'):+.1f}%" if s.get('pct_ma_chg20') is not None else 'n/a',
               '站上長均線比例', 'up' if (s.get('pct_ma_chg20') or 0) >= 0 else 'down')}
-        {stat('52 週新高／低', f"{intc(s.get('nh'))} / {intc(s.get('nl'))}", '樣本池')}
+        {stat('52 週新高／低', f"{intc(s.get('nh'))} / {intc(s.get('nl'))}",
+              f"樣本池 {intc(s.get('n_hl'))} 檔可比（滿 250 根）")}
         {stat('McClellan', num(s.get('mcclellan'), 1), '19 EMA − 39 EMA',
               'up' if (s.get('mcclellan') or 0) >= 0 else 'down')}
       </div>
@@ -252,68 +270,6 @@ def overview_card(mkey, m):
         <button class="tab-link" data-goto="{mkey}">查看{m['label']}明細 →</button>
       </div>
     </div>"""
-
-
-def method_pane(payload):
-    meta = payload["meta"]
-    src = meta.get("sources") or {}
-    n_etf = len((payload.get("cn") or {}).get("sector_etf") or [])
-    return f"""
-    <section class="pane" id="pane-method">
-      <div class="sec-head"><h2>方法與限制</h2><span class="note">資料截止 {esc(meta.get('as_of'))}</span></div>
-
-      <div class="panel">
-        <h3>資料來源</h3>
-        <div class="kv">
-          <span>港股清單 <b>HKEX ListOfSecurities</b></span>
-          <span>港股報價 <b>新浪財經（騰訊備援）</b></span>
-          <span>美股清單 <b>Nasdaq screener</b></span>
-          <span>A 股清單／報價 <b>新浪財經 A 股節點行情</b></span>
-          <span>歷史日線 <b>Yahoo chart／騰訊 A 股前復權</b></span>
-          <span>備援 <b>Nasdaq historical／騰訊港股 K 線</b></span>
-        </div>
-        <div class="sub">
-          本次抓取統計：Yahoo {src.get('yahoo', 0)} 檔、Nasdaq {src.get('nasdaq', 0)} 檔、
-          騰訊 {src.get('tencent', 0)} 檔、當日快取 {src.get('cache', 0)} 檔、失敗 {src.get('fail', 0)} 檔。
-          均線一律用復權收盤；成交量只用於圖表，不參與任何計算。
-        </div>
-      </div>
-
-      <div class="panel" style="margin-top:14px">
-        <h3>樣本池怎麼來的</h3>
-        <div class="sub">
-          全市場漲跌家數用批次報價一次算完，涵蓋全部掛牌股本證券。
-          均線寬度需要 200／250 根日線，逐檔抓成本高，所以只取「流動性前 N + 保底名單」：
-          港股按當日成交額排序（預設前 400 檔，成交額低於 500 萬港元剔除），
-          美股按市值排序（預設前 800 檔，股價低於 3 美元剔除），
-          A 股按成交額排序（預設前 500 檔，成交額低於 5,000 萬人民幣剔除）。
-          三邊都可透過 <b>config/settings.json</b> 或環境變數 <b>CAP_HK / CAP_US / CAP_CN</b> 調整。
-        </div>
-      </div>
-
-      <div class="panel" style="margin-top:14px">
-        <h3>指標定義</h3>
-        <div class="sub">
-          <b>站上長均線比例</b>：收盤 &gt; SMA(N)，港股 N=250、美股 N=200、A 股 N=250，分母是當日有均線值的樣本。<br>
-          <b>漲跌家數</b>：收盤對比自己上一根 K 線，只統計當日有報價的樣本。<br>
-          <b>A/D Line</b>：累計（上漲家數 − 下跌家數），窗口第一天設為 0，看斜率比看絕對值有用。<br>
-          <b>McClellan</b>：(adv−dec)/(adv+dec)×1000，取 EMA19 − EMA39；正值代表短線動能偏多。<br>
-          <b>52 週新高／低</b>：收盤創近 250 根新高或新低；上市不足 250 根不計入分母。<br>
-          <b>寬度解讀</b>：以 40%／50%／60% 分檔，加上 20 日變化、當日廣度、新高新低與行業離散度，規則式生成，可逐條對照數字覆核。<br>
-          <b>行業強度（A 股）</b>：A 股沒有穩定行業欄，改用 {n_etf} 檔行業／主題 ETF 的復權收盤當代理，
-          每條給「距 MA250」「當日」「20 日」三個數；這是行業指數的位置，不是該行業內部個股站上均線的比例。
-        </div>
-      </div>
-
-      <div class="note" style="margin-top:14px">
-        <b>已知限制：</b>港股沒有穩定的公開行業分類，只做指數與全市場寬度、不做行業拆分；
-        A 股改用行業／主題 ETF 代理（見「行業強度」），給的是行業指數位置而非行業內部寬度；
-        免費行情源可能延遲或改版，報告頁會標示抓取失敗檔數，失敗過多時寬度比例會偏向仍有報價的個股。
-        <b>歷史序列有倖存者偏差</b>：圖上的過去兩年是用「今天的樣本池」回算的，期間退市或被剔出流動性門檻的個股不在歷史裡；
-        要拿乾淨序列做回測或百分位，請用逐日累積的 <code>data/history/*.json</code>。
-        本頁只描述市場結構，不構成任何投資建議。
-      </div>
-    </section>"""
 
 
 def render(payload):
@@ -327,7 +283,6 @@ def render(payload):
     tabs = '<button class="tab on" data-tab="overview">總覽</button>'
     for k in keys:
         tabs += f'<button class="tab" data-tab="{k}">{esc(payload[k]["label"])}</button>'
-    tabs += '<button class="tab" data-tab="method">方法</button>'
 
     cards = "".join(overview_card(k, payload[k]) for k in keys)
 
@@ -356,7 +311,8 @@ def render(payload):
       <div class="title-block">
         <h1>市場寬度{nav}</h1>
         <div class="subtitle">港股 MA250 · 美股 MA200 · A股 MA250　｜　資料截止 <b>{esc(meta.get('as_of'))}</b>
-          　｜　產生於 {esc(meta.get('generated') or '')}</div>
+          　｜　產生於 {esc(hkt_label(meta.get('generated')))}
+          <span class="mut">（香港時間 UTC+8）</span></div>
         <div class="mode-badge">MARKET BREADTH</div>
       </div>
       <div class="toolbar" style="display:flex;gap:10px;align-items:center">
@@ -388,12 +344,11 @@ def render(payload):
     </section>
 
     {panes}
-    {method_pane(payload)}
   </main>
 
   <footer>
-    本頁由自動化流程產生，資料截止 {esc(meta.get('as_of'))}；所有數值可從
-    <code>data/latest.json</code> 重算。頁面只描述市場結構，不含投資建議。
+    本頁由自動化流程產生，資料截止 {esc(meta.get('as_of'))}；所有時間均為香港時間（UTC+8）。數值可從
+    <code>data/latest.json</code> 重算，指標定義與已知限制見倉庫 README。頁面只描述市場結構，不含投資建議。
   </footer>
 </div>
 

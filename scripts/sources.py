@@ -26,11 +26,12 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 
-from common import (http_get, http_text, log, warn, num, read_json, write_json,
-                    xlsx_rows, ensure_dir, utc_today, NS)
+from common import (http_get, http_post_json, http_text, log, warn, num, read_json,
+                    write_json, xlsx_rows, ensure_dir, utc_today, NS)
 
 NASDAQ_SCREENER = ("https://api.nasdaq.com/api/screener/stocks"
                    "?tableonly=true&limit=25&offset=0&download=true")
+TRADINGVIEW_SCAN = "https://scanner.tradingview.com/america/scan"
 NASDAQ_HIST = ("https://api.nasdaq.com/api/quote/{sym}/historical"
                "?assetclass=stocks&fromdate={start}&limit=9999&todate={end}")
 NASDAQ_HIST_INDEX = ("https://api.nasdaq.com/api/quote/{sym}/historical"
@@ -121,8 +122,11 @@ def cn_yahoo(code):
 # ================================================================ 美股全市場
 def us_snapshot(min_price=0.0, min_mcap=0.0):
     """回傳 list[dict]：symbol / name / price / pct / mcap / sector / industry。"""
+    # download=true 是全市場大表，偶爾會慢到 45 秒都讀不完（2026-12-18 CI 實測
+    # 4×45 秒全部 read timeout）。拉長單次超時、減少重試次數；真掛了由
+    # run_all.build_us 降級走 us_core_snapshot，不在這裡硬撐。
     raw = http_get(NASDAQ_SCREENER, referer="https://www.nasdaq.com/market-activity/stocks/screener",
-                   timeout=45)
+                   timeout=75, tries=3)
     js = json.loads(raw)
     rows = ((js.get("data") or {}).get("rows")) or []
     if not rows:
@@ -150,6 +154,104 @@ def us_snapshot(min_price=0.0, min_mcap=0.0):
             "mcap": mcap or 0.0,
             "sector": (str(r.get("sector") or "").strip() or "未分類"),
             "industry": str(r.get("industry") or "").strip(),
+        })
+    return out
+
+
+def us_snapshot_tv(min_price=0.0, min_mcap=0.0):
+    """TradingView 全美股掃描——Nasdaq screener 掛掉時的第二順位。
+
+    一次 POST 拿全市場（原始表含 NASDAQ/NYSE/AMEX/OTC 約 1.4 萬檔，
+    OTC 外資普通股會剔掉，只留美股挂牌；2026-12-18 實測耗時 15 秒上下），
+    回傳結構與 us_snapshot 同構。兩個欄位口徑已實測驗證：
+    change 欄是當日漲幅百分比（與騰訊行情交叉核對過），type 欄用來剔
+    fund(ETF)／dr(存託憑證)。
+    """
+    payload = {
+        "filter": [{"left": "market_cap_basic", "operation": "greater", "right": 0}],
+        "options": {"lang": "en"},
+        "markets": ["america"],
+        # 欄位順序要與回傳 d 陣列一一對應，不可更動
+        "columns": ["description", "name", "market_cap_basic", "sector",
+                    "close", "type", "change"],
+        "sort": {"sortBy": "market_cap_basic", "sortOrder": "desc"},
+        "range": [0, 15000],
+    }
+    raw = http_post_json(TRADINGVIEW_SCAN, payload,
+                         referer="https://www.tradingview.com/",
+                         extra_headers={"Origin": "https://www.tradingview.com"},
+                         timeout=60, tries=3)
+    js = json.loads(raw)
+    rows = js.get("data") or []
+    if not rows:
+        raise ValueError("TradingView scanner 回傳 0 筆")
+    out, seen = [], set()
+    for item in rows:
+        d = item.get("d") or []
+        if len(d) < 7:
+            continue
+        s = str(item.get("s") or "")
+        # 只取 NASDAQ/NYSE/AMEX：america 掃描混進 7000+ 檔 OTC 股（2026-12-19
+        # 實測佔全表一半、市值前 800 的四成，多是 ASMLF/NSRGF 這類在外國
+        # 普通股），剔掉才與主源的「美股挂牌」覆蓋一致。
+        if ":" not in s:
+            continue
+        exch, sym = s.split(":", 1)
+        sym = sym.strip().upper()
+        if exch.strip().upper() not in ("NASDAQ", "NYSE", "AMEX"):
+            continue
+        if not sym or not SYMBOL_OK.match(sym) or sym in seen:
+            continue
+        if str(d[5] or "").strip().lower() != "stock":  # 剔 fund(ETF)／dr(存託憑證)
+            continue
+        name = str(d[0] or "").strip() or str(d[1] or "").strip()
+        if SKIP_NAME.search(name):
+            continue
+        price = num(d[4])
+        mcap = num(d[2])
+        if price is None or price < max(min_price, 1.0):
+            continue
+        if mcap is not None and mcap < min_mcap:
+            continue
+        seen.add(sym)
+        out.append({
+            "symbol": sym,
+            "name": clean_us_name(name) or sym,
+            "price": price,
+            "pct": num(d[6]),
+            "mcap": mcap or 0.0,
+            "sector": (str(d[3] or "").strip() or "未分類"),
+            "industry": "",
+        })
+    return out
+
+
+def us_core_snapshot(symbols):
+    """Screener 備援：對保底權值名單逐檔抓 Yahoo 日線，取最後兩根算當日漲跌。
+
+    只保證「美股有可用數字」，不保證全市場覆蓋：市值與行業拿不到，
+    報告的 sector_note 會標明本輪為降級。
+    Yahoo 在 CI runner 上通常可用（本機常被 403，那里就讓它降級失敗）。
+    """
+    out = []
+    for sym in symbols:
+        try:
+            ds, _, _, _, c, _, a = yahoo_series(str(sym).strip().upper(), "1mo")
+        except Exception as e:  # noqa: BLE001
+            warn(f"美股備援 {sym} 抓取失敗：{e}")
+            continue
+        closes = [x for x in (a or c) if x is not None]
+        if len(closes) < 2 or not closes[-2]:
+            continue
+        last, prev = closes[-1], closes[-2]
+        out.append({
+            "symbol": str(sym).strip().upper(),
+            "name": str(sym).strip().upper(),
+            "price": round(last, 4),
+            "pct": round((last / prev - 1) * 100, 2),
+            "mcap": 0.0,
+            "sector": "未分類",
+            "industry": "",
         })
     return out
 

@@ -1,9 +1,4 @@
-# -*- coding: utf-8 -*-
-# hk-all-scanner（港股版）依賴：抓數走騰訊／東方財富 HTTP 介面（標準庫 urllib），
-# yfinance 只是最後一道備援，不裝也能跑。
-pandas>=2.0,<3.0
-numpy>=1.24,<2.3
-PyYAML>=6.0
-zhconv>=1.4.3          # 看板顯示層簡→繁（PyPI 最高只有 1.4.3；沒裝會退回內建對照表）
-# 只有要重新解析 HKEX《ListOfSecurities》xlsx 時才需要（股票池已有 csv 快取）
-openpyxl>=3.1,<4.0
+# 本專案刻意不引入第三方套件：抓取、xlsx 解析、SVG 圖表全部用 Python 標準庫完成。
+# 這樣 CI 不會因為依賴版本或來源掛掉而整條流水線失敗。
+#
+# 若日後要加 pandas / numpy，寫在這裡即可，workflow 的安裝步驟不用改。
