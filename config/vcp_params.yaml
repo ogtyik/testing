@@ -1,6 +1,5 @@
 # ============================================================
-# 港股 VCP + 杯柄掃描器參數配置（2026-12-16 自美股版同步）
-# 港調只有兩處：report_ma_period=250（港版長天期線）、其餘與美股版一致。
+# 美股 VCP + 杯柄掃描器參數配置（極度放寬版）
 # 環境變量可覆蓋本文件中的任何值（變量名見註釋）
 # ============================================================
 
@@ -27,7 +26,7 @@ trend_filter:
   #       只是拿不到趨勢加分，並在前端畫 SMA200 虛線＋標示距離（detail.below_report_ma）。
   # 環境變量: HERMES_VCP_TREND_MA_PERIOD / HERMES_VCP_REPORT_MA_PERIOD
   trend_ma_period: 150
-  report_ma_period: 250   # 【港調】美股版 200：港版 detail/marks 報距離的長天期均線用 250 日線
+  report_ma_period: 200
   trend_ma_hard: false
   min_price_to_year_high_pct_below_ma: 0.0   # 2026-12-16：門檻已取消，此項同步歸零（0＝不限制）
 
@@ -233,10 +232,11 @@ vcp:
   #            若規則 3 關掉則退回第一段收縮的 swing high），終點 = 最後一根 K。
   # 【課】JLAW 03-patterns.md:43（VCP 形態通常需要 5–15 週；太短不穩定、太長可能失效）
   #   25 根 = 5 週、75 根 = 15 週（換算屬【課】；週→交易日為日線常識）。
-  # 環境變量: HERMES_VCP_PATTERN_MIN_BARS / HERMES_VCP_PATTERN_MAX_BARS
   # 2026-12-19 使用者：收縮段改成「筆鏈合併＝一整段回調」後，第一段起點會提前到真正的
-  #   波段高點，形態根數變長，15 週上限會把這種一眼就看得出來的標準 VCP 整筆擋掉。
-  #   放寬到 90 根（≈18 週）＝ 75 根 + 15 根緩衝（美股 184 檔實測 19 → 23 筆、原 19 全保）。
+  #   波段高點（例：MAIN 從 09-29 提前到 08-31，形態 68 → 78 根），15 週上限會把這種
+  #   一眼就看得出來的標準 VCP 整筆擋掉（184 檔實測：19 → 10 筆）。放寬到 90 根（≈18 週）
+  #   ＝ 75 根 + 15 根緩衝；實測 184 檔 19 → 23 筆，且原本 19 筆全部保住。
+  # 環境變量: HERMES_VCP_PATTERN_MIN_BARS / HERMES_VCP_PATTERN_MAX_BARS
   require_pattern_age: true
   pattern_min_bars: 25
   pattern_max_bars: 90
@@ -417,6 +417,7 @@ chan_seg:
   #        swing ＝ 舊口徑（局部極值），只留給回歸測試與臨時對照。
   geometry: chan_merged
   rebound_max: 0.618
+
 
 # ---------- 圖面顯示（2026-12-18 使用者）----------
 # VCP 命中的圖上只留「收縮框」：前期上漲、纏論筆、纏論線段這些浪線一律不畫。

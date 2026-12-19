@@ -613,37 +613,66 @@ def check_structure(hit: dict, frame: pd.DataFrame, problems: list, sym: str, st
         prev_g = stats.get('upleg_min_gain')
         stats['upleg_min_gain'] = up['gain_pct'] if prev_g is None else min(prev_g, up['gain_pct'])
 
-    # 3) 收縮 rect 框數 == contraction_count、帶 role="contraction"；
-    #    框 = 該段自己的起訖日 + 高低；label 帶日期跨度與高低價
-    rects = [m for m in (hit.get('marks') or [])
-             if m.get('type') == 'rect' and '次收縮' in (m.get('label') or '')]
-    if len(rects) != n:
-        problems.append(f"{sym}: 收縮 rect 框數 {len(rects)} != contraction_count {n}")
-    for i, m in enumerate(rects, start=1):
-        if m.get('role') != 'contraction':
-            problems.append(f"{sym}: 收縮框{i} 缺 role=\"contraction\"（role={m.get('role')}）")
-    for i, (m, c) in enumerate(zip(rects, cds), start=1):
-        if m['d1'] != c['start_date'] or m['d2'] != c['end_date']:
-            problems.append(f"{sym}: 收縮框{i} 日期 {m['d1']}~{m['d2']} != 該段 {c['start_date']}~{c['end_date']}")
-        if abs(m['p1'] - c['low_price']) > 1e-9 or abs(m['p2'] - c['high_price']) > 1e-9:
-            problems.append(f"{sym}: 收縮框{i} 上下緣 {m['p1']}~{m['p2']} != 該段低高 "
-                            f"{c['low_price']}~{c['high_price']}")
+    # 3) 收縮段圖形（2026-12-19 起由「方框」改成「線」）：
+    #    path = 這段回調的 高→低 斜線（role="contraction"、label 帶「N次收縮」），恰好 n 條；
+    #    每段再配 2 條 hline（低點實線／高點虛線），低點線價位 == 該段 low_price；
+    #    path 兩端的日期與價位 == 該段 start/end 與 high/low；label 帶日期跨度、高低價、深度%、K 數。
+    segs = [m for m in (hit.get('marks') or [])
+            if m.get('type') == 'path' and m.get('role') == 'contraction'
+            and '次收縮' in (m.get('label') or '')]
+    if not segs:      # 保險：幾何退回 swing 舊畫法時仍能驗
+        segs = [m for m in (hit.get('marks') or [])
+                if m.get('type') == 'rect' and '次收縮' in (m.get('label') or '')]
+    if len(segs) != n:
+        problems.append(f"{sym}: 收縮段圖形數 {len(segs)} != contraction_count {n}")
+    hlines = [m for m in (hit.get('marks') or [])
+              if m.get('type') == 'hline' and m.get('role') == 'contraction']
+    if len(hlines) != 2 * n:
+        problems.append(f"{sym}: 收縮段水平線數 {len(hlines)} != 2×{n}")
+    for i, (m, c) in enumerate(zip(segs, cds), start=1):
+        if m.get('type') == 'path':
+            pts = m.get('pts') or []
+            if len(pts) < 2:
+                problems.append(f"{sym}: 收縮線{i} pts 不足兩點（{pts}）")
+                continue
+            d1, hi_v = pts[0][0], pts[0][1]
+            d2, lo_v = pts[-1][0], pts[-1][1]
+        else:
+            d1, d2, hi_v, lo_v = m.get('d1'), m.get('d2'), m.get('p2'), m.get('p1')
+        if d1 != c['start_date'] or d2 != c['end_date']:
+            problems.append(f"{sym}: 收縮線{i} 起訖 {d1}~{d2} != 該段 {c['start_date']}~{c['end_date']}")
+        if abs(hi_v - c['high_price']) > 1e-9 or abs(lo_v - c['low_price']) > 1e-9:
+            problems.append(f"{sym}: 收縮線{i} 高→低 {hi_v}~{lo_v} != 該段高→低 "
+                            f"{c['high_price']}~{c['low_price']}")
         lab = m.get('label') or ''
         if c['start_date'] not in lab or c['end_date'] not in lab:
-            problems.append(f"{sym}: 收縮框{i} label 缺日期跨度：{lab}")
+            problems.append(f"{sym}: 收縮線{i} label 缺日期跨度：{lab}")
         if f"{c['high_price']:.2f}" not in lab or f"{c['low_price']:.2f}" not in lab:
-            problems.append(f"{sym}: 收縮框{i} label 缺高低價：{lab}")
+            problems.append(f"{sym}: 收縮線{i} label 缺高低價：{lab}")
         # label 的深度取自 contractions（1 位小數）；depth_pct 是 2 位小數，再格式化會差一分
         disp = cons[i - 1] if (i - 1) < len(cons) else c['depth_pct']
         if f"{disp:.1f}" not in lab:
-            problems.append(f"{sym}: 收縮框{i} label 缺深度%：{lab}")
+            problems.append(f"{sym}: 收縮線{i} label 缺深度%：{lab}")
         if f"{c['seg_bars']}日" not in lab:
-            problems.append(f"{sym}: 收縮框{i} label 缺 K 數：{lab}")
-    for i in range(1, len(rects)):
+            problems.append(f"{sym}: 收縮線{i} label 缺 K 數：{lab}")
+    # 低點實線（收縮段支撐）必須存在，且價位就是該段 low_price
+    for i, c in enumerate(cds, start=1):
+        hit_low = [m for m in hlines
+                   if m.get('p') is not None and abs(float(m['p']) - c['low_price']) <= 1e-9]
+        if not hit_low:
+            problems.append(f"{sym}: 收縮線{i} 缺低點水平線（{c['low_price']}）")
+    # 段與段不能重疊（用起訖日期；path 取 pts 兩端）
+    _spans = []
+    for m in segs:
+        if m.get('type') == 'path' and (m.get('pts') or []):
+            _spans.append((m['pts'][0][0], m['pts'][-1][0]))
+        else:
+            _spans.append((m.get('d1'), m.get('d2')))
+    for i in range(1, len(_spans)):
         for j in range(i):
-            if rects[j]['d2'] >= rects[i]['d1']:
-                problems.append(f"{sym}: 收縮框{i + 1} 與框{j + 1} 重疊 "
-                                f"{rects[j]['d1']}~{rects[j]['d2']} / {rects[i]['d1']}~{rects[i]['d2']}")
+            if _spans[j][1] >= _spans[i][0]:
+                problems.append(f"{sym}: 收縮段{i + 1} 與段{j + 1} 重疊 "
+                                f"{_spans[j][0]}~{_spans[j][1]} / {_spans[i][0]}~{_spans[i][1]}")
 
     # 4) 深度序列（1 位小數口徑）必須嚴格遞減
     for i in range(1, len(cons)):

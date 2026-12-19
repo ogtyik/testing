@@ -24,10 +24,22 @@ shard_args=(--out-dir "$SH" --shards "$UNIVERSE_SHARDS")
 if [ "$MAX_SYMBOLS" != "0" ]; then shard_args+=(--max-symbols "$MAX_SYMBOLS"); fi
 python scripts/make_shards.py "${shard_args[@]}"
 
+# 2026-12-19：SPY 基準只抓一次、18 個 shard 共用（過去每片各抓一次＝18 次重複請求，
+# 是本輪 8 分 33 秒裡大約 30~60 秒的去處，也把 Yahoo 限流風險放大）。抓不到不致命：
+# worker 收到空檔會自行退化，動量層 REL 欄留空，其餘引擎照跑。
+BENCH_FILE="$OUT/bench_spy.json"
+if python scripts/fetch_benchmark.py --symbol SPY --period 2y --out "$BENCH_FILE"; then
+  BENCH_ARGS=(--bench-file "$BENCH_FILE")
+else
+  echo "::warning::SPY 基準抓取失敗，各 shard 將自行嘗試（動量層可能退化）"
+  BENCH_ARGS=()
+fi
+
 jobs_run=0
 for f in "$SH"/symbols_*.txt; do
   n=$(basename "$f" .txt); n=${n#symbols_}
   args=(--shard-file "$f" --out "$SH/worker_$n.json" --scanners "$SCANNERS" --period "$PERIOD")
+  [ ${#BENCH_ARGS[@]} -gt 0 ] && args+=("${BENCH_ARGS[@]}")
   # 2026-12-14：單 shard 加硬超時，避免一檔卡死吃光 120 分鐘 job 預算。
   # 用子 shell 落 exit code 檔，timeout 的 124 與 worker 自身崩潰分得開。
   ( timeout "$WORKER_TIMEOUT" python scanner_worker.py "${args[@]}" \
@@ -53,6 +65,10 @@ if [ "$missing" -gt 0 ]; then
   echo "::error::$missing 個 shard 沒有產出 — 結果不完整，CI fail（重跑即可；worker 對單股下載失敗自有 graceful 路徑，會走到這裡的是 worker 層崩潰）"
   exit 1
 fi
+
+# 2026-12-19：K 線快取設天花板（逐檔已由 max_bars 裁剪，這裡處理孤兒檔與池子變大的情形）
+python scripts/prune_kline_cache.py --dir data/cache/klines --shards-dir "$SH" \
+  --max-age-days 45 --hard-cap 4000 || echo "::warning::K 線快取清理失敗（不影響本輪榜單）"
 
 for f in "$OUT"/worker_*_stderr.log; do
   [ -s "$f" ] && echo "[stderr] $(basename "$f"): $(tail -c 400 "$f")"

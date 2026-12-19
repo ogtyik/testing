@@ -144,13 +144,14 @@ CHAN_SEQ_BONUS = get_env_float("HERMES_VCP_CHAN_SEQ_BONUS", _chan_seg.get("seq_b
 CHAN_DRAW_BARS = get_env_int("HERMES_VCP_CHAN_DRAW_BARS", _chan_seg.get("draw_bars", 250))
 CHAN_DRAW_SEGS = str(os.environ.get("HERMES_VCP_CHAN_DRAW_SEGS",
                                     _chan_seg.get("draw_segs", True))).lower() not in ("false", "0", "no")
-# 2026-12-19 使用者：收縮段幾何口徑（與美股版逐字一致）。
+# 2026-12-19 使用者：收縮段幾何口徑。
 #   "chan_merged"（預設）＝ 把相鄰向下筆併成「一整段回調」（反彈未收復 chan_rebound_max 前跌幅就繼續延），
 #                         判定與畫圖共用同一份幾何，覆蓋整段回調而不是最後幾根。
 #   "swing"        ＝ 舊口徑（局部極值 window=3，每個低點配最近高點），只留給回歸測試與臨時對照。
 CONTRACTION_GEOMETRY = (os.environ.get("HERMES_VCP_CONTRACTION_GEOMETRY")
                         or _chan_seg.get("geometry", "chan_merged")).strip().lower()
 CHAN_REBOUND_MAX = get_env_float("HERMES_VCP_CHAN_REBOUND_MAX", _chan_seg.get("rebound_max", 0.618))
+
 _risk = CONFIG.get("risk_disclaimer", "這是 AI 掃描出的參考買賣點，不涉及投資建議，做多/做空有風險。")
 
 # VCP 核心參數（收紧版）
@@ -549,7 +550,7 @@ RULES_LEGACY = {
     "trend_ma_hard": False, "trend_ma_period": 150, "report_ma_period": 0,
     "min_price_to_year_high_pct_below_ma": None,
     # 2026-12-19：原倉沒有纏論 → 幾何釘回 swing、纏論候選與加分全關（fidelity 比對不受影響）
-    "chan_seg": False, "contraction_geometry": "swing", "chan_rebound_max": 0.618,
+    "chan_seg": False, "contraction_geometry": "swing", "chan_rebound_max": 0.5,
 }
 
 
@@ -1515,7 +1516,7 @@ def _detect_vcp_core(symbol: str, df: pd.DataFrame, stderr_path: str = None, rul
         if len(_mg) >= MIN_PULLBACKS:
             # 上腿／0.618 一律用 vcp 自己的 _find_upleg / _upleg_fib618_check 重算：
             #   merged_pullbacks 只給幾何，規則口徑（pct 或 ×ATR 任一成立）跟 swing 段必須同一套，
-            #   否則合併段會因為「純 pct 不到 15%」被序列層整條擋掉。
+            #   否則合併段會因為「純 pct 不到 15%」被序列層整條擋掉（MAIN 實測）。
             if rules.get('upleg') and upleg_atr is not None:
                 _prev = None
                 for _p in _mg:
@@ -2097,10 +2098,11 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
     ① 先用 `contraction_geometry`（預設 chan_merged：筆鏈合併＝一整段回調）跑一次；
     ② ① 失敗（合併段的形態年齡、上腿、深度帶等後段規則把它擋掉）時，退回 swing 幾何再跑一次。
 
-    為什麼要這樣：合併段的起點更早、深度更深，過了序列層仍可能被「形態年齡 25–90 根」這類
-    後段規則擋掉。舊寫法只有序列層 fallback，後段規則一擋就整筆沒了。
-    改成入口處 lazy fallback 後，chan 版能過就用 chan（畫出來的線＝整段回調），
-    過不了就用 swing（＝改動前的結果），所以命中集合永遠是 ①∪②，不會比改動前少。
+    為什麼要這樣：合併段的起點更早、深度更深，過了序列層仍可能被「形態年齡 25–75 根」這類
+    後段規則擋掉（MAIN 實測 78 根、差 3 根就整筆報廢）。舊寫法只有序列層 fallback，
+    後段規則一擋就整筆沒了（184 檔實測：19 筆掉到 10 筆）。改成入口處 lazy fallback 後，
+    chan 版能過就用 chan（畫出來的線＝整段回調），過不了就用 swing（＝改動前的結果），
+    所以命中集合永遠是 ①∪②，不會比改動前少。
     """
     base = dict(CONTRACTION_RULES) if rules is None else rules
     geo = str(base.get('contraction_geometry') or 'swing').strip().lower()
@@ -2739,7 +2741,7 @@ def _build_marks(row: dict) -> list[dict]:
             #   ① 斜線（path）：這段回調的起點高 → 終點低，就是一條向下的筆，
             #      框的寬度問題一次解決（方框只有 7 根時看起來像雜訊，斜線一看就是「整段回調」）。
             #   ② 低點水平線（hline）：只跨這段，當這段收縮的支撐／買點參考。
-            #   ③ 高點水平線：虛線，標出這段從哪裡開始回。
+            #   ③ 高點水平線：虛線、透明度低，標出這段從哪裡開始回。
             #   三者都掛 role="contraction"，前端圖層仍由「形態框／整理區」控制，可整組關掉。
             _ci = f"{i + 1}次收縮"
             marks.append({
@@ -2758,7 +2760,7 @@ def _build_marks(row: dict) -> list[dict]:
             marks.append({
                 "type": "hline", "role": "contraction", "p": hi_p,
                 "d1": c['start_date'], "d2": c['end_date'],
-                "label": None, "color": "structure", "dash": True,
+                "label": None, "color": "structure", "dash": True, "thin": True,
             })
         if pivot is not None and row.get('first_high_date'):
             marks.append({"type": "hline", "p": pivot, "d1": row['first_high_date'], "d2": None,
