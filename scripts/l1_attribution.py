@@ -34,7 +34,8 @@ from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import (fetch_price, http_get, load_price_cache, load_universe, num,
-                    relative_path, ret_between, save_price_cache, trading_window, xlsx_rows)  # noqa: E402
+                    relative_path, ret_between, save_price_cache, set_price_budget,
+                    trading_window, xlsx_rows)  # noqa: E402
 from themes import theme_symbols  # noqa: E402
 
 HOLD_URL = ("https://www.ssga.com/us/en/intermediary/library-content/"
@@ -68,6 +69,32 @@ def fetch_holdings(ticker):
             continue
         out.append({"ticker": sym, "name": str(r[0]).strip(), "weight": w})
     return out, asof
+
+
+def load_weights_fallback(t):
+    """SSGA 抓不到時，退回 repo 已提交的最新 data/weights/<as_of>/<t>.json 快照。
+
+    成分權重變化慢（再平衡以季為單位），落後幾天對歸因影響極小；
+    這樣單一交易日 SSGA 掛掉不會讓整個 L1 歸零。找不到快照回 ([], None)。
+    """
+    root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        "data", "weights")
+    if not os.path.isdir(root):
+        return [], None
+    days = sorted(d for d in os.listdir(root) if os.path.isdir(os.path.join(root, d)))
+    for asof in reversed(days):
+        p = os.path.join(root, asof, f"{t}.json")
+        if not os.path.exists(p):
+            continue
+        try:
+            with open(p, encoding="utf-8") as f:
+                d = json.load(f)
+        except (ValueError, OSError):
+            continue
+        hs = d.get("holdings") or []
+        if hs:
+            return hs, d.get("as_of") or asof
+    return [], None
 
 
 def build_window(holdings, prices, r_spy, d0, d1, tickers_meta, rsp_map):
@@ -157,21 +184,30 @@ def main():
     print(f"[L1] 歸因 | 窗口 {windows} | {datetime.now(timezone.utc):%Y-%m-%d %H:%M UTC}")
 
     holdings, sector_names, hd_err = {}, {}, {}
+    weights_fallback = {}  # ticker -> 用的快照 as_of（SSGA 掛掉時的降級紀錄）
     with ThreadPoolExecutor(max_workers=4) as ex:
         futs = {ex.submit(fetch_holdings, t): t for t in u["sectors"]}
         for f in futs:
             t = futs[f]
+            hs, asof = None, None
             try:
                 hs, asof = f.result()
+            except Exception as e:
+                hd_err[t] = f"{type(e).__name__}: {str(e)[:120]}"
+                print(f"  {t} 持股失敗 {hd_err[t]}")
+            if not hs:
+                # SSGA 不可達或解析不出成分：改用 repo 裡最新的 PIT 權重快照
+                hs, asof = load_weights_fallback(t)
+                if hs:
+                    weights_fallback[t] = asof
+                    print(f"  {t} 改用 repo 權重快照（as of {asof}，{len(hs)} 檔）")
+            if hs:
                 for h in hs:
                     h["_sector_name"] = u["sectors"][t]["name"]
                 holdings[t] = hs
                 sector_names[t] = u["sectors"][t]["name"]
-            except Exception as e:
-                hd_err[t] = f"{type(e).__name__}: {str(e)[:120]}"
-                print(f"  {t} 持股失敗 {hd_err[t]}")
     if not holdings:
-        print("ERROR: 全部持股檔失敗")
+        print("ERROR: 全部持股檔失敗，且 repo 內沒有可回退的權重快照")
         return 1
     n_const = len({h["ticker"] for hs in holdings.values() for h in hs})
     print(f"  持股 {len(holdings)} 個板塊、去重 {n_const} 檔")
@@ -195,6 +231,9 @@ def main():
     print(f"  價格：快取 {len(prices)} 檔，待抓 {len(todo)} 檔")
 
     if todo:
+        # 抓價全域預算（預設 600s，可用 PRICE_BUDGET_SECONDS 覆寫）：
+        # 用盡後不再發新請求，用已抓到的部分繼續，避免單一來源掛死拖到 GitHub job timeout。
+        set_price_budget()
         t0 = time.time()
         ok, fail = 0, []
         with ThreadPoolExecutor(max_workers=WORKERS) as ex:
@@ -212,8 +251,10 @@ def main():
                         ok += 1
                     else:
                         fail.append(s)
-                except Exception:
+                        print(f"  ✗ {s} 無資料", flush=True)
+                except Exception as e:
                     fail.append(s)
+                    print(f"  ✗ {s} 例外：{type(e).__name__}: {str(e)[:80]}", flush=True)
                 done += 1
                 # 增量落盤：被 job timeout 砍掉時，已抓到的部分留得下來，
                 # 同日重跑只需補剩餘的檔（配合 workflow 的價格快取 artifact）。
@@ -315,6 +356,7 @@ def main():
             "price_basis": {"counts": basis_count, "mixed": basis_mixed, "note": basis_note},
             "constituents": n_const,
             "holdings_errors": hd_err,
+            "holdings_fallback": weights_fallback,
             "method": "excess_bp = Σ wᵢ(rᵢ − r_SPY)×10000，wᵢ 對有價成分歸一化；"
                       "equal_weight 為 RSP 系列與 XL 系列同窗口價差",
             "bias_note": f"權重為當日快照，套用整個窗口；追蹤差超過 {TRACK_WARN_BP}bp 標記 ⚠",

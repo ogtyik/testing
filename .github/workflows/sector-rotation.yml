@@ -65,6 +65,9 @@ jobs:
           WINDOWS: ${{ github.event.inputs.windows }}
           WORKERS: "8"
           PYTHONUNBUFFERED: "1"  # L1 抓價進度即時進日誌，不要等進程結束才吐緩衝
+          # CI 以 Yahoo 為主源（有 adjclose、較不容易被限流），Nasdaq 退為備援；
+          # 本機手跑不改預設（本機連 Yahoo 易 403）。
+          PRICE_PREF: "yahoo"
         run: python scripts/run_all.py
 
       # 快取是 dotfile，upload-artifact 預設不收隱藏檔，要明確打開。

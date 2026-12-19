@@ -45,6 +45,26 @@ YAHOO_URL = ("https://query1.finance.yahoo.com/v8/finance/chart/{sym}"
 # 抓一年以上，才能算 200 日均線（Watchlist 需要）
 PRICE_START = os.environ.get("PRICE_START", "2024-11-01")
 
+# ---------------------------------------------------------------- 抓價預算（快速失敗）
+# L1 要抓 ~640 檔；來源掛掉或限流時，不能讓它把整個 job 拖到 timeout。
+# 照 providers.FetchBudget 的思路：單次請求 timeout 隨剩餘預算縮小，
+# 全域預算用盡後不再發新請求，呼叫端用已抓到的部分繼續跑。
+PRICE_TIMEOUT = float(os.environ.get("PRICE_TIMEOUT", "10"))        # 單次請求秒數
+PRICE_TRIES = int(os.environ.get("PRICE_TRIES", "2"))               # 每源每档重試次數
+_PRICE_BUDGET_S = float(os.environ.get("PRICE_BUDGET_SECONDS", "600"))  # 全域 ~10 分鐘
+_deadline = None
+_budget_announced = False
+
+
+def set_price_budget(seconds=None):
+    """L1 抓價前呼叫，開始倒數；不呼叫就沒有全域預算（本機手跑預設不設限）。"""
+    global _deadline
+    _deadline = time.monotonic() + (seconds if seconds else _PRICE_BUDGET_S)
+
+
+def _budget_left():
+    return None if _deadline is None else _deadline - time.monotonic()
+
 # OHLCV 走勢圖用的旁路資料：symbol -> {date: [open, high, low, close, volume]}
 # 只給報告的 K 線彈窗用，不參與任何超額計算；價格口徑仍以收盤序列為準。
 _BARS = {}
@@ -54,7 +74,8 @@ def price_bars():
     return _BARS
 
 
-def http_get(url, referer=None, timeout=30, tries=4, accept="application/json, text/plain, */*"):
+def http_get(url, referer=None, timeout=30, tries=4, accept="application/json, text/plain, */*",
+             label=None):
     last = None
     for i in range(tries):
         headers = {"User-Agent": UA, "Accept": accept, "Accept-Language": "en-US,en;q=0.9"}
@@ -70,6 +91,10 @@ def http_get(url, referer=None, timeout=30, tries=4, accept="application/json, t
             last = e
         except Exception as e:
             last = e
+        # 重試是可觀察事件：印出「哪隻、第幾次、什麼錯」，卡住時日誌能指名道姓
+        who = label or url[:80]
+        print(f"  [重試] {who} 第{i + 1}/{tries}次失敗：{type(last).__name__}: {str(last)[:100]}",
+              flush=True)
         time.sleep(min(1.5 * (2 ** i), 8) + random.random())
     raise last
 
@@ -124,11 +149,13 @@ def _variants(sym):
     return list(dict.fromkeys(out))
 
 
-def nasdaq_hist(sym, assetclass="stocks", start=None, limit=500, bars_sink=None):
+def nasdaq_hist(sym, assetclass="stocks", start=None, limit=500, bars_sink=None,
+                timeout=None, tries=None):
     start = start or PRICE_START
     end = datetime.now(timezone.utc).date().isoformat()
     url = NASDAQ_URL.format(sym=sym, ac=assetclass, start=start, limit=limit, end=end)
-    js = json.loads(http_get(url, referer="https://www.nasdaq.com/"))
+    js = json.loads(http_get(url, referer="https://www.nasdaq.com/", label=f"nasdaq:{sym}",
+                             timeout=timeout or PRICE_TIMEOUT, tries=tries or PRICE_TRIES))
     rows = ((js.get("data") or {}).get("tradesTable") or {}).get("rows") or []
     out = {}
     for r in rows:
@@ -146,9 +173,10 @@ def nasdaq_hist(sym, assetclass="stocks", start=None, limit=500, bars_sink=None)
     return out
 
 
-def yahoo_hist(sym, rng="1y", bars_sink=None):
+def yahoo_hist(sym, rng="1y", bars_sink=None, timeout=None, tries=None):
     js = json.loads(http_get(YAHOO_URL.format(sym=sym, rng=rng),
-                             referer="https://finance.yahoo.com/"))
+                             referer="https://finance.yahoo.com/", label=f"yahoo:{sym}",
+                             timeout=timeout or PRICE_TIMEOUT, tries=tries or PRICE_TRIES))
     res = (js.get("chart") or {}).get("result") or []
     if not res:
         return {}
@@ -180,39 +208,67 @@ def fetch_price(sym, assetclass="stocks", start=None):
     """回傳 (series, source, adjust)。source 用於報告的方法說明。
 
     PRICE_PREF=yahoo 時先抓 Yahoo（有 adjclose，可消掉除息偏差），失敗才退回 Nasdaq。
-    預設 nasdaq：本機連 Yahoo 常被 403，CI 兩邊都通。
+    預設 nasdaq：本機連 Yahoo 常被 403，CI 兩邊都通（CI 由 workflow 設 PRICE_PREF=yahoo）。
+    全域預算（set_price_budget）用盡後直接回空序列，不再發請求。
     """
+    global _budget_announced
     start = start or PRICE_START
+    left = _budget_left()
+    if left is not None and left <= 0:
+        if not _budget_announced:
+            _budget_announced = True
+            print(f"  [預算] 抓價全域預算 {_PRICE_BUDGET_S:.0f}s 已用盡，"
+                  "後續不再發新請求，用已抓到的部分繼續", flush=True)
+        return {}, "budget", None
+    # 單次 timeout 隨剩餘預算縮小，避免最後幾档把預算燒光
+    to = PRICE_TIMEOUT if left is None else max(3.0, min(PRICE_TIMEOUT, left))
+
+    def _yahoo(cand):
+        bars = {}
+        s = yahoo_hist(cand.replace(".", "-") if "." in cand else cand, rng="2y",
+                       bars_sink=bars, timeout=to)
+        return s, bars
+
     if PRICE_PREF == "yahoo":
         for cand in _variants(sym):
-            bars = {}
             try:
-                s = yahoo_hist(cand.replace(".", "-") if "." in cand else cand, rng="2y",
-                               bars_sink=bars)
+                s, bars = _yahoo(cand)
                 if len(s) >= 2:
                     _BARS[sym] = bars
                     return s, "yahoo", "adjclose"
             except Exception:
                 pass
+        for cand in _variants(sym):
+            bars = {}
+            try:
+                s = nasdaq_hist(cand, assetclass=assetclass, start=start, bars_sink=bars,
+                                timeout=to)
+                if len(s) >= 2:
+                    _BARS[sym] = bars
+                    return s, "nasdaq", "close"
+            except Exception:
+                pass
+        print(f"  [失敗] {sym}：Yahoo 與 Nasdaq 所有來源都拿不到資料", flush=True)
+        return {}, "none", None
     for cand in _variants(sym):
         bars = {}
         try:
-            s = nasdaq_hist(cand, assetclass=assetclass, start=start, bars_sink=bars)
+            s = nasdaq_hist(cand, assetclass=assetclass, start=start, bars_sink=bars,
+                            timeout=to)
             if len(s) >= 2:
                 _BARS[sym] = bars
                 return s, "nasdaq", "close"
         except Exception:
             pass
     for cand in _variants(sym):
-        bars = {}
         try:
-            s = yahoo_hist(cand.replace(".", "-") if "." in cand else cand, rng="2y",
-                           bars_sink=bars)
+            s, bars = _yahoo(cand)
             if len(s) >= 2:
                 _BARS[sym] = bars
                 return s, "yahoo", "adjclose"
         except Exception:
             pass
+    print(f"  [失敗] {sym}：Nasdaq 與 Yahoo 所有來源都拿不到資料", flush=True)
     return {}, "none", None
 
 
