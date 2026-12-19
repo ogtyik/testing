@@ -740,6 +740,367 @@ def valid_double_top_structure(sdf: pd.DataFrame, hi: int, hj: int) -> bool:
     return True
 
 
+def _reclaim_strength(df, ev_idx: int, cf_idx: int, lookback: int = 20,
+                      direction: str = '做多') -> dict:
+    """2026-12-20（使用者）：「力度」——主導段 vs 反轉段的根數、燭身與跳空對比。
+
+    做多（破底翻，使用者原話）：「翻回去的陽燭相對破底後下跌段的陰燭大，力度也就越強」、
+    「上漲的根數少過下跌的根數就能收復失地」→ 破底段陰燭 vs 收復段陽燭。
+    做空（假突破，2026-12-20 使用者第 3 點「SRRK 假突破的陰陽燭力度差也明顯」）→ 鏡像：
+    突破段陽燭 vs 跌回段陰燭（跌回的陰燭根數越少、燭身越大、有沒有向下跳空 → 力度越強）。
+
+    共同維度：
+      rb_depth_pct   主導段幅度（做多：破底跌幅；做空：突破漲幅）
+      rb_rebound_pct 反轉段幅度（做多：收復；做空：跌回）
+      rb_eff         反轉效率 = 反轉幅度 / 主導段幅度（>1 代表全部收復／全部跌回）
+      rb_rev_bars    反轉段根數（越少越強）
+      rb_main_bars   主導段根數
+      rb_body_ratio  反轉段平均燭身 / 主導段平均燭身
+      rb_gap_pct     反轉那根相對前一日的跳空（做多向上跳空／做空向下跳空）
+    合成分 reclaim_strength 0–100；**只做顯示、排序與前端篩選，不單獨否決任何信號**。
+    """
+    try:
+        ev = int(ev_idx)
+        cf = int(cf_idx)
+        if cf < ev:
+            cf = ev
+        if ev < 1 or cf >= len(df):
+            return {}
+        st = max(0, ev - lookback)
+        H = df['High'].values
+        L = df['Low'].values
+        O = df['Open'].values
+        C = df['Close'].values
+        short = (direction == '做空')
+        if short:
+            lo_pos = int(np.argmin(L[st:ev + 1])) + st      # 起漲點
+            hi_pos = int(np.argmax(H[ev:cf + 1])) + ev      # 突破高（右頂）
+            hi_px, lo_px = float(H[hi_pos]), float(L[lo_pos])
+            if hi_px <= lo_px or lo_px <= 0:
+                return {}
+            depth = (hi_px - lo_px) / lo_px * 100.0
+            rebound = (hi_px - float(C[cf])) / hi_px * 100.0
+            eff = rebound / depth if depth > 1e-9 else 0.0
+            # 反轉段 = 突破高之後的跌回段（陰燭）
+            rev_o = O[hi_pos:cf + 1]
+            rev_c = C[hi_pos:cf + 1]
+            rev = rev_c < rev_o
+            rev_bars = int(rev.sum())
+            rev_bodies = (rev_o - rev_c) / np.where(rev_o > 0, rev_o, 1.0) * 100.0
+            rev_max = float(rev_bodies[rev].max()) if rev_bars else 0.0
+            rev_avg = float(rev_bodies[rev].mean()) if rev_bars else 0.0
+            # 主導段 = 起漲點到突破高（陽燭）
+            main_o = O[lo_pos:hi_pos + 1]
+            main_c = C[lo_pos:hi_pos + 1]
+            main_up = main_c > main_o
+            main_bars = int(main_up.sum())
+            main_bodies = (main_c - main_o) / np.where(main_o > 0, main_o, 1.0) * 100.0
+            main_avg = float(main_bodies[main_up].mean()) if main_bars else 0.0
+            gap = 0.0
+            if cf > 0 and float(L[cf - 1]) > 0:
+                gap = (float(L[cf - 1]) - float(O[cf])) / float(L[cf - 1]) * 100.0
+            v_seg = float(df['Volume'].values[lo_pos:cf].mean()) if cf > lo_pos else float(df['Volume'].values[cf])
+        else:
+            hi_pos = int(np.argmax(H[st:ev + 1])) + st      # 起跌點（左頂）
+            lo_pos = int(np.argmin(L[ev:cf + 1])) + ev      # 破底低
+            hi_px, lo_px = float(H[hi_pos]), float(L[lo_pos])
+            if hi_px <= lo_px or lo_px <= 0:
+                return {}
+            depth = (hi_px - lo_px) / hi_px * 100.0
+            rebound = (float(C[cf]) - lo_px) / lo_px * 100.0
+            eff = rebound / depth if depth > 1e-9 else 0.0
+            rev_o = O[lo_pos:cf + 1]
+            rev_c = C[lo_pos:cf + 1]
+            rev = rev_c > rev_o                             # 收復段陽燭
+            rev_bars = int(rev.sum())
+            rev_bodies = (rev_c - rev_o) / np.where(rev_o > 0, rev_o, 1.0) * 100.0
+            rev_max = float(rev_bodies[rev].max()) if rev_bars else 0.0
+            rev_avg = float(rev_bodies[rev].mean()) if rev_bars else 0.0
+            main_o = O[hi_pos:lo_pos + 1]
+            main_c = C[hi_pos:lo_pos + 1]
+            main_dn = main_c < main_o                       # 破底段陰燭
+            main_bars = int(main_dn.sum())
+            main_bodies = (main_o - main_c) / np.where(main_o > 0, main_o, 1.0) * 100.0
+            main_avg = float(main_bodies[main_dn].mean()) if main_bars else 0.0
+            gap = 0.0
+            if cf > 0 and float(H[cf - 1]) > 0:
+                gap = (float(O[cf]) - float(H[cf - 1])) / float(H[cf - 1]) * 100.0
+            v_seg = float(df['Volume'].values[hi_pos:cf].mean()) if cf > hi_pos else float(df['Volume'].values[cf])
+        # 2026-12-20（使用者）：燭身比 = 反轉段平均燭身比 與 最強單根燭身比 兩者取較大值
+        _br_avg = (rev_avg / main_avg) if main_avg > 1e-9 else 0.0
+        _br_max = (rev_max / main_avg) if main_avg > 1e-9 else 0.0
+        body_ratio = max(_br_avg, _br_max)
+        v_cf = float(df['Volume'].values[cf])
+        vol_ratio = v_cf / v_seg if v_seg > 0 else 1.0
+        s_eff = float(np.clip(eff / 1.2, 0, 1)) * 100.0
+        s_bars = float(np.clip(1 - (rev_bars - 1) / 4.0, 0, 1)) * 100.0
+        # 燭身分兩口徑取較大：單根反轉燭絕對幅度（/8%）與 相對主導段平均的倍數（/3 倍）
+        s_body = float(np.clip(max(rev_max / 8.0, body_ratio / 3.0), 0, 1)) * 100.0
+        s_gap = float(np.clip(gap / 5.0, 0, 1)) * 100.0
+        return {
+            'rb_depth_pct': round(depth, 2),
+            'rb_rebound_pct': round(rebound, 2),
+            'rb_eff': round(eff, 2),
+            'rb_rev_bars': rev_bars,
+            'rb_main_bars': main_bars,
+            'rb_bull_bars': rev_bars if not short else main_bars,
+            'rb_bear_bars': main_bars if not short else rev_bars,
+            'rb_body_ratio': round(body_ratio, 2),
+            'rb_body_ratio_avg': round(_br_avg, 2),
+            'rb_max_body_pct': round(rev_max, 2),
+            'rb_gap_pct': round(gap, 2),
+            'rb_vol_ratio': round(vol_ratio, 2),
+            'reclaim_strength': round(0.35 * s_eff + 0.25 * s_bars + 0.25 * s_body + 0.15 * s_gap, 1),
+        }
+    except Exception:
+        return {}
+
+
+def btdt_long_period(cfg) -> str:
+    """破底翻「位置」要看的是破底前的**左側老箱體**（使用者指認的 MMSI 2026-01-14~02-25 箱體
+    距 12 月破底已 230+ 根），8mo 切片（約 170 根）看不到。
+    worker 會 getattr 到這個函數並多切一份長 frame 只餵 _breakout_position；
+    **命中判定仍在原本 8mo 切片上跑，不被拉長**（不改變任何進榜結果）。
+    """
+    from core import hermes_core as _hc
+    pm = getattr(_hc, 'PERIOD_MONTHS', {}) or {}
+    p = (cfg or {}).get('position') or {}
+    if not bool(p.get('enabled', True)):
+        return ''
+    per = str(p.get('long_period') or '2y').strip()
+    return per if (per and per in pm) else ''
+
+
+def _support_zone(df, ev_idx: int, px: float, tol_pct: float = 6.0, lookback: int = 250,
+                  min_bars: int = 20, max_trend_pct: float = 15.0, side: str = 'both') -> dict | None:
+    """2026-12-20（使用者）：破底翻「位置」——左側支撐區（做空時為壓力區）。
+
+    使用者原話：「ZTS 破底的時候獲得左邊一個很大的橫行區支撐（2026-5-13 到 9-4）」、
+    「MMSI 破底的時候獲得（1-14 到 2-25）箱體同時也算前高的支撐」、
+    「箱體和支撐我覺得也可以用纏論的箱底線來輔助判斷」。
+
+    做法：在破底前 lookback 根內，找「收盤一直在 px±tol% 內、且整段淨趨勢 <= max_trend_pct」
+    的最長連續區間（容忍 3 個斷點）；該區間的 low（做空取 high）就是支撐（壓力）線，
+    區間根數 = 這塊橫行區有多大，區間結束到破底的距離 = 這塊支撐還新不新鮮。
+    """
+    try:
+        st = max(0, int(ev_idx) - int(lookback))
+        C = df['Close'].values
+        H = df['High'].values
+        L = df['Low'].values
+        n = len(df)
+        hi_b = px * (1 + tol_pct / 100.0)
+        lo_b = px * (1 - tol_pct / 100.0)
+        if side == 'below':      # 做空（假突破）：箱體在突破高點**下方**（超買回落後跌破的那塊）
+            hi_b, lo_b = px * 1.03, px * (1 - tol_pct / 100.0)
+        elif side == 'above':    # 做多（破底翻）：箱體在破底低點**上方**
+            hi_b, lo_b = px * (1 + tol_pct / 100.0), px * 0.97
+        mask = [lo_b <= C[k] <= hi_b for k in range(st, n)]
+        m = len(mask)
+        best = None
+        i = 0
+        while i < m:
+            if not mask[i]:
+                i += 1
+                continue
+            j, gaps = i, 0
+            while j + 1 < m:
+                if mask[j + 1]:
+                    j += 1
+                elif gaps < 3:
+                    j += 1
+                    gaps += 1
+                else:
+                    break
+            bars = j - i + 1
+            if bars >= min_bars:
+                a, b = st + i, st + j
+                cc = C[a:b + 1]
+                slope = float(np.polyfit(np.arange(len(cc)), cc, 1)[0])
+                trend = slope * len(cc) / float(np.mean(cc)) * 100.0 if np.mean(cc) > 0 else 0.0
+                if abs(trend) <= max_trend_pct:
+                    cand = {'bars': int(bars), 'i1': int(a), 'i2': int(b),
+                            'hi': float(np.max(H[a:b + 1])), 'lo': float(np.min(L[a:b + 1])),
+                            'trend_pct': round(trend, 1), 'gap': int(ev_idx - b)}
+                    if best is None or bars > best['bars']:
+                        best = cand
+            i = j + 1
+        return best
+    except Exception:
+        return None
+
+
+def _ma_pressure(df, idx: int, px: float, direction: str = '做空', period: int = 200,
+                 slope_bars: int = 20, slope_full: float = 6.0, dev_full: float = 8.0) -> dict:
+    """2026-12-20（使用者）長天期均線的「壓制／支撐」位置分。
+
+    使用者原話：「PEG／LEN／BIRK 突破的時候受到斜率向下 200 天線壓制」——
+    實測這三隻事件日 MA200 20 根斜率分別是 −0.63%／−3.01%／−2.10%，突破高點距均線
+    +1.1%／+5.6%／+2.7%，全部貼在均線上方被壓回；PSMT／USFD 則是均線向上（+1.28%／+2.22%）、
+    高點距均線 +8%／+19%，屬於「頂部假突破」型，這項自然拿 0 分。
+    做空：斜率向下 + 高點貼均線 → 高分；做多鏡像（斜率向上 + 低點回踩均線）。
+    **只做顯示與位置分，不否決任何信號。**
+    """
+    try:
+        i = int(idx)
+        if i < period + slope_bars:
+            return {}
+        ma = pd.Series(df['Close'].values[:i + 1]).rolling(period).mean().values
+        now = float(ma[i])
+        prev = float(ma[i - slope_bars])
+        if np.isnan(now) or np.isnan(prev) or now <= 0 or prev <= 0:
+            return {}
+        slope = (now - prev) / prev * 100.0
+        dev = (px - now) / now * 100.0
+        if direction == '做空':
+            s_slope = float(np.clip(-slope / slope_full, 0, 1)) if slope < 0 else 0.0
+        else:
+            s_slope = float(np.clip(slope / slope_full, 0, 1)) if slope > 0 else 0.0
+        s_dev = float(np.clip(1 - abs(dev) / dev_full, 0, 1))
+        return {
+            'ma200': round(now, 2),
+            'ma200_slope_pct': round(slope, 2),
+            'ma200_dev_pct': round(dev, 2),
+            'ma_score': round(100.0 * (0.5 * s_slope + 0.5 * s_dev), 1),
+        }
+    except Exception:
+        return {}
+
+
+def _prior_advance(df, ev_idx: int, lookback: int = 180, direction: str = '做多'):
+    """破底（做空：突破）之前的主升（主跌）段：回傳 (幅度%, 起點價, 終點價)。
+
+    用途一：區分「ATEN 那種強勁上漲段的回調」與「PINS 那種高位急跌」。
+    用途二：據此算 0.618 回撤位（使用者：「處於第一段上漲的回調的 0.618 支撐處」）。
+    """
+    try:
+        st = max(0, int(ev_idx) - int(lookback))
+        H = df['High'].values
+        L = df['Low'].values
+        if direction == '做空':
+            hi_pos = int(np.argmax(H[st:ev_idx + 1])) + st
+            lo_pos = int(np.argmin(L[hi_pos:ev_idx + 1])) + hi_pos
+            hi_px, lo_px = float(H[hi_pos]), float(L[lo_pos])
+            return ((hi_px / lo_px - 1) * 100.0 if lo_px > 0 else 0.0), lo_px, hi_px
+        lo_pos = int(np.argmin(L[st:ev_idx + 1])) + st
+        hi_pos = int(np.argmax(H[lo_pos:ev_idx + 1])) + lo_pos
+        lo_px, hi_px = float(L[lo_pos]), float(H[hi_pos])
+        return ((hi_px / lo_px - 1) * 100.0 if lo_px > 0 else 0.0), lo_px, hi_px
+    except Exception:
+        return 0.0, 0.0, 0.0
+
+
+def _breakout_position(df, ev_idx: int, cf_idx: int, fib_px: float, direction: str = '做多',
+                       touches_before_foot=None, cfg: dict | None = None,
+                       long_df=None) -> dict:
+    """2026-12-20（使用者）：破底翻「位置」分（0–100）與其四個分項。
+
+    使用者要求把破底翻分成**位置**與**力度**兩個方面各自判斷（不合成單一分數）：
+      position_zone    左側支撐區：區間多大(bars) × 低點貼不貼支撐線(dev) × 支撐新不新鮮(gap)
+      position_touch   左腳之前該水平被反覆測試的次數（ZTS 的 2026-05~09 大橫盤被測 16 次）
+      position_fib     收復區中值貼合 0.618 的程度
+      position_adv     破底前主升段幅度（強勁上漲的回調，位置意義更大）
+
+    **只做顯示、排序與前端篩選，不否決任何信號**（使用者：形態成立才是唯一否決條件）。
+    """
+    p = dict(cfg or {})
+    try:
+        ev = int(ev_idx)
+        cf = max(int(cf_idx), ev)
+        if ev < 1 or cf >= len(df):
+            return {}
+        if direction == '做空':
+            px = float(np.max(df['High'].values[ev:cf + 1]))
+            px_pos = int(np.argmax(df['High'].values[ev:cf + 1])) + ev
+        else:
+            px = float(np.min(df['Low'].values[ev:cf + 1]))
+            px_pos = int(np.argmin(df['Low'].values[ev:cf + 1])) + ev
+        # 位置用長窗口找「左側老箱體」（命中判定不受影響：px/ev/cf 仍取自 8mo 短切片）
+        zone_src, zone_ev = df, ev
+        if long_df is not None and len(long_df) > len(df):
+            try:
+                _j = int(long_df.index.get_loc(df.index[ev]))
+                if _j > 0:
+                    zone_src, zone_ev = long_df, _j
+            except Exception:
+                pass
+        z = _support_zone(zone_src, zone_ev, px,
+                          tol_pct=float(p.get('zone_tol_pct_short' if direction == '做空' else 'zone_tol_pct',
+                                            8.0 if direction == '做空' else 6.0)),
+                          lookback=int(p.get('zone_lookback', 250)),
+                          min_bars=int(p.get('zone_min_bars', 20)),
+                          max_trend_pct=float(p.get('zone_max_trend_pct', 15.0)),
+                          side='below' if direction == '做空' else 'both')
+        adv, adv_lo, adv_hi = _prior_advance(zone_src, zone_ev,
+                                            int(p.get('adv_lookback', 180)), direction)
+        ma = _ma_pressure(zone_src, zone_ev, px, direction,
+                          period=int(p.get('ma_period', 200)),
+                          slope_bars=int(p.get('ma_slope_bars', 20)),
+                          slope_full=float(p.get('ma_slope_full_pct', 6.0)),
+                          dev_full=float(p.get('ma_dev_full_pct', 8.0)))
+        if z:
+            if direction == '做空':
+                dev = (z['hi'] - px) / z['hi'] * 100.0 if z['hi'] > 0 else 0.0
+            else:
+                dev = (px - z['lo']) / z['lo'] * 100.0 if z['lo'] > 0 else 0.0
+            s_bars = float(np.clip(z['bars'] / float(p.get('zone_bars_full', 60.0)), 0, 1))
+            s_dev = float(np.clip(1 - abs(dev) / float(p.get('zone_dev_full_pct', 15.0)), 0, 1))
+            s_gap = float(np.clip(1 - z['gap'] / float(p.get('zone_gap_full', 250.0)), 0, 1))
+            zone = 100.0 * (0.45 * s_bars + 0.35 * s_dev + 0.20 * s_gap)
+        else:
+            dev = None
+            zone = 0.0
+        touch = 100.0 * float(np.clip((touches_before_foot or 0) / float(p.get('touch_full', 12.0)), 0, 1))
+        # 0.618 回撤位（只用來顯示：破底低點落在前段主升段的 0.618 回撤附近，位置意義更強）。
+        # 不進位置分——引擎本身已要求貼近 618 才出信號，這一項沒有鑑別力（2026-12-20 實測）。
+        fib_dev = None
+        if adv_hi > adv_lo > 0:
+            if direction == '做空':
+                fib_adv = adv_lo + 0.618 * (adv_hi - adv_lo)
+            else:
+                fib_adv = adv_hi - 0.618 * (adv_hi - adv_lo)
+            if fib_adv > 0:
+                fib_dev = (px - fib_adv) / fib_adv * 100.0
+        s_adv = 100.0 * float(np.clip(adv / float(p.get('adv_full_pct', 80.0)), 0, 1))
+        # 做空（假突破）多一項 MA200 壓制；做多維持 zone/touch/adv（實測破底翻多發生在 MA200 下方，
+        # 均線對它是壓制而非支撐，加進來只會誤傷 ZTS 這種公認樣本）。
+        if direction == '做空':
+            w = p.get('weights_short') or {}
+            w_zone = float(w.get('zone', 0.40))
+            w_touch = float(w.get('touch', 0.20))
+            w_adv = float(w.get('adv', 0.10))
+            w_ma = float(w.get('ma', 0.30))
+        else:
+            w = p.get('weights') or {}
+            w_zone = float(w.get('zone', 0.50))
+            w_touch = float(w.get('touch', 0.30))
+            w_adv = float(w.get('adv', 0.20))
+            w_ma = 0.0
+        ma_score = float(ma.get('ma_score') or 0.0)
+        return {
+            'pos_px': round(px, 4),
+            'pos_zone_bars': int(z['bars']) if z else None,
+            'pos_zone_lo': round(z['lo'], 4) if z else None,
+            'pos_zone_hi': round(z['hi'], 4) if z else None,
+            'pos_zone_dev_pct': None if dev is None else round(dev, 2),
+            'pos_zone_gap_bars': int(z['gap']) if z else None,
+            'pos_zone_trend_pct': z['trend_pct'] if z else None,
+            'pos_adv_pct': round(adv, 1),
+            'pos_fib_dev_pct': None if fib_dev is None else round(fib_dev, 2),
+            'pos_f_zone': round(zone, 1),
+            'pos_f_touch': round(touch, 1),
+            'pos_f_fib': None,
+            'pos_f_adv': round(s_adv, 1),
+            'pos_f_ma': round(ma_score, 1),
+            'ma200': ma.get('ma200'),
+            'ma200_slope_pct': ma.get('ma200_slope_pct'),
+            'ma200_dev_pct': ma.get('ma200_dev_pct'),
+            'position_score': round(w_zone * zone + w_touch * touch + w_adv * s_adv + w_ma * ma_score, 1),
+        }
+    except Exception:
+        return {}
+
+
 def make_result(symbol, direction, pattern, zone, event_date, confirm_date, pullback_date, price, fib618, volume_feature, slowdown_feature, score, logic, recent_windows=None):
     return {
         'symbol': symbol,
@@ -797,7 +1158,7 @@ def build_recent_windows(df, points, bullish=True, max_windows=3, max_gap_days=3
 
 # ---------------------------------------------------------------- 主掃描
 
-def scan_long(symbol, df, rules: dict | None = None, cfg: dict | None = None):
+def scan_long(symbol, df, rules: dict | None = None, cfg: dict | None = None, long_df=None):
     """破底翻做多：與原檔 scan_long 逐行一致，只在選中最佳 candidate 前
     把兩腳/破底/收復 idx 與水準值塞進 '_fb_idx'（供 marks 用）。
     rules（預設 production）套的新規則（legacy 路徑原判定逐字保留）：
@@ -1064,6 +1425,18 @@ def scan_long(symbol, df, rules: dict | None = None, cfg: dict | None = None):
                 # production 才寫進記錄（legacy 的 detail 欄位集必須與原倉完全一致）
                 cand['signal_kind'] = signal_kind
                 cand['reclaim_bars'] = int(confirm_idx - breakdown_idx)
+                # 2026-12-20（使用者）：現價距收復區間上沿的偏離（「漲太多還在出信號就不合理」）
+                # 與收復力度（陰燭 vs 陽燭的根數／燭身／跳空）。皆只做顯示與排序，不改判定。
+                cand['zone_low'] = round(float(reclaim_low), 4)
+                cand['zone_high'] = round(float(reclaim_high), 4)
+                cand['chase_from_zone_pct'] = (
+                    round((float(df.iloc[-1]['Close']) / float(reclaim_high) - 1) * 100.0, 2)
+                    if reclaim_high else None)
+                cand.update(_reclaim_strength(df, int(global_breakdown), int(global_confirm)))
+                # 2026-12-20（使用者）：「位置」與「力度」分兩方面各自判斷，這裡補位置分。
+                cand.update(_breakout_position(
+                    df, int(global_breakdown), int(global_confirm), fib618, '做多',
+                    prior_touches_before_foot, (cfg or {}).get('position'), long_df=long_df))
                 cand['intraday_touch'] = bool(intraday_touch)
                 if rules['prior_level']:
                     cand['prior_level_touches'] = int(prior_touches)
@@ -1081,7 +1454,7 @@ def scan_long(symbol, df, rules: dict | None = None, cfg: dict | None = None):
     return candidates[0]
 
 
-def scan_short(symbol, df, rules: dict | None = None, cfg: dict | None = None):
+def scan_short(symbol, df, rules: dict | None = None, cfg: dict | None = None, long_df=None):
     """假突破做空：與原檔 scan_short 逐行一致，只在選中最佳 candidate 前
     把兩腳/突破/確認 idx 與水準值塞進 '_fb_idx'（供 marks 用）。
     production（預設）套規則 2（兩頂配對容差）與規則 3（雙頂頸線已被收盤跌破 →
@@ -1326,6 +1699,12 @@ def scan_short(symbol, df, rules: dict | None = None, cfg: dict | None = None):
                 cand['signal_kind'] = signal_kind
                 cand['reclaim_bars'] = int(confirm_idx - breakout_idx)
                 cand['intraday_touch'] = bool(intraday_touch)
+                # 2026-12-20：做空對稱加力度（突破段陽燭 vs 跌回段陰燭）與位置分。
+                cand.update(_reclaim_strength(df, int(global_breakout), int(global_confirm),
+                                              direction='做空'))
+                cand.update(_breakout_position(
+                    df, int(global_breakout), int(global_confirm), fib618, '做空',
+                    prior_touches_before_foot, (cfg or {}).get('position'), long_df=long_df))
                 if rules['prior_level']:
                     cand['prior_level_touches'] = int(prior_touches)
                     cand['prior_level_touches_before_foot'] = int(prior_touches_before_foot)
@@ -1581,7 +1960,7 @@ def _to_hit(symbol, r, df, box_cfg=None, rules: dict | None = None):
     return hit
 
 
-def scan_symbol(symbol, df, cfg):
+def scan_symbol(symbol, df, cfg, long_df=None):
     """df = 已按 8mo 切片、已復權、流動性已在 combine 前過濾的 OHLCV
     （DatetimeIndex，欄 Open/High/Low/Close/Volume；不用 AdjClose）。
     做多、做空各留最高分一條（原按整股單鍵去重吃條的缺陷不複製）。
@@ -1594,10 +1973,10 @@ def scan_symbol(symbol, df, cfg):
     rules = resolve_rules(cfg)
     box_cfg = (int(cfg.get('box_max_bars', BOX_MAX_BARS)),
                float(cfg.get('box_min_width_pct', BOX_MIN_WIDTH_PCT)))
-    long_r = scan_long(symbol, df, rules, cfg)
+    long_r = scan_long(symbol, df, rules, cfg, long_df)
     if long_r:
         hits.append(_to_hit(symbol, long_r, df, box_cfg, rules))
-    short_r = scan_short(symbol, df, rules, cfg)
+    short_r = scan_short(symbol, df, rules, cfg, long_df)
     if short_r:
         hits.append(_to_hit(symbol, short_r, df, box_cfg, rules))
     # 2026-12-03：上方未補的下跌裂口（core/gap_lib.py）→ detail／marks／levels＋可選加分。

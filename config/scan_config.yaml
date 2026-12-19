@@ -128,6 +128,39 @@ scanners:
       max_report: 5
       score_bonus: 3.0
       score_bonus_cap: 4.0
+    # ---- 2026-12-20（使用者）破底翻「位置」維度 ----
+    # 使用者口徑：「破底翻要分位置和力度兩個方面來判」——
+    #   位置 = 支撐次數 + 箱體寬度 + 0.618 距離（箱體/支撐也想用纏論的箱底線輔助）；
+    #   力度 = 下跌陰燭 vs 上漲陽燭的根數與大小、上漲有沒有裂口（見 _reclaim_strength）。
+    # 這裡只做「位置分」：不改任何命中判定，只寫 detail 供前端 `位NN` 徽章、詳情與篩選。
+    # 分項：zone（左側支撐區）×  touch（左腳前觸碰）×  fib（0.618 貼合）×  adv（前段主升幅度）
+    position:
+      enabled: true
+      long_period: 2y          # 位置看左側老箱體（MMSI 2026-01~02 箱體距破底 230+ 根），8mo 看不到
+      zone_tol_pct: 6.0        # 收盤要落在破底低點 ±6% 內才算同一塊橫行區
+      zone_lookback: 250       # 往前找幾根
+      zone_min_bars: 20        # 至少 20 根才算「一塊箱體」
+      zone_max_trend_pct: 15.0 # 該段淨趨勢 >15% 就算趨勢段，不算橫行區
+      zone_bars_full: 60.0     # 60 根 = 支撐區分數滿分（約 3 個月）
+      zone_dev_full_pct: 15.0  # 低點離支撐線 15% 以上 = 0 分
+      zone_gap_full: 250       # 支撐區結束離破底 250 根以上 = 新鮮度 0 分
+      touch_full: 12.0         # 左腳前觸碰 12 次 = 滿分（ZTS 16 次）
+      adv_lookback: 180        # 前段主升幅度回看根數
+      adv_full_pct: 80.0       # 前段漲 80% = 滿分（ATEN 106%）
+      weights: {zone: 0.50, touch: 0.30, adv: 0.20}
+      # 0.618 只顯示不進分：引擎本身就要求貼近 618 才出信號，該項無鑑別力（12-20 實測）。
+      # ---- 做空（假突破）鏡像：使用者 2026-12-20 給的 6 隻樣本 ----
+      #   PSMT（打破突破前橫行區）／USFD（跌破左側小平台）／SRRK（陰陽燭力度差）／
+      #   PEG、LEN、BIRK（斜率向下 200 天線壓制 + 左側大橫行區阻力）。
+      #   做空箱體取「突破高點下方」（zone_tol_pct_short，單邊 8%），並多一項 MA200 壓制。
+      #   做多不掛 MA200：實測破底翻本來就多發生在 MA200 下方（ZTS −4.92%／低點在均線下 11.7%），
+      #   對它是壓制而非支撐，加進來只會誤傷公認樣本。
+      zone_tol_pct_short: 8.0
+      ma_period: 200
+      ma_slope_bars: 20
+      ma_slope_full_pct: 6.0   # MA200 20 根斜率 −6% 以上 = 壓制滿分
+      ma_dev_full_pct: 8.0     # 高點離 MA200 8% 內 = 貼合滿分（PEG +1.1%、BIRK +2.7%、LEN +5.6%）
+      weights_short: {zone: 0.40, touch: 0.20, adv: 0.10, ma: 0.30}
     # legacy: true                # 原倉逐欄一致路徑（tests/verify_fake_breakout.py 用）
   pullback:
     enabled: true
