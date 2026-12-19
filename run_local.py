@@ -135,6 +135,24 @@ def main():
             fh.write("\n".join(sh) + "\n")
         paths.append(p)
 
+    # 2026-12-19（與美股版同步）：2800.HK 基準只抓一次、所有 shard 共用。過去每個 worker
+    # 各自 fetch_benchmark()，同一支 ETF 抓 N 次；被限流時還要走備援吃 30 秒 timeout。
+    bench_file = None
+    try:
+        from core import momentum_lib as _ml
+        _bm = cfg.get("benchmark") or {}
+        _b = _ml.fetch_benchmark(str(_bm.get("symbol", "2800.HK")),
+                                 period=str(_bm.get("period", "30mo")),
+                                 cache_dir=str(_bm.get("cache_dir", "data/cache/benchmark")))
+        if _b is not None and len(_b) >= 220:
+            bench_file = os.path.join(shard_dir, "bench_hk.json")
+            _ml._dump_bench(bench_file, _b)
+            print(f"[bench] {_bm.get('symbol', '2800.HK')} {len(_b)} 根 -> {bench_file}", flush=True)
+        else:
+            print("[bench] 基準抓不到或不足 220 根，各 shard 自行嘗試（動量層可能退化）", flush=True)
+    except Exception as exc:
+        print(f"[bench] 基準抓取失敗：{exc!r}（各 shard 自行嘗試）", flush=True)
+
     t0 = time.time()
     logs = []
 
@@ -145,6 +163,8 @@ def main():
                "--shard-file", sym_file, "--out", out,
                "--config", args.config,
                "--cache-dir", args.cache_dir, "--workers", str(args.fetch_workers)]
+        if bench_file:
+            cmd += ["--bench-file", bench_file]
         # 2026-12-18：不指定 --scanners 就讓 worker 依 config 的 enabled 決定（chanlun 預設關）
         if args.scanners:
             cmd += ["--scanners", args.scanners]
@@ -169,6 +189,13 @@ def main():
 
     dt = time.time() - t0
     print(f"[scan] 完成 {len(logs)} 個 worker，用時 {dt:.0f}s", flush=True)
+
+    # 2026-12-19：K 線快取設天花板（孤兒檔 + 檔案數硬上限；逐檔根數已在寫入端裁剪）
+    try:
+        from scripts.prune_kline_cache import prune as _prune
+        _prune(args.cache_dir, shard_dir, max_age_days=45, hard_cap=4000)
+    except Exception as exc:
+        print(f"[prune] 快取清理失敗（不影響本輪榜單）：{exc!r}", flush=True)
 
     cmd = [sys.executable, "combine.py", "--shards-dir", shard_dir,
            "--out-dir", args.site_dir, "--web-dir", "web",

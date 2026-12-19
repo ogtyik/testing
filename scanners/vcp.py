@@ -144,6 +144,13 @@ CHAN_SEQ_BONUS = get_env_float("HERMES_VCP_CHAN_SEQ_BONUS", _chan_seg.get("seq_b
 CHAN_DRAW_BARS = get_env_int("HERMES_VCP_CHAN_DRAW_BARS", _chan_seg.get("draw_bars", 250))
 CHAN_DRAW_SEGS = str(os.environ.get("HERMES_VCP_CHAN_DRAW_SEGS",
                                     _chan_seg.get("draw_segs", True))).lower() not in ("false", "0", "no")
+# 2026-12-19 使用者：收縮段幾何口徑（與美股版逐字一致）。
+#   "chan_merged"（預設）＝ 把相鄰向下筆併成「一整段回調」（反彈未收復 chan_rebound_max 前跌幅就繼續延），
+#                         判定與畫圖共用同一份幾何，覆蓋整段回調而不是最後幾根。
+#   "swing"        ＝ 舊口徑（局部極值 window=3，每個低點配最近高點），只留給回歸測試與臨時對照。
+CONTRACTION_GEOMETRY = (os.environ.get("HERMES_VCP_CONTRACTION_GEOMETRY")
+                        or _chan_seg.get("geometry", "chan_merged")).strip().lower()
+CHAN_REBOUND_MAX = get_env_float("HERMES_VCP_CHAN_REBOUND_MAX", _chan_seg.get("rebound_max", 0.618))
 _risk = CONFIG.get("risk_disclaimer", "這是 AI 掃描出的參考買賣點，不涉及投資建議，做多/做空有風險。")
 
 # VCP 核心參數（收紧版）
@@ -481,6 +488,9 @@ CONTRACTION_RULES = {
     "chan_seq_bonus": CHAN_SEQ_BONUS,
     "chan_draw_bars": CHAN_DRAW_BARS,
     "chan_draw_segs": CHAN_DRAW_SEGS,
+    # 2026-12-19 使用者：收縮段幾何＝筆鏈合併的整段回調（判定與畫圖同一份）
+    "contraction_geometry": CONTRACTION_GEOMETRY,
+    "chan_rebound_max": CHAN_REBOUND_MAX,
 }
 # 原倉規則（只供測試做逐欄 fidelity 比對用）：結構規則全關 ＋ 數值門檻釘回 CI 那次跑的放寬值。
 RULES_LEGACY = {
@@ -538,6 +548,8 @@ RULES_LEGACY = {
     "gap_above_max_report": GAP_ABOVE_MAX_REPORT, "gap_above_fill_tol_pct": GAP_ABOVE_FILL_TOL,
     "trend_ma_hard": False, "trend_ma_period": 150, "report_ma_period": 0,
     "min_price_to_year_high_pct_below_ma": None,
+    # 2026-12-19：原倉沒有纏論 → 幾何釘回 swing、纏論候選與加分全關（fidelity 比對不受影響）
+    "chan_seg": False, "contraction_geometry": "swing", "chan_rebound_max": 0.618,
 }
 
 
@@ -1267,7 +1279,7 @@ def find_gaps_above(df: pd.DataFrame, rules: dict | None = None) -> dict:
         report_ma_period=int(_rgate(rules, 'report_ma_period', REPORT_MA_PERIOD) or 0))
 
 
-def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: dict | None = None):
+def _detect_vcp_core(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: dict | None = None):
     """原 us_vcp_scan.py 行 206–486。判定/打分逐行照抄；新增日期擴充欄（標「port 新增」）
     與收縮段結構規則（規則 1 disjoint / 規則 2 帶幅度的深度遞減 / 規則 3 前置上漲段 /
     規則 4 嚴格遞減 / 規則 5 收縮後盤整區），以及第三輪按 JLAW 03-patterns 明文數字落地的
@@ -1486,6 +1498,41 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
             chan_view = None
             pullbacks_swing = None
 
+    # ---- 2026-12-19 使用者：收縮段幾何改用「筆鏈合併」的整段回調 ----
+    #  問題：筆是纏論最小轉折單位，一次回調常拆成 2–3 條筆；拿單一筆當收縮段，
+    #        畫出來只有 5–8 根（＝一個小方框），跟肉眼看到的「從 58 一路跌到 52」不是同一件事。
+    #  做法：把「反彈未收復前段跌幅 chan_rebound_max」的相鄰向下筆併成一段（纏論線段的思路），
+    #        判定與畫圖共用同一份幾何，不再出現「框和實際回撤對不上」。
+    #  保底：合併後湊不到 MIN_PULLBACKS 段（或都太淺）就整批退回 swing 候選，命中不會整體消失。
+    chan_primary = False
+    if (rules.get('contraction_geometry') or '').strip() == 'chan_merged' and chan_view:
+        try:
+            from core import vcp_chan as _vc3
+            _mg = _vc3.merged_pullbacks(chan_view, df, rules, recent_offset, len(recent),
+                                        dd_floors, max_dd)
+        except Exception:
+            _mg = []
+        if len(_mg) >= MIN_PULLBACKS:
+            # 上腿／0.618 一律用 vcp 自己的 _find_upleg / _upleg_fib618_check 重算：
+            #   merged_pullbacks 只給幾何，規則口徑（pct 或 ×ATR 任一成立）跟 swing 段必須同一套，
+            #   否則合併段會因為「純 pct 不到 15%」被序列層整條擋掉。
+            if rules.get('upleg') and upleg_atr is not None:
+                _prev = None
+                for _p in _mg:
+                    _p['upleg'] = _find_upleg(
+                        df, recent_offset + int(_p['high_idx']), float(_p['high_price']),
+                        upleg_low_positions, upleg_atr, rules,
+                        prev_low_pos=(recent_offset + int(_prev['low_idx'])) if _prev else None,
+                        prev_low_price=(float(_prev['low_price']) if _prev else None))
+                    if rules.get('fib618_held'):
+                        _p['fib618_check'] = _upleg_fib618_check(
+                            recent, int(_p['high_idx']), int(_p['low_idx']), _p['upleg'], rules)
+                    _prev = _p
+            pullbacks = _mg
+            chan_primary = True
+            if stderr_path:
+                append_log(stderr_path, f"DEBUG_VCP {symbol}: geometry=chan_merged legs={len(_mg)}")
+
     if len(pullbacks) < MIN_PULLBACKS:
         if stderr_path:
             append_log(stderr_path, f"DEBUG_VCP {symbol}: pullbacks={len(pullbacks)} < MIN_PULLBACKS={MIN_PULLBACKS}")
@@ -1524,7 +1571,7 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
                 return False
         return True
 
-    ordered = [seq for seq in (_alt, best) if seq]
+    ordered = [seq for seq in ((best, _alt) if chan_primary else (_alt, best)) if seq]
     legit = [seq for seq in ordered if _seq_ok(seq)]
     if not legit:
         if stderr_path:
@@ -2042,6 +2089,31 @@ def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: di
             'require_breakout_volume_on_breakout': bool(rules.get('require_breakout_volume_on_breakout')),
         },
     }
+
+
+def detect_vcp(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: dict | None = None):
+    """VCP 對外入口。2026-12-19 起分兩軌跑，保證「命中只增不減」：
+
+    ① 先用 `contraction_geometry`（預設 chan_merged：筆鏈合併＝一整段回調）跑一次；
+    ② ① 失敗（合併段的形態年齡、上腿、深度帶等後段規則把它擋掉）時，退回 swing 幾何再跑一次。
+
+    為什麼要這樣：合併段的起點更早、深度更深，過了序列層仍可能被「形態年齡 25–90 根」這類
+    後段規則擋掉。舊寫法只有序列層 fallback，後段規則一擋就整筆沒了。
+    改成入口處 lazy fallback 後，chan 版能過就用 chan（畫出來的線＝整段回調），
+    過不了就用 swing（＝改動前的結果），所以命中集合永遠是 ①∪②，不會比改動前少。
+    """
+    base = dict(CONTRACTION_RULES) if rules is None else rules
+    geo = str(base.get('contraction_geometry') or 'swing').strip().lower()
+    if geo != 'chan_merged' or not base.get('chan_seg'):
+        return _detect_vcp_core(symbol, df, stderr_path, base)
+    row = _detect_vcp_core(symbol, df, stderr_path, base)
+    if row is not None:
+        return row
+    swing_rules = dict(base)
+    swing_rules['contraction_geometry'] = 'swing'
+    if stderr_path:
+        append_log(stderr_path, f"DEBUG_VCP {symbol}: chan_merged -> None, fallback swing geometry")
+    return _detect_vcp_core(symbol, df, stderr_path, swing_rules)
 
 
 def detect_cup_handle(symbol: str, df: pd.DataFrame, stderr_path: str = None, rules: dict | None = None):
@@ -2658,19 +2730,35 @@ def _build_marks(row: dict) -> list[dict]:
             if not c.get('start_date') or not c.get('end_date'):
                 continue
             depth = pcts[i] if i < len(pcts) else c.get('depth_pct')
-            # 框 = 這一段收縮自己的 swing high → swing low（不是從 first_high 累計到該段低點）
             hi_p = c.get('high_price')
             lo_p = c.get('low_price')
             span = f"{c['start_date']}→{c['end_date']}"
             if c.get('seg_bars'):
                 span += f"（{c['seg_bars']}日）"
+            # ---- 2026-12-19 使用者：不再用方框，改畫「線」（參考纏論的筆）----
+            #   ① 斜線（path）：這段回調的起點高 → 終點低，就是一條向下的筆，
+            #      框的寬度問題一次解決（方框只有 7 根時看起來像雜訊，斜線一看就是「整段回調」）。
+            #   ② 低點水平線（hline）：只跨這段，當這段收縮的支撐／買點參考。
+            #   ③ 高點水平線：虛線，標出這段從哪裡開始回。
+            #   三者都掛 role="contraction"，前端圖層仍由「形態框／整理區」控制，可整組關掉。
+            _ci = f"{i + 1}次收縮"
             marks.append({
-                "type": "rect", "role": "contraction",
-                "d1": c['start_date'], "d2": c['end_date'],
-                "p1": lo_p, "p2": hi_p,
-                "label": (f"{i + 1}次收縮 {depth:.1f}%｜{span}｜"
+                "type": "path", "role": "contraction",
+                "pts": [[c['start_date'], hi_p], [c['end_date'], lo_p]],
+                "dots": False, "width": 2.0,
+                "label": (f"{_ci} {depth:.1f}%｜{span}｜"
                           f"高 {hi_p:.2f} 低 {lo_p:.2f}"),
                 "color": "structure",
+            })
+            marks.append({
+                "type": "hline", "role": "contraction", "p": lo_p,
+                "d1": c['start_date'], "d2": c['end_date'],
+                "label": f"{_ci}低 {lo_p:.2f}", "color": "support", "dash": False,
+            })
+            marks.append({
+                "type": "hline", "role": "contraction", "p": hi_p,
+                "d1": c['start_date'], "d2": c['end_date'],
+                "label": None, "color": "structure", "dash": True,
             })
         if pivot is not None and row.get('first_high_date'):
             marks.append({"type": "hline", "p": pivot, "d1": row['first_high_date'], "d2": None,

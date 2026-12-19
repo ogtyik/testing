@@ -174,6 +174,118 @@ def pullback_candidates(view: dict, df: pd.DataFrame, rules: dict, recent_offset
     return out
 
 
+def merged_pullbacks(view: dict, df: pd.DataFrame, rules: dict, recent_offset: int,
+                     n_recent: int, dd_floors: list, max_dd: float) -> list[dict]:
+    """把相鄰的「向下筆」合併成**一整段回調**，再轉成 vcp.py 的 pullback 候選。
+
+    為什麼要合併（2026-12-19 使用者）：
+      筆是纏論最小的轉折單位，一次回調常常拆成 2–3 條筆（中間只反彈一兩根）。
+      直接拿單一筆當收縮段，畫出來的區間只有 5–8 根，使用者看到的是「一個小方框」，
+      跟肉眼看到的「從 58 一路跌到 52 那一整段」不是同一件事。
+      合併規則（就是纏論「線段」的思路，但用回撤比例當門檻，不硬性要求 3 筆）：
+        同一段回調裡的向上筆，只要**沒有收復前段跌幅的 rebound_max 以上**，就視為中繼反彈，
+        繼續把回調段往後延；一旦反彈收復超過門檻（結構被打斷），這一段就封閉。
+
+    high_idx/low_idx 是 recent 的相對位置（下游 _date_at / recent.iloc 直接用）；
+    回調起點落在 recent 之前時夾到 0，真實高點仍在 high_price，並標 start_extended。
+    """
+    if not view or not view.get("legs"):
+        return []
+    rb = float(rules.get("chan_rebound_max", 0.618) or 0.618)
+    upleg_min_pct = float(rules.get("upleg_min_gain_pct", 15.0))
+    need_upleg = bool(rules.get("upleg"))
+    highs = df["High"].astype(float).to_numpy()
+    lows = df["Low"].astype(float).to_numpy()
+    vols = df["Volume"].astype(float).to_numpy()
+
+    legs = view["legs"]
+    raw: list[dict] = []
+    cur = None
+    for leg in legs:
+        if leg["dirn"] == 1:
+            if cur is None:
+                continue
+            base = float(cur["p0"]) - float(cur["p1"])
+            up = ((float(leg["p1"]) - float(cur["p1"])) / base) if base > 0 else 9.0
+            cur["last_up"] = round(up, 3)
+            if up >= rb:                      # 反彈收復太多 → 前一段回調結束
+                raw.append(cur)
+                cur = None
+            continue
+        # 向下筆
+        if cur is None:
+            cur = {"r0": leg["r0"], "r1": leg["r1"], "p0": float(leg["p0"]),
+                   "p1": float(leg["p1"]), "n_bi": 1, "last_up": None}
+        elif float(leg["p1"]) < float(cur["p1"]):
+            cur["r1"] = leg["r1"]
+            cur["p1"] = float(leg["p1"])
+            cur["n_bi"] += 1
+        else:
+            raw.append(cur)
+            cur = {"r0": leg["r0"], "r1": leg["r1"], "p0": float(leg["p0"]),
+                   "p1": float(leg["p1"]), "n_bi": 1, "last_up": None}
+    if cur is not None:
+        raw.append(cur)
+
+    out: list[dict] = []
+    rank = 0
+    for c in raw:
+        r0, r1 = int(c["r0"]), int(c["r1"])
+        if r1 < recent_offset or r1 > recent_offset + n_recent - 1:
+            continue
+        hp, lp = float(c["p0"]), float(c["p1"])
+        if hp <= 0 or lp <= 0 or lp >= hp:
+            continue
+        # 低點必須是「這段回調的最低點」：合併後低點可能不在 r1（例如最後一根反彈），取區間最低
+        lo_abs = r0 + int(np.argmin(lows[r0:r1 + 1]))
+        r1 = lo_abs if lo_abs >= recent_offset else r1
+        lp = float(lows[r1]) if r1 >= recent_offset else lp
+        if lp >= hp:
+            continue
+        rank += 1
+        dd = (hp - lp) / hp
+        floor_dd = float(dd_floors[min(rank - 1, len(dd_floors) - 1)]) if dd_floors else 0.0
+        if not (floor_dd <= dd <= max_dd):
+            continue
+        start_ext = r0 < recent_offset
+        hi_idx = max(0, r0 - recent_offset)
+        lo_idx = r1 - recent_offset
+        bars = r1 - r0 + 1
+        span_vol = float(np.nanmean(vols[r0:r1 + 1]))
+        # 上腿：這段回調起點之前那一筆（向上）
+        upleg = None
+        prev = _find_leg(view, r0)
+        if prev is not None and prev["dirn"] == 1:
+            gain = (float(prev["p1"]) / float(prev["p0"]) - 1.0) * 100.0 if prev["p0"] else 0.0
+            if (not need_upleg) or gain >= upleg_min_pct - 1e-9:
+                upleg = {"low_pos": max(0, prev["r0"] - recent_offset), "low_date": prev["d0"],
+                         "low_price": round(float(prev["p0"]), 4),
+                         "high_date": prev["d1"], "high_price": round(float(prev["p1"]), 4),
+                         "bars": prev["bars"], "gain_pct": round(gain, 2),
+                         "gain_atr": None, "via": "chan"}
+        out.append({
+            "high_idx": hi_idx, "low_idx": lo_idx,
+            "high_price": round(hp, 4), "low_price": round(lp, 4),
+            "drawdown": dd,
+            "date": df.index[r1],
+            "upleg": upleg,
+            "seg_high": round(float(np.max(highs[r0:r1 + 1])), 4),
+            "seg_low": round(float(np.min(lows[r0:r1 + 1])), 4),
+            "seg_bars": int(bars),
+            "fib618_check": None,
+            "src": "chan_merged",
+            "chan_vol": round(span_vol, 1) if np.isfinite(span_vol) else None,
+            "chan_vol_ratio_upleg": (round(span_vol / prev["vol"], 3)
+                                     if (np.isfinite(span_vol) and prev is not None and prev.get("vol"))
+                                     else None),
+            "chan_bars": int(bars),
+            "chan_n_bi": int(c["n_bi"]),
+            "chan_last_rebound": c.get("last_up"),
+            "start_extended": bool(start_ext),
+        })
+    return out
+
+
 def advance_segment(view: dict, before_pos: int) -> dict | None:
     """形態起點之前最近的一條「向上線段」＝大級別上漲段（prior_advance 的纏論版）。"""
     if not view:
