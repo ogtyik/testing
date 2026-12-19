@@ -3,7 +3,8 @@ name: Sector Rotation L1/L2/L4/L5
 # 一條流水線產出五份資料 + 兩份報告：
 #   L2 資金流（SSGA 份額）、L1 貢獻分解（503 檔成分股）、L4 延續性、L5 個股動能、日報與週報。
 # L1 需要約一年價格才能算 200 日均線（L5 用），所以每次抓 PRICE_START 起算的完整區間。
-# 資料源策略：Nasdaq 優先（穩定、無 cookie），失敗或不受理時退回 Yahoo（有調整後收盤）。
+# 資料源策略：CI 以 Yahoo 為主源（有調整後收盤、較不易被限流），Nasdaq 為備援；
+# 本機手跑預設 Nasdaq 優先（本機連 Yahoo 易 403），失敗時退回 Yahoo。
 # 排程由外部 cronjob 呼叫 GitHub API 觸發（workflow_dispatch），本檔刻意不設 schedule，
 # 免得內外兩套排程各跑一次、互相覆蓋同日報告。
 
@@ -87,6 +88,7 @@ jobs:
         if: always()
         env:
           RUN_OUTCOME: ${{ steps.run_all.outcome }}
+          PRICE_PREF: "yahoo"  # 與 Run 步骤一致：判斷來源佔比是正常還是异常
         run: |
           python - <<'PY'
           import json, os, sys
@@ -126,8 +128,14 @@ jobs:
           src = attr.get("meta", {}).get("price_sources", {})
           total = sum(src.values()) or 1
           yahoo_share = src.get("yahoo", 0) / total
+          pref = os.environ.get("PRICE_PREF", "nasdaq")
           print(f"價格來源 {src}（Yahoo 佔 {yahoo_share:.0%}）")
-          if yahoo_share > 0.5:
+          if pref == "yahoo":
+              # CI 以 Yahoo 為主源，佔比高是正常；要警的是主源掛掉、大量退回 Nasdaq
+              if yahoo_share < 0.5:
+                  print(f"::warning::Yahoo 主源佔比僅 {yahoo_share:.0%}，"
+                        "可能正在限流或故障，大量退回 Nasdaq")
+          elif yahoo_share > 0.5:
               print("::warning::過半價格來自 Yahoo，Nasdaq 可能被限流，請檢查")
 
           wins = attr.get("windows") or {}

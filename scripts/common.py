@@ -68,6 +68,9 @@ def _budget_left():
 # OHLCV 走勢圖用的旁路資料：symbol -> {date: [open, high, low, close, volume]}
 # 只給報告的 K 線彈窗用，不參與任何超額計算；價格口徑仍以收盤序列為準。
 _BARS = {}
+# 快取裡 OHLC bar 的格式版本：v2 = OHLC 同比例復權（v1 的 open 是 raw、close 是 adjclose，
+# 除息股陰陽燭會誤判）。版本升級時舊快取整包失效。
+BARS_V = 2
 
 
 def price_bars():
@@ -196,8 +199,23 @@ def yahoo_hist(sym, rng="1y", bars_sink=None, timeout=None, tries=None):
                 def at(key, fallback):
                     arr = q.get(key) or []
                     return float(arr[i]) if i < len(arr) and arr[i] is not None else fallback
-                bars_sink[d] = [at("open", out[d]), at("high", out[d]),
-                                at("low", out[d]), out[d], at("volume", 0)]
+                # OHLC 必須與 close 用同一個復權因子，不然「raw open vs adj close」
+                # 會在除息日誤判陰陽：配息股（如 IBM）歷史區會幾乎全畫成陰燭。
+                # 同比例放大不改變 c>=o 的判斷，還原成真實收盤 vs 開盤。
+                f = 1.0
+                if adj and i < len(adj) and adj[i] is not None:
+                    try:
+                        cr = float(close[i]) if i < len(close) and close[i] else 0.0
+                        if cr > 0:
+                            f = float(adj[i]) / cr
+                    except (TypeError, ValueError):
+                        f = 1.0
+                o, h, l = at("open", None), at("high", None), at("low", None)
+                base = out[d] / f  # 還原成 raw 收盤，供缺值備用
+                bars_sink[d] = [(o if o is not None else base) * f,
+                                (h if h is not None else base) * f,
+                                (l if l is not None else base) * f,
+                                out[d], at("volume", 0)]
     return out
 
 
@@ -285,6 +303,10 @@ def load_price_cache(path, strict_same_day=True):
     # 起抓日改了（例如為了算 200 日均線往前拉），舊快取深度不足，直接失效
     if cj.get("start") != PRICE_START:
         return {}
+    # 快取也存陰陽燭的 OHLC。舊版 bar 的 open 是 raw、close 是 adjclose（會誤判陰陽），
+    # 版本不符就整包失效重抓，別把壞 bar 塞回報告。
+    if cj.get("bars_v") != BARS_V:
+        return {}
     bars = cj.get("bars") or {}
     for s, kv in bars.items():
         _BARS[s] = {date.fromisoformat(k): v for k, v in kv.items()}
@@ -295,7 +317,7 @@ def load_price_cache(path, strict_same_day=True):
 def save_price_cache(path, prices):
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     payload = {"date": datetime.now(timezone.utc).date().isoformat(),
-               "start": PRICE_START, "series": {}, "bars": {}}
+               "start": PRICE_START, "bars_v": BARS_V, "series": {}, "bars": {}}
     for s, (series, src, adj) in prices.items():
         payload["series"][s] = ({k.isoformat(): v for k, v in sorted(series.items())}, src, adj)
         b = _BARS.get(s)
