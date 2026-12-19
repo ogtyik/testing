@@ -1,0 +1,504 @@
+{
+ "as_of": "2026-12-18",
+ "ticker": "XLI",
+ "holdings": [
+  {
+   "ticker": "GE",
+   "name": "GENERAL ELECTRIC",
+   "weight": 6.628768,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "RTX",
+   "name": "RTX CORP",
+   "weight": 5.100975,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "CAT",
+   "name": "CATERPILLAR INC",
+   "weight": 5.041119,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "GEV",
+   "name": "GE VERNOVA INC",
+   "weight": 4.128678,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "UNP",
+   "name": "UNION PACIFIC CORP",
+   "weight": 3.188432,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "DE",
+   "name": "DEERE + CO",
+   "weight": 2.965191,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "ETN",
+   "name": "EATON CORP PLC",
+   "weight": 2.480113,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "ADP",
+   "name": "AUTOMATIC DATA PROCESSING",
+   "weight": 2.344276,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "UBER",
+   "name": "UBER TECHNOLOGIES INC",
+   "weight": 2.31733,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "BA",
+   "name": "BOEING CO/THE",
+   "weight": 2.315897,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "LMT",
+   "name": "LOCKHEED MARTIN CORP",
+   "weight": 2.278243,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "PH",
+   "name": "PARKER HANNIFIN CORP",
+   "weight": 2.254285,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "PWR",
+   "name": "QUANTA SERVICES INC",
+   "weight": 1.888408,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "HWM",
+   "name": "HOWMET AEROSPACE INC",
+   "weight": 1.849697,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "MMM",
+   "name": "3M CO",
+   "weight": 1.803536,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "GD",
+   "name": "GENERAL DYNAMICS CORP",
+   "weight": 1.75651,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "EMR",
+   "name": "EMERSON ELECTRIC CO",
+   "weight": 1.710659,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "WM",
+   "name": "WASTE MANAGEMENT INC",
+   "weight": 1.683231,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "CSX",
+   "name": "CSX CORP",
+   "weight": 1.683056,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "TT",
+   "name": "TRANE TECHNOLOGIES PLC",
+   "weight": 1.650908,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "JCI",
+   "name": "JOHNSON CONTROLS INTERNATION",
+   "weight": 1.638623,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "UPS",
+   "name": "UNITED PARCEL SERVICE CL B",
+   "weight": 1.574778,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "CTAS",
+   "name": "CINTAS CORP",
+   "weight": 1.493315,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "VRT",
+   "name": "VERTIV HOLDINGS CO A",
+   "weight": 1.410693,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "NOC",
+   "name": "NORTHROP GRUMMAN CORP",
+   "weight": 1.4055,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "NSC",
+   "name": "NORFOLK SOUTHERN CORP",
+   "weight": 1.357083,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "ITW",
+   "name": "ILLINOIS TOOL WORKS",
+   "weight": 1.353342,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "HON",
+   "name": "HONEYWELL INTERNATIONAL INC",
+   "weight": 1.34901,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "TDG",
+   "name": "TRANSDIGM GROUP INC",
+   "weight": 1.332167,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "URI",
+   "name": "UNITED RENTALS INC",
+   "weight": 1.284433,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "FDX",
+   "name": "FEDEX CORP",
+   "weight": 1.269268,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "BE",
+   "name": "BLOOM ENERGY CORP  A",
+   "weight": 1.203279,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "GWW",
+   "name": "WW GRAINGER INC",
+   "weight": 1.16897,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "CMI",
+   "name": "CUMMINS INC",
+   "weight": 1.153491,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "FAST",
+   "name": "FASTENAL CO",
+   "weight": 1.145139,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "AME",
+   "name": "AMETEK INC",
+   "weight": 1.044411,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "HONA",
+   "name": "HONEYWELL AEROSPACE INC",
+   "weight": 1.031188,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "PCAR",
+   "name": "PACCAR INC",
+   "weight": 1.02809,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "LHX",
+   "name": "L3HARRIS TECHNOLOGIES INC",
+   "weight": 0.924806,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "WAB",
+   "name": "WABTEC CORP",
+   "weight": 0.92004,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "DAL",
+   "name": "DELTA AIR LINES INC",
+   "weight": 0.917953,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "RSG",
+   "name": "REPUBLIC SERVICES INC",
+   "weight": 0.908809,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "FERG",
+   "name": "FERGUSON ENTERPRISES INC",
+   "weight": 0.890153,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "ROK",
+   "name": "ROCKWELL AUTOMATION INC",
+   "weight": 0.83321,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "FIX",
+   "name": "COMFORT SYSTEMS USA INC",
+   "weight": 0.818543,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "CARR",
+   "name": "CARRIER GLOBAL CORP",
+   "weight": 0.779847,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "PAYX",
+   "name": "PAYCHEX INC",
+   "weight": 0.664606,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "UAL",
+   "name": "UNITED AIRLINES HOLDINGS INC",
+   "weight": 0.657372,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "AXON",
+   "name": "AXON ENTERPRISE INC",
+   "weight": 0.648595,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "ODFL",
+   "name": "OLD DOMINION FREIGHT LINE",
+   "weight": 0.602454,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "EME",
+   "name": "EMCOR GROUP INC",
+   "weight": 0.578539,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "IR",
+   "name": "INGERSOLL RAND INC",
+   "weight": 0.550094,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "VLTO",
+   "name": "VERALTO CORP",
+   "weight": 0.540412,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "CPRT",
+   "name": "COPART INC",
+   "weight": 0.528269,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "VRSK",
+   "name": "VERISK ANALYTICS INC",
+   "weight": 0.513397,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "DOV",
+   "name": "DOVER CORP",
+   "weight": 0.508146,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "OTIS",
+   "name": "OTIS WORLDWIDE CORP",
+   "weight": 0.500728,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "EXPD",
+   "name": "EXPEDITORS INTL WASH INC",
+   "weight": 0.498963,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "HUBB",
+   "name": "HUBBELL INC",
+   "weight": 0.435368,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "XYL",
+   "name": "XYLEM INC",
+   "weight": 0.425357,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "BR",
+   "name": "BROADRIDGE FINANCIAL SOLUTIO",
+   "weight": 0.419302,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "DD",
+   "name": "DUPONT DE NEMOURS INC",
+   "weight": 0.395614,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "LUV",
+   "name": "SOUTHWEST AIRLINES CO",
+   "weight": 0.387359,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "EFX",
+   "name": "EQUIFAX INC",
+   "weight": 0.376392,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "FTV",
+   "name": "FORTIVE CORP",
+   "weight": 0.370086,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "SNA",
+   "name": "SNAP ON INC",
+   "weight": 0.338,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "CHRW",
+   "name": "C.H. ROBINSON WORLDWIDE INC",
+   "weight": 0.327447,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "LDOS",
+   "name": "LEIDOS HOLDINGS INC",
+   "weight": 0.325733,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "J",
+   "name": "JACOBS SOLUTIONS INC",
+   "weight": 0.325536,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "NDSN",
+   "name": "NORDSON CORP",
+   "weight": 0.324871,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "IEX",
+   "name": "IDEX CORP",
+   "weight": 0.322411,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "JBHT",
+   "name": "HUNT (JB) TRANSPRT SVCS INC",
+   "weight": 0.313459,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "ALLE",
+   "name": "ALLEGION PLC",
+   "weight": 0.294548,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "MAS",
+   "name": "MASCO CORP",
+   "weight": 0.292867,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "SWK",
+   "name": "STANLEY BLACK + DECKER INC",
+   "weight": 0.284111,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "FDXF",
+   "name": "FEDEX FREIGHT HOLDING CO",
+   "weight": 0.276006,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "GNRC",
+   "name": "GENERAC HOLDINGS INC",
+   "weight": 0.258554,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "TXT",
+   "name": "TEXTRON INC",
+   "weight": 0.257742,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "HII",
+   "name": "HUNTINGTON INGALLS INDUSTRIE",
+   "weight": 0.225243,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "ROL",
+   "name": "ROLLINS INC",
+   "weight": 0.209738,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "LII",
+   "name": "LENNOX INTERNATIONAL INC",
+   "weight": 0.207885,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "PNR",
+   "name": "PENTAIR PLC",
+   "weight": 0.200789,
+   "_sector_name": "工業"
+  },
+  {
+   "ticker": "AOS",
+   "name": "SMITH (A.O.) CORP",
+   "weight": 0.128202,
+   "_sector_name": "工業"
+  }
+ ]
+}
