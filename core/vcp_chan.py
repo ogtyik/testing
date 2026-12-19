@@ -158,7 +158,9 @@ def pullback_candidates(view: dict, df: pd.DataFrame, rules: dict, recent_offset
             "high_idx": hi_idx, "low_idx": lo_idx,
             "high_price": h_price, "low_price": l_price,
             "drawdown": dd,
-            "date": df.index[leg["r1"]],
+            # 2026-12-19 修：r1 是 recent 的相對位置，df.index[r1] 取不到正確日期（RangeIndex → 1970）。
+            #   筆本身已帶 d1（收縮段低點日期），直接用它。
+            "date": leg["d1"],
             "upleg": upleg,
             "seg_high": float(leg["hi"]), "seg_low": float(leg["lo"]),
             "seg_bars": int(leg["bars"]),
@@ -289,7 +291,11 @@ def merged_pullbacks(view: dict, df: pd.DataFrame, rules: dict, recent_offset: i
             "high_idx": hi_idx, "low_idx": lo_idx,
             "high_price": round(hp, 4), "low_price": round(lp, 4),
             "drawdown": dd,
-            "date": df.index[r1],
+            # 2026-12-19 修：原本寫 df.index[r1]，但 vcp.py 傳進來的 frame 是「RangeIndex + Date 欄」，
+            #   df.index[r1] 只是整數 → pd.Timestamp(整數) = 1970-01-01，前端「信號日／距今」全錯、
+            #   recency 過濾也一併失效（MAIN/DOC/UDR/OHI/MLM/CUZ/SARO 這些走 chan_merged 的全中）。
+            "date": (str(pd.Timestamp(df["Date"].iloc[r1]).date())
+                     if "Date" in df.columns else df.index[r1]),
             # 真實起點日期：合併段的起點可能落在 recent 窗口之外（hi_idx 被夾到 0），
             # 畫線要用真實日期，否則線會從窗口左緣、卻掛著更早的高價，視覺上會「飄」。
             "start_date_real": c.get("d0"),

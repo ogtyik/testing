@@ -189,6 +189,52 @@ MIN_PULLBACKS = get_env_int("HERMES_VCP_MIN_PULLBACKS", _vcp.get("min_pullbacks"
 MAX_PULLBACKS = get_env_int("HERMES_VCP_MAX_PULLBACKS", _vcp.get("max_pullbacks", 4))
 LAST_LOW_RECENCY = get_env_int("HERMES_VCP_LAST_LOW_RECENCY", _vcp.get("last_low_recency", 15))
 TIGHT_RANGE_MAX_PCT = get_env_float("HERMES_VCP_TIGHT_RANGE_MAX_PCT", _vcp.get("tight_range_max_pct", 7.0))
+# 2026-12-19（使用者）：ATR 收縮這條原本寫死 ATR20 <= ATR80*0.85，但實測 23 檔 VCP 命中的比值
+#   落在 0.851–1.269，23/23 全部不過 → 等於對每一檔無條件扣一分（checklist 永遠拿不到 5/5）。
+#   改成「波動不再明顯擴張」口徑並可 config：atr_contract_ratio_max（預設 1.10）。
+ATR_CONTRACT_RATIO_MAX = get_env_float("HERMES_VCP_ATR_CONTRACT_RATIO_MAX", _vcp.get("atr_contract_ratio_max", 1.10))
+# 2026-12-19（使用者）：「精選白名單」的先天問題——它是快照，股票下次形態變了還得手動取消。
+#   改成「形態模板相似度」：把使用者當下認可的那幾檔的**幾何特徵凍結**成模板（只存數值，不存代碼），
+#   之後每次掃描都算「到最近模板的距離 → 0–100 相似度」。模板不會過期（它是歷史樣本的長相），
+#   而同一支股票若形態走壞，相似度自己就會掉下來，不需要人工維護名單。
+SHAPE_TPL_CFG = dict(_vcp.get("shape_template") or {})
+# 舊的 picks 保留相容（只影響前端 ★ 標記），不再參與任何判定。
+VCP_PICKS = {str(s).strip().upper() for s in (_vcp.get("picks") or []) if str(s).strip()}
+_SHAPE_TPL_KEYS = ('c1', 'c2', 'fb', 'dpiv', 's2')
+
+
+def _shape_similarity(row: dict):
+    """回傳 (相似度 0–100, 最近模板名稱)。模板未開啟或資料不足 → (None, None)。
+
+    特徵＝第一段收縮深度 c1、末段深度 c2、最後整理區根數 fb、距 pivot 絕對值 dpiv、Stage2 條件數。
+    距離＝各維差值除以 scale 後的均方根（等權，不對權重做擬合，避免過擬合 7 個樣本）。
+    相似度＝100×(1−d/2)，d=0 即與模板同型，d≥2 記 0。
+    """
+    if not SHAPE_TPL_CFG.get('enabled'):
+        return None, None
+    items = SHAPE_TPL_CFG.get('items') or []
+    if not items:
+        return None, None
+    scale = SHAPE_TPL_CFG.get('scale') or {}
+    c = row.get('contractions') or []
+    if len(c) < 2:
+        return None, None
+    f = {
+        'c1': float(c[0]), 'c2': float(c[-1]),
+        'fb': float(row.get('final_base_bars') or 0),
+        'dpiv': abs(float(row.get('distance_to_pivot_pct') or 0)),
+        's2': float(row.get('stage2_count') or 0),
+    }
+    best_d, best_name = 9.9, None
+    for it in items:
+        s = 0.0
+        for k in _SHAPE_TPL_KEYS:
+            sc = float(scale.get(k) or 1.0) or 1.0
+            s += ((f[k] - float(it.get(k) or 0)) / sc) ** 2
+        d = (s / len(_SHAPE_TPL_KEYS)) ** 0.5
+        if d < best_d:
+            best_d, best_name = d, it.get('name')
+    return round(max(0.0, 100.0 * (1.0 - best_d / 2.0)), 1), best_name
 
 # ---- 收縮段結構規則（port 新增；原倉無此過濾，詳見 config/vcp_params.yaml 註解）----
 # 規則 1 disjoint：第 n 段收縮的起點（swing high 根）必須在第 n-1 段終點（swing low 根）之後，
@@ -1705,7 +1751,7 @@ def _detect_vcp_core(symbol: str, df: pd.DataFrame, stderr_path: str = None, rul
     atr_80 = calculate_atr(df, 80).iloc[-1]
     atr_20 = calculate_atr(df, 20).iloc[-1]
     atr_contracted = False
-    if not pd.isna(atr_80) and not pd.isna(atr_20) and atr_20 <= atr_80 * 0.85:
+    if not pd.isna(atr_80) and not pd.isna(atr_20) and atr_20 <= atr_80 * ATR_CONTRACT_RATIO_MAX:
         atr_contracted = True
     else:
         if stderr_path:
@@ -2423,7 +2469,7 @@ def detect_cup_handle(symbol: str, df: pd.DataFrame, stderr_path: str = None, ru
     atr_80 = calculate_atr(df, 80).iloc[-1]
     atr_20 = calculate_atr(df, 20).iloc[-1]
     atr_contracted = False
-    if not pd.isna(atr_80) and not pd.isna(atr_20) and atr_20 <= atr_80 * 0.85:
+    if not pd.isna(atr_80) and not pd.isna(atr_20) and atr_20 <= atr_80 * ATR_CONTRACT_RATIO_MAX:
         atr_contracted = True
     elif stderr_path:
         append_log(stderr_path, f"DEBUG_CUP {symbol}: ATR not contracted (atr_20={atr_20:.4f}, atr_80={atr_80:.4f}, ratio={atr_20/atr_80:.2f}) - no bonus")
@@ -2567,7 +2613,7 @@ def _attach_playbook(symbol: str, row: dict, df: pd.DataFrame, ru: dict) -> None
         a20 = calculate_atr(df, 20).iloc[-1]
         a80 = calculate_atr(df, 80).iloc[-1]
         if not pd.isna(a20) and not pd.isna(a80) and float(a80) > 0:
-            atr_contracted = bool(float(a20) <= float(a80) * 0.85)   # 與 ATR 收縮加分閘同口徑
+            atr_contracted = bool(float(a20) <= float(a80) * ATR_CONTRACT_RATIO_MAX)   # 與 ATR 收縮加分閘同口徑
             row['atr_contract_ratio'] = round(float(a20) / float(a80), 3)
     except Exception:
         atr_contracted = None
@@ -2643,34 +2689,54 @@ def _attach_playbook(symbol: str, row: dict, df: pd.DataFrame, ru: dict) -> None
     stop_ok = stop_width_pct is not None and stop_width_pct <= cap
     chase_ok = chase_pct is not None and chase_pct <= chase_cap
     s2_pass = s2c >= s2_min
-    hard = ((stop_width_pct is not None and stop_width_pct > cap * stop_mult) or
-            (chase_pct is not None and chase_pct > chase_cap * chase_mult) or
-            cc <= 2 or s2c <= 2)
+    # 2026-12-19（使用者）：「形態成立」是唯一的否決依據。停損過寬可以用注碼控制、Stage2 弱
+    #   屬於趨勢/參數層，兩者都只降級為警示標籤，不再打成 REJECTED。
+    #   REJECTED 只剩兩種真不可交易：VCP 形態證據不足（checklist ≤2/5）、買點已過（追高超硬上限）。
+    shape_ok = bool(cc > 2)
+    overtaken = bool(chase_pct is not None and chase_pct > chase_cap * chase_mult)
+    hard = (not shape_ok) or overtaken
+    warnings = []
+    if stop_width_pct is not None and stop_width_pct > cap:
+        warnings.append('stop_wide')
+    if not s2_pass:
+        warnings.append('s2_weak')
+    if not chase_ok and not overtaken:
+        warnings.append('chase_far')
+    if atr_contracted is False:
+        warnings.append('atr')
+    if not vol_conf:
+        warnings.append('vol')
+    row['shape_ok'] = shape_ok
+    row['vcp_warnings'] = warnings
     reasons = []
     if hard:
-        if stop_width_pct is not None and stop_width_pct > cap * stop_mult:
-            reasons.append(f"stop {stop_width_pct}% > 硬上限 {round(cap * stop_mult, 1)}%")
-        if chase_pct is not None and chase_pct > chase_cap * chase_mult:
-            reasons.append(f"chase {chase_pct}% > 硬上限 {round(chase_cap * chase_mult, 1)}%")
-        if cc <= 2:
-            reasons.append(f"VCP checklist {cc}/5")
-        if s2c <= 2:
-            reasons.append(f"Stage2 {s2c}/7 太弱")
+        if not shape_ok:
+            reasons.append(f"形態證據不足：VCP checklist {cc}/5 ≤2")
+        if overtaken:
+            reasons.append(f"買點已過：chase {chase_pct}% > 硬上限 {round(chase_cap * chase_mult, 1)}%")
         verdict = 'REJECTED'
     elif stop_ok and chase_ok and cc == 5 and s2_pass:
         verdict = 'ACTIONABLE'
     else:
         verdict = 'WATCH'
         if not stop_ok and stop_width_pct is not None:
-            reasons.append(f"stop {stop_width_pct}% > cap {cap}% — 等收緊")
+            reasons.append(f"stop {stop_width_pct}% > cap {cap}% — 用注碼控風險，形態成立")
         if not chase_ok and chase_pct is not None:
-            reasons.append(f"chase {chase_pct}% > cap {chase_cap}%")
+            reasons.append(f"chase {chase_pct}% > cap {chase_cap}% — 等回踩")
         if cc < 5:
             miss = [k for k, ok in checklist if not ok]
             reasons.append(f"VCP checklist {cc}/5 缺：{','.join(miss)}")
         if not s2_pass:
             reasons.append(f"Stage2 {s2c}/7 < {s2_min}")
     row['verdict'] = verdict
+    # 2026-12-19：形態模板相似度（0–100）。只做顯示與排序，不參與命中/否決。
+    try:
+        _sim, _near = _shape_similarity(row)
+        if _sim is not None:
+            row['shape_sim'] = _sim
+            row['shape_nearest'] = _near
+    except Exception:
+        pass
     if verdict == 'ACTIONABLE' and stop_width_pct is not None and chase_pct is not None:
         row['audit_note'] = (f"Ready: Stage2 {s2c}/7 + VCP {cc}/5 + stop {stop_width_pct}% ≤{cap}% "
                              f"+ chase {chase_pct}% ≤{chase_cap}%")
@@ -2971,9 +3037,13 @@ def _to_hit(symbol: str, row: dict, direction: str | None = None) -> Hit:
     adv = round((dv_m or 0.0) * 1_000_000, 2) if dv_m is not None else None
     detail = dict(row)
     detail.setdefault('matched_patterns', row.get('matched_patterns') or [row.get('pattern')])
+    # 2026-12-19：精選白名單（config vcp.picks）只做標記，不影響命中/否決。
+    is_pick = str(symbol or '').strip().upper() in VCP_PICKS
+    detail['is_pick'] = is_pick
     return {
         "symbol": symbol,
         "scanner": SCANNER,
+        "is_pick": is_pick,
         "pattern": row.get('pattern'),
         "direction": direction or DIRECTION,
         "score": row.get('score'),
