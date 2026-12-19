@@ -411,6 +411,8 @@ CONTRACTION_RULES = {
     "upleg_require_leg_peak": UPLEG_REQUIRE_LEG_PEAK,
     "upleg_peak_max_above_pct": UPLEG_PEAK_MAX_ABOVE_PCT,
     "strict_decreasing": REQUIRE_STRICT_DECREASING,
+    # 2026-12-19（使用者 AAPL 實測）：最後一段收縮之後不得再出現比它更深的回撤
+    "last_pullback_holds": bool((CONFIG.get("vcp") or {}).get("last_pullback_holds", True)),
     "final_base": REQUIRE_FINAL_BASE,
     "final_base_max_pct": FINAL_BASE_MAX_PCT,
     "final_base_min_bars": FINAL_BASE_MIN_BARS,
@@ -1588,6 +1590,26 @@ def _detect_vcp_core(symbol: str, df: pd.DataFrame, stderr_path: str = None, rul
     _geom_used = 'chan_merged' if (chan_primary and legit[0] is best) else 'swing'
     best = legit[0]
 
+    # ---- 2026-12-19 使用者（AAPL 實測）：最後一段收縮之後，價格不得再出現「比它更深」的回撤 ----
+    #   AAPL 選了 10-23→11-03（7.51%）＋ 11-13→11-20（5.62%）兩段遞減，
+    #   但 11-27→12-16 又跌了 10.10%（比第二段深），也就是**收縮根本還沒完成**，
+    #   那兩段只是半山腰的兩次回檔。規則：末段之後的最大回撤 >= 末段深度 → 形態不成立。
+    if rules.get('last_pullback_holds', True):
+        _le = recent_offset + int(best[-1]['low_idx'])
+        if _le < len(df) - 1:
+            _after = df.iloc[_le + 1:]
+            if len(_after):
+                _hi = _after['High'].astype(float).cummax().to_numpy()
+                _lo = _after['Low'].astype(float).to_numpy()
+                _mdd = float(np.max((_hi - _lo) / _hi))
+                _last_dd = float(best[-1]['drawdown'])
+                if _mdd >= _last_dd - 1e-9:
+                    if stderr_path:
+                        append_log(stderr_path,
+                                   f"DEBUG_VCP {symbol}: last pullback {_last_dd * 100:.2f}% "
+                                   f"but later drawdown {_mdd * 100:.2f}% -> contraction not finished")
+                    return None
+
     # ---- 2026-12-18：纏論口徑的序列統計（量能逐段收縮＋大級別上漲段）----
     #  只做「標記＋有限加分」，不改任何硬門檻：序列本身已經過同一套結構規則，
     #  這裡補的是 swing 口徑看不到的兩件事——每段收縮的量 vs 前一段量、形态前的段級上漲段。
@@ -2553,7 +2575,13 @@ def _attach_playbook(symbol: str, row: dict, df: pd.DataFrame, ru: dict) -> None
     tight_ok = bool(row.get('tight_range_pct_10d') is None or
                     float(row['tight_range_pct_10d']) <= float(ru.get('tight_range_max_pct', TIGHT_RANGE_MAX_PCT)))
     cpcts = row.get('contractions') or []
-    contr_ok = bool(len(cpcts) >= 3 and all(cpcts[i] < cpcts[i - 1] for i in range(1, len(cpcts))))
+    # 2026-12-19（使用者 B 方案）：段數門檻由硬編碼 3 改為與序列層同一個 MIN_PULLBACKS。
+    #   原因：改「筆鏈合併」幾何後，3–4 段小回檔會被併成 1 段（CUZ 18.1%＋7.8% 只剩 2 段），
+    #   硬編碼 >=3 等於系統性否決合併口徑——實測 23 檔命中裡 13 檔全被這一條連同 ATR 卡成 REJECTED。
+    #   Minervini 原文 VCP 本來就是「2–6 次收縮」，config min_pullbacks 預設 2 已是同一口徑，
+    #   序列層也早就在用它（yaml min_pullbacks: 2），checklist 不該再自己另立一個 3。
+    _min_legs = max(2, int(MIN_PULLBACKS))
+    contr_ok = bool(len(cpcts) >= _min_legs and all(cpcts[i] < cpcts[i - 1] for i in range(1, len(cpcts))))
     cds = row.get('contractions_dated') or []
     lows_rising = bool(all((cds[i].get('low_rise_pct') or 0) > 0 for i in range(1, len(cds)))) if len(cds) >= 2 else True
     pa = row.get('prior_advance_pct')
@@ -2562,7 +2590,7 @@ def _attach_playbook(symbol: str, row: dict, df: pd.DataFrame, ru: dict) -> None
         ('atr_contracted', atr_contracted),
         ('volume_confirmation', vol_conf),
         ('tight_range_ok', tight_ok),
-        ('contractions_>=3_and_decreasing', contr_ok),
+        ('contractions_decreasing', contr_ok),
         ('lows_rising_and_prior_advance', lows_rising and pa_ok),
     ]
     cc = sum(1 for _, ok in checklist if ok)

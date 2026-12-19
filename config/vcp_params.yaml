@@ -240,6 +240,12 @@ vcp:
   require_pattern_age: true
   pattern_min_bars: 25
   pattern_max_bars: 90
+
+  # 2026-12-19（使用者 AAPL 實測）：最後一段收縮之後，價格不得再出現「比它更深」的回撤。
+  #   AAPL 選了 7.51% ＋ 5.62% 兩段遞減，但 11-27→12-16 又跌 10.10%（比第二段深），
+  #   那不是 VCP，是半山腰的兩次回檔，收縮還沒完成 → 形態不成立。
+  #   全池 A/B：33 筆命中擋掉 11 筆（AAPL/UGI/OMF/LAMR/PLMR/VRTX/PM/WMG/MKC/AWI/INVH），留 22 筆。
+  last_pullback_holds: true
   # pattern_start_anchor：形態起點取哪裡。
   #   first_high（預設，對得上來源）= 第一段收縮的 swing high，只量「盤整基底」本身。
   #     JLAW 03-patterns.md:43 的「形態 5–15 週」指的是基底長度，不含之前的上漲段；

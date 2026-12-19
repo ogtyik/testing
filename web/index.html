@@ -1310,6 +1310,28 @@ function pushMark(series,candle,mk,dates,dateSet,labels,idx){
     // 只有幾根 K 線寬的框，文字一定疊到旁邊的框/標籤；這種只画框，名字放詳情
     // 例外：雙頂下緊貼小箱體（tight_range）短名只有「雙頂下小箱體」6 個字，4–5 根也放得下
     const showRectLabel=labels&&!!mk.label&&(i2-i1>=6||mk.role==="base"||mk.role==="tight_range");
+    // 2026-12-19 使用者：形態框／整理區（role=box/base/tight_range/pullback）改成「只留上、下兩條橫線」。
+    //   方框的左右豎邊＋淡填充會蓋住陰陽燭（右側貼著最新價的框最明顯），看圖很雜。
+    //   資料仍是 rect（量能著色、圖層、verify 測試都靠 d1/d2/p1/p2），只在繪製這一層變成線。
+    if(layerOf(mk)==="box"){
+      const x1d=dates[Math.max(0,i1)], x2d=dates[i2<0?dates.length-1:i2];
+      const yTop=Math.max(mk.p1,mk.p2), yBot=Math.min(mk.p1,mk.p2);
+      // 標籤只掛上橫線（掛兩次會疊）；右邊還放得下就掛右端，否則掛左端
+      // 盤整區（base）標籤固定掛左端：它和「近 N 日振幅」框常常重疊在同一區，
+      //   兩條線的標籤都掛右端會疊成一團字。
+      const lblEnd=showRectLabel&&mk.role!=="base"&&i2<dates.length-8;
+      const mkLbl=showRectLabel?{show:true,formatter:shortLabel(mk),color:col,fontSize:11,
+                                 position:lblEnd?"insideEndTop":"insideStartTop"}:{show:false};
+      candle.markLine.data.push([
+        {coord:[x1d,yTop],lineStyle:{color:col,type:"dashed",width:1.2},label:lblEnd?{show:false}:mkLbl},
+        {coord:[x2d,yTop],label:lblEnd?mkLbl:{show:false}}
+      ]);
+      candle.markLine.data.push([
+        {coord:[x1d,yBot],lineStyle:{color:col,type:"solid",width:1.4}},
+        {coord:[x2d,yBot]}
+      ]);
+      return;
+    }
     candle.markArea.data.push([
       {xAxis:dates[Math.max(0,i1)],yAxis:Math.min(mk.p1,mk.p2),
        itemStyle:{color:(col)+"22",borderColor:col,
