@@ -17,7 +17,7 @@
         "weight": 0.225243
       },
       {
-        "dist200_pct": 25.43904074111678,
+        "dist200_pct": 25.439040490871623,
         "name": "HUMANA INC",
         "rank120": 67,
         "rank20": 89,
@@ -31,7 +31,7 @@
         "weight": 0.801585
       },
       {
-        "dist200_pct": 0.9472181607676822,
+        "dist200_pct": 0.9472174584912452,
         "name": "SBA COMMUNICATIONS CORP",
         "rank120": 66,
         "rank20": 86,
@@ -59,7 +59,7 @@
         "weight": 3.17
       },
       {
-        "dist200_pct": 9.927271387857273,
+        "dist200_pct": 9.927271488950495,
         "name": "NXP SEMICONDUCTORS NV",
         "rank120": 48,
         "rank20": 83,
@@ -101,7 +101,7 @@
         "weight": 5.07
       },
       {
-        "dist200_pct": -3.651151021420085,
+        "dist200_pct": -3.6511512396099732,
         "name": "Clearway Energy, Inc.",
         "rank120": 47,
         "rank20": 77,
@@ -115,7 +115,7 @@
         "weight": 4.85
       },
       {
-        "dist200_pct": -1.1754513076269624,
+        "dist200_pct": -1.1754512529641437,
         "name": "MARTIN MARIETTA MATERIALS",
         "rank120": 39,
         "rank20": 79,
@@ -145,7 +145,7 @@
     ],
     "cat2": [
       {
-        "dist200_pct": 24.63069526072075,
+        "dist200_pct": 24.630695396445667,
         "name": "CISCO SYSTEMS INC",
         "rank120": 70,
         "rank20": 97,
@@ -173,7 +173,7 @@
         "weight": 0.194672
       },
       {
-        "dist200_pct": 13.921331007751636,
+        "dist200_pct": 13.921330792953412,
         "name": "INTL BUSINESS MACHINES CORP",
         "rank120": 50,
         "rank20": 95,
@@ -329,7 +329,7 @@
         "weight": 11.77
       },
       {
-        "dist200_pct": 33.43156724576524,
+        "dist200_pct": 33.43156708749713,
         "name": "REGENERON PHARMACEUTICALS",
         "rank120": 97,
         "rank20": 87,
@@ -371,7 +371,7 @@
         "weight": 2.532074
       },
       {
-        "dist200_pct": 33.63811084418706,
+        "dist200_pct": 33.6381104415006,
         "name": "CDW CORP/DE",
         "rank120": 90,
         "rank20": 86,
@@ -415,7 +415,7 @@
     ],
     "cat4": [
       {
-        "dist200_pct": 0.16503119532385035,
+        "dist200_pct": 0.16503124944289294,
         "name": "EOG RESOURCES INC",
         "rank120": 69,
         "rank20": 14,
@@ -429,7 +429,7 @@
         "weight": 4.073994
       },
       {
-        "dist200_pct": 0.19536802818962418,
+        "dist200_pct": 0.19536816984369043,
         "name": "ESSEX PROPERTY TRUST INC",
         "rank120": 37,
         "rank20": 45,
@@ -457,7 +457,7 @@
         "weight": 1.357083
       },
       {
-        "dist200_pct": 0.20448495087890262,
+        "dist200_pct": 0.2044849017471151,
         "name": "XCEL ENERGY INC",
         "rank120": 47,
         "rank20": 32,
@@ -499,7 +499,7 @@
         "weight": 7.929984
       },
       {
-        "dist200_pct": 0.5171391496405997,
+        "dist200_pct": 0.5171389066233267,
         "name": "INTL FLAVORS + FRAGRANCES",
         "rank120": 53,
         "rank20": 51,
@@ -513,7 +513,7 @@
         "weight": 3.301039
       },
       {
-        "dist200_pct": 0.7839083403774039,
+        "dist200_pct": 0.7839083816155723,
         "name": "KRAFT HEINZ CO/THE",
         "rank120": 56,
         "rank20": 19,
@@ -527,7 +527,7 @@
         "weight": 1.212297
       },
       {
-        "dist200_pct": 0.8306404468105821,
+        "dist200_pct": 0.8306403809743124,
         "name": "MOODY S CORP",
         "rank120": 60,
         "rank20": 43,
@@ -541,7 +541,7 @@
         "weight": 0.907486
       },
       {
-        "dist200_pct": 0.9325738479266654,
+        "dist200_pct": 0.9325734998587132,
         "name": "METLIFE INC",
         "rank120": 63,
         "rank20": 7,
@@ -555,7 +555,7 @@
         "weight": 0.620438
       },
       {
-        "dist200_pct": 0.937652929879218,
+        "dist200_pct": 0.937653101794278,
         "name": "MICROSOFT CORP",
         "rank120": 81,
         "rank20": 6,
@@ -611,7 +611,7 @@
         "weight": 3.733698
       },
       {
-        "dist200_pct": 1.4025136608981414,
+        "dist200_pct": 1.4025140622350607,
         "name": "JOHNSON + JOHNSON",
         "rank120": 53,
         "rank20": 18,
@@ -625,7 +625,7 @@
         "weight": 9.48178
       },
       {
-        "dist200_pct": 1.5054002755303442,
+        "dist200_pct": 1.5054001552974094,
         "name": "DOMINION ENERGY INC",
         "rank120": 46,
         "rank20": 39,
@@ -639,7 +639,7 @@
         "weight": 4.26986
       },
       {
-        "dist200_pct": 1.5553744673083791,
+        "dist200_pct": 1.5553742481037025,
         "name": "ONEOK INC",
         "rank120": 62,
         "rank20": 62,
@@ -667,7 +667,7 @@
         "weight": 3.739712
       },
       {
-        "dist200_pct": 1.686290360626419,
+        "dist200_pct": 1.686290234887311,
         "name": "DUKE ENERGY CORP",
         "rank120": 52,
         "rank20": 28,
@@ -695,7 +695,7 @@
         "weight": 0.443194
       },
       {
-        "dist200_pct": 2.042499394416919,
+        "dist200_pct": 2.042499559474842,
         "name": "CSX CORP",
         "rank120": 55,
         "rank20": 23,
@@ -709,7 +709,7 @@
         "weight": 1.683056
       },
       {
-        "dist200_pct": 2.048631876621232,
+        "dist200_pct": 2.048631949219848,
         "name": "BROWN FORMAN CORP CLASS B",
         "rank120": 59,
         "rank20": 7,
@@ -723,7 +723,7 @@
         "weight": 0.286492
       },
       {
-        "dist200_pct": 2.04964391060245,
+        "dist200_pct": 2.049643227718856,
         "name": "EVERSOURCE ENERGY",
         "rank120": 49,
         "rank20": 42,
@@ -737,7 +737,7 @@
         "weight": 1.95493
       },
       {
-        "dist200_pct": 2.1909137580424343,
+        "dist200_pct": 2.1909138532699046,
         "name": "BXP INC",
         "rank120": 41,
         "rank20": 47,
@@ -765,7 +765,7 @@
         "weight": 3.188432
       },
       {
-        "dist200_pct": 2.308864914995601,
+        "dist200_pct": 2.3088651811878247,
         "name": "AMETEK INC",
         "rank120": 49,
         "rank20": 64,
@@ -779,7 +779,7 @@
         "weight": 1.044411
       },
       {
-        "dist200_pct": 2.3869764090292067,
+        "dist200_pct": 2.386976488781567,
         "name": "CHEVRON CORP",
         "rank120": 82,
         "rank20": 27,
@@ -807,7 +807,7 @@
         "weight": 0.377206
       },
       {
-        "dist200_pct": 2.4716136646843356,
+        "dist200_pct": 2.471613518585758,
         "name": "QUANTA SERVICES INC",
         "rank120": 33,
         "rank20": 87,
@@ -821,7 +821,7 @@
         "weight": 1.888408
       },
       {
-        "dist200_pct": 2.507459873532647,
+        "dist200_pct": 2.5074597195056114,
         "name": "KINDER MORGAN INC",
         "rank120": 58,
         "rank20": 68,
@@ -849,7 +849,7 @@
         "weight": 0.071348
       },
       {
-        "dist200_pct": 2.761716735002384,
+        "dist200_pct": 2.7617166127367643,
         "name": "EQUINIX INC",
         "rank120": 56,
         "rank20": 61,
@@ -863,7 +863,7 @@
         "weight": 16.59
       },
       {
-        "dist200_pct": 2.8549706970451227,
+        "dist200_pct": 2.85497115398361,
         "name": "WABTEC CORP",
         "rank120": 61,
         "rank20": 46,
@@ -877,7 +877,7 @@
         "weight": 0.92004
       },
       {
-        "dist200_pct": 3.059658881849403,
+        "dist200_pct": 3.059658927013853,
         "name": "VENTAS INC",
         "rank120": 54,
         "rank20": 58,
@@ -905,7 +905,7 @@
         "weight": 0.218077
       },
       {
-        "dist200_pct": 3.127239618567401,
+        "dist200_pct": 3.1272393996832903,
         "name": "UDR INC",
         "rank120": 39,
         "rank20": 71,
@@ -919,7 +919,7 @@
         "weight": 1.191749
       },
       {
-        "dist200_pct": 3.262926931602017,
+        "dist200_pct": 3.26292663794312,
         "name": "CASEY S GENERAL STORES INC",
         "rank120": 46,
         "rank20": 88,
@@ -933,7 +933,7 @@
         "weight": 1.660673
       },
       {
-        "dist200_pct": 3.3161568869798375,
+        "dist200_pct": 3.316157211135584,
         "name": "DELTA AIR LINES INC",
         "rank120": 28,
         "rank20": 33,
@@ -947,7 +947,7 @@
         "weight": 0.917953
       },
       {
-        "dist200_pct": 3.3350880450149223,
+        "dist200_pct": 3.335087675902426,
         "name": "CINCINNATI FINANCIAL CORP",
         "rank120": 42,
         "rank20": 12,
@@ -961,7 +961,7 @@
         "weight": 0.351471
       },
       {
-        "dist200_pct": 3.488506918160561,
+        "dist200_pct": 3.4885069803256785,
         "name": "VIVMARK RESIDENTIAL",
         "rank120": 47,
         "rank20": 69,
@@ -975,7 +975,7 @@
         "weight": 4.49722
       },
       {
-        "dist200_pct": 3.4953620336649838,
+        "dist200_pct": 3.4953618517632457,
         "name": "AMPHENOL CORP CL A",
         "rank120": 30,
         "rank20": 64,
@@ -989,7 +989,7 @@
         "weight": 1.274395
       },
       {
-        "dist200_pct": 3.5529577393369483,
+        "dist200_pct": 3.552957703651871,
         "name": "WEC ENERGY GROUP INC",
         "rank120": 50,
         "rank20": 37,
@@ -1017,7 +1017,7 @@
         "weight": 0.125609
       },
       {
-        "dist200_pct": 3.6163491621221455,
+        "dist200_pct": 3.6163491945701676,
         "name": "MONDELEZ INTERNATIONAL INC A",
         "rank120": 68,
         "rank20": 21,
@@ -1031,7 +1031,7 @@
         "weight": 4.195693
       },
       {
-        "dist200_pct": 3.7471524571646375,
+        "dist200_pct": 3.747152591265279,
         "name": "GENERAL DYNAMICS CORP",
         "rank120": 60,
         "rank20": 73,
@@ -1045,7 +1045,7 @@
         "weight": 4.83
       },
       {
-        "dist200_pct": 3.98950552395001,
+        "dist200_pct": 3.9895054921716966,
         "name": "CONOCOPHILLIPS",
         "rank120": 86,
         "rank20": 21,
@@ -1059,7 +1059,7 @@
         "weight": 7.178511
       },
       {
-        "dist200_pct": 4.009265822284158,
+        "dist200_pct": 4.009266419109525,
         "name": "BLACKROCK INC",
         "rank120": 75,
         "rank20": 31,
@@ -1115,7 +1115,7 @@
         "weight": 3.076206
       },
       {
-        "dist200_pct": 4.221635939527046,
+        "dist200_pct": 4.221635378572919,
         "name": "CHUBB LTD",
         "rank120": 60,
         "rank20": 20,
@@ -1143,7 +1143,7 @@
         "weight": 3.03
       },
       {
-        "dist200_pct": 4.6938601379953315,
+        "dist200_pct": 4.693860349680978,
         "name": "KIMCO REALTY CORP",
         "rank120": 50,
         "rank20": 36,
@@ -1157,7 +1157,7 @@
         "weight": 1.801216
       },
       {
-        "dist200_pct": 4.720082260886782,
+        "dist200_pct": 4.720082230411737,
         "name": "GARMIN LTD",
         "rank120": 76,
         "rank20": 51,
@@ -1171,7 +1171,7 @@
         "weight": 1.189465
       },
       {
-        "dist200_pct": 4.813217260143787,
+        "dist200_pct": 4.813217309528106,
         "name": "GENERAL ELECTRIC",
         "rank120": 33,
         "rank20": 76,
@@ -1185,7 +1185,7 @@
         "weight": 21.45
       },
       {
-        "dist200_pct": 4.939740705914697,
+        "dist200_pct": 4.939740502889678,
         "name": "WR BERKLEY CORP",
         "rank120": 59,
         "rank20": 15,
@@ -1199,7 +1199,7 @@
         "weight": 0.212341
       },
       {
-        "dist200_pct": 4.987512474123501,
+        "dist200_pct": 4.987512545278117,
         "name": "WASTE MANAGEMENT INC",
         "rank120": 64,
         "rank20": 40,
@@ -1213,7 +1213,7 @@
         "weight": 1.683231
       },
       {
-        "dist200_pct": 5.070562460167527,
+        "dist200_pct": 5.070562491128827,
         "name": "MERCK + CO. INC.",
         "rank120": 64,
         "rank20": 58,
@@ -1227,7 +1227,7 @@
         "weight": 5.292252
       },
       {
-        "dist200_pct": 5.099490083953362,
+        "dist200_pct": 5.099489892091169,
         "name": "PAYCHEX INC",
         "rank120": 72,
         "rank20": 36,
@@ -1241,7 +1241,7 @@
         "weight": 0.664606
       },
       {
-        "dist200_pct": 5.124987454585983,
+        "dist200_pct": 5.1249873815991,
         "name": "IDEX CORP",
         "rank120": 56,
         "rank20": 53,
@@ -1283,7 +1283,7 @@
         "weight": 3.165466
       },
       {
-        "dist200_pct": 5.322363009675701,
+        "dist200_pct": 5.322363158849641,
         "name": "GENERAL MOTORS CO",
         "rank120": 69,
         "rank20": 66,
@@ -1297,7 +1297,7 @@
         "weight": 1.920585
       },
       {
-        "dist200_pct": 5.541679273499733,
+        "dist200_pct": 5.541679173534009,
         "name": "ERIE INDEMNITY COMPANY CL A",
         "rank120": 65,
         "rank20": 15,
@@ -1311,7 +1311,7 @@
         "weight": 0.085591
       },
       {
-        "dist200_pct": 5.579134105065098,
+        "dist200_pct": 5.5791343658378345,
         "name": "RALPH LAUREN CORP",
         "rank120": 47,
         "rank20": 62,
@@ -1325,7 +1325,7 @@
         "weight": 0.372192
       },
       {
-        "dist200_pct": 5.711114272601758,
+        "dist200_pct": 5.711114372286774,
         "name": "ARES MANAGEMENT CORP   A",
         "rank120": 77,
         "rank20": 66,
@@ -1367,7 +1367,7 @@
         "weight": 1.149179
       },
       {
-        "dist200_pct": 5.856540437069269,
+        "dist200_pct": 5.856540616674311,
         "name": "COLGATE PALMOLIVE CO",
         "rank120": 61,
         "rank20": 33,
@@ -1395,7 +1395,7 @@
         "weight": 5.17
       },
       {
-        "dist200_pct": 6.002038748634497,
+        "dist200_pct": 6.002038944252552,
         "name": "HILTON WORLDWIDE HOLDINGS IN",
         "rank120": 63,
         "rank20": 24,
@@ -1409,7 +1409,7 @@
         "weight": 2.071209
       },
       {
-        "dist200_pct": 6.0102015795461705,
+        "dist200_pct": 6.010201288739525,
         "name": "HEALTHPEAK PROPERTIES INC",
         "rank120": 45,
         "rank20": 75,
@@ -1419,11 +1419,11 @@
         "sector": "XLRE",
         "src": "core",
         "ticker": "DOC",
-        "vol_ratio": 0.9589875995650231,
+        "vol_ratio": 0.9589869855789597,
         "weight": 1.496565
       },
       {
-        "dist200_pct": 6.033203963728928,
+        "dist200_pct": 6.033204267258974,
         "name": "PROGRESSIVE CORP",
         "rank120": 58,
         "rank20": 34,
@@ -1451,7 +1451,7 @@
         "weight": 0.107873
       },
       {
-        "dist200_pct": 6.404346269473682,
+        "dist200_pct": 6.4043461369395205,
         "name": "BROADCOM INC",
         "rank120": 58,
         "rank20": 88,
@@ -1465,7 +1465,7 @@
         "weight": 9.13
       },
       {
-        "dist200_pct": 6.67963059833403,
+        "dist200_pct": 6.679630276803428,
         "name": "PUBLIC STORAGE",
         "rank120": 58,
         "rank20": 43,
@@ -1479,7 +1479,7 @@
         "weight": 4.839953
       },
       {
-        "dist200_pct": 6.754554759830644,
+        "dist200_pct": 6.754554877514352,
         "name": "SIMON PROPERTY GROUP INC",
         "rank120": 53,
         "rank20": 40,
@@ -1493,7 +1493,7 @@
         "weight": 4.785619
       },
       {
-        "dist200_pct": 6.82628158768257,
+        "dist200_pct": 6.826281756261787,
         "name": "MASCO CORP",
         "rank120": 43,
         "rank20": 11,
@@ -1507,7 +1507,7 @@
         "weight": 0.292867
       },
       {
-        "dist200_pct": 6.939304726579842,
+        "dist200_pct": 6.9393049709576715,
         "name": "TYSON FOODS INC CL A",
         "rank120": 69,
         "rank20": 36,
@@ -1521,7 +1521,7 @@
         "weight": 1.046548
       },
       {
-        "dist200_pct": 7.024435528907014,
+        "dist200_pct": 7.024435756198,
         "name": "HOST HOTELS + RESORTS INC",
         "rank120": 56,
         "rank20": 32,
@@ -1535,7 +1535,7 @@
         "weight": 1.801446
       },
       {
-        "dist200_pct": 7.027265754990686,
+        "dist200_pct": 7.0272659344387645,
         "name": "EVEREST GROUP LTD",
         "rank120": 68,
         "rank20": 10,
@@ -1563,7 +1563,7 @@
         "weight": 2.08323
       },
       {
-        "dist200_pct": 7.179772113909388,
+        "dist200_pct": 7.179771909962684,
         "name": "FORTIVE CORP",
         "rank120": 63,
         "rank20": 36,
@@ -1591,7 +1591,7 @@
         "weight": 0.325536
       },
       {
-        "dist200_pct": 7.660862692501702,
+        "dist200_pct": 7.660863011921082,
         "name": "PAYPAL HOLDINGS INC",
         "rank120": 87,
         "rank20": 35,
@@ -1605,7 +1605,7 @@
         "weight": 7.93
       },
       {
-        "dist200_pct": 7.988855264523642,
+        "dist200_pct": 7.988855507392323,
         "name": "UNITED PARCEL SERVICE CL B",
         "rank120": 62,
         "rank20": 47,
@@ -1619,7 +1619,7 @@
         "weight": 1.574778
       },
       {
-        "dist200_pct": 8.066350792849919,
+        "dist200_pct": 8.066350725999193,
         "name": "KEURIG DR PEPPER INC",
         "rank120": 56,
         "rank20": 24,
@@ -1647,7 +1647,7 @@
         "weight": 7.24
       },
       {
-        "dist200_pct": 8.147253753045991,
+        "dist200_pct": 8.147253808030808,
         "name": "NORDSON CORP",
         "rank120": 66,
         "rank20": 57,
@@ -1661,7 +1661,7 @@
         "weight": 1.72
       },
       {
-        "dist200_pct": 8.276211189805128,
+        "dist200_pct": 8.27621068075337,
         "name": "HEWLETT PACKARD ENTERPRISE",
         "rank120": 65,
         "rank20": 76,
@@ -1689,7 +1689,7 @@
         "weight": 1.145139
       },
       {
-        "dist200_pct": 8.32800062518102,
+        "dist200_pct": 8.328000310719785,
         "name": "ALLSTATE CORP",
         "rank120": 66,
         "rank20": 22,
@@ -1703,7 +1703,7 @@
         "weight": 0.833401
       },
       {
-        "dist200_pct": 8.352894554629309,
+        "dist200_pct": 8.352894716848036,
         "name": "YUM  BRANDS INC",
         "rank120": 60,
         "rank20": 67,
@@ -1717,7 +1717,7 @@
         "weight": 1.174519
       },
       {
-        "dist200_pct": 8.49240635554942,
+        "dist200_pct": 8.492405975987749,
         "name": "COSTCO WHOLESALE CORP",
         "rank120": 73,
         "rank20": 31,
@@ -1731,7 +1731,7 @@
         "weight": 9.369577
       },
       {
-        "dist200_pct": 8.51276350143646,
+        "dist200_pct": 8.512764024044195,
         "name": "KROGER CO",
         "rank120": 84,
         "rank20": 50,
@@ -1829,7 +1829,7 @@
         "weight": 3.17
       },
       {
-        "dist200_pct": 9.145533010883344,
+        "dist200_pct": 9.145533326643518,
         "name": "MARRIOTT INTERNATIONAL  CL A",
         "rank120": 67,
         "rank20": 28,
@@ -1843,7 +1843,7 @@
         "weight": 2.235644
       },
       {
-        "dist200_pct": 9.162284312751346,
+        "dist200_pct": 9.162284463262814,
         "name": "ECOLAB INC",
         "rank120": 67,
         "rank20": 53,
@@ -1871,7 +1871,7 @@
         "weight": 2.945392
       },
       {
-        "dist200_pct": 9.25704099233271,
+        "dist200_pct": 9.257041368252583,
         "name": "BROWN + BROWN INC",
         "rank120": 71,
         "rank20": 46,
@@ -1885,7 +1885,7 @@
         "weight": 0.268672
       },
       {
-        "dist200_pct": 9.614020563109825,
+        "dist200_pct": 9.614020593110162,
         "name": "ALTRIA GROUP INC",
         "rank120": 65,
         "rank20": 55,
@@ -1899,7 +1899,7 @@
         "weight": 4.667083
       },
       {
-        "dist200_pct": 9.676029282320386,
+        "dist200_pct": 9.676029818771692,
         "name": "EMERSON ELECTRIC CO",
         "rank120": 72,
         "rank20": 58,
@@ -1913,7 +1913,7 @@
         "weight": 1.8
       },
       {
-        "dist200_pct": 9.695842988669456,
+        "dist200_pct": 9.695842669492727,
         "name": "OMNICOM GROUP",
         "rank120": 80,
         "rank20": 53,
@@ -1927,7 +1927,7 @@
         "weight": 3.046921
       },
       {
-        "dist200_pct": 9.796965698116988,
+        "dist200_pct": 9.796966398118578,
         "name": "UNITED RENTALS INC",
         "rank120": 46,
         "rank20": 65,
@@ -1955,7 +1955,7 @@
         "weight": 3.71
       },
       {
-        "dist200_pct": 9.850207912791609,
+        "dist200_pct": 9.850208589044085,
         "name": "GILEAD SCIENCES INC",
         "rank120": 84,
         "rank20": 14,
@@ -1969,7 +1969,7 @@
         "weight": 1.68
       },
       {
-        "dist200_pct": 9.927271387857273,
+        "dist200_pct": 9.927271488950495,
         "name": "NXP SEMICONDUCTORS NV",
         "rank120": 48,
         "rank20": 83,
@@ -1997,7 +1997,7 @@
         "weight": 0.908809
       },
       {
-        "dist200_pct": 10.060555318102459,
+        "dist200_pct": 10.060555157840012,
         "name": "S+P GLOBAL INC",
         "rank120": 79,
         "rank20": 67,
@@ -2025,7 +2025,7 @@
         "weight": 3.591112
       },
       {
-        "dist200_pct": 10.158029269235591,
+        "dist200_pct": 10.158029074466368,
         "name": "TRAVELERS COS INC/THE",
         "rank120": 75,
         "rank20": 29,
@@ -2053,7 +2053,7 @@
         "weight": 0.194962
       },
       {
-        "dist200_pct": 10.477991208914395,
+        "dist200_pct": 10.477990917352065,
         "name": "GLOBAL PAYMENTS INC",
         "rank120": 81,
         "rank20": 72,
@@ -2095,7 +2095,7 @@
         "weight": 7.444767
       },
       {
-        "dist200_pct": 10.580378018750224,
+        "dist200_pct": 10.580377684262343,
         "name": "JM SMUCKER CO/THE",
         "rank120": 71,
         "rank20": 19,
@@ -2109,7 +2109,7 @@
         "weight": 0.788553
       },
       {
-        "dist200_pct": 10.665647456194517,
+        "dist200_pct": 10.665648244072944,
         "name": "DUPONT DE NEMOURS INC",
         "rank120": 73,
         "rank20": 59,
@@ -2137,7 +2137,7 @@
         "weight": 0.309015
       },
       {
-        "dist200_pct": 10.891550056250754,
+        "dist200_pct": 10.891549793314791,
         "name": "WW GRAINGER INC",
         "rank120": 62,
         "rank20": 44,
@@ -2151,7 +2151,7 @@
         "weight": 1.16897
       },
       {
-        "dist200_pct": 10.91443470791884,
+        "dist200_pct": 10.914434926991312,
         "name": "TEXAS INSTRUMENTS INC",
         "rank120": 54,
         "rank20": 70,
@@ -2179,7 +2179,7 @@
         "weight": 4.26
       },
       {
-        "dist200_pct": 11.00479626006543,
+        "dist200_pct": 11.004796302638532,
         "name": "CHURCH + DWIGHT CO INC",
         "rank120": 73,
         "rank20": 46,
@@ -2193,7 +2193,7 @@
         "weight": 1.549863
       },
       {
-        "dist200_pct": 11.110606727048534,
+        "dist200_pct": 11.110606772570364,
         "name": "VERISK ANALYTICS INC",
         "rank120": 75,
         "rank20": 60,
@@ -2221,7 +2221,7 @@
         "weight": 0.374888
       },
       {
-        "dist200_pct": 11.53237809247003,
+        "dist200_pct": 11.532378380866891,
         "name": "SS&amp;C Technologies Holdings, Inc.",
         "rank120": 90,
         "rank20": 85,
@@ -2235,7 +2235,7 @@
         "weight": 3.78
       },
       {
-        "dist200_pct": 11.548838112341887,
+        "dist200_pct": 11.548839297948499,
         "name": "CME GROUP INC",
         "rank120": 95,
         "rank20": 55,
@@ -2249,7 +2249,7 @@
         "weight": 1.442318
       },
       {
-        "dist200_pct": 11.765604813324138,
+        "dist200_pct": 11.765605142103318,
         "name": "WEST PHARMACEUTICAL SERVICES",
         "rank120": 61,
         "rank20": 15,
@@ -2277,7 +2277,7 @@
         "weight": 0.102085
       },
       {
-        "dist200_pct": 12.318164327346581,
+        "dist200_pct": 12.318164137486566,
         "name": "WELLTOWER INC",
         "rank120": 71,
         "rank20": 66,
@@ -2291,7 +2291,7 @@
         "weight": 12.015146
       },
       {
-        "dist200_pct": 12.372279016743537,
+        "dist200_pct": 12.372278888255405,
         "name": "ASSURANT INC",
         "rank120": 70,
         "rank20": 16,
@@ -2319,7 +2319,7 @@
         "weight": 1.89
       },
       {
-        "dist200_pct": 12.390552997864045,
+        "dist200_pct": 12.390553051432196,
         "name": "MARATHON PETROLEUM CORP",
         "rank120": 95,
         "rank20": 30,
@@ -2347,7 +2347,7 @@
         "weight": 18.17
       },
       {
-        "dist200_pct": 12.51363352442838,
+        "dist200_pct": 12.513633631706988,
         "name": "CROWN CASTLE INC",
         "rank120": 81,
         "rank20": 86,
@@ -2375,7 +2375,7 @@
         "weight": 3.591895
       },
       {
-        "dist200_pct": 12.810898171751028,
+        "dist200_pct": 12.810898220556677,
         "name": "STANLEY BLACK + DECKER INC",
         "rank120": 65,
         "rank20": 10,
@@ -2459,7 +2459,7 @@
         "weight": 2.005348
       },
       {
-        "dist200_pct": 13.46152957342579,
+        "dist200_pct": 13.461529378450997,
         "name": "INTERCONTINENTAL EXCHANGE IN",
         "rank120": 96,
         "rank20": 60,
@@ -2487,7 +2487,7 @@
         "weight": 0.119848
       },
       {
-        "dist200_pct": 13.921331007751636,
+        "dist200_pct": 13.921330792953412,
         "name": "INTL BUSINESS MACHINES CORP",
         "rank120": 50,
         "rank20": 95,
@@ -2501,7 +2501,7 @@
         "weight": 4.48
       },
       {
-        "dist200_pct": 14.210656774648989,
+        "dist200_pct": 14.210657033373518,
         "name": "AMERICAN WATER WORKS CO INC",
         "rank120": 78,
         "rank20": 62,
@@ -2515,7 +2515,7 @@
         "weight": 4.16
       },
       {
-        "dist200_pct": 14.2654800674457,
+        "dist200_pct": 14.265479937880897,
         "name": "MONOLITHIC POWER SYSTEMS INC",
         "rank120": 70,
         "rank20": 93,
@@ -2529,7 +2529,7 @@
         "weight": 4.43
       },
       {
-        "dist200_pct": 14.44187598843727,
+        "dist200_pct": 14.441875958042827,
         "name": "ELI LILLY + CO",
         "rank120": 68,
         "rank20": 28,
@@ -2543,7 +2543,7 @@
         "weight": 4.55
       },
       {
-        "dist200_pct": 14.657713298386854,
+        "dist200_pct": 14.65771335651096,
         "name": "WILLIS TOWERS WATSON PLC",
         "rank120": 89,
         "rank20": 65,
@@ -2557,7 +2557,7 @@
         "weight": 0.415736
       },
       {
-        "dist200_pct": 14.875014233434513,
+        "dist200_pct": 14.875014184911928,
         "name": "MARSH + MCLENNAN COS",
         "rank120": 85,
         "rank20": 51,
@@ -2585,7 +2585,7 @@
         "weight": 0.137274
       },
       {
-        "dist200_pct": 15.10537647209771,
+        "dist200_pct": 15.105376269372762,
         "name": "EXPEDITORS INTL WASH INC",
         "rank120": 82,
         "rank20": 61,
@@ -2627,7 +2627,7 @@
         "weight": 2.279057
       },
       {
-        "dist200_pct": 15.29994839566653,
+        "dist200_pct": 15.299948452430435,
         "name": "VALERO ENERGY CORP",
         "rank120": 92,
         "rank20": 74,
@@ -2641,7 +2641,7 @@
         "weight": 4.454919
       },
       {
-        "dist200_pct": 15.360875762436832,
+        "dist200_pct": 15.360875638852223,
         "name": "PHILLIPS 66",
         "rank120": 96,
         "rank20": 52,
@@ -2655,7 +2655,7 @@
         "weight": 4.616648
       },
       {
-        "dist200_pct": 15.593648604462885,
+        "dist200_pct": 15.593647985875858,
         "name": "BAXTER INTERNATIONAL INC",
         "rank120": 80,
         "rank20": 52,
@@ -2683,7 +2683,7 @@
         "weight": 1.493315
       },
       {
-        "dist200_pct": 15.759547972503384,
+        "dist200_pct": 15.759548100940535,
         "name": "HP INC",
         "rank120": 93,
         "rank20": 81,
@@ -2711,7 +2711,7 @@
         "weight": 1.69
       },
       {
-        "dist200_pct": 16.090719687284416,
+        "dist200_pct": 16.09071937633462,
         "name": "VERISIGN INC",
         "rank120": 89,
         "rank20": 79,
@@ -2725,7 +2725,7 @@
         "weight": 0.175781
       },
       {
-        "dist200_pct": 16.17425320400312,
+        "dist200_pct": 16.174253026754215,
         "name": "PROCTER + GAMBLE CO/THE",
         "rank120": 80,
         "rank20": 63,
@@ -2753,7 +2753,7 @@
         "weight": 1.462364
       },
       {
-        "dist200_pct": 16.406340948372943,
+        "dist200_pct": 16.40634117965174,
         "name": "CARDINAL HEALTH INC",
         "rank120": 71,
         "rank20": 35,
@@ -2781,7 +2781,7 @@
         "weight": 7.87
       },
       {
-        "dist200_pct": 16.90313637909724,
+        "dist200_pct": 16.903136433541356,
         "name": "BROADRIDGE FINANCIAL SOLUTIO",
         "rank120": 94,
         "rank20": 73,
@@ -2795,7 +2795,7 @@
         "weight": 0.419302
       },
       {
-        "dist200_pct": 17.164077497836793,
+        "dist200_pct": 17.164077721870274,
         "name": "ARTHUR J GALLAGHER + CO",
         "rank120": 82,
         "rank20": 51,
@@ -2809,7 +2809,7 @@
         "weight": 0.923026
       },
       {
-        "dist200_pct": 17.173545421712234,
+        "dist200_pct": 17.17354530383146,
         "name": "ACCENTURE PLC CL A",
         "rank120": 98,
         "rank20": 52,
@@ -2837,7 +2837,7 @@
         "weight": 6.05
       },
       {
-        "dist200_pct": 17.712242850915437,
+        "dist200_pct": 17.712242624892394,
         "name": "MASTERCARD INC   A",
         "rank120": 86,
         "rank20": 68,
@@ -2893,7 +2893,7 @@
         "weight": 0.101719
       },
       {
-        "dist200_pct": 18.3484222168538,
+        "dist200_pct": 18.348422099004402,
         "name": "ALLEGION PLC",
         "rank120": 88,
         "rank20": 30,
@@ -2907,7 +2907,7 @@
         "weight": 0.294548
       },
       {
-        "dist200_pct": 18.388245049342956,
+        "dist200_pct": 18.388244859021906,
         "name": "HASBRO INC",
         "rank120": 92,
         "rank20": 31,
@@ -2921,7 +2921,7 @@
         "weight": 0.42639
       },
       {
-        "dist200_pct": 18.429650748754355,
+        "dist200_pct": 18.429650201939452,
         "name": "ESTEE LAUDER COMPANIES CL A",
         "rank120": 92,
         "rank20": 74,
@@ -2963,7 +2963,7 @@
         "weight": 0.953153
       },
       {
-        "dist200_pct": 18.801239749496013,
+        "dist200_pct": 18.801239579031147,
         "name": "VIATRIS INC",
         "rank120": 85,
         "rank20": 42,
@@ -2977,7 +2977,7 @@
         "weight": 0.35021
       },
       {
-        "dist200_pct": 18.881683757536894,
+        "dist200_pct": 18.881683426051453,
         "name": "ROPER TECHNOLOGIES INC",
         "rank120": 92,
         "rank20": 34,
@@ -2991,7 +2991,7 @@
         "weight": 7.33
       },
       {
-        "dist200_pct": 19.19049269994535,
+        "dist200_pct": 19.19049319122741,
         "name": "MCKESSON CORP",
         "rank120": 94,
         "rank20": 41,
@@ -3033,7 +3033,7 @@
         "weight": 9.445792
       },
       {
-        "dist200_pct": 19.73016742005833,
+        "dist200_pct": 19.730166946391094,
         "name": "VERALTO CORP",
         "rank120": 88,
         "rank20": 40,
@@ -3161,7 +3161,7 @@
         "weight": 11.77
       },
       {
-        "dist200_pct": 33.43156724576524,
+        "dist200_pct": 33.43156708749713,
         "name": "REGENERON PHARMACEUTICALS",
         "rank120": 97,
         "rank20": 87,
@@ -3203,7 +3203,7 @@
         "weight": 2.532074
       },
       {
-        "dist200_pct": 33.63811084418706,
+        "dist200_pct": 33.6381104415006,
         "name": "CDW CORP/DE",
         "rank120": 90,
         "rank20": 86,
@@ -3259,7 +3259,7 @@
         "weight": 0.497593
       },
       {
-        "dist200_pct": 22.73721317684241,
+        "dist200_pct": 22.73721339937267,
         "name": "WALT DISNEY CO/THE",
         "rank120": 91,
         "rank20": 81,
@@ -3287,7 +3287,7 @@
         "weight": 2.42
       },
       {
-        "dist200_pct": 20.151319358004027,
+        "dist200_pct": 20.151319112724032,
         "name": "NASDAQ INC",
         "rank120": 95,
         "rank20": 81,
@@ -3301,7 +3301,7 @@
         "weight": 0.637991
       },
       {
-        "dist200_pct": 26.326331994657526,
+        "dist200_pct": 26.326332137336216,
         "name": "GEN DIGITAL INC",
         "rank120": 88,
         "rank20": 75,
@@ -3315,7 +3315,7 @@
         "weight": 0.110968
       },
       {
-        "dist200_pct": 22.82342488280744,
+        "dist200_pct": 22.82342508892863,
         "name": "MOTOROLA SOLUTIONS INC",
         "rank120": 91,
         "rank20": 78,
@@ -3357,7 +3357,7 @@
         "weight": 0.397402
       },
       {
-        "dist200_pct": 12.51363352442838,
+        "dist200_pct": 12.513633631706988,
         "name": "CROWN CASTLE INC",
         "rank120": 81,
         "rank20": 86,
@@ -3399,7 +3399,7 @@
         "weight": 1.689196
       },
       {
-        "dist200_pct": 17.173545421712234,
+        "dist200_pct": 17.17354530383146,
         "name": "ACCENTURE PLC CL A",
         "rank120": 98,
         "rank20": 52,
@@ -3441,7 +3441,7 @@
         "weight": 1.74
       },
       {
-        "dist200_pct": 16.90313637909724,
+        "dist200_pct": 16.903136433541356,
         "name": "BROADRIDGE FINANCIAL SOLUTIO",
         "rank120": 94,
         "rank20": 73,
@@ -3497,7 +3497,7 @@
         "weight": 2.009624
       },
       {
-        "dist200_pct": 11.404495529120418,
+        "dist200_pct": 11.404495580542218,
         "name": "DOMINO S PIZZA INC",
         "rank120": 85,
         "rank20": 70,
@@ -3525,7 +3525,7 @@
         "weight": 4.5
       },
       {
-        "dist200_pct": 25.639101819030643,
+        "dist200_pct": 25.639101534075827,
         "name": "LABCORP HOLDINGS INC",
         "rank120": 92,
         "rank20": 59,
@@ -3539,7 +3539,7 @@
         "weight": 0.481818
       },
       {
-        "dist200_pct": 24.09442280666161,
+        "dist200_pct": 24.094423184413195,
         "name": "AUTOMATIC DATA PROCESSING",
         "rank120": 94,
         "rank20": 63,
@@ -3553,7 +3553,7 @@
         "weight": 2.344276
       },
       {
-        "dist200_pct": 5.32032685567978,
+        "dist200_pct": 5.320326673068654,
         "name": "LEIDOS HOLDINGS INC",
         "rank120": 92,
         "rank20": 87,
@@ -3609,7 +3609,7 @@
         "weight": 0.981196
       },
       {
-        "dist200_pct": 24.63069526072075,
+        "dist200_pct": 24.630695396445667,
         "name": "CISCO SYSTEMS INC",
         "rank120": 70,
         "rank20": 97,
@@ -3623,7 +3623,7 @@
         "weight": 7.96
       },
       {
-        "dist200_pct": 14.657713298386854,
+        "dist200_pct": 14.65771335651096,
         "name": "WILLIS TOWERS WATSON PLC",
         "rank120": 89,
         "rank20": 65,
@@ -3637,7 +3637,7 @@
         "weight": 0.415736
       },
       {
-        "dist200_pct": 11.548838112341887,
+        "dist200_pct": 11.548839297948499,
         "name": "CME GROUP INC",
         "rank120": 95,
         "rank20": 55,
@@ -3651,7 +3651,7 @@
         "weight": 1.442318
       },
       {
-        "dist200_pct": 11.786506263050821,
+        "dist200_pct": 11.786506146371579,
         "name": "HCA HEALTHCARE INC",
         "rank120": 85,
         "rank20": 76,
@@ -3693,7 +3693,7 @@
         "weight": 3.68
       },
       {
-        "dist200_pct": 16.090719687284416,
+        "dist200_pct": 16.09071937633462,
         "name": "VERISIGN INC",
         "rank120": 89,
         "rank20": 79,
@@ -3707,7 +3707,7 @@
         "weight": 0.175781
       },
       {
-        "dist200_pct": 18.429650748754355,
+        "dist200_pct": 18.429650201939452,
         "name": "ESTEE LAUDER COMPANIES CL A",
         "rank120": 92,
         "rank20": 74,
@@ -3735,7 +3735,7 @@
         "weight": 0.783744
       },
       {
-        "dist200_pct": 19.19049269994535,
+        "dist200_pct": 19.19049319122741,
         "name": "MCKESSON CORP",
         "rank120": 94,
         "rank20": 41,
@@ -3791,7 +3791,7 @@
         "weight": 1.59
       },
       {
-        "dist200_pct": 13.664551418401572,
+        "dist200_pct": 13.664551358633826,
         "name": "AECOM",
         "rank120": 78,
         "rank20": 56,
@@ -3819,7 +3819,7 @@
         "weight": 1.7
       },
       {
-        "dist200_pct": 22.264228716387557,
+        "dist200_pct": 22.264228380716844,
         "name": "QUEST DIAGNOSTICS INC",
         "rank120": 87,
         "rank20": 69,
@@ -3833,7 +3833,7 @@
         "weight": 0.46585
       },
       {
-        "dist200_pct": 17.712242850915437,
+        "dist200_pct": 17.712242624892394,
         "name": "MASTERCARD INC   A",
         "rank120": 86,
         "rank20": 68,
@@ -3847,7 +3847,7 @@
         "weight": 6.832565
       },
       {
-        "dist200_pct": 18.881683757536894,
+        "dist200_pct": 18.881683426051453,
         "name": "ROPER TECHNOLOGIES INC",
         "rank120": 92,
         "rank20": 34,
@@ -3875,7 +3875,7 @@
         "weight": 1.846139
       },
       {
-        "dist200_pct": 18.388245049342956,
+        "dist200_pct": 18.388244859021906,
         "name": "HASBRO INC",
         "rank120": 92,
         "rank20": 31,
@@ -3889,7 +3889,7 @@
         "weight": 0.42639
       },
       {
-        "dist200_pct": 14.875014233434513,
+        "dist200_pct": 14.875014184911928,
         "name": "MARSH + MCLENNAN COS",
         "rank120": 85,
         "rank20": 51,
@@ -3917,7 +3917,7 @@
         "weight": 4.15
       },
       {
-        "dist200_pct": 13.46152957342579,
+        "dist200_pct": 13.461529378450997,
         "name": "INTERCONTINENTAL EXCHANGE IN",
         "rank120": 96,
         "rank20": 60,
@@ -3945,7 +3945,7 @@
         "weight": 0.700055
       },
       {
-        "dist200_pct": 17.164077497836793,
+        "dist200_pct": 17.164077721870274,
         "name": "ARTHUR J GALLAGHER + CO",
         "rank120": 82,
         "rank20": 51,
@@ -3959,7 +3959,7 @@
         "weight": 0.923026
       },
       {
-        "dist200_pct": 16.17425320400312,
+        "dist200_pct": 16.174253026754215,
         "name": "PROCTER + GAMBLE CO/THE",
         "rank120": 80,
         "rank20": 63,
@@ -3987,7 +3987,7 @@
         "weight": 7.09
       },
       {
-        "dist200_pct": 7.59070119192089,
+        "dist200_pct": 7.59070144074514,
         "name": "COMCAST CORP CLASS A",
         "rank120": 70,
         "rank20": 77,
@@ -4001,7 +4001,7 @@
         "weight": 4.826811
       },
       {
-        "dist200_pct": 14.2654800674457,
+        "dist200_pct": 14.265479937880897,
         "name": "MONOLITHIC POWER SYSTEMS INC",
         "rank120": 70,
         "rank20": 93,
@@ -4029,7 +4029,7 @@
         "weight": 4.18
       },
       {
-        "dist200_pct": 19.73016742005833,
+        "dist200_pct": 19.730166946391094,
         "name": "VERALTO CORP",
         "rank120": 88,
         "rank20": 40,
@@ -4043,7 +4043,7 @@
         "weight": 4.37
       },
       {
-        "dist200_pct": 11.110606727048534,
+        "dist200_pct": 11.110606772570364,
         "name": "VERISK ANALYTICS INC",
         "rank120": 75,
         "rank20": 60,
@@ -4085,7 +4085,7 @@
         "weight": 0.953153
       },
       {
-        "dist200_pct": 7.896202235565863,
+        "dist200_pct": 7.896202383310702,
         "name": "LOCKHEED MARTIN CORP",
         "rank120": 78,
         "rank20": 72,
@@ -4099,7 +4099,7 @@
         "weight": 5.33
       },
       {
-        "dist200_pct": 14.210656774648989,
+        "dist200_pct": 14.210657033373518,
         "name": "AMERICAN WATER WORKS CO INC",
         "rank120": 78,
         "rank20": 62,
@@ -4113,7 +4113,7 @@
         "weight": 4.16
       },
       {
-        "dist200_pct": 8.51276350143646,
+        "dist200_pct": 8.512764024044195,
         "name": "KROGER CO",
         "rank120": 84,
         "rank20": 50,
@@ -4155,7 +4155,7 @@
         "weight": 0.225243
       },
       {
-        "dist200_pct": 9.897284461410427,
+        "dist200_pct": 9.897283941759106,
         "name": "Full Truck Alliance Co. Ltd.",
         "rank120": 77,
         "rank20": 64,
@@ -4169,7 +4169,7 @@
         "weight": 3.72
       },
       {
-        "dist200_pct": 10.060555318102459,
+        "dist200_pct": 10.060555157840012,
         "name": "S+P GLOBAL INC",
         "rank120": 79,
         "rank20": 67,
@@ -4197,7 +4197,7 @@
         "weight": 2.005348
       },
       {
-        "dist200_pct": 11.869954092727975,
+        "dist200_pct": 11.869953957074575,
         "name": "CENCORA INC",
         "rank120": 83,
         "rank20": 59,
@@ -4211,7 +4211,7 @@
         "weight": 1.037106
       },
       {
-        "dist200_pct": 9.695842988669456,
+        "dist200_pct": 9.695842669492727,
         "name": "OMNICOM GROUP",
         "rank120": 80,
         "rank20": 53,
@@ -4225,7 +4225,7 @@
         "weight": 3.046921
       },
       {
-        "dist200_pct": 18.3484222168538,
+        "dist200_pct": 18.348422099004402,
         "name": "ALLEGION PLC",
         "rank120": 88,
         "rank20": 30,
@@ -4267,7 +4267,7 @@
         "weight": 7.51
       },
       {
-        "dist200_pct": 11.874688516752885,
+        "dist200_pct": 11.874687888771307,
         "name": "TKO GROUP HOLDINGS INC",
         "rank120": 63,
         "rank20": 92,
@@ -4281,7 +4281,7 @@
         "weight": 1.651111
       },
       {
-        "dist200_pct": 28.06963215723579,
+        "dist200_pct": 28.069632428415826,
         "name": "AGILENT TECHNOLOGIES INC",
         "rank120": 93,
         "rank20": 71,
@@ -4323,7 +4323,7 @@
         "weight": 0.309015
       },
       {
-        "dist200_pct": 5.619196858254982,
+        "dist200_pct": 5.6191967513519625,
         "name": "COGNIZANT TECH SOLUTIONS A",
         "rank120": 97,
         "rank20": 74,
@@ -4337,7 +4337,7 @@
         "weight": 0.174861
       },
       {
-        "dist200_pct": 10.665647456194517,
+        "dist200_pct": 10.665648244072944,
         "name": "DUPONT DE NEMOURS INC",
         "rank120": 73,
         "rank20": 59,
@@ -4351,7 +4351,7 @@
         "weight": 0.395614
       },
       {
-        "dist200_pct": 25.43904074111678,
+        "dist200_pct": 25.439040490871623,
         "name": "HUMANA INC",
         "rank120": 67,
         "rank20": 89,
@@ -4365,7 +4365,7 @@
         "weight": 0.801585
       },
       {
-        "dist200_pct": 11.53237809247003,
+        "dist200_pct": 11.532378380866891,
         "name": "SS&amp;C Technologies Holdings, Inc.",
         "rank120": 90,
         "rank20": 85,
@@ -4407,7 +4407,7 @@
         "weight": 2.945392
       },
       {
-        "dist200_pct": 13.921331007751636,
+        "dist200_pct": 13.921330792953412,
         "name": "INTL BUSINESS MACHINES CORP",
         "rank120": 50,
         "rank20": 95,
@@ -4435,7 +4435,7 @@
         "weight": 0.528269
       },
       {
-        "dist200_pct": 0.9472181607676822,
+        "dist200_pct": 0.9472174584912452,
         "name": "SBA COMMUNICATIONS CORP",
         "rank120": 66,
         "rank20": 86,
@@ -4477,7 +4477,7 @@
         "weight": 4.528608
       },
       {
-        "dist200_pct": 3.8800392508871573,
+        "dist200_pct": 3.8800390760904246,
         "name": "MCDONALD S CORP",
         "rank120": 63,
         "rank20": 67,
@@ -4505,7 +4505,7 @@
         "weight": 3.17
       },
       {
-        "dist200_pct": 3.262926931602017,
+        "dist200_pct": 3.26292663794312,
         "name": "CASEY S GENERAL STORES INC",
         "rank120": 46,
         "rank20": 88,
@@ -4519,7 +4519,7 @@
         "weight": 1.660673
       },
       {
-        "dist200_pct": 18.801239749496013,
+        "dist200_pct": 18.801239579031147,
         "name": "VIATRIS INC",
         "rank120": 85,
         "rank20": 42,
@@ -4533,7 +4533,7 @@
         "weight": 0.35021
       },
       {
-        "dist200_pct": 9.25704099233271,
+        "dist200_pct": 9.257041368252583,
         "name": "BROWN + BROWN INC",
         "rank120": 71,
         "rank20": 46,
@@ -4561,7 +4561,7 @@
         "weight": 0.137274
       },
       {
-        "dist200_pct": 31.421117053199232,
+        "dist200_pct": 31.42111713657232,
         "name": "REVVITY INC",
         "rank120": 95,
         "rank20": 66,
@@ -4575,7 +4575,7 @@
         "weight": 0.273539
       },
       {
-        "dist200_pct": 8.352894554629309,
+        "dist200_pct": 8.352894716848036,
         "name": "YUM  BRANDS INC",
         "rank120": 60,
         "rank20": 67,
@@ -4589,7 +4589,7 @@
         "weight": 1.174519
       },
       {
-        "dist200_pct": 9.024701712929883,
+        "dist200_pct": 9.024701616115616,
         "name": "UNIVERSAL HEALTH SERVICES B",
         "rank120": 85,
         "rank20": 78,
@@ -4603,7 +4603,7 @@
         "weight": 0.14675
       },
       {
-        "dist200_pct": 24.11508820920636,
+        "dist200_pct": 24.11508837418259,
         "name": "THERMO FISHER SCIENTIFIC INC",
         "rank120": 95,
         "rank20": 60,
@@ -4645,7 +4645,7 @@
         "weight": 0.374888
       },
       {
-        "dist200_pct": 11.00479626006543,
+        "dist200_pct": 11.004796302638532,
         "name": "CHURCH + DWIGHT CO INC",
         "rank120": 73,
         "rank20": 46,
@@ -4659,7 +4659,7 @@
         "weight": 1.549863
       },
       {
-        "dist200_pct": 15.10537647209771,
+        "dist200_pct": 15.105376269372762,
         "name": "EXPEDITORS INTL WASH INC",
         "rank120": 82,
         "rank20": 61,
@@ -4687,7 +4687,7 @@
         "weight": 3.591112
       },
       {
-        "dist200_pct": 6.939304726579842,
+        "dist200_pct": 6.9393049709576715,
         "name": "TYSON FOODS INC CL A",
         "rank120": 69,
         "rank20": 36,
@@ -4701,7 +4701,7 @@
         "weight": 1.046548
       },
       {
-        "dist200_pct": 16.406340948372943,
+        "dist200_pct": 16.40634117965174,
         "name": "CARDINAL HEALTH INC",
         "rank120": 71,
         "rank20": 35,
@@ -4757,7 +4757,7 @@
         "weight": 0.2199
       },
       {
-        "dist200_pct": 8.49240635554942,
+        "dist200_pct": 8.492405975987749,
         "name": "COSTCO WHOLESALE CORP",
         "rank120": 73,
         "rank20": 31,
@@ -4771,7 +4771,7 @@
         "weight": 9.369577
       },
       {
-        "dist200_pct": 9.927271387857273,
+        "dist200_pct": 9.927271488950495,
         "name": "NXP SEMICONDUCTORS NV",
         "rank120": 48,
         "rank20": 83,
@@ -4869,7 +4869,7 @@
         "weight": 3.03
       },
       {
-        "dist200_pct": 7.988855264523642,
+        "dist200_pct": 7.988855507392323,
         "name": "UNITED PARCEL SERVICE CL B",
         "rank120": 62,
         "rank20": 47,
@@ -4883,7 +4883,7 @@
         "weight": 1.574778
       },
       {
-        "dist200_pct": 6.404346269473682,
+        "dist200_pct": 6.4043461369395205,
         "name": "BROADCOM INC",
         "rank120": 58,
         "rank20": 88,
@@ -4897,7 +4897,7 @@
         "weight": 9.13
       },
       {
-        "dist200_pct": 15.593648604462885,
+        "dist200_pct": 15.593647985875858,
         "name": "BAXTER INTERNATIONAL INC",
         "rank120": 80,
         "rank20": 52,
@@ -4925,7 +4925,7 @@
         "weight": 0.539152
       },
       {
-        "dist200_pct": 9.238742520844623,
+        "dist200_pct": 9.238742331818894,
         "name": "RESMED INC",
         "rank120": 83,
         "rank20": 52,
@@ -4953,7 +4953,7 @@
         "weight": 10.27
       },
       {
-        "dist200_pct": 5.711114272601758,
+        "dist200_pct": 5.711114372286774,
         "name": "ARES MANAGEMENT CORP   A",
         "rank120": 77,
         "rank20": 66,
@@ -4981,7 +4981,7 @@
         "weight": 0.517546
       },
       {
-        "dist200_pct": -5.618948189779649,
+        "dist200_pct": -5.618948358984143,
         "name": "ZOETIS INC",
         "rank120": 71,
         "rank20": 40,
@@ -4995,7 +4995,7 @@
         "weight": 0.505909
       },
       {
-        "dist200_pct": -0.11772560187939263,
+        "dist200_pct": -0.1177255475769301,
         "name": "NORTHROP GRUMMAN CORP",
         "rank120": 69,
         "rank20": 63,
@@ -5079,7 +5079,7 @@
         "weight": 0.688503
       },
       {
-        "dist200_pct": 12.318164327346581,
+        "dist200_pct": 12.318164137486566,
         "name": "WELLTOWER INC",
         "rank120": 71,
         "rank20": 66,
@@ -5093,7 +5093,7 @@
         "weight": 12.015146
       },
       {
-        "dist200_pct": 15.759547972503384,
+        "dist200_pct": 15.759548100940535,
         "name": "HP INC",
         "rank120": 93,
         "rank20": 81,
@@ -5121,7 +5121,7 @@
         "weight": 3.898338
       },
       {
-        "dist200_pct": 10.477991208914395,
+        "dist200_pct": 10.477990917352065,
         "name": "GLOBAL PAYMENTS INC",
         "rank120": 81,
         "rank20": 72,
@@ -5163,7 +5163,7 @@
         "weight": 5.04
       },
       {
-        "dist200_pct": 3.7471524571646375,
+        "dist200_pct": 3.747152591265279,
         "name": "GENERAL DYNAMICS CORP",
         "rank120": 60,
         "rank20": 73,
@@ -5177,7 +5177,7 @@
         "weight": 4.83
       },
       {
-        "dist200_pct": 7.179772113909388,
+        "dist200_pct": 7.179771909962684,
         "name": "FORTIVE CORP",
         "rank120": 63,
         "rank20": 36,
@@ -5261,7 +5261,7 @@
         "weight": 2.279057
       },
       {
-        "dist200_pct": 9.162284312751346,
+        "dist200_pct": 9.162284463262814,
         "name": "ECOLAB INC",
         "rank120": 67,
         "rank20": 53,
@@ -5275,7 +5275,7 @@
         "weight": 8.01
       },
       {
-        "dist200_pct": 9.614020563109825,
+        "dist200_pct": 9.614020593110162,
         "name": "ALTRIA GROUP INC",
         "rank120": 65,
         "rank20": 55,
@@ -5317,7 +5317,7 @@
         "weight": 5.07
       },
       {
-        "dist200_pct": 4.987512474123501,
+        "dist200_pct": 4.987512545278117,
         "name": "WASTE MANAGEMENT INC",
         "rank120": 64,
         "rank20": 40,
@@ -5331,7 +5331,7 @@
         "weight": 1.683231
       },
       {
-        "dist200_pct": 20.799287542794765,
+        "dist200_pct": 20.799288007063723,
         "name": "BEST BUY CO INC",
         "rank120": 87,
         "rank20": 29,
@@ -5345,7 +5345,7 @@
         "weight": 0.486058
       },
       {
-        "dist200_pct": -3.651151021420085,
+        "dist200_pct": -3.6511512396099732,
         "name": "Clearway Energy, Inc.",
         "rank120": 47,
         "rank20": 77,
@@ -5359,7 +5359,7 @@
         "weight": 4.85
       },
       {
-        "dist200_pct": 7.660862692501702,
+        "dist200_pct": 7.660863011921082,
         "name": "PAYPAL HOLDINGS INC",
         "rank120": 87,
         "rank20": 35,
@@ -5373,7 +5373,7 @@
         "weight": 7.93
       },
       {
-        "dist200_pct": 9.145533010883344,
+        "dist200_pct": 9.145533326643518,
         "name": "MARRIOTT INTERNATIONAL  CL A",
         "rank120": 67,
         "rank20": 28,
@@ -5401,7 +5401,7 @@
         "weight": 1.69
       },
       {
-        "dist200_pct": 5.322363009675701,
+        "dist200_pct": 5.322363158849641,
         "name": "GENERAL MOTORS CO",
         "rank120": 69,
         "rank20": 66,
@@ -5415,7 +5415,7 @@
         "weight": 1.920585
       },
       {
-        "dist200_pct": 10.91443470791884,
+        "dist200_pct": 10.914434926991312,
         "name": "TEXAS INSTRUMENTS INC",
         "rank120": 54,
         "rank20": 70,
@@ -5429,7 +5429,7 @@
         "weight": 6.48
       },
       {
-        "dist200_pct": 6.67963059833403,
+        "dist200_pct": 6.679630276803428,
         "name": "PUBLIC STORAGE",
         "rank120": 58,
         "rank20": 43,
@@ -5471,7 +5471,7 @@
         "weight": 17.03
       },
       {
-        "dist200_pct": 4.715473357681632,
+        "dist200_pct": 4.715473057038988,
         "name": "INGERSOLL RAND INC",
         "rank120": 55,
         "rank20": 61,
@@ -5485,7 +5485,7 @@
         "weight": 0.550094
       },
       {
-        "dist200_pct": 12.372279016743537,
+        "dist200_pct": 12.372278888255405,
         "name": "ASSURANT INC",
         "rank120": 70,
         "rank20": 16,
@@ -5499,7 +5499,7 @@
         "weight": 0.191021
       },
       {
-        "dist200_pct": 15.360875762436832,
+        "dist200_pct": 15.360875638852223,
         "name": "PHILLIPS 66",
         "rank120": 96,
         "rank20": 52,
@@ -5513,7 +5513,7 @@
         "weight": 4.616648
       },
       {
-        "dist200_pct": 15.29994839566653,
+        "dist200_pct": 15.299948452430435,
         "name": "VALERO ENERGY CORP",
         "rank120": 92,
         "rank20": 74,
@@ -5527,7 +5527,7 @@
         "weight": 4.454919
       },
       {
-        "dist200_pct": 13.619586035283682,
+        "dist200_pct": 13.619585814098523,
         "name": "META PLATFORMS INC CLASS A",
         "rank120": 86,
         "rank20": 93,
@@ -5541,7 +5541,7 @@
         "weight": 5.66
       },
       {
-        "dist200_pct": 10.891550056250754,
+        "dist200_pct": 10.891549793314791,
         "name": "WW GRAINGER INC",
         "rank120": 62,
         "rank20": 44,
@@ -5555,7 +5555,7 @@
         "weight": 1.16897
       },
       {
-        "dist200_pct": 5.541679273499733,
+        "dist200_pct": 5.541679173534009,
         "name": "ERIE INDEMNITY COMPANY CL A",
         "rank120": 65,
         "rank20": 15,
@@ -5569,7 +5569,7 @@
         "weight": 0.085591
       },
       {
-        "dist200_pct": 5.099490083953362,
+        "dist200_pct": 5.099489892091169,
         "name": "PAYCHEX INC",
         "rank120": 72,
         "rank20": 36,
@@ -5597,7 +5597,7 @@
         "weight": 5.17
       },
       {
-        "dist200_pct": -1.1754513076269624,
+        "dist200_pct": -1.1754512529641437,
         "name": "MARTIN MARIETTA MATERIALS",
         "rank120": 39,
         "rank20": 79,
@@ -5611,7 +5611,7 @@
         "weight": 5.295961
       },
       {
-        "dist200_pct": -0.28880591196932537,
+        "dist200_pct": -0.28880689164229034,
         "name": "PEPSICO INC",
         "rank120": 61,
         "rank20": 51,
@@ -5653,7 +5653,7 @@
         "weight": 11.091563
       },
       {
-        "dist200_pct": 5.123155481593411,
+        "dist200_pct": 5.123155441418303,
         "name": "ABBOTT LABORATORIES",
         "rank120": 77,
         "rank20": 49,
@@ -5681,7 +5681,7 @@
         "weight": 0.203824
       },
       {
-        "dist200_pct": 8.32800062518102,
+        "dist200_pct": 8.328000310719785,
         "name": "ALLSTATE CORP",
         "rank120": 66,
         "rank20": 22,
@@ -5695,7 +5695,7 @@
         "weight": 0.833401
       },
       {
-        "dist200_pct": 9.676029282320386,
+        "dist200_pct": 9.676029818771692,
         "name": "EMERSON ELECTRIC CO",
         "rank120": 72,
         "rank20": 58,
@@ -5709,7 +5709,7 @@
         "weight": 1.8
       },
       {
-        "dist200_pct": 14.44187598843727,
+        "dist200_pct": 14.441875958042827,
         "name": "ELI LILLY + CO",
         "rank120": 68,
         "rank20": 28,
@@ -5723,7 +5723,7 @@
         "weight": 4.55
       },
       {
-        "dist200_pct": 0.9086048600643659,
+        "dist200_pct": 0.9086050380814781,
         "name": "LOWE S COS INC",
         "rank120": 51,
         "rank20": 40,
@@ -5737,7 +5737,7 @@
         "weight": 3.174473
       },
       {
-        "dist200_pct": 1.5455708042990013,
+        "dist200_pct": 1.545570832031129,
         "name": "TRACTOR SUPPLY COMPANY",
         "rank120": 71,
         "rank20": 9,
@@ -5765,7 +5765,7 @@
         "weight": 0.071348
       },
       {
-        "dist200_pct": -6.055113154180248,
+        "dist200_pct": -6.0551132971284005,
         "name": "P G + E CORP",
         "rank120": 28,
         "rank20": 72,
@@ -5779,7 +5779,7 @@
         "weight": 2.440374
       },
       {
-        "dist200_pct": 5.856540437069269,
+        "dist200_pct": 5.856540616674311,
         "name": "COLGATE PALMOLIVE CO",
         "rank120": 61,
         "rank20": 33,
@@ -5807,7 +5807,7 @@
         "weight": 1.34901
       },
       {
-        "dist200_pct": -0.6444081689039649,
+        "dist200_pct": -0.6444080034396893,
         "name": "CONSTELLATION BRANDS INC A",
         "rank120": 50,
         "rank20": 23,
@@ -5835,7 +5835,7 @@
         "weight": 1.149179
       },
       {
-        "dist200_pct": 6.002038748634497,
+        "dist200_pct": 6.002038944252552,
         "name": "HILTON WORLDWIDE HOLDINGS IN",
         "rank120": 63,
         "rank20": 24,
@@ -5863,7 +5863,7 @@
         "weight": 7.444767
       },
       {
-        "dist200_pct": 5.579134105065098,
+        "dist200_pct": 5.5791343658378345,
         "name": "RALPH LAUREN CORP",
         "rank120": 47,
         "rank20": 62,
@@ -5891,7 +5891,7 @@
         "weight": 4.48
       },
       {
-        "dist200_pct": 6.033203963728928,
+        "dist200_pct": 6.033204267258974,
         "name": "PROGRESSIVE CORP",
         "rank120": 58,
         "rank20": 34,
@@ -5919,7 +5919,7 @@
         "weight": 3.165466
       },
       {
-        "dist200_pct": -2.8675503313498885,
+        "dist200_pct": -2.867550417241116,
         "name": "EQUIFAX INC",
         "rank120": 63,
         "rank20": 17,
@@ -5933,7 +5933,7 @@
         "weight": 0.376392
       },
       {
-        "dist200_pct": 3.127239618567401,
+        "dist200_pct": 3.1272393996832903,
         "name": "UDR INC",
         "rank120": 39,
         "rank20": 71,
@@ -5947,7 +5947,7 @@
         "weight": 1.191749
       },
       {
-        "dist200_pct": 3.5529577393369483,
+        "dist200_pct": 3.552957703651871,
         "name": "WEC ENERGY GROUP INC",
         "rank120": 50,
         "rank20": 37,
@@ -5961,7 +5961,7 @@
         "weight": 2.796417
       },
       {
-        "dist200_pct": 9.850207912791609,
+        "dist200_pct": 9.850208589044085,
         "name": "GILEAD SCIENCES INC",
         "rank120": 84,
         "rank20": 14,
@@ -5975,7 +5975,7 @@
         "weight": 1.68
       },
       {
-        "dist200_pct": 2.507459873532647,
+        "dist200_pct": 2.5074597195056114,
         "name": "KINDER MORGAN INC",
         "rank120": 58,
         "rank20": 68,
@@ -6003,7 +6003,7 @@
         "weight": 0.258554
       },
       {
-        "dist200_pct": 3.488506918160561,
+        "dist200_pct": 3.4885069803256785,
         "name": "VIVMARK RESIDENTIAL",
         "rank120": 47,
         "rank20": 69,
@@ -6073,7 +6073,7 @@
         "weight": 0.087786
       },
       {
-        "dist200_pct": 2.850099492055991,
+        "dist200_pct": 2.8500997124749627,
         "name": "JBT Marel Corporation",
         "rank120": 29,
         "rank20": 69,
@@ -6101,7 +6101,7 @@
         "weight": 0.194962
       },
       {
-        "dist200_pct": 10.158029269235591,
+        "dist200_pct": 10.158029074466368,
         "name": "TRAVELERS COS INC/THE",
         "rank120": 75,
         "rank20": 29,
@@ -6129,7 +6129,7 @@
         "weight": 1.832014
       },
       {
-        "dist200_pct": 4.009265822284158,
+        "dist200_pct": 4.009266419109525,
         "name": "BLACKROCK INC",
         "rank120": 75,
         "rank20": 31,
@@ -6157,7 +6157,7 @@
         "weight": 1.89
       },
       {
-        "dist200_pct": 7.118794600831158,
+        "dist200_pct": 7.118794741711443,
         "name": "MEDTRONIC PLC",
         "rank120": 79,
         "rank20": 9,
@@ -6185,7 +6185,7 @@
         "weight": 10.22
       },
       {
-        "dist200_pct": 4.6938601379953315,
+        "dist200_pct": 4.693860349680978,
         "name": "KIMCO REALTY CORP",
         "rank120": 50,
         "rank20": 36,
@@ -6199,7 +6199,7 @@
         "weight": 1.801216
       },
       {
-        "dist200_pct": 3.98950552395001,
+        "dist200_pct": 3.9895054921716966,
         "name": "CONOCOPHILLIPS",
         "rank120": 86,
         "rank20": 21,
@@ -6213,7 +6213,7 @@
         "weight": 7.178511
       },
       {
-        "dist200_pct": 9.796965698116988,
+        "dist200_pct": 9.796966398118578,
         "name": "UNITED RENTALS INC",
         "rank120": 46,
         "rank20": 65,
@@ -6241,7 +6241,7 @@
         "weight": 1.022182
       },
       {
-        "dist200_pct": 12.810898171751028,
+        "dist200_pct": 12.810898220556677,
         "name": "STANLEY BLACK + DECKER INC",
         "rank120": 65,
         "rank20": 10,
@@ -6255,7 +6255,7 @@
         "weight": 0.284111
       },
       {
-        "dist200_pct": 0.4034814028816447,
+        "dist200_pct": 0.40348123595026486,
         "name": "VULCAN MATERIALS CO",
         "rank120": 38,
         "rank20": 48,
@@ -6269,7 +6269,7 @@
         "weight": 5.551314
       },
       {
-        "dist200_pct": 1.1165845917205042,
+        "dist200_pct": 1.116584429453349,
         "name": "WILLIAMS COS INC",
         "rank120": 48,
         "rank20": 85,
@@ -6283,7 +6283,7 @@
         "weight": 4.669309
       },
       {
-        "dist200_pct": 2.04964391060245,
+        "dist200_pct": 2.049643227718856,
         "name": "EVERSOURCE ENERGY",
         "rank120": 49,
         "rank20": 42,
@@ -6297,7 +6297,7 @@
         "weight": 1.95493
       },
       {
-        "dist200_pct": 6.754554759830644,
+        "dist200_pct": 6.754554877514352,
         "name": "SIMON PROPERTY GROUP INC",
         "rank120": 53,
         "rank20": 40,
@@ -6311,7 +6311,7 @@
         "weight": 4.785619
       },
       {
-        "dist200_pct": 2.2032195525406806,
+        "dist200_pct": 2.2032194886227874,
         "name": "BALL CORP",
         "rank120": 52,
         "rank20": 35,
@@ -6325,7 +6325,7 @@
         "weight": 2.692616
       },
       {
-        "dist200_pct": 2.43446954487192,
+        "dist200_pct": 2.4344700268337682,
         "name": "HOME DEPOT INC",
         "rank120": 41,
         "rank20": 39,
@@ -6339,7 +6339,7 @@
         "weight": 5.482406
       },
       {
-        "dist200_pct": 1.686290360626419,
+        "dist200_pct": 1.686290234887311,
         "name": "DUKE ENERGY CORP",
         "rank120": 52,
         "rank20": 28,
@@ -6367,7 +6367,7 @@
         "weight": 0.102085
       },
       {
-        "dist200_pct": -1.4170288176110768,
+        "dist200_pct": -1.417028446887414,
         "name": "AON PLC CLASS A",
         "rank120": 44,
         "rank20": 23,
@@ -6381,7 +6381,7 @@
         "weight": 0.878321
       },
       {
-        "dist200_pct": 8.147253753045991,
+        "dist200_pct": 8.147253808030808,
         "name": "NORDSON CORP",
         "rank120": 66,
         "rank20": 57,
@@ -6395,7 +6395,7 @@
         "weight": 1.72
       },
       {
-        "dist200_pct": 7.024435528907014,
+        "dist200_pct": 7.024435756198,
         "name": "HOST HOTELS + RESORTS INC",
         "rank120": 56,
         "rank20": 32,
@@ -6409,7 +6409,7 @@
         "weight": 1.801446
       },
       {
-        "dist200_pct": -12.309526571010199,
+        "dist200_pct": -12.309526846923912,
         "name": "ROLLINS INC",
         "rank120": 31,
         "rank20": 31,
@@ -6451,7 +6451,7 @@
         "weight": 1.145139
       },
       {
-        "dist200_pct": 0.20448495087890262,
+        "dist200_pct": 0.2044849017471151,
         "name": "XCEL ENERGY INC",
         "rank120": 47,
         "rank20": 32,
@@ -6465,7 +6465,7 @@
         "weight": 3.641927
       },
       {
-        "dist200_pct": 2.761716735002384,
+        "dist200_pct": 2.7617166127367643,
         "name": "EQUINIX INC",
         "rank120": 56,
         "rank20": 61,
@@ -6507,7 +6507,7 @@
         "weight": 7.58
       },
       {
-        "dist200_pct": -8.11315885071866,
+        "dist200_pct": -8.113158753121697,
         "name": "L3HARRIS TECHNOLOGIES INC",
         "rank120": 34,
         "rank20": 60,
@@ -6521,7 +6521,7 @@
         "weight": 6.89
       },
       {
-        "dist200_pct": 12.390552997864045,
+        "dist200_pct": 12.390553051432196,
         "name": "MARATHON PETROLEUM CORP",
         "rank120": 95,
         "rank20": 30,
@@ -6563,7 +6563,7 @@
         "weight": 0.404875
       },
       {
-        "dist200_pct": 3.059658881849403,
+        "dist200_pct": 3.059658927013853,
         "name": "VENTAS INC",
         "rank120": 54,
         "rank20": 58,
@@ -6577,7 +6577,7 @@
         "weight": 4.423191
       },
       {
-        "dist200_pct": 2.3869764090292067,
+        "dist200_pct": 2.386976488781567,
         "name": "CHEVRON CORP",
         "rank120": 82,
         "rank20": 27,
@@ -6591,7 +6591,7 @@
         "weight": 18.279169
       },
       {
-        "dist200_pct": 10.580378018750224,
+        "dist200_pct": 10.580377684262343,
         "name": "JM SMUCKER CO/THE",
         "rank120": 71,
         "rank20": 19,
@@ -6619,7 +6619,7 @@
         "weight": 0.119848
       },
       {
-        "dist200_pct": 4.939740705914697,
+        "dist200_pct": 4.939740502889678,
         "name": "WR BERKLEY CORP",
         "rank120": 59,
         "rank20": 15,
@@ -6647,7 +6647,7 @@
         "weight": 8.47
       },
       {
-        "dist200_pct": 1.5553744673083791,
+        "dist200_pct": 1.5553742481037025,
         "name": "ONEOK INC",
         "rank120": 62,
         "rank20": 62,
@@ -6661,7 +6661,7 @@
         "weight": 3.128037
       },
       {
-        "dist200_pct": 1.5054002755303442,
+        "dist200_pct": 1.5054001552974094,
         "name": "DOMINION ENERGY INC",
         "rank120": 46,
         "rank20": 39,
@@ -6675,7 +6675,7 @@
         "weight": 4.26986
       },
       {
-        "dist200_pct": 3.6163491621221455,
+        "dist200_pct": 3.6163491945701676,
         "name": "MONDELEZ INTERNATIONAL INC A",
         "rank120": 68,
         "rank20": 21,
@@ -6703,7 +6703,7 @@
         "weight": 7.87
       },
       {
-        "dist200_pct": 8.066350792849919,
+        "dist200_pct": 8.066350725999193,
         "name": "KEURIG DR PEPPER INC",
         "rank120": 56,
         "rank20": 24,
@@ -6745,7 +6745,7 @@
         "weight": 6.04
       },
       {
-        "dist200_pct": 3.1862076424131303,
+        "dist200_pct": 3.18620811917556,
         "name": "SHERWIN WILLIAMS CO/THE",
         "rank120": 49,
         "rank20": 44,
@@ -6759,7 +6759,7 @@
         "weight": 5.249017
       },
       {
-        "dist200_pct": 4.720082260886782,
+        "dist200_pct": 4.720082230411737,
         "name": "GARMIN LTD",
         "rank120": 76,
         "rank20": 51,
@@ -6773,7 +6773,7 @@
         "weight": 1.189465
       },
       {
-        "dist200_pct": 4.813217260143787,
+        "dist200_pct": 4.813217309528106,
         "name": "GENERAL ELECTRIC",
         "rank120": 33,
         "rank20": 76,
@@ -6787,7 +6787,7 @@
         "weight": 21.45
       },
       {
-        "dist200_pct": 6.0102015795461705,
+        "dist200_pct": 6.010201288739525,
         "name": "HEALTHPEAK PROPERTIES INC",
         "rank120": 45,
         "rank20": 75,
@@ -6797,11 +6797,11 @@
         "sector": "XLRE",
         "src": "core",
         "ticker": "DOC",
-        "vol_ratio": 0.9589875995650231,
+        "vol_ratio": 0.9589869855789597,
         "weight": 1.496565
       },
       {
-        "dist200_pct": 5.124987454585983,
+        "dist200_pct": 5.1249873815991,
         "name": "IDEX CORP",
         "rank120": 56,
         "rank20": 53,
@@ -6815,7 +6815,7 @@
         "weight": 0.322411
       },
       {
-        "dist200_pct": 6.82628158768257,
+        "dist200_pct": 6.826281756261787,
         "name": "MASCO CORP",
         "rank120": 43,
         "rank20": 11,
@@ -6829,7 +6829,7 @@
         "weight": 0.292867
       },
       {
-        "dist200_pct": 4.221635939527046,
+        "dist200_pct": 4.221635378572919,
         "name": "CHUBB LTD",
         "rank120": 60,
         "rank20": 20,
@@ -6843,7 +6843,7 @@
         "weight": 1.62021
       },
       {
-        "dist200_pct": 7.027265754990686,
+        "dist200_pct": 7.0272659344387645,
         "name": "EVEREST GROUP LTD",
         "rank120": 68,
         "rank20": 10,
@@ -6871,7 +6871,7 @@
         "weight": 2.08323
       },
       {
-        "dist200_pct": -2.4041241062742746,
+        "dist200_pct": -2.4041232938341817,
         "name": "REALTY INCOME CORP",
         "rank120": 43,
         "rank20": 51,
@@ -6885,7 +6885,7 @@
         "weight": 4.301014
       },
       {
-        "dist200_pct": -2.447609908779058,
+        "dist200_pct": -2.44760987857483,
         "name": "HOWMET AEROSPACE INC",
         "rank120": 30,
         "rank20": 85,
@@ -6899,7 +6899,7 @@
         "weight": 4.31
       },
       {
-        "dist200_pct": 0.8306404468105821,
+        "dist200_pct": 0.8306403809743124,
         "name": "MOODY S CORP",
         "rank120": 60,
         "rank20": 43,
@@ -6913,7 +6913,7 @@
         "weight": 0.907486
       },
       {
-        "dist200_pct": -3.44545175055756,
+        "dist200_pct": -3.4454516500197263,
         "name": "NEWMONT CORP",
         "rank120": 72,
         "rank20": 75,
@@ -6927,7 +6927,7 @@
         "weight": 6.551631
       },
       {
-        "dist200_pct": -2.450492522822345,
+        "dist200_pct": -2.4504929180889867,
         "name": "PUBLIC SERVICE ENTERPRISE GP",
         "rank120": 35,
         "rank20": 43,
@@ -6955,7 +6955,7 @@
         "weight": 11.18
       },
       {
-        "dist200_pct": 3.9124892973176006,
+        "dist200_pct": 3.912489261784158,
         "name": "PPG INDUSTRIES INC",
         "rank120": 44,
         "rank20": 29,
@@ -6969,7 +6969,7 @@
         "weight": 4.158724
       },
       {
-        "dist200_pct": -3.5649475242514828,
+        "dist200_pct": -3.5649476536615654,
         "name": "NEXTERA ENERGY INC",
         "rank120": 40,
         "rank20": 38,
@@ -6983,7 +6983,7 @@
         "weight": 12.753515
       },
       {
-        "dist200_pct": -13.137187583345023,
+        "dist200_pct": -13.137187341588508,
         "name": "NRG ENERGY INC",
         "rank120": 12,
         "rank20": 90,
@@ -6997,7 +6997,7 @@
         "weight": 1.676764
       },
       {
-        "dist200_pct": 2.5232181563567213,
+        "dist200_pct": 2.5232183874861036,
         "name": "AVERY DENNISON CORP",
         "rank120": 66,
         "rank20": 17,
@@ -7011,7 +7011,7 @@
         "weight": 2.145756
       },
       {
-        "dist200_pct": 2.4716136646843356,
+        "dist200_pct": 2.471613518585758,
         "name": "QUANTA SERVICES INC",
         "rank120": 33,
         "rank20": 87,
@@ -7081,7 +7081,7 @@
         "weight": 12.39
       },
       {
-        "dist200_pct": -0.47063674171924363,
+        "dist200_pct": -0.4706366921244709,
         "name": "JACK HENRY + ASSOCIATES INC",
         "rank120": 70,
         "rank20": 4,
@@ -7109,7 +7109,7 @@
         "weight": 1.620153
       },
       {
-        "dist200_pct": -3.096872447583998,
+        "dist200_pct": -3.096872402549,
         "name": "CENTERPOINT ENERGY INC",
         "rank120": 33,
         "rank20": 52,
@@ -7123,7 +7123,7 @@
         "weight": 1.95006
       },
       {
-        "dist200_pct": -3.7253126843002526,
+        "dist200_pct": -3.7253125604408854,
         "name": "MOSAIC CO/THE",
         "rank120": 57,
         "rank20": 82,
@@ -7179,7 +7179,7 @@
         "weight": 3.739712
       },
       {
-        "dist200_pct": -7.80095290633599,
+        "dist200_pct": -7.800952555443708,
         "name": "PENTAIR PLC",
         "rank120": 25,
         "rank20": 13,
@@ -7193,7 +7193,7 @@
         "weight": 4.27
       },
       {
-        "dist200_pct": 2.048631876621232,
+        "dist200_pct": 2.048631949219848,
         "name": "BROWN FORMAN CORP CLASS B",
         "rank120": 59,
         "rank20": 7,
@@ -7207,7 +7207,7 @@
         "weight": 0.286492
       },
       {
-        "dist200_pct": -5.038865193132636,
+        "dist200_pct": -5.038864505192153,
         "name": "TJX COMPANIES INC",
         "rank120": 37,
         "rank20": 45,
@@ -7221,7 +7221,7 @@
         "weight": 4.025712
       },
       {
-        "dist200_pct": -7.444269698023653,
+        "dist200_pct": -7.444269658403336,
         "name": "T MOBILE US INC",
         "rank120": 50,
         "rank20": 55,
@@ -7235,7 +7235,7 @@
         "weight": 4.100612
       },
       {
-        "dist200_pct": -3.1267924196780705,
+        "dist200_pct": -3.1267920475224087,
         "name": "DTE ENERGY COMPANY",
         "rank120": 30,
         "rank20": 38,
@@ -7249,7 +7249,7 @@
         "weight": 2.094138
       },
       {
-        "dist200_pct": 5.070562460167527,
+        "dist200_pct": 5.070562491128827,
         "name": "MERCK + CO. INC.",
         "rank120": 64,
         "rank20": 58,
@@ -7263,7 +7263,7 @@
         "weight": 5.292252
       },
       {
-        "dist200_pct": 2.8549706970451227,
+        "dist200_pct": 2.85497115398361,
         "name": "WABTEC CORP",
         "rank120": 61,
         "rank20": 46,
@@ -7333,7 +7333,7 @@
         "weight": 0.443194
       },
       {
-        "dist200_pct": -1.3877138377416776,
+        "dist200_pct": -1.3877138912474996,
         "name": "ALLIANT ENERGY CORP",
         "rank120": 36,
         "rank20": 26,
@@ -7347,7 +7347,7 @@
         "weight": 1.354452
       },
       {
-        "dist200_pct": -0.9974314018795893,
+        "dist200_pct": -0.9974311595765228,
         "name": "EXXONMOBIL HOLDINGS CORP",
         "rank120": 72,
         "rank20": 26,
@@ -7375,7 +7375,7 @@
         "weight": 0.453608
       },
       {
-        "dist200_pct": 2.308864914995601,
+        "dist200_pct": 2.3088651811878247,
         "name": "AMETEK INC",
         "rank120": 49,
         "rank20": 64,
@@ -7403,7 +7403,7 @@
         "weight": 0.4667
       },
       {
-        "dist200_pct": 0.16503119532385035,
+        "dist200_pct": 0.16503124944289294,
         "name": "EOG RESOURCES INC",
         "rank120": 69,
         "rank20": 14,
@@ -7417,7 +7417,7 @@
         "weight": 4.073994
       },
       {
-        "dist200_pct": 0.2850185773934255,
+        "dist200_pct": 0.2850187390539549,
         "name": "JOHNSON CONTROLS INTERNATION",
         "rank120": 46,
         "rank20": 68,
@@ -7431,7 +7431,7 @@
         "weight": 1.638623
       },
       {
-        "dist200_pct": 2.042499394416919,
+        "dist200_pct": 2.042499559474842,
         "name": "CSX CORP",
         "rank120": 55,
         "rank20": 23,
@@ -7445,7 +7445,7 @@
         "weight": 1.683056
       },
       {
-        "dist200_pct": -1.5833957252539443,
+        "dist200_pct": -1.5833958002077986,
         "name": "PINNACLE WEST CAPITAL",
         "rank120": 38,
         "rank20": 23,
@@ -7473,7 +7473,7 @@
         "weight": 0.128202
       },
       {
-        "dist200_pct": -2.7932028325653113,
+        "dist200_pct": -2.793203330548588,
         "name": "EXELON CORP",
         "rank120": 39,
         "rank20": 22,
@@ -7487,7 +7487,7 @@
         "weight": 3.358478
       },
       {
-        "dist200_pct": -3.977604334170093,
+        "dist200_pct": -3.9776046071225424,
         "name": "PROLOGIS INC",
         "rank120": 44,
         "rank20": 71,
@@ -7501,7 +7501,7 @@
         "weight": 8.035551
       },
       {
-        "dist200_pct": -0.9451430694554008,
+        "dist200_pct": -0.945143350034805,
         "name": "AMEREN CORPORATION",
         "rank120": 41,
         "rank20": 22,
@@ -7515,7 +7515,7 @@
         "weight": 2.221803
       },
       {
-        "dist200_pct": -2.2851011673770016,
+        "dist200_pct": -2.285101070621798,
         "name": "FEDEX CORP",
         "rank120": 43,
         "rank20": 19,
@@ -7557,7 +7557,7 @@
         "weight": 0.218077
       },
       {
-        "dist200_pct": -2.302404729122187,
+        "dist200_pct": -2.3024046116686403,
         "name": "AMERICAN ELECTRIC POWER",
         "rank120": 35,
         "rank20": 39,
@@ -7585,7 +7585,7 @@
         "weight": 0.377206
       },
       {
-        "dist200_pct": 11.765604813324138,
+        "dist200_pct": 11.765605142103318,
         "name": "WEST PHARMACEUTICAL SERVICES",
         "rank120": 61,
         "rank20": 15,
@@ -7599,7 +7599,7 @@
         "weight": 0.410443
       },
       {
-        "dist200_pct": -0.0056820420107239755,
+        "dist200_pct": -0.005682491805980572,
         "name": "APA CORP",
         "rank120": 84,
         "rank20": 4,
@@ -7613,7 +7613,7 @@
         "weight": 0.768441
       },
       {
-        "dist200_pct": 3.3350880450149223,
+        "dist200_pct": 3.335087675902426,
         "name": "CINCINNATI FINANCIAL CORP",
         "rank120": 42,
         "rank20": 12,
@@ -7655,7 +7655,7 @@
         "weight": 2.162825
       },
       {
-        "dist200_pct": 2.1909137580424343,
+        "dist200_pct": 2.1909138532699046,
         "name": "BXP INC",
         "rank120": 41,
         "rank20": 47,
@@ -7669,7 +7669,7 @@
         "weight": 1.099276
       },
       {
-        "dist200_pct": -0.6658015279254803,
+        "dist200_pct": -0.6658011622969195,
         "name": "LINDE PLC",
         "rank120": 41,
         "rank20": 27,
@@ -7697,7 +7697,7 @@
         "weight": 0.313509
       },
       {
-        "dist200_pct": -1.7580417695957529,
+        "dist200_pct": -1.7580418035852974,
         "name": "INVITATION HOMES INC",
         "rank120": 32,
         "rank20": 62,
@@ -7739,7 +7739,7 @@
         "weight": 3.733698
       },
       {
-        "dist200_pct": -2.3349815062707058,
+        "dist200_pct": -2.3349816736103035,
         "name": "NetEase, Inc.",
         "rank120": 32,
         "rank20": 64,
@@ -7767,7 +7767,7 @@
         "weight": 1.533929
       },
       {
-        "dist200_pct": 8.276211189805128,
+        "dist200_pct": 8.27621068075337,
         "name": "HEWLETT PACKARD ENTERPRISE",
         "rank120": 65,
         "rank20": 76,
@@ -7781,7 +7781,7 @@
         "weight": 0.416881
       },
       {
-        "dist200_pct": -0.18039930276623206,
+        "dist200_pct": -0.18039909782664454,
         "name": "INVESCO LTD",
         "rank120": 64,
         "rank20": 44,
@@ -7809,7 +7809,7 @@
         "weight": 2.067169
       },
       {
-        "dist200_pct": -16.526368189690942,
+        "dist200_pct": -16.526368381080815,
         "name": "INTUIT INC",
         "rank120": 64,
         "rank20": 3,
@@ -7823,7 +7823,7 @@
         "weight": 4.05
       },
       {
-        "dist200_pct": -4.303627936289933,
+        "dist200_pct": -4.303628239275358,
         "name": "KKR + CO INC",
         "rank120": 53,
         "rank20": 43,
@@ -7837,7 +7837,7 @@
         "weight": 0.808621
       },
       {
-        "dist200_pct": -4.668074693659873,
+        "dist200_pct": -4.668074730400685,
         "name": "MCCORMICK + CO NON VTG SHRS",
         "rank120": 40,
         "rank20": 57,
@@ -7879,7 +7879,7 @@
         "weight": 1.21623
       },
       {
-        "dist200_pct": 0.11761950599167292,
+        "dist200_pct": 0.11761947343900125,
         "name": "PARKER HANNIFIN CORP",
         "rank120": 43,
         "rank20": 62,
@@ -7921,7 +7921,7 @@
         "weight": 1.471983
       },
       {
-        "dist200_pct": 0.7839083403774039,
+        "dist200_pct": 0.7839083816155723,
         "name": "KRAFT HEINZ CO/THE",
         "rank120": 56,
         "rank20": 19,
@@ -7935,7 +7935,7 @@
         "weight": 1.212297
       },
       {
-        "dist200_pct": -0.6112393215299883,
+        "dist200_pct": -0.6112396913244944,
         "name": "EVERGY INC",
         "rank120": 42,
         "rank20": 16,
@@ -7949,7 +7949,7 @@
         "weight": 1.420774
       },
       {
-        "dist200_pct": 0.937652929879218,
+        "dist200_pct": 0.937653101794278,
         "name": "MICROSOFT CORP",
         "rank120": 81,
         "rank20": 6,
@@ -7977,7 +7977,7 @@
         "weight": 0.375754
       },
       {
-        "dist200_pct": 0.5171391496405997,
+        "dist200_pct": 0.5171389066233267,
         "name": "INTL FLAVORS + FRAGRANCES",
         "rank120": 53,
         "rank20": 51,
@@ -8033,7 +8033,7 @@
         "weight": 0.508146
       },
       {
-        "dist200_pct": -2.3279232834049535,
+        "dist200_pct": -2.3279238697354487,
         "name": "AMERICAN INTERNATIONAL GROUP",
         "rank120": 54,
         "rank20": 14,
@@ -8075,7 +8075,7 @@
         "weight": 1.579461
       },
       {
-        "dist200_pct": -9.229565239377136,
+        "dist200_pct": -9.229564435001514,
         "name": "TAPESTRY INC",
         "rank120": 23,
         "rank20": 34,
@@ -8089,7 +8089,7 @@
         "weight": 0.621988
       },
       {
-        "dist200_pct": -3.7686430371864255,
+        "dist200_pct": -3.7686430767185475,
         "name": "FIRSTENERGY CORP",
         "rank120": 42,
         "rank20": 15,
@@ -8103,7 +8103,7 @@
         "weight": 1.741748
       },
       {
-        "dist200_pct": -2.231285114112602,
+        "dist200_pct": -2.231285081573231,
         "name": "IRON MOUNTAIN INC",
         "rank120": 31,
         "rank20": 65,
@@ -8131,7 +8131,7 @@
         "weight": 3.69
       },
       {
-        "dist200_pct": -6.670962716374518,
+        "dist200_pct": -6.670962433349015,
         "name": "VICI PROPERTIES INC",
         "rank120": 34,
         "rank20": 38,
@@ -8145,7 +8145,7 @@
         "weight": 2.846742
       },
       {
-        "dist200_pct": 0.19536802818962418,
+        "dist200_pct": 0.19536816984369043,
         "name": "ESSEX PROPERTY TRUST INC",
         "rank120": 37,
         "rank20": 45,
@@ -8159,7 +8159,7 @@
         "weight": 1.904193
       },
       {
-        "dist200_pct": -4.218940460866838,
+        "dist200_pct": -4.218940223398326,
         "name": "ENTERGY CORP",
         "rank120": 32,
         "rank20": 27,
@@ -8173,7 +8173,7 @@
         "weight": 3.634524
       },
       {
-        "dist200_pct": -5.647993836825416,
+        "dist200_pct": -5.647994156103541,
         "name": "MID AMERICA APARTMENT COMM",
         "rank120": 27,
         "rank20": 59,
@@ -8187,7 +8187,7 @@
         "weight": 1.497579
       },
       {
-        "dist200_pct": -4.136057273187033,
+        "dist200_pct": -4.136057153857864,
         "name": "AMERIPRISE FINANCIAL INC",
         "rank120": 57,
         "rank20": 18,
@@ -8201,7 +8201,7 @@
         "weight": 0.536838
       },
       {
-        "dist200_pct": -4.918290426988703,
+        "dist200_pct": -4.918290889708876,
         "name": "CAMDEN PROPERTY TRUST",
         "rank120": 27,
         "rank20": 53,
@@ -8229,7 +8229,7 @@
         "weight": 1.678791
       },
       {
-        "dist200_pct": -4.414964701060176,
+        "dist200_pct": -4.414964741387594,
         "name": "DIGITAL REALTY TRUST INC",
         "rank120": 46,
         "rank20": 43,
@@ -8271,7 +8271,7 @@
         "weight": 1.33246
       },
       {
-        "dist200_pct": -2.5210064077939687,
+        "dist200_pct": -2.521006161831496,
         "name": "PFIZER INC",
         "rank120": 69,
         "rank20": 12,
@@ -8285,7 +8285,7 @@
         "weight": 2.306207
       },
       {
-        "dist200_pct": -9.398175526826446,
+        "dist200_pct": -9.398176088866672,
         "name": "SEMPRA",
         "rank120": 26,
         "rank20": 58,
@@ -8299,7 +8299,7 @@
         "weight": 3.87063
       },
       {
-        "dist200_pct": -5.049051974343987,
+        "dist200_pct": -5.049052034856172,
         "name": "BLACKSTONE INC",
         "rank120": 48,
         "rank20": 31,
@@ -8313,7 +8313,7 @@
         "weight": 1.096629
       },
       {
-        "dist200_pct": -2.350710946118262,
+        "dist200_pct": -2.3507109014155536,
         "name": "INTERACTIVE BROKERS GRO CL A",
         "rank120": 38,
         "rank20": 79,
@@ -8327,7 +8327,7 @@
         "weight": 0.475734
       },
       {
-        "dist200_pct": -4.010001142744912,
+        "dist200_pct": -4.010000997820806,
         "name": "HA Sustainable Infrastructure Capital, Inc.",
         "rank120": 40,
         "rank20": 23,
@@ -8369,7 +8369,7 @@
         "weight": 0.500728
       },
       {
-        "dist200_pct": -0.470957968259178,
+        "dist200_pct": -0.4709580100282884,
         "name": "PHILIP MORRIS INTERNATIONAL",
         "rank120": 53,
         "rank20": 26,
@@ -8397,7 +8397,7 @@
         "weight": 7.75
       },
       {
-        "dist200_pct": -10.436513685290738,
+        "dist200_pct": -10.436513805118608,
         "name": "BOOKING HOLDINGS INC",
         "rank120": 27,
         "rank20": 66,
@@ -8425,7 +8425,7 @@
         "weight": 0.478224
       },
       {
-        "dist200_pct": -7.219653065589715,
+        "dist200_pct": -7.219652892541395,
         "name": "FORD MOTOR CO",
         "rank120": 28,
         "rank20": 72,
@@ -8481,7 +8481,7 @@
         "weight": 0.157546
       },
       {
-        "dist200_pct": -4.666260364851493,
+        "dist200_pct": -4.666260090419117,
         "name": "RAYMOND JAMES FINANCIAL INC",
         "rank120": 52,
         "rank20": 18,
@@ -8495,7 +8495,7 @@
         "weight": 0.339327
       },
       {
-        "dist200_pct": -20.225142200046342,
+        "dist200_pct": -20.22514252133385,
         "name": "BWX Technologies, Inc.",
         "rank120": 10,
         "rank20": 91,
@@ -8509,7 +8509,7 @@
         "weight": 7.7
       },
       {
-        "dist200_pct": 3.4953620336649838,
+        "dist200_pct": 3.4953618517632457,
         "name": "AMPHENOL CORP CL A",
         "rank120": 30,
         "rank20": 64,
@@ -8523,7 +8523,7 @@
         "weight": 1.274395
       },
       {
-        "dist200_pct": 1.4025136608981414,
+        "dist200_pct": 1.4025140622350607,
         "name": "JOHNSON + JOHNSON",
         "rank120": 53,
         "rank20": 18,
@@ -8537,7 +8537,7 @@
         "weight": 9.48178
       },
       {
-        "dist200_pct": -2.108471170933812,
+        "dist200_pct": -2.1084710357107572,
         "name": "AMCOR PLC",
         "rank120": 43,
         "rank20": 25,
@@ -8565,7 +8565,7 @@
         "weight": 0.700415
       },
       {
-        "dist200_pct": 0.9325738479266654,
+        "dist200_pct": 0.9325734998587132,
         "name": "METLIFE INC",
         "rank120": 63,
         "rank20": 7,
@@ -8593,7 +8593,7 @@
         "weight": 0.184035
       },
       {
-        "dist200_pct": -2.6818381498361243,
+        "dist200_pct": -2.6818375139419093,
         "name": "AFLAC INC",
         "rank120": 47,
         "rank20": 6,
@@ -8621,7 +8621,7 @@
         "weight": 0.63
       },
       {
-        "dist200_pct": -1.6586492943435616,
+        "dist200_pct": -1.6586496091890224,
         "name": "BANK OF NEW YORK MELLON CORP",
         "rank120": 48,
         "rank20": 26,
@@ -8663,7 +8663,7 @@
         "weight": 0.954197
       },
       {
-        "dist200_pct": -8.610623766306457,
+        "dist200_pct": -8.610624009330248,
         "name": "TEXTRON INC",
         "rank120": 26,
         "rank20": 25,
@@ -8677,7 +8677,7 @@
         "weight": 0.257742
       },
       {
-        "dist200_pct": -6.193051951417172,
+        "dist200_pct": -6.193052086742268,
         "name": "UNITEDHEALTH GROUP INC",
         "rank120": 25,
         "rank20": 73,
@@ -8691,7 +8691,7 @@
         "weight": 4.875438
       },
       {
-        "dist200_pct": -4.019978253045398,
+        "dist200_pct": -4.019978432339366,
         "name": "WELLS FARGO + CO",
         "rank120": 42,
         "rank20": 28,
@@ -8733,7 +8733,7 @@
         "weight": 1.054983
       },
       {
-        "dist200_pct": -1.2080008679086984,
+        "dist200_pct": -1.2080011545547165,
         "name": "QUALCOMM INC",
         "rank120": 36,
         "rank20": 69,
@@ -8789,7 +8789,7 @@
         "weight": 0.276006
       },
       {
-        "dist200_pct": -8.028794390782767,
+        "dist200_pct": -8.028793857192474,
         "name": "HUBBELL INC",
         "rank120": 24,
         "rank20": 67,
@@ -8803,7 +8803,7 @@
         "weight": 0.435368
       },
       {
-        "dist200_pct": -10.18220572414158,
+        "dist200_pct": -10.182205616668337,
         "name": "EMCOR GROUP INC",
         "rank120": 23,
         "rank20": 80,
@@ -8817,7 +8817,7 @@
         "weight": 0.578539
       },
       {
-        "dist200_pct": -0.8121874081175595,
+        "dist200_pct": -0.8121873752844899,
         "name": "PACKAGING CORP OF AMERICA",
         "rank120": 43,
         "rank20": 22,
@@ -8831,7 +8831,7 @@
         "weight": 3.355524
       },
       {
-        "dist200_pct": -9.420066648493208,
+        "dist200_pct": -9.420066588077159,
         "name": "PACCAR INC",
         "rank120": 29,
         "rank20": 50,
@@ -8873,7 +8873,7 @@
         "weight": 1.849893
       },
       {
-        "dist200_pct": -11.424787948228033,
+        "dist200_pct": -11.424787915555035,
         "name": "Vipshop Holdings Limited",
         "rank120": 34,
         "rank20": 24,
@@ -8887,7 +8887,7 @@
         "weight": 1.68
       },
       {
-        "dist200_pct": -2.432050893890192,
+        "dist200_pct": -2.432050696074417,
         "name": "ANALOG DEVICES INC",
         "rank120": 36,
         "rank20": 29,
@@ -8943,7 +8943,7 @@
         "weight": 0.175634
       },
       {
-        "dist200_pct": -10.5323917600756,
+        "dist200_pct": -10.532391440102629,
         "name": "SKYDANCE CORP",
         "rank120": 25,
         "rank20": 96,
@@ -8957,7 +8957,7 @@
         "weight": 0.602677
       },
       {
-        "dist200_pct": -5.413537741870189,
+        "dist200_pct": -5.413537651529198,
         "name": "AMERICAN EXPRESS CO",
         "rank120": 30,
         "rank20": 27,
@@ -8971,7 +8971,7 @@
         "weight": 2.055104
       },
       {
-        "dist200_pct": 3.3161568869798375,
+        "dist200_pct": 3.316157211135584,
         "name": "DELTA AIR LINES INC",
         "rank120": 28,
         "rank20": 33,
@@ -8985,7 +8985,7 @@
         "weight": 0.917953
       },
       {
-        "dist200_pct": -6.959866789107084,
+        "dist200_pct": -6.959866709414852,
         "name": "HARTFORD INSURANCE GROUP INC",
         "rank120": 39,
         "rank20": 9,
@@ -8999,7 +8999,7 @@
         "weight": 0.439299
       },
       {
-        "dist200_pct": -0.8425559547862949,
+        "dist200_pct": -0.8425562335181991,
         "name": "PRUDENTIAL FINANCIAL INC",
         "rank120": 55,
         "rank20": 5,
@@ -9013,7 +9013,7 @@
         "weight": 0.48085
       },
       {
-        "dist200_pct": -2.2513559217084533,
+        "dist200_pct": -2.251355961028456,
         "name": "ELEVANCE HEALTH INC",
         "rank120": 44,
         "rank20": 18,
@@ -9027,7 +9027,7 @@
         "weight": 1.237962
       },
       {
-        "dist200_pct": -11.625094911127565,
+        "dist200_pct": -11.625094881417496,
         "name": "OCCIDENTAL PETROLEUM CORP",
         "rank120": 59,
         "rank20": 12,
@@ -9083,7 +9083,7 @@
         "weight": 2.94
       },
       {
-        "dist200_pct": -18.59757133346387,
+        "dist200_pct": -18.59757137543223,
         "name": "ORACLE CORP",
         "rank120": 22,
         "rank20": 82,
@@ -9125,7 +9125,7 @@
         "weight": 1.90723
       },
       {
-        "dist200_pct": -0.9257230635132174,
+        "dist200_pct": -0.9257226084649406,
         "name": "GENUINE PARTS CO",
         "rank120": 49,
         "rank20": 19,
@@ -9139,7 +9139,7 @@
         "weight": 0.418922
       },
       {
-        "dist200_pct": -5.828923972097444,
+        "dist200_pct": -5.828923644070027,
         "name": "LOEWS CORP",
         "rank120": 33,
         "rank20": 13,
@@ -9167,7 +9167,7 @@
         "weight": 3.696771
       },
       {
-        "dist200_pct": -8.338216385669305,
+        "dist200_pct": -8.338216536661635,
         "name": "THE CIGNA GROUP",
         "rank120": 37,
         "rank20": 12,
@@ -9195,7 +9195,7 @@
         "weight": 4.1
       },
       {
-        "dist200_pct": -5.741264728279372,
+        "dist200_pct": -5.741264592079542,
         "name": "ROCKWELL AUTOMATION INC",
         "rank120": 19,
         "rank20": 64,
@@ -9209,7 +9209,7 @@
         "weight": 1.8
       },
       {
-        "dist200_pct": -6.53091882910145,
+        "dist200_pct": -6.5309188602467145,
         "name": "STEEL DYNAMICS INC",
         "rank120": 37,
         "rank20": 32,
@@ -9223,7 +9223,7 @@
         "weight": 4.256113
       },
       {
-        "dist200_pct": -12.792494400017274,
+        "dist200_pct": -12.792494332415416,
         "name": "CRH PLC",
         "rank120": 19,
         "rank20": 15,
@@ -9237,7 +9237,7 @@
         "weight": 4.772678
       },
       {
-        "dist200_pct": -0.6575387500420304,
+        "dist200_pct": -0.6575389285482403,
         "name": "SOUTHWEST AIRLINES CO",
         "rank120": 22,
         "rank20": 10,
@@ -9293,7 +9293,7 @@
         "weight": 0.657372
       },
       {
-        "dist200_pct": -7.700268271215083,
+        "dist200_pct": -7.700268359879114,
         "name": "BRISTOL MYERS SQUIBB CO",
         "rank120": 45,
         "rank20": 13,
@@ -9321,7 +9321,7 @@
         "weight": 0.157674
       },
       {
-        "dist200_pct": -9.878603593557155,
+        "dist200_pct": -9.87860346168883,
         "name": "EXPEDIA GROUP INC",
         "rank120": 35,
         "rank20": 33,
@@ -9363,7 +9363,7 @@
         "weight": 0.44997
       },
       {
-        "dist200_pct": -15.474342306735734,
+        "dist200_pct": -15.474342285611552,
         "name": "MICROCHIP TECHNOLOGY INC",
         "rank120": 11,
         "rank20": 86,
@@ -9391,7 +9391,7 @@
         "weight": 0.537319
       },
       {
-        "dist200_pct": -11.5178142991046,
+        "dist200_pct": -11.517813999248826,
         "name": "SLB LTD",
         "rank120": 45,
         "rank20": 13,
@@ -9419,7 +9419,7 @@
         "weight": 1.95
       },
       {
-        "dist200_pct": -11.239097024022481,
+        "dist200_pct": -11.239096868153775,
         "name": "QNITY ELECTRONICS INC",
         "rank120": 11,
         "rank20": 54,
@@ -9461,7 +9461,7 @@
         "weight": 0.705949
       },
       {
-        "dist200_pct": -6.046490322267584,
+        "dist200_pct": -6.046490277994055,
         "name": "JPMORGAN CHASE + CO",
         "rank120": 38,
         "rank20": 16,
@@ -9503,7 +9503,7 @@
         "weight": 0.085673
       },
       {
-        "dist200_pct": -14.816628646118367,
+        "dist200_pct": -14.816628755497586,
         "name": "WEYERHAEUSER CO",
         "rank120": 19,
         "rank20": 32,
@@ -9531,7 +9531,7 @@
         "weight": 3.052669
       },
       {
-        "dist200_pct": -13.365687092721846,
+        "dist200_pct": -13.36568723278605,
         "name": "GE VERNOVA INC",
         "rank120": 10,
         "rank20": 81,
@@ -9545,7 +9545,7 @@
         "weight": 4.128678
       },
       {
-        "dist200_pct": -14.014002253385971,
+        "dist200_pct": -14.014002551591865,
         "name": "XYLEM INC",
         "rank120": 18,
         "rank20": 41,
@@ -9559,7 +9559,7 @@
         "weight": 0.425357
       },
       {
-        "dist200_pct": -6.877327822494783,
+        "dist200_pct": -6.877327503185771,
         "name": "PULTEGROUP INC",
         "rank120": 24,
         "rank20": 11,
@@ -9573,7 +9573,7 @@
         "weight": 0.566678
       },
       {
-        "dist200_pct": -8.537137013307394,
+        "dist200_pct": -8.53713750053724,
         "name": "SNAP ON INC",
         "rank120": 26,
         "rank20": 21,
@@ -9601,7 +9601,7 @@
         "weight": 1.63
       },
       {
-        "dist200_pct": -14.739289767411446,
+        "dist200_pct": -14.7392895376096,
         "name": "OLD DOMINION FREIGHT LINE",
         "rank120": 15,
         "rank20": 28,
@@ -9615,7 +9615,7 @@
         "weight": 0.602454
       },
       {
-        "dist200_pct": -10.472920073907721,
+        "dist200_pct": -10.47292048944417,
         "name": "HUNT (JB) TRANSPRT SVCS INC",
         "rank120": 14,
         "rank20": 31,
@@ -9629,7 +9629,7 @@
         "weight": 0.313459
       },
       {
-        "dist200_pct": -6.0084742261522495,
+        "dist200_pct": -6.008474759600402,
         "name": "EBAY INC",
         "rank120": 32,
         "rank20": 2,
@@ -9657,7 +9657,7 @@
         "weight": 6.62
       },
       {
-        "dist200_pct": -18.480315808698244,
+        "dist200_pct": -18.480315916115252,
         "name": "BAKER HUGHES CO",
         "rank120": 26,
         "rank20": 49,
@@ -9699,7 +9699,7 @@
         "weight": 10.66
       },
       {
-        "dist200_pct": -9.66608917573869,
+        "dist200_pct": -9.666089245182297,
         "name": "ASML Holding N.V.",
         "rank120": 12,
         "rank20": 73,
@@ -9713,7 +9713,7 @@
         "weight": 4.51
       },
       {
-        "dist200_pct": -11.046790387013129,
+        "dist200_pct": -11.04679027240314,
         "name": "CVS HEALTH CORP",
         "rank120": 14,
         "rank20": 37,
@@ -9755,7 +9755,7 @@
         "weight": 0.281578
       },
       {
-        "dist200_pct": -13.379834603287478,
+        "dist200_pct": -13.379834633781707,
         "name": "EQT CORP",
         "rank120": 29,
         "rank20": 17,
@@ -9783,7 +9783,7 @@
         "weight": 0.215079
       },
       {
-        "dist200_pct": -11.551049443756034,
+        "dist200_pct": -11.551049534121516,
         "name": "TRANE TECHNOLOGIES PLC",
         "rank120": 20,
         "rank20": 37,
@@ -9825,7 +9825,7 @@
         "weight": 21.15
       },
       {
-        "dist200_pct": -5.537936709414559,
+        "dist200_pct": -5.537936445342762,
         "name": "STATE STREET CORP",
         "rank120": 35,
         "rank20": 20,
@@ -9839,7 +9839,7 @@
         "weight": 0.555908
       },
       {
-        "dist200_pct": -15.355107084597908,
+        "dist200_pct": -15.355107123298595,
         "name": "ALPHABET INC CL A",
         "rank120": 17,
         "rank20": 61,
@@ -9881,7 +9881,7 @@
         "weight": 5.74
       },
       {
-        "dist200_pct": -14.209252526795279,
+        "dist200_pct": -14.209252471884437,
         "name": "SEAGATE TECHNOLOGY HOLDINGS",
         "rank120": 8,
         "rank20": 92,
@@ -9895,7 +9895,7 @@
         "weight": 0.954541
       },
       {
-        "dist200_pct": -10.291959592560229,
+        "dist200_pct": -10.29195962760464,
         "name": "MARVELL TECHNOLOGY INC",
         "rank120": 6,
         "rank20": 95,
@@ -9909,7 +9909,7 @@
         "weight": 1.03315
       },
       {
-        "dist200_pct": -19.418589315803025,
+        "dist200_pct": -19.418589221536063,
         "name": "SALESFORCE INC",
         "rank120": 53,
         "rank20": 2,
@@ -9937,7 +9937,7 @@
         "weight": 0.266086
       },
       {
-        "dist200_pct": -7.228877129896805,
+        "dist200_pct": -7.2288770453132205,
         "name": "NORTHERN TRUST CORP",
         "rank120": 31,
         "rank20": 11,
@@ -9951,7 +9951,7 @@
         "weight": 0.369065
       },
       {
-        "dist200_pct": -12.068852464119416,
+        "dist200_pct": -12.068852349426141,
         "name": "GOLDMAN SACHS GROUP INC",
         "rank120": 21,
         "rank20": 30,
@@ -9979,7 +9979,7 @@
         "weight": 5.84
       },
       {
-        "dist200_pct": -19.798043315770585,
+        "dist200_pct": -19.798043098795404,
         "name": "FREEPORT MCMORAN INC",
         "rank120": 20,
         "rank20": 61,
@@ -10007,7 +10007,7 @@
         "weight": 4.08
       },
       {
-        "dist200_pct": -9.270249422228915,
+        "dist200_pct": -9.270249545697428,
         "name": "SMURFIT WESTROCK PLC",
         "rank120": 24,
         "rank20": 37,
@@ -10021,7 +10021,7 @@
         "weight": 3.235066
       },
       {
-        "dist200_pct": -11.443385150071538,
+        "dist200_pct": -11.443385029981613,
         "name": "ROSS STORES INC",
         "rank120": 38,
         "rank20": 6,
@@ -10035,7 +10035,7 @@
         "weight": 1.669383
       },
       {
-        "dist200_pct": -22.966554775615233,
+        "dist200_pct": -22.966555043380986,
         "name": "COMFORT SYSTEMS USA INC",
         "rank120": 7,
         "rank20": 83,
@@ -10049,7 +10049,7 @@
         "weight": 0.818543
       },
       {
-        "dist200_pct": -15.040093719323554,
+        "dist200_pct": -15.040093551868495,
         "name": "Cognex Corporation",
         "rank120": 9,
         "rank20": 60,
@@ -10063,7 +10063,7 @@
         "weight": 2.44
       },
       {
-        "dist200_pct": -16.02044480521705,
+        "dist200_pct": -16.020444850971128,
         "name": "HALLIBURTON CO",
         "rank120": 28,
         "rank20": 10,
@@ -10077,7 +10077,7 @@
         "weight": 1.338064
       },
       {
-        "dist200_pct": -15.554302829898404,
+        "dist200_pct": -15.554302723094738,
         "name": "KLA CORP",
         "rank120": 3,
         "rank20": 80,
@@ -10091,7 +10091,7 @@
         "weight": 4.67
       },
       {
-        "dist200_pct": -8.909146645009125,
+        "dist200_pct": -8.909146675211998,
         "name": "US BANCORP",
         "rank120": 28,
         "rank20": 7,
@@ -10133,7 +10133,7 @@
         "weight": 1.61
       },
       {
-        "dist200_pct": -7.568378400229248,
+        "dist200_pct": -7.568378434852918,
         "name": "T ROWE PRICE GROUP INC",
         "rank120": 25,
         "rank20": 6,
@@ -10161,7 +10161,7 @@
         "weight": 6.15
       },
       {
-        "dist200_pct": -9.943756553693884,
+        "dist200_pct": -9.943756127294034,
         "name": "DR HORTON INC",
         "rank120": 19,
         "rank20": 8,
@@ -10217,7 +10217,7 @@
         "weight": 1.153491
       },
       {
-        "dist200_pct": -12.070898543923391,
+        "dist200_pct": -12.070898684034725,
         "name": "TRUIST FINANCIAL CORP",
         "rank120": 27,
         "rank20": 4,
@@ -10231,7 +10231,7 @@
         "weight": 0.669238
       },
       {
-        "dist200_pct": -9.486305449639076,
+        "dist200_pct": -9.486305550389506,
         "name": "FIFTH THIRD BANCORP",
         "rank120": 23,
         "rank20": 7,
@@ -10259,7 +10259,7 @@
         "weight": 1.58
       },
       {
-        "dist200_pct": -14.235251141969918,
+        "dist200_pct": -14.235251577076557,
         "name": "EATON CORP PLC",
         "rank120": 16,
         "rank20": 52,
@@ -10273,7 +10273,7 @@
         "weight": 2.480113
       },
       {
-        "dist200_pct": -13.595310091437518,
+        "dist200_pct": -13.595310257957372,
         "name": "GENERAL MILLS INC",
         "rank120": 30,
         "rank20": 2,
@@ -10315,7 +10315,7 @@
         "weight": 1.37
       },
       {
-        "dist200_pct": -8.30577784726011,
+        "dist200_pct": -8.305777981219919,
         "name": "PRINCIPAL FINANCIAL GROUP",
         "rank120": 31,
         "rank20": 4,
@@ -10329,7 +10329,7 @@
         "weight": 0.241223
       },
       {
-        "dist200_pct": -27.10119770777164,
+        "dist200_pct": -27.101197679374735,
         "name": "CATERPILLAR INC",
         "rank120": 4,
         "rank20": 75,
@@ -10343,7 +10343,7 @@
         "weight": 5.041119
       },
       {
-        "dist200_pct": -12.545915168399857,
+        "dist200_pct": -12.545915376537042,
         "name": "MORGAN STANLEY",
         "rank120": 20,
         "rank20": 21,
@@ -10357,7 +10357,7 @@
         "weight": 2.621074
       },
       {
-        "dist200_pct": -11.146065836407937,
+        "dist200_pct": -11.146066073911253,
         "name": "Taiwan Semiconductor Manufacturing Company Limited",
         "rank120": 13,
         "rank20": 49,
@@ -10385,7 +10385,7 @@
         "weight": 3.923825
       },
       {
-        "dist200_pct": -11.456097162589318,
+        "dist200_pct": -11.456097132545306,
         "name": "PNC FINANCIAL SERVICES GROUP",
         "rank120": 21,
         "rank20": 7,
@@ -10399,7 +10399,7 @@
         "weight": 1.022846
       },
       {
-        "dist200_pct": -27.986015847103673,
+        "dist200_pct": -27.986015911575144,
         "name": "TERADYNE INC",
         "rank120": 3,
         "rank20": 80,
@@ -10427,7 +10427,7 @@
         "weight": 2.76
       },
       {
-        "dist200_pct": -13.452626847720461,
+        "dist200_pct": -13.452626756342811,
         "name": "SYNCHRONY FINANCIAL",
         "rank120": 23,
         "rank20": 5,
@@ -10455,7 +10455,7 @@
         "weight": 1.17
       },
       {
-        "dist200_pct": -27.87802887815083,
+        "dist200_pct": -27.878028816081745,
         "name": "VERTIV HOLDINGS CO A",
         "rank120": 5,
         "rank20": 62,
@@ -10469,7 +10469,7 @@
         "weight": 1.410693
       },
       {
-        "dist200_pct": -26.958183865468065,
+        "dist200_pct": -26.958183628437403,
         "name": "CORNING INC",
         "rank120": 2,
         "rank20": 71,
@@ -10483,7 +10483,7 @@
         "weight": 0.592572
       },
       {
-        "dist200_pct": -16.172360575851087,
+        "dist200_pct": -16.172360392848915,
         "name": "HORMEL FOODS CORP",
         "rank120": 13,
         "rank20": 1,
@@ -10497,7 +10497,7 @@
         "weight": 0.321207
       },
       {
-        "dist200_pct": -25.132905239301785,
+        "dist200_pct": -25.132905080042544,
         "name": "LYONDELLBASELL INDU CL A",
         "rank120": 33,
         "rank20": 1,
@@ -10539,7 +10539,7 @@
         "weight": 2.31733
       },
       {
-        "dist200_pct": -21.958733483413585,
+        "dist200_pct": -21.958733351706194,
         "name": "LAS VEGAS SANDS CORP",
         "rank120": 15,
         "rank20": 3,
@@ -10553,7 +10553,7 @@
         "weight": 0.241252
       },
       {
-        "dist200_pct": -13.19556500782456,
+        "dist200_pct": -13.195564918484159,
         "name": "REGIONS FINANCIAL CORP",
         "rank120": 20,
         "rank20": 3,
@@ -10581,7 +10581,7 @@
         "weight": 2.37669
       },
       {
-        "dist200_pct": -21.83426244587744,
+        "dist200_pct": -21.834262555990914,
         "name": "NIKE INC  CL B",
         "rank120": 16,
         "rank20": 11,
@@ -10623,7 +10623,7 @@
         "weight": 7.96
       },
       {
-        "dist200_pct": -22.049405436537906,
+        "dist200_pct": -22.049405303369873,
         "name": "BUNGE GLOBAL SA",
         "rank120": 22,
         "rank20": 15,
@@ -10637,7 +10637,7 @@
         "weight": 0.824916
       },
       {
-        "dist200_pct": -27.009645846720666,
+        "dist200_pct": -27.009645786566306,
         "name": "EnerSys",
         "rank120": 5,
         "rank20": 55,
@@ -10651,7 +10651,7 @@
         "weight": 2.64
       },
       {
-        "dist200_pct": -17.971744954448145,
+        "dist200_pct": -17.97174492835778,
         "name": "CARRIER GLOBAL CORP",
         "rank120": 9,
         "rank20": 18,
@@ -10693,7 +10693,7 @@
         "weight": 8.43
       },
       {
-        "dist200_pct": -14.167228707664425,
+        "dist200_pct": -14.167228943040334,
         "name": "KEYCORP",
         "rank120": 17,
         "rank20": 4,
@@ -10763,7 +10763,7 @@
         "weight": 0.253378
       },
       {
-        "dist200_pct": -16.34544504644473,
+        "dist200_pct": -16.345444995999582,
         "name": "HUNTINGTON BANCSHARES INC",
         "rank120": 14,
         "rank20": 6,
@@ -10777,7 +10777,7 @@
         "weight": 0.341327
       },
       {
-        "dist200_pct": -15.73722399631301,
+        "dist200_pct": -15.737223462042882,
         "name": "INTERNATIONAL PAPER CO",
         "rank120": 15,
         "rank20": 12,
@@ -10819,7 +10819,7 @@
         "weight": 6.07
       },
       {
-        "dist200_pct": -14.992264599659455,
+        "dist200_pct": -14.99226472562457,
         "name": "CITIZENS FINANCIAL GROUP",
         "rank120": 17,
         "rank20": 5,
@@ -10833,7 +10833,7 @@
         "weight": 0.300354
       },
       {
-        "dist200_pct": -18.524721868908635,
+        "dist200_pct": -18.524721992414406,
         "name": "ARCHER DANIELS MIDLAND CO",
         "rank120": 21,
         "rank20": 8,
@@ -10847,7 +10847,7 @@
         "weight": 1.772711
       },
       {
-        "dist200_pct": -39.257578881628795,
+        "dist200_pct": -39.25757893357835,
         "name": "ALBEMARLE CORP",
         "rank120": 7,
         "rank20": 35,
@@ -10875,7 +10875,7 @@
         "weight": 0.197334
       },
       {
-        "dist200_pct": -14.187754619371828,
+        "dist200_pct": -14.187754578778689,
         "name": "GLOBE LIFE INC",
         "rank120": 15,
         "rank20": 4,
@@ -10903,7 +10903,7 @@
         "weight": 0.121924
       },
       {
-        "dist200_pct": -15.353988293864674,
+        "dist200_pct": -15.353988323873569,
         "name": "WILLIAMS SONOMA INC",
         "rank120": 16,
         "rank20": 1,
@@ -10931,7 +10931,7 @@
         "weight": 5.17
       },
       {
-        "dist200_pct": -28.823403896516375,
+        "dist200_pct": -28.82340375966842,
         "name": "NVIDIA CORP",
         "rank120": 10,
         "rank20": 25,
@@ -10945,7 +10945,7 @@
         "weight": 15.73
       },
       {
-        "dist200_pct": -17.299655245653888,
+        "dist200_pct": -17.29965558519111,
         "name": "ALEXANDRIA REAL ESTATE EQUIT",
         "rank120": 12,
         "rank20": 8,
@@ -10987,7 +10987,7 @@
         "weight": 7.58
       },
       {
-        "dist200_pct": -36.561323915116894,
+        "dist200_pct": -36.56132385165217,
         "name": "FIDELITY NATIONAL INFO SERV",
         "rank120": 9,
         "rank20": 16,
@@ -11057,7 +11057,7 @@
         "weight": 0.333213
       },
       {
-        "dist200_pct": -25.824804487518982,
+        "dist200_pct": -25.82480435964284,
         "name": "APPLIED MATERIALS INC",
         "rank120": 2,
         "rank20": 24,
@@ -11071,7 +11071,7 @@
         "weight": 1.73121
       },
       {
-        "dist200_pct": -29.251014958625465,
+        "dist200_pct": -29.251014726218628,
         "name": "LAM RESEARCH CORP",
         "rank120": 2,
         "rank20": 25,
@@ -11407,7 +11407,7 @@
       "weight": 11.77
     },
     {
-      "dist200_pct": 33.43156724576524,
+      "dist200_pct": 33.43156708749713,
       "ex120_bp": 6756.61645745591,
       "ex20_bp": 971.3871136867236,
       "ex60_bp": 3439.0422768127128,
@@ -11421,7 +11421,7 @@
       "rs_delta_pp": -3.913180122222247,
       "score_rank": 94.2,
       "sector": "生物科技",
-      "sma200_slope": 3.068390557741507,
+      "sma200_slope": 3.0683904699873255,
       "src": "theme",
       "ticker": "REGN",
       "vol_ratio": 0.7475197934541952,
@@ -11470,12 +11470,12 @@
       "weight": 2.532074
     },
     {
-      "dist200_pct": 33.63811084418706,
-      "ex120_bp": 3554.3766091493935,
+      "dist200_pct": 33.6381104415006,
+      "ex120_bp": 3554.3751476670495,
       "ex20_bp": 955.2894795648469,
       "ex60_bp": 3887.5742701785766,
       "name": "CDW CORP/DE",
-      "r120": 0.3350882370584698,
+      "r120": 0.3350880909102354,
       "r20": 0.11493403228891008,
       "r60": 0.3399833790972151,
       "rank120": 90,
@@ -11484,7 +11484,7 @@
       "rs_delta_pp": -7.764138015498478,
       "score_rank": 91.6,
       "sector": "XLK",
-      "sma200_slope": 3.6164556051730745,
+      "sma200_slope": 3.616455682112951,
       "src": "core",
       "ticker": "CDW",
       "vol_ratio": 0.8848358162737917,
@@ -11547,14 +11547,14 @@
       "rs_delta_pp": -4.130123492674243,
       "score_rank": 89.8,
       "sector": "XLF",
-      "sma200_slope": 2.814379618905205,
+      "sma200_slope": 2.8143798300458434,
       "src": "core",
       "ticker": "CBOE",
       "vol_ratio": 1.231566362222076,
       "weight": 0.497593
     },
     {
-      "dist200_pct": 22.73721317684241,
+      "dist200_pct": 22.73721339937267,
       "ex120_bp": 3722.777452022744,
       "ex20_bp": 626.9969827335142,
       "ex60_bp": 2814.6733891144318,
@@ -11568,7 +11568,7 @@
       "rs_delta_pp": -5.329405682082033,
       "score_rank": 89.8,
       "sector": "XLC",
-      "sma200_slope": 2.313532360657189,
+      "sma200_slope": 2.3135323649488226,
       "src": "core",
       "ticker": "DIS",
       "vol_ratio": 0.8278168039889857,
@@ -11596,7 +11596,7 @@
       "weight": 2.42
     },
     {
-      "dist200_pct": 20.151319358004027,
+      "dist200_pct": 20.151319112724032,
       "ex120_bp": 4534.035867195346,
       "ex20_bp": 635.4599860813281,
       "ex60_bp": 2393.9021614334597,
@@ -11610,19 +11610,19 @@
       "rs_delta_pp": 1.2652327656092917,
       "score_rank": 89.4,
       "sector": "XLF",
-      "sma200_slope": 3.0103704356562178,
+      "sma200_slope": 3.0103703426783923,
       "src": "core",
       "ticker": "NDAQ",
       "vol_ratio": 1.3262168076476548,
       "weight": 0.637991
     },
     {
-      "dist200_pct": 26.326331994657526,
-      "ex120_bp": 3170.0556716214046,
+      "dist200_pct": 26.326332137336216,
+      "ex120_bp": 3170.0566737645995,
       "ex20_bp": 419.5479642633626,
       "ex60_bp": 4415.838646253453,
       "name": "GEN DIGITAL INC",
-      "r120": 0.2966561433056709,
+      "r120": 0.2966562435199904,
       "r20": 0.06135988075876164,
       "r60": 0.3928098167047027,
       "rank120": 88,
@@ -11631,19 +11631,19 @@
       "rs_delta_pp": -2.36866231238334,
       "score_rank": 89.0,
       "sector": "XLK",
-      "sma200_slope": 3.419445524756415,
+      "sma200_slope": 3.4194456495513226,
       "src": "core",
       "ticker": "GEN",
       "vol_ratio": 1.0487144331295366,
       "weight": 0.110968
     },
     {
-      "dist200_pct": 22.82342488280744,
-      "ex120_bp": 3716.456885188718,
+      "dist200_pct": 22.82342508892863,
+      "ex120_bp": 3716.455887209892,
       "ex20_bp": 530.4362779102468,
       "ex60_bp": 2791.985791090902,
       "name": "MOTOROLA SOLUTIONS INC",
-      "r120": 0.35129626466240227,
+      "r120": 0.35129616486451964,
       "r20": 0.07244871212345005,
       "r60": 0.23042453118844763,
       "rank120": 91,
@@ -11652,7 +11652,7 @@
       "rs_delta_pp": -5.030094345372527,
       "score_rank": 88.8,
       "sector": "XLK",
-      "sma200_slope": 2.1487286400014405,
+      "sma200_slope": 2.1487287137283317,
       "src": "core",
       "ticker": "MSI",
       "vol_ratio": 1.1593655325535928,
@@ -11701,7 +11701,7 @@
       "weight": 0.397402
     },
     {
-      "dist200_pct": 12.51363352442838,
+      "dist200_pct": 12.513633631706988,
       "ex120_bp": 2416.2301871123727,
       "ex20_bp": 934.0659932964579,
       "ex60_bp": 3967.193598048787,
@@ -11715,7 +11715,7 @@
       "rs_delta_pp": 14.221944764914696,
       "score_rank": 88.0,
       "sector": "數據中心",
-      "sma200_slope": 0.18002639748653237,
+      "sma200_slope": 0.18002630196767289,
       "src": "theme",
       "ticker": "CCI",
       "vol_ratio": 0.6605961001473978,
@@ -11764,12 +11764,12 @@
       "weight": 1.689196
     },
     {
-      "dist200_pct": 17.173545421712234,
-      "ex120_bp": 8415.058942447087,
+      "dist200_pct": 17.17354530383146,
+      "ex120_bp": 8415.06008148536,
       "ex20_bp": -30.724279342018157,
       "ex60_bp": 3110.033825098338,
       "name": "ACCENTURE PLC CL A",
-      "r120": 0.8211564703882392,
+      "r120": 0.8211565842920665,
       "r20": 0.016332656398223566,
       "r60": 0.2622293345891913,
       "rank120": 98,
@@ -11778,7 +11778,7 @@
       "rs_delta_pp": 2.23847086034199,
       "score_rank": 87.2,
       "sector": "XLK",
-      "sma200_slope": 1.2854506444779146,
+      "sma200_slope": 1.2854507670160276,
       "src": "core",
       "ticker": "ACN",
       "vol_ratio": 0.7575558628802304,
@@ -11820,19 +11820,19 @@
       "rs_delta_pp": 0.32635669123067856,
       "score_rank": 87.0,
       "sector": "生物科技",
-      "sma200_slope": 2.718611799835635,
+      "sma200_slope": 2.718611758421452,
       "src": "theme",
       "ticker": "AMGN",
       "vol_ratio": 0.5882568156573771,
       "weight": 1.74
     },
     {
-      "dist200_pct": 16.90313637909724,
-      "ex120_bp": 4352.1856017499795,
+      "dist200_pct": 16.903136433541356,
+      "ex120_bp": 4352.184006748382,
       "ex20_bp": 390.76651905658014,
       "ex60_bp": 2327.1697399599057,
       "name": "BROADRIDGE FINANCIAL SOLUTIO",
-      "r120": 0.4148691363185284,
+      "r120": 0.41486897681836865,
       "r20": 0.05848173623808339,
       "r60": 0.183942926075348,
       "rank120": 94,
@@ -11841,7 +11841,7 @@
       "rs_delta_pp": 10.094958533201904,
       "score_rank": 87.0,
       "sector": "XLI",
-      "sma200_slope": 0.7057602986211275,
+      "sma200_slope": 0.7057601572570515,
       "src": "core",
       "ticker": "BR",
       "vol_ratio": 1.4943154800812486,
@@ -11955,14 +11955,14 @@
         "C3波動收縮": true,
         "C4相對轉強": true
       },
-      "dist200_pct": 3.127239618567401,
-      "ex120_bp": -288.07597243002857,
+      "dist200_pct": 3.1272393996832903,
+      "ex120_bp": -288.07504206121104,
       "ex20_bp": 339.62807434393835,
-      "ex60_bp": 1671.9360588053066,
+      "ex60_bp": 1671.9373460083332,
       "name": "UDR INC",
-      "r120": -0.0491570210994724,
+      "r120": -0.049156928062590644,
       "r20": 0.05336789176681922,
-      "r60": 0.11841955795988812,
+      "r60": 0.11841968668019076,
       "rank120": 39,
       "rank20": 71,
       "rank60": 74,
@@ -11970,7 +11970,7 @@
       "score": 4,
       "score_rank": 59.4,
       "sector": "XLRE",
-      "sma200_slope": 0.0008500551379020393,
+      "sma200_slope": 0.0008504796366493039,
       "src": "core",
       "ticker": "UDR",
       "vol_ratio": 0.7523624720008782,
@@ -11983,7 +11983,7 @@
         "C3波動收縮": true,
         "C4相對轉強": true
       },
-      "dist200_pct": 3.488506918160561,
+      "dist200_pct": 3.4885069803256785,
       "ex120_bp": -6.73454452999267,
       "ex20_bp": 292.62589847740327,
       "ex60_bp": 1380.7652107377921,
@@ -11998,7 +11998,7 @@
       "score": 4,
       "score_rank": 59.0,
       "sector": "XLRE",
-      "sma200_slope": 0.6429052841588012,
+      "sma200_slope": 0.6429054670808121,
       "src": "core",
       "ticker": "VMRK",
       "vol_ratio": 0.45802190412770294,
@@ -12067,7 +12067,7 @@
         "C3波動收縮": true,
         "C4相對轉強": true
       },
-      "dist200_pct": 5.070562460167527,
+      "dist200_pct": 5.070562491128827,
       "ex120_bp": 919.0350903450628,
       "ex20_bp": 112.9052423618626,
       "ex60_bp": -261.9086455121611,
@@ -12082,7 +12082,7 @@
       "score": 4,
       "score_rank": 48.4,
       "sector": "XLV",
-      "sma200_slope": 1.6931323144649735,
+      "sma200_slope": 1.6931324063927056,
       "src": "core",
       "ticker": "MRK",
       "vol_ratio": 0.7157249322475541,
@@ -12095,7 +12095,7 @@
         "C3波動收縮": true,
         "C4相對轉強": true
       },
-      "dist200_pct": 5.322363009675701,
+      "dist200_pct": 5.322363158849641,
       "ex120_bp": 1291.267776641586,
       "ex20_bp": 238.75396393654657,
       "ex60_bp": 1073.3407874485813,
@@ -12110,7 +12110,7 @@
       "score": 4,
       "score_rank": 64.4,
       "sector": "XLY",
-      "sma200_slope": 0.40022641454509067,
+      "sma200_slope": 0.4002264151142354,
       "src": "core",
       "ticker": "GM",
       "vol_ratio": 0.7121464508704222,
@@ -12151,7 +12151,7 @@
         "C3波動收縮": true,
         "C4相對轉強": true
       },
-      "dist200_pct": 6.404346269473682,
+      "dist200_pct": 6.4043461369395205,
       "ex120_bp": 574.4292945590835,
       "ex20_bp": 1086.7798123296145,
       "ex60_bp": 1649.1174669516606,
@@ -12166,7 +12166,7 @@
       "score": 4,
       "score_rank": 70.0,
       "sector": "半導體",
-      "sma200_slope": 0.1567455473902024,
+      "sma200_slope": 0.15674533894822762,
       "src": "theme",
       "ticker": "AVGO",
       "vol_ratio": 0.6775648182021492,
@@ -12222,7 +12222,7 @@
       "score": 4,
       "score_rank": 75.6,
       "sector": "XLC",
-      "sma200_slope": 1.6347126710141158,
+      "sma200_slope": 1.6347127339086498,
       "src": "core",
       "ticker": "FOXA",
       "vol_ratio": 0.5364520525634061,
@@ -12235,7 +12235,7 @@
         "C3波動收縮": true,
         "C4相對轉強": true
       },
-      "dist200_pct": 10.477991208914395,
+      "dist200_pct": 10.477990917352065,
       "ex120_bp": 2375.153584683639,
       "ex20_bp": 350.5140232150827,
       "ex60_bp": 811.056393072066,
@@ -12250,7 +12250,7 @@
       "score": 4,
       "score_rank": 67.6,
       "sector": "金融科技",
-      "sma200_slope": 2.1122370381526867,
+      "sma200_slope": 2.112237032460551,
       "src": "theme",
       "ticker": "GPN",
       "vol_ratio": 0.5054346707802895,
@@ -12291,7 +12291,7 @@
         "C3波動收縮": true,
         "C4相對轉強": true
       },
-      "dist200_pct": 12.51363352442838,
+      "dist200_pct": 12.513633631706988,
       "ex120_bp": 2416.2301871123727,
       "ex20_bp": 934.0659932964579,
       "ex60_bp": 3967.193598048787,
@@ -12306,7 +12306,7 @@
       "score": 4,
       "score_rank": 88.0,
       "sector": "數據中心",
-      "sma200_slope": 0.18002639748653237,
+      "sma200_slope": 0.18002630196767289,
       "src": "theme",
       "ticker": "CCI",
       "vol_ratio": 0.6605961001473978,
@@ -12319,7 +12319,7 @@
         "C3波動收縮": true,
         "C4相對轉強": true
       },
-      "dist200_pct": -10.291959592560229,
+      "dist200_pct": -10.29195962760464,
       "ex120_bp": -3912.4038296385534,
       "ex20_bp": 2458.5089460698573,
       "ex60_bp": -2744.996435858489,
@@ -12334,7 +12334,7 @@
       "score": 3,
       "score_rank": 23.4,
       "sector": "XLK",
-      "sma200_slope": 3.723387077100182,
+      "sma200_slope": 3.7233871386337825,
       "src": "core",
       "ticker": "MRVL",
       "vol_ratio": 0.6534881304045103,
@@ -12347,7 +12347,7 @@
         "C3波動收縮": true,
         "C4相對轉強": true
       },
-      "dist200_pct": -6.193051951417172,
+      "dist200_pct": -6.193052086742268,
       "ex120_bp": -1335.345357806953,
       "ex20_bp": 382.0511035805074,
       "ex60_bp": -192.00118983473735,
@@ -12362,7 +12362,7 @@
       "score": 3,
       "score_rank": 36.2,
       "sector": "XLV",
-      "sma200_slope": 1.9505348620076912,
+      "sma200_slope": 1.95053460209611,
       "src": "core",
       "ticker": "UNH",
       "vol_ratio": 0.5194218176227564,
@@ -12375,7 +12375,7 @@
         "C3波動收縮": true,
         "C4相對轉強": true
       },
-      "dist200_pct": -2.350710946118262,
+      "dist200_pct": -2.3507109014155536,
       "ex120_bp": -421.6780455000835,
       "ex20_bp": 582.5116797261676,
       "ex60_bp": -435.80708640498233,
@@ -12390,7 +12390,7 @@
       "score": 3,
       "score_rank": 40.6,
       "sector": "XLF",
-      "sma200_slope": 0.4964839370183105,
+      "sma200_slope": 0.49648407595037636,
       "src": "core",
       "ticker": "IBKR",
       "vol_ratio": 0.7470418031014535,
@@ -12403,7 +12403,7 @@
         "C3波動收縮": true,
         "C4相對轉強": true
       },
-      "dist200_pct": -2.2513559217084533,
+      "dist200_pct": -2.251355961028456,
       "ex120_bp": -124.01272062781187,
       "ex20_bp": -648.1390743919358,
       "ex60_bp": -160.26193028987223,
@@ -12418,7 +12418,7 @@
       "score": 3,
       "score_rank": 33.2,
       "sector": "XLV",
-      "sma200_slope": 1.5929173265426533,
+      "sma200_slope": 1.592917325891685,
       "src": "core",
       "ticker": "ELV",
       "vol_ratio": 0.6258491819391268,
@@ -12431,7 +12431,7 @@
         "C3波動收縮": true,
         "C4相對轉強": true
       },
-      "dist200_pct": -1.7580417695957529,
+      "dist200_pct": -1.7580418035852974,
       "ex120_bp": -731.603595424789,
       "ex20_bp": 185.40479689350465,
       "ex60_bp": 706.6083749445584,
@@ -12446,7 +12446,7 @@
       "score": 3,
       "score_rank": 45.2,
       "sector": "XLRE",
-      "sma200_slope": 0.6606177607819452,
+      "sma200_slope": 0.6606178306647337,
       "src": "core",
       "ticker": "INVH",
       "vol_ratio": 0.5644369460889463,
@@ -12530,7 +12530,7 @@
       "score": 3,
       "score_rank": 54.4,
       "sector": "XLU",
-      "sma200_slope": 0.25065990430841456,
+      "sma200_slope": 0.2506598623901679,
       "src": "core",
       "ticker": "SO",
       "vol_ratio": 0.6823735929035876,
@@ -12558,7 +12558,7 @@
       "score": 3,
       "score_rank": 65.6,
       "sector": "核電",
-      "sma200_slope": -1.8099868232227534,
+      "sma200_slope": -1.809987012226788,
       "src": "theme",
       "ticker": "CEG",
       "vol_ratio": 0.7747123534284205,
@@ -12571,7 +12571,7 @@
         "C3波動收縮": true,
         "C4相對轉強": false
       },
-      "dist200_pct": 0.5171391496405997,
+      "dist200_pct": 0.5171389066233267,
       "ex120_bp": 312.0055112847531,
       "ex20_bp": -55.08846962708036,
       "ex60_bp": -228.34732647506573,
@@ -12586,7 +12586,7 @@
       "score": 3,
       "score_rank": 43.0,
       "sector": "XLB",
-      "sma200_slope": 0.5478555057739642,
+      "sma200_slope": 0.5478556510961852,
       "src": "core",
       "ticker": "IFF",
       "vol_ratio": 0.7542905814909253,
