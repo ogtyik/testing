@@ -1,0 +1,535 @@
+{
+  "as_of": "2026-12-15",
+  "layer": "L4",
+  "method": "多窗口一致性 = 5/20/60 日超額同向數；排名動能比較 20 日超額與 5 個交易日前；四象限 = 20 日超額方向 × 20 日淨申贖方向",
+  "sectors": [
+    {
+      "consistency": "三窗口全正",
+      "ex20_5d_ago": 787.2,
+      "ex20_change_bp": 18.6,
+      "ex20_now": 805.8,
+      "name": "通訊服務",
+      "quadrant": {
+        "flow_20d": -225253447.4,
+        "flow_20d_pct_aum": -0.010192,
+        "flow_streak": -1,
+        "flow_z20": 0.006,
+        "meaning": "獲利了結，漲勢缺支撐",
+        "tag": "漲＋流出"
+      },
+      "rank_basis_date": "2026-12-15",
+      "rank_now": 1,
+      "rank_pool": 11,
+      "read": "結構性強勢",
+      "signs": [
+        1,
+        1,
+        1
+      ],
+      "ticker": "XLC",
+      "windows": {
+        "20": {
+          "breadth_pct": 78.5,
+          "effective_n": 7.7,
+          "excess_bp": 842.9,
+          "spread_bp": 190.8,
+          "warn": false
+        },
+        "5": {
+          "breadth_pct": 64.1,
+          "effective_n": 8.9,
+          "excess_bp": 163.7,
+          "spread_bp": 135.0,
+          "warn": false
+        },
+        "60": {
+          "breadth_pct": 49.7,
+          "effective_n": 10.9,
+          "excess_bp": 841.8,
+          "spread_bp": 805.5,
+          "warn": true
+        }
+      }
+    },
+    {
+      "consistency": "三窗口全正",
+      "ex20_5d_ago": 248.7,
+      "ex20_change_bp": 278.4,
+      "ex20_now": 527.1,
+      "name": "房地產",
+      "quadrant": {
+        "flow_20d": 44079500.15,
+        "flow_20d_pct_aum": 0.005334,
+        "flow_streak": 0,
+        "flow_z20": 0.082,
+        "meaning": "資金追價，趨勢最健康",
+        "tag": "漲＋流入"
+      },
+      "rank_basis_date": "2026-12-15",
+      "rank_now": 2,
+      "rank_pool": 11,
+      "read": "結構性強勢",
+      "signs": [
+        1,
+        1,
+        1
+      ],
+      "ticker": "XLRE",
+      "windows": {
+        "20": {
+          "breadth_pct": 95.5,
+          "effective_n": 10.7,
+          "excess_bp": 506.3,
+          "spread_bp": -70.8,
+          "warn": false
+        },
+        "5": {
+          "breadth_pct": 84.0,
+          "effective_n": 14.7,
+          "excess_bp": 342.6,
+          "spread_bp": -49.1,
+          "warn": false
+        },
+        "60": {
+          "breadth_pct": 95.5,
+          "effective_n": 13.7,
+          "excess_bp": 1309.4,
+          "spread_bp": -83.1,
+          "warn": false
+        }
+      }
+    },
+    {
+      "consistency": "三窗口全正",
+      "ex20_5d_ago": 60.7,
+      "ex20_change_bp": 253.6,
+      "ex20_now": 314.3,
+      "name": "可選消費",
+      "quadrant": {
+        "flow_20d": -208674228.15,
+        "flow_20d_pct_aum": -0.009435,
+        "flow_streak": -5,
+        "flow_z20": -0.326,
+        "meaning": "獲利了結，漲勢缺支撐",
+        "tag": "漲＋流出"
+      },
+      "rank_basis_date": "2026-12-15",
+      "rank_now": 3,
+      "rank_pool": 11,
+      "read": "結構性強勢",
+      "signs": [
+        1,
+        1,
+        1
+      ],
+      "ticker": "XLY",
+      "windows": {
+        "20": {
+          "breadth_pct": 82.7,
+          "effective_n": 11.0,
+          "excess_bp": 326.2,
+          "spread_bp": -193.9,
+          "warn": false
+        },
+        "5": {
+          "breadth_pct": 72.8,
+          "effective_n": 6.3,
+          "excess_bp": 186.0,
+          "spread_bp": -121.4,
+          "warn": false
+        },
+        "60": {
+          "breadth_pct": 90.5,
+          "effective_n": 16.1,
+          "excess_bp": 1314.0,
+          "spread_bp": 58.4,
+          "warn": true
+        }
+      }
+    },
+    {
+      "consistency": "三窗口全正",
+      "ex20_5d_ago": 250.9,
+      "ex20_change_bp": 52.9,
+      "ex20_now": 303.8,
+      "name": "工業",
+      "quadrant": {
+        "flow_20d": -743136701.85,
+        "flow_20d_pct_aum": -0.025414,
+        "flow_streak": 1,
+        "flow_z20": -1.33,
+        "meaning": "獲利了結，漲勢缺支撐",
+        "tag": "漲＋流出"
+      },
+      "rank_basis_date": "2026-12-15",
+      "rank_now": 4,
+      "rank_pool": 11,
+      "read": "結構性強勢",
+      "signs": [
+        1,
+        1,
+        1
+      ],
+      "ticker": "XLI",
+      "windows": {
+        "20": {
+          "breadth_pct": 71.3,
+          "effective_n": 22.3,
+          "excess_bp": 322.4,
+          "spread_bp": -10.2,
+          "warn": false
+        },
+        "5": {
+          "breadth_pct": 50.5,
+          "effective_n": 28.4,
+          "excess_bp": 43.5,
+          "spread_bp": -10.4,
+          "warn": false
+        },
+        "60": {
+          "breadth_pct": 77.9,
+          "effective_n": 33.1,
+          "excess_bp": 691.4,
+          "spread_bp": 534.8,
+          "warn": true
+        }
+      }
+    },
+    {
+      "consistency": "三窗口全正",
+      "ex20_5d_ago": 360.4,
+      "ex20_change_bp": -171.5,
+      "ex20_now": 188.9,
+      "name": "公用事業",
+      "quadrant": {
+        "flow_20d": -280717326.85,
+        "flow_20d_pct_aum": -0.012523,
+        "flow_streak": -4,
+        "flow_z20": -0.445,
+        "meaning": "獲利了結，漲勢缺支撐",
+        "tag": "漲＋流出"
+      },
+      "rank_basis_date": "2026-12-15",
+      "rank_now": 5,
+      "rank_pool": 11,
+      "read": "結構性強勢",
+      "signs": [
+        1,
+        1,
+        1
+      ],
+      "ticker": "XLU",
+      "windows": {
+        "20": {
+          "breadth_pct": 58.9,
+          "effective_n": 14.3,
+          "excess_bp": 171.3,
+          "spread_bp": 48.7,
+          "warn": false
+        },
+        "5": {
+          "breadth_pct": 62.2,
+          "effective_n": 12.5,
+          "excess_bp": 73.5,
+          "spread_bp": 29.3,
+          "warn": false
+        },
+        "60": {
+          "breadth_pct": 100.0,
+          "effective_n": 18.6,
+          "excess_bp": 1372.5,
+          "spread_bp": 86.3,
+          "warn": false
+        }
+      }
+    },
+    {
+      "consistency": "三窗口全正",
+      "ex20_5d_ago": 496.3,
+      "ex20_change_bp": -309.5,
+      "ex20_now": 186.8,
+      "name": "必需消費",
+      "quadrant": {
+        "flow_20d": 917159318.55,
+        "flow_20d_pct_aum": 0.059439,
+        "flow_streak": -3,
+        "flow_z20": 1.659,
+        "meaning": "資金追價，趨勢最健康",
+        "tag": "漲＋流入"
+      },
+      "rank_basis_date": "2026-12-15",
+      "rank_now": 6,
+      "rank_pool": 11,
+      "read": "結構性強勢",
+      "signs": [
+        1,
+        1,
+        1
+      ],
+      "ticker": "XLP",
+      "windows": {
+        "20": {
+          "breadth_pct": 77.3,
+          "effective_n": 13.7,
+          "excess_bp": 160.2,
+          "spread_bp": 38.9,
+          "warn": false
+        },
+        "5": {
+          "breadth_pct": 62.9,
+          "effective_n": 15.4,
+          "excess_bp": 52.6,
+          "spread_bp": 42.3,
+          "warn": false
+        },
+        "60": {
+          "breadth_pct": 96.4,
+          "effective_n": 14.9,
+          "excess_bp": 1872.3,
+          "spread_bp": -92.8,
+          "warn": false
+        }
+      }
+    },
+    {
+      "consistency": "二正一負",
+      "ex20_5d_ago": -286.7,
+      "ex20_change_bp": 206.6,
+      "ex20_now": -80.1,
+      "name": "科技",
+      "quadrant": {
+        "flow_20d": 2088014611.25,
+        "flow_20d_pct_aum": 0.019914,
+        "flow_streak": -4,
+        "flow_z20": 0.926,
+        "meaning": "資金追價，趨勢最健康",
+        "tag": "漲＋流入"
+      },
+      "rank_basis_date": "2026-12-15",
+      "rank_now": 9,
+      "rank_pool": 11,
+      "read": "中期偏強、有分歧",
+      "signs": [
+        1,
+        1,
+        -1
+      ],
+      "ticker": "XLK",
+      "windows": {
+        "20": {
+          "breadth_pct": 37.8,
+          "effective_n": 12.9,
+          "excess_bp": 103.5,
+          "spread_bp": 441.9,
+          "warn": true
+        },
+        "5": {
+          "breadth_pct": 34.7,
+          "effective_n": 11.1,
+          "excess_bp": 58.7,
+          "spread_bp": 47.1,
+          "warn": false
+        },
+        "60": {
+          "breadth_pct": 47.0,
+          "effective_n": 12.6,
+          "excess_bp": -570.4,
+          "spread_bp": 709.5,
+          "warn": true
+        }
+      }
+    },
+    {
+      "consistency": "二正一負",
+      "ex20_5d_ago": 204.9,
+      "ex20_change_bp": -148.7,
+      "ex20_now": 56.2,
+      "name": "醫療",
+      "quadrant": {
+        "flow_20d": -2117678355.65,
+        "flow_20d_pct_aum": -0.046349,
+        "flow_streak": 0,
+        "flow_z20": -2.418,
+        "meaning": "獲利了結，漲勢缺支撐",
+        "tag": "漲＋流出"
+      },
+      "rank_basis_date": "2026-12-15",
+      "rank_now": 7,
+      "rank_pool": 11,
+      "read": "中期偏強、有分歧",
+      "signs": [
+        -1,
+        1,
+        1
+      ],
+      "ticker": "XLV",
+      "windows": {
+        "20": {
+          "breadth_pct": 63.8,
+          "effective_n": 20.7,
+          "excess_bp": 73.2,
+          "spread_bp": 136.3,
+          "warn": false
+        },
+        "5": {
+          "breadth_pct": 49.1,
+          "effective_n": 23.3,
+          "excess_bp": -5.7,
+          "spread_bp": 70.7,
+          "warn": false
+        },
+        "60": {
+          "breadth_pct": 94.4,
+          "effective_n": 9.8,
+          "excess_bp": 1585.8,
+          "spread_bp": 125.0,
+          "warn": true
+        }
+      }
+    },
+    {
+      "consistency": "二正一負",
+      "ex20_5d_ago": 34.5,
+      "ex20_change_bp": -14.3,
+      "ex20_now": 20.2,
+      "name": "原材料",
+      "quadrant": {
+        "flow_20d": -227873111.9,
+        "flow_20d_pct_aum": -0.029494,
+        "flow_streak": 2,
+        "flow_z20": -1.041,
+        "meaning": "獲利了結，漲勢缺支撐",
+        "tag": "漲＋流出"
+      },
+      "rank_basis_date": "2026-12-15",
+      "rank_now": 8,
+      "rank_pool": 11,
+      "read": "中期偏強、有分歧",
+      "signs": [
+        -1,
+        1,
+        1
+      ],
+      "ticker": "XLB",
+      "windows": {
+        "20": {
+          "breadth_pct": 61.5,
+          "effective_n": 10.4,
+          "excess_bp": 18.3,
+          "spread_bp": -21.9,
+          "warn": false
+        },
+        "5": {
+          "breadth_pct": 23.1,
+          "effective_n": 14.6,
+          "excess_bp": -104.8,
+          "spread_bp": 14.4,
+          "warn": false
+        },
+        "60": {
+          "breadth_pct": 73.4,
+          "effective_n": 11.9,
+          "excess_bp": 829.0,
+          "spread_bp": -108.6,
+          "warn": true
+        }
+      }
+    },
+    {
+      "consistency": "二負一正",
+      "ex20_5d_ago": 97.0,
+      "ex20_change_bp": -325.6,
+      "ex20_now": -228.6,
+      "name": "金融",
+      "quadrant": {
+        "flow_20d": -811425597.75,
+        "flow_20d_pct_aum": -0.016502,
+        "flow_streak": -5,
+        "flow_z20": -0.274,
+        "meaning": "撤離，同向確認",
+        "tag": "跌＋流出"
+      },
+      "rank_basis_date": "2026-12-15",
+      "rank_now": 10,
+      "rank_pool": 11,
+      "read": "中期偏弱、有分歧",
+      "signs": [
+        -1,
+        -1,
+        1
+      ],
+      "ticker": "XLF",
+      "windows": {
+        "20": {
+          "breadth_pct": 43.5,
+          "effective_n": 18.5,
+          "excess_bp": -204.5,
+          "spread_bp": -111.8,
+          "warn": false
+        },
+        "5": {
+          "breadth_pct": 34.7,
+          "effective_n": 32.3,
+          "excess_bp": -135.3,
+          "spread_bp": -124.5,
+          "warn": false
+        },
+        "60": {
+          "breadth_pct": 57.7,
+          "effective_n": 11.5,
+          "excess_bp": 777.3,
+          "spread_bp": -93.9,
+          "warn": true
+        }
+      }
+    },
+    {
+      "consistency": "二負一正",
+      "ex20_5d_ago": 492.6,
+      "ex20_change_bp": -854.9,
+      "ex20_now": -362.3,
+      "name": "能源",
+      "quadrant": {
+        "flow_20d": -1368662603.45,
+        "flow_20d_pct_aum": -0.037233,
+        "flow_streak": -2,
+        "flow_z20": -1.058,
+        "meaning": "撤離，同向確認",
+        "tag": "跌＋流出"
+      },
+      "rank_basis_date": "2026-12-15",
+      "rank_now": 11,
+      "rank_pool": 11,
+      "read": "中期偏弱、有分歧",
+      "signs": [
+        -1,
+        -1,
+        1
+      ],
+      "ticker": "XLE",
+      "windows": {
+        "20": {
+          "breadth_pct": 15.9,
+          "effective_n": 9.5,
+          "excess_bp": -371.6,
+          "spread_bp": 34.7,
+          "warn": false
+        },
+        "5": {
+          "breadth_pct": 2.0,
+          "effective_n": 7.0,
+          "excess_bp": -423.5,
+          "spread_bp": 22.5,
+          "warn": false
+        },
+        "60": {
+          "breadth_pct": 71.3,
+          "effective_n": 11.6,
+          "excess_bp": 202.8,
+          "spread_bp": -289.7,
+          "warn": false
+        }
+      }
+    }
+  ]
+}

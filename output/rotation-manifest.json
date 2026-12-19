@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-12T05:47:58+00:00",
- "report_date": "2026-12-11",
+ "generated_at": "2026-12-08T07:07:46+00:00",
+ "report_date": "2026-12-07",
  "git_sha": "local",
  "basis": "前復權（yfinance 主源）；降級源 chart API/Nasdaq/Stooq 為 raw 價",
  "inputs": {

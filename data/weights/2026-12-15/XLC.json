@@ -1,0 +1,138 @@
+{
+ "as_of": "2026-12-15",
+ "ticker": "XLC",
+ "holdings": [
+  {
+   "ticker": "META",
+   "name": "META PLATFORMS INC CLASS A",
+   "weight": 21.451566,
+   "_sector_name": "通訊服務"
+  },
+  {
+   "ticker": "GOOGL",
+   "name": "ALPHABET INC CL A",
+   "weight": 9.600782,
+   "_sector_name": "通訊服務"
+  },
+  {
+   "ticker": "GOOG",
+   "name": "ALPHABET INC CL C",
+   "weight": 7.673301,
+   "_sector_name": "通訊服務"
+  },
+  {
+   "ticker": "APP",
+   "name": "APPLOVIN CORP CLASS A",
+   "weight": 6.716109,
+   "_sector_name": "通訊服務"
+  },
+  {
+   "ticker": "DIS",
+   "name": "WALT DISNEY CO/THE",
+   "weight": 6.019619,
+   "_sector_name": "通訊服務"
+  },
+  {
+   "ticker": "CMCSA",
+   "name": "COMCAST CORP CLASS A",
+   "weight": 5.036573,
+   "_sector_name": "通訊服務"
+  },
+  {
+   "ticker": "TTWO",
+   "name": "TAKE TWO INTERACTIVE SOFTWRE",
+   "weight": 4.721168,
+   "_sector_name": "通訊服務"
+  },
+  {
+   "ticker": "VZ",
+   "name": "VERIZON COMMUNICATIONS INC",
+   "weight": 4.628925,
+   "_sector_name": "通訊服務"
+  },
+  {
+   "ticker": "T",
+   "name": "AT+T INC",
+   "weight": 4.252998,
+   "_sector_name": "通訊服務"
+  },
+  {
+   "ticker": "TMUS",
+   "name": "T MOBILE US INC",
+   "weight": 4.217766,
+   "_sector_name": "通訊服務"
+  },
+  {
+   "ticker": "LYV",
+   "name": "LIVE NATION ENTERTAINMENT IN",
+   "weight": 4.095289,
+   "_sector_name": "通訊服務"
+  },
+  {
+   "ticker": "NFLX",
+   "name": "NETFLIX INC",
+   "weight": 3.706459,
+   "_sector_name": "通訊服務"
+  },
+  {
+   "ticker": "OMC",
+   "name": "OMNICOM GROUP",
+   "weight": 3.287219,
+   "_sector_name": "通訊服務"
+  },
+  {
+   "ticker": "FOXA",
+   "name": "FOX CORP   CLASS A",
+   "weight": 3.055027,
+   "_sector_name": "通訊服務"
+  },
+  {
+   "ticker": "CHTR",
+   "name": "CHARTER COMMUNICATIONS INC A",
+   "weight": 2.605472,
+   "_sector_name": "通訊服務"
+  },
+  {
+   "ticker": "RDDT",
+   "name": "REDDIT INC CL A",
+   "weight": 1.835846,
+   "_sector_name": "通訊服務"
+  },
+  {
+   "ticker": "TKO",
+   "name": "TKO GROUP HOLDINGS INC",
+   "weight": 1.746404,
+   "_sector_name": "通訊服務"
+  },
+  {
+   "ticker": "ECHO",
+   "name": "ECHOSTAR CORP A",
+   "weight": 1.732331,
+   "_sector_name": "通訊服務"
+  },
+  {
+   "ticker": "NWSA",
+   "name": "NEWS CORP   CLASS A",
+   "weight": 1.249562,
+   "_sector_name": "通訊服務"
+  },
+  {
+   "ticker": "FOX",
+   "name": "FOX CORP   CLASS B",
+   "weight": 1.118295,
+   "_sector_name": "通訊服務"
+  },
+  {
+   "ticker": "SKYD",
+   "name": "SKYDANCE CORP",
+   "weight": 0.563453,
+   "_sector_name": "通訊服務"
+  },
+  {
+   "ticker": "NWS",
+   "name": "NEWS CORP   CLASS B",
+   "weight": 0.46458,
+   "_sector_name": "通訊服務"
+  }
+ ]
+}

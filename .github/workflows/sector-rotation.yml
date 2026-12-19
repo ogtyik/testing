@@ -47,20 +47,57 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      # 價格快取：同日重跑直接重用，不必重抓 500 檔。
+      # load_price_cache 只認「當日用 + 同 PRICE_START」的快取，跨日自動失效，不會用到隔夜舊價。
+      # 第一次跑沒有這個 artifact 時 download 會失敗，continue-on-error 放過。
+      - name: Restore price cache
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: sector-rotation-price-cache
+          path: out
+
       - name: Run L1/L2/L4/L5 and build reports
+        id: run_all
         env:
           OUT_DIR: out
           TICKERS: ${{ github.event.inputs.tickers }}
           WINDOWS: ${{ github.event.inputs.windows }}
           WORKERS: "8"
+          PYTHONUNBUFFERED: "1"  # L1 抓價進度即時進日誌，不要等進程結束才吐緩衝
         run: python scripts/run_all.py
+
+      # 快取是 dotfile，upload-artifact 預設不收隱藏檔，要明確打開。
+      # if: always()：即使主步驟被 timeout 取消，L1 增量寫出的半份快取也留下來給下一次重跑。
+      - name: Upload price cache
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sector-rotation-price-cache
+          path: out/.price_cache.json
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 3
+          overwrite: true
 
       - name: Health check
         if: always()
+        env:
+          RUN_OUTCOME: ${{ steps.run_all.outcome }}
         run: |
           python - <<'PY'
-          import json, sys
+          import json, os, sys
           from datetime import date
+
+          # 主步驟被 cancel（最常見：撞 timeout-minutes: 30）時，attribution.json 根本來不及寫出，
+          # 報「L1 歸因失敗」會誤導；直接把矛頭指向超時本身。
+          outcome = os.environ.get("RUN_OUTCOME", "")
+          if outcome == "cancelled" and not os.path.exists("out/attribution.json"):
+              print("::error::主步驟未在 timeout-minutes 內完成、被 GitHub 取消"
+                    "（最常見原因：L1 抓 ~500 檔價格太慢或被 Nasdaq/Yahoo 限流）。")
+              print("::error::「L1 歸因失敗」只是下游症狀：請看 run_all 日誌卡在哪裡，"
+                    "或調高 timeout-minutes / 減少 WORKERS 重試開銷。")
+              sys.exit(1)
 
           def load(p):
               try:

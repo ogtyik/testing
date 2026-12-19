@@ -202,6 +202,7 @@ def main():
             for s in todo:
                 ac = "etf" if s in etf_like else "stocks"
                 futs[ex.submit(fetch_price, s, ac)] = s
+            done = 0
             for f in futs:
                 s = futs[f]
                 try:
@@ -213,6 +214,14 @@ def main():
                         fail.append(s)
                 except Exception:
                     fail.append(s)
+                done += 1
+                # 增量落盤：被 job timeout 砍掉時，已抓到的部分留得下來，
+                # 同日重跑只需補剩餘的檔（配合 workflow 的價格快取 artifact）。
+                if done % 100 == 0:
+                    try:
+                        save_price_cache(cache_path, prices)
+                    except OSError:
+                        pass
         print(f"  {ok}/{len(todo)} 成功，耗時 {time.time()-t0:.0f}s，失敗 {len(fail)}")
         if fail:
             print("  失敗：" + ", ".join(fail[:12]) + (" …" if len(fail) > 12 else ""))

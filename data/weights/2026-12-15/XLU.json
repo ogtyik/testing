@@ -1,0 +1,186 @@
+{
+ "as_of": "2026-12-15",
+ "ticker": "XLU",
+ "holdings": [
+  {
+   "ticker": "NEE",
+   "name": "NEXTERA ENERGY INC",
+   "weight": 12.756509,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "SO",
+   "name": "SOUTHERN CO/THE",
+   "weight": 8.096956,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "DUK",
+   "name": "DUKE ENERGY CORP",
+   "weight": 7.522801,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "CEG",
+   "name": "CONSTELLATION ENERGY",
+   "weight": 5.916055,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "AEP",
+   "name": "AMERICAN ELECTRIC POWER",
+   "weight": 5.092866,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "D",
+   "name": "DOMINION ENERGY INC",
+   "weight": 4.264417,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "SRE",
+   "name": "SEMPRA",
+   "weight": 3.886293,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "XEL",
+   "name": "XCEL ENERGY INC",
+   "weight": 3.662825,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "ETR",
+   "name": "ENTERGY CORP",
+   "weight": 3.570252,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "EXC",
+   "name": "EXELON CORP",
+   "weight": 3.401638,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "ED",
+   "name": "CONSOLIDATED EDISON INC",
+   "weight": 3.262026,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "VST",
+   "name": "VISTRA CORP",
+   "weight": 3.066645,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "WEC",
+   "name": "WEC ENERGY GROUP INC",
+   "weight": 2.858701,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "PEG",
+   "name": "PUBLIC SERVICE ENTERPRISE GP",
+   "weight": 2.757978,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "PCG",
+   "name": "P G + E CORP",
+   "weight": 2.420865,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "AWK",
+   "name": "AMERICAN WATER WORKS CO INC",
+   "weight": 2.394981,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "AEE",
+   "name": "AMEREN CORPORATION",
+   "weight": 2.23071,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "ATO",
+   "name": "ATMOS ENERGY CORP",
+   "weight": 2.13486,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "DTE",
+   "name": "DTE ENERGY COMPANY",
+   "weight": 2.120269,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "CNP",
+   "name": "CENTERPOINT ENERGY INC",
+   "weight": 1.997602,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "ES",
+   "name": "EVERSOURCE ENERGY",
+   "weight": 1.968644,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "PPL",
+   "name": "PPL CORP",
+   "weight": 1.866517,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "EIX",
+   "name": "EDISON INTERNATIONAL",
+   "weight": 1.843231,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "FE",
+   "name": "FIRSTENERGY CORP",
+   "weight": 1.759381,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "CMS",
+   "name": "CMS ENERGY CORP",
+   "weight": 1.664198,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "NRG",
+   "name": "NRG ENERGY INC",
+   "weight": 1.598877,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "NI",
+   "name": "NISOURCE INC",
+   "weight": 1.543038,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "EVRG",
+   "name": "EVERGY INC",
+   "weight": 1.428125,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "LNT",
+   "name": "ALLIANT ENERGY CORP",
+   "weight": 1.379012,
+   "_sector_name": "公用事業"
+  },
+  {
+   "ticker": "PNW",
+   "name": "PINNACLE WEST CAPITAL",
+   "weight": 0.893912,
+   "_sector_name": "公用事業"
+  }
+ ]
+}
