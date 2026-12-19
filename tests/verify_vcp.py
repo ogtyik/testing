@@ -289,11 +289,14 @@ def check_dates(det: dict, frame: pd.DataFrame, problems: list, sym: str):
     cds = det.get('contractions_dated') or []
     cons = det.get('contractions') or []
     for i, c in enumerate(cds):
-        if c['start_date'] > c['end_date']:
-            problems.append(f"{sym}: 收縮{i} start_date > end_date ({c['start_date']} > {c['end_date']})")
+        # 2026-12-19：畫圖／標籤用的是「真實起點」start_date_real（合併段起點可能早於
+        #   80 根窗口、start_date 被夾到窗口第一根）。這裡一併按真實起點校驗。
+        _sd = c.get('start_date_real') or c['start_date']
+        if _sd > c['end_date']:
+            problems.append(f"{sym}: 收縮{i} start_date > end_date ({_sd} > {c['end_date']})")
         if c['low_price'] > c['high_price']:
             problems.append(f"{sym}: 收縮{i} low > high ({c['low_price']} > {c['high_price']})")
-        in_range(c['start_date'], f"收縮{i}.start_date")
+        in_range(_sd, f"收縮{i}.start_date_real")
         in_range(c['end_date'], f"收縮{i}.end_date")
         if i < len(cons) and abs(c['depth_pct'] - cons[i]) > 0.05 + TOL:
             problems.append(f"{sym}: 收縮{i} depth_pct={c['depth_pct']} 與 contractions={cons[i]} 不符")
@@ -427,9 +430,11 @@ def check_structure(hit: dict, frame: pd.DataFrame, problems: list, sym: str, st
         if not (pmin <= int(det.get('pattern_bars') or -1) <= pmax):
             problems.append(f"{sym}: 形態根數 {det.get('pattern_bars')} 不在 [{pmin},{pmax}]")
     if det.get('pattern_start_date') and det.get('contractions_dated'):
-        if det['pattern_start_date'] > det['contractions_dated'][0]['start_date']:
+        _c0 = det['contractions_dated'][0]
+        _sd0 = _c0.get('start_date_real') or _c0['start_date']
+        if det['pattern_start_date'] > _sd0:
             problems.append(f"{sym}: 形態起點 {det['pattern_start_date']} 晚於第一段收縮起點 "
-                            f"{det['contractions_dated'][0]['start_date']}")
+                            f"{_sd0}")
     pa = det.get('prior_advance')
     if ru.get('require_prior_advance'):
         if not pa:
@@ -499,8 +504,9 @@ def check_structure(hit: dict, frame: pd.DataFrame, problems: list, sym: str, st
 
     # 1) 收縮段依時間先後、彼此不重疊：第 n 段的起點必須晚於第 n-1 段的終點
     for i in range(1, len(cds)):
-        if cds[i]['start_date'] <= cds[i - 1]['end_date']:
-            problems.append(f"{sym}: 收縮{i + 1} 起點 {cds[i]['start_date']} 未晚於收縮{i} 終點 "
+        _sd_i = cds[i].get('start_date_real') or cds[i]['start_date']
+        if _sd_i <= cds[i - 1]['end_date']:
+            problems.append(f"{sym}: 收縮{i + 1} 起點 {_sd_i} 未晚於收縮{i} 終點 "
                             f"{cds[i - 1]['end_date']}（時間重疊）")
 
     # 1b) 第五輪（2026-12-02 使用者指令）：收縮「收在哪裡」要一層比一層高。
@@ -639,13 +645,14 @@ def check_structure(hit: dict, frame: pd.DataFrame, problems: list, sym: str, st
             d2, lo_v = pts[-1][0], pts[-1][1]
         else:
             d1, d2, hi_v, lo_v = m.get('d1'), m.get('d2'), m.get('p2'), m.get('p1')
-        if d1 != c['start_date'] or d2 != c['end_date']:
-            problems.append(f"{sym}: 收縮線{i} 起訖 {d1}~{d2} != 該段 {c['start_date']}~{c['end_date']}")
+        _sd = c.get('start_date_real') or c['start_date']
+        if d1 != _sd or d2 != c['end_date']:
+            problems.append(f"{sym}: 收縮線{i} 起訖 {d1}~{d2} != 該段 {_sd}~{c['end_date']}")
         if abs(hi_v - c['high_price']) > 1e-9 or abs(lo_v - c['low_price']) > 1e-9:
             problems.append(f"{sym}: 收縮線{i} 高→低 {hi_v}~{lo_v} != 該段高→低 "
                             f"{c['high_price']}~{c['low_price']}")
         lab = m.get('label') or ''
-        if c['start_date'] not in lab or c['end_date'] not in lab:
+        if _sd not in lab or c['end_date'] not in lab:
             problems.append(f"{sym}: 收縮線{i} label 缺日期跨度：{lab}")
         if f"{c['high_price']:.2f}" not in lab or f"{c['low_price']:.2f}" not in lab:
             problems.append(f"{sym}: 收縮線{i} label 缺高低價：{lab}")

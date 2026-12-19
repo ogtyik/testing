@@ -192,6 +192,9 @@ def merged_pullbacks(view: dict, df: pd.DataFrame, rules: dict, recent_offset: i
     if not view or not view.get("legs"):
         return []
     rb = float(rules.get("chan_rebound_max", 0.618) or 0.618)
+    # 合併段的最長根數：防止「一路陰跌 + 淺反彈」把兩個波段併成一條超長段
+    # （實測 WMG 會被併成 100 根／19%，那不是一次回調，是兩段行情）。
+    max_bars = int(rules.get("chan_merge_max_bars", 60) or 60)
     upleg_min_pct = float(rules.get("upleg_min_gain_pct", 15.0))
     need_upleg = bool(rules.get("upleg"))
     highs = df["High"].astype(float).to_numpy()
@@ -208,22 +211,41 @@ def merged_pullbacks(view: dict, df: pd.DataFrame, rules: dict, recent_offset: i
             base = float(cur["p0"]) - float(cur["p1"])
             up = ((float(leg["p1"]) - float(cur["p1"])) / base) if base > 0 else 9.0
             cur["last_up"] = round(up, 3)
-            if up >= rb:                      # 反彈收復太多 → 前一段回調結束
+            if up >= rb:                      # 反彈收復夠多
+                # 2026-12-19 使用者：反彈夠深 ≠ 這一段回調結束。
+                #   若反彈還沒回到段起點之上（沒創新高），且整段還沒超長，
+                #   只當它是這段回調裡的中繼反彈（例：MAIN 08-13→08-18 跌完反彈到 57.56，
+                #   仍低於段起點 57.88 → 續延，段才不會被切成 7 根的小段）。
+                if (float(leg["p1"]) <= float(cur["p0"])
+                        and (int(leg["r1"]) - int(cur["r0"]) + 1) <= max_bars):
+                    cur["r1"] = leg["r1"]
+                    continue
                 raw.append(cur)
                 cur = None
             continue
         # 向下筆
         if cur is None:
             cur = {"r0": leg["r0"], "r1": leg["r1"], "p0": float(leg["p0"]),
-                   "p1": float(leg["p1"]), "n_bi": 1, "last_up": None}
+                   "p1": float(leg["p1"]), "n_bi": 1, "last_up": None,
+                   "d0": leg.get("d0")}   # 真實起點日期（r0 可能落在 recent 窗口外）
         elif float(leg["p1"]) < float(cur["p1"]):
             cur["r1"] = leg["r1"]
             cur["p1"] = float(leg["p1"])
             cur["n_bi"] += 1
         else:
-            raw.append(cur)
-            cur = {"r0": leg["r0"], "r1": leg["r1"], "p0": float(leg["p0"]),
-                   "p1": float(leg["p1"]), "n_bi": 1, "last_up": None}
+            # 2026-12-19 使用者：低點沒破前低 ≠ 回調結束。
+            #   震盪式回調常常「一底比一底高、但每次反彈都很淺」（CUZ 07-29→10-19 就是），
+            #   舊寫法在這種地方封段，只截到中間一小截，跟肉眼看到的一整段回調對不上。
+            #   改成：只要沒超長，就繼續算同一段回調；低點不更新（真正低點仍是 cur['p1']），
+            #   只把段尾往後延（後面會再夾回最低點）。
+            if (int(leg["r1"]) - int(cur["r0"]) + 1) <= max_bars:
+                cur["r1"] = leg["r1"]
+                cur["n_bi"] += 1
+            else:
+                raw.append(cur)
+                cur = {"r0": leg["r0"], "r1": leg["r1"], "p0": float(leg["p0"]),
+                       "p1": float(leg["p1"]), "n_bi": 1, "last_up": None,
+                       "d0": leg.get("d0")}
     if cur is not None:
         raw.append(cur)
 
@@ -268,6 +290,9 @@ def merged_pullbacks(view: dict, df: pd.DataFrame, rules: dict, recent_offset: i
             "high_price": round(hp, 4), "low_price": round(lp, 4),
             "drawdown": dd,
             "date": df.index[r1],
+            # 真實起點日期：合併段的起點可能落在 recent 窗口之外（hi_idx 被夾到 0），
+            # 畫線要用真實日期，否則線會從窗口左緣、卻掛著更早的高價，視覺上會「飄」。
+            "start_date_real": c.get("d0"),
             "upleg": upleg,
             "seg_high": round(float(np.max(highs[r0:r1 + 1])), 4),
             "seg_low": round(float(np.min(lows[r0:r1 + 1])), 4),

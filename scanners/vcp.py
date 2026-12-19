@@ -1506,13 +1506,18 @@ def _detect_vcp_core(symbol: str, df: pd.DataFrame, stderr_path: str = None, rul
     #        判定與畫圖共用同一份幾何，不再出現「框和實際回撤對不上」。
     #  保底：合併後湊不到 MIN_PULLBACKS 段（或都太淺）就整批退回 swing 候選，命中不會整體消失。
     chan_primary = False
+    # 2026-12-19：把「實際用了哪種幾何 / 纏論合併為何沒用上」帶進結果，
+    #   前端與報表可直接看到（線上跑出來仍是短 swing 段時，一眼就知道是
+    #   config 沒生效（geometry=swing）還是合併段數不足（chan_legs:N））。
+    chan_note = ''
     if (rules.get('contraction_geometry') or '').strip() == 'chan_merged' and chan_view:
         try:
             from core import vcp_chan as _vc3
             _mg = _vc3.merged_pullbacks(chan_view, df, rules, recent_offset, len(recent),
                                         dd_floors, max_dd)
-        except Exception:
+        except Exception as _e:
             _mg = []
+            chan_note = f'chan_exc:{type(_e).__name__}'
         if len(_mg) >= MIN_PULLBACKS:
             # 上腿／0.618 一律用 vcp 自己的 _find_upleg / _upleg_fib618_check 重算：
             #   merged_pullbacks 只給幾何，規則口徑（pct 或 ×ATR 任一成立）跟 swing 段必須同一套，
@@ -1533,6 +1538,8 @@ def _detect_vcp_core(symbol: str, df: pd.DataFrame, stderr_path: str = None, rul
             chan_primary = True
             if stderr_path:
                 append_log(stderr_path, f"DEBUG_VCP {symbol}: geometry=chan_merged legs={len(_mg)}")
+        elif not chan_note:
+            chan_note = f'chan_legs:{len(_mg)}'
 
     if len(pullbacks) < MIN_PULLBACKS:
         if stderr_path:
@@ -1578,6 +1585,7 @@ def _detect_vcp_core(symbol: str, df: pd.DataFrame, stderr_path: str = None, rul
         if stderr_path:
             append_log(stderr_path, f"DEBUG_VCP {symbol}: no strictly decreasing sequence -> drop")
         return None
+    _geom_used = 'chan_merged' if (chan_primary and legit[0] is best) else 'swing'
     best = legit[0]
 
     # ---- 2026-12-18：纏論口徑的序列統計（量能逐段收縮＋大級別上漲段）----
@@ -1919,6 +1927,10 @@ def _detect_vcp_core(symbol: str, df: pd.DataFrame, stderr_path: str = None, rul
     #      seg_high/seg_low/seg_bars 是本 port 再補的「該段自己的極值」，画框與核對用。
     contractions_dated = [{
         'start_date': _date_at(recent, p['high_idx']),
+        # 2026-12-19：合併段起點可能早於 recent 窗口（high_idx 被夾到 0）。
+        #   start_date 保持「窗口內索引」的原語意（形態年齡等規則照舊用），
+        #   start_date_real 給畫圖／label 用＝圖上線真正應該從哪一天開始。
+        'start_date_real': (p.get('start_date_real') or _date_at(recent, p['high_idx'])),
         'end_date': _date_at(recent, p['low_idx']),
         'high_price': round(float(p['high_price']), 4),
         'low_price': round(float(p['low_price']), 4),
@@ -1949,6 +1961,9 @@ def _detect_vcp_core(symbol: str, df: pd.DataFrame, stderr_path: str = None, rul
         'stage': stage,
         'stage_label': stage_label,
         'pattern': 'VCP',
+        # ---- 2026-12-19：收縮段幾何實際來源（chan_merged＝纏論筆鏈合併、swing＝原始擺動段）----
+        'geometry': _geom_used,
+        'geometry_note': chan_note,
         'feature_label': (f"{len(contraction_pcts)}次收縮"
                           + ("＋口袋樞紐" if pocket_pivot else "")),
         'contractions': contraction_pcts,
@@ -2734,7 +2749,9 @@ def _build_marks(row: dict) -> list[dict]:
             depth = pcts[i] if i < len(pcts) else c.get('depth_pct')
             hi_p = c.get('high_price')
             lo_p = c.get('low_price')
-            span = f"{c['start_date']}→{c['end_date']}"
+            # 畫線/標籤用真實起點日（合併段可能早於 recent 窗口）；規則仍用 start_date
+            _sd = c.get('start_date_real') or c['start_date']
+            span = f"{_sd}→{c['end_date']}"
             if c.get('seg_bars'):
                 span += f"（{c['seg_bars']}日）"
             # ---- 2026-12-19 使用者：不再用方框，改畫「線」（參考纏論的筆）----
@@ -2746,20 +2763,20 @@ def _build_marks(row: dict) -> list[dict]:
             _ci = f"{i + 1}次收縮"
             marks.append({
                 "type": "path", "role": "contraction",
-                "pts": [[c['start_date'], hi_p], [c['end_date'], lo_p]],
+                "pts": [[_sd, hi_p], [c['end_date'], lo_p]],
                 "dots": False, "width": 2.0,
                 "label": (f"{_ci} {depth:.1f}%｜{span}｜"
                           f"高 {hi_p:.2f} 低 {lo_p:.2f}"),
-                "color": "structure",
+                "color": "target",
             })
             marks.append({
                 "type": "hline", "role": "contraction", "p": lo_p,
-                "d1": c['start_date'], "d2": c['end_date'],
+                "d1": _sd, "d2": c['end_date'],
                 "label": f"{_ci}低 {lo_p:.2f}", "color": "support", "dash": False,
             })
             marks.append({
                 "type": "hline", "role": "contraction", "p": hi_p,
-                "d1": c['start_date'], "d2": c['end_date'],
+                "d1": _sd, "d2": c['end_date'],
                 "label": None, "color": "structure", "dash": True, "thin": True,
             })
         if pivot is not None and row.get('first_high_date'):
