@@ -2197,7 +2197,8 @@ def shape_template_features(d, pos_of: dict, row: dict, p: dict) -> dict:
            'pbt_flat': None, 'pbt_flat_h': None,
            'pbt_flat_px': None, 'pbt_flat_gap': None, 'pbt_flat_at': None,
            'pbt_s200': None, 'pbt_slope': None,
-           'shape_sim': None, 'shape_nearest': None, 'shape_d': None}
+           'shape_sim': None, 'shape_nearest': None, 'shape_d': None,
+           'shape_skip': None}
     s200 = row.get('px_vs_sma200_pct')
     if s200 is not None:
         out['pbt_s200'] = round((-s200) if short else s200, 2)      # 順向有利為正
@@ -2237,6 +2238,11 @@ def shape_template_features(d, pos_of: dict, row: dict, p: dict) -> dict:
             # 模板分方向：做空樣本只評做空 hit（反之亦然）；item 沒寫 direction 視為通用
             if it.get('direction') and _dirn and it['direction'] != _dirn:
                 continue
+            # 2026-12-20 使用者：缺「左側大橫行區」就不是同型。模板要 wbox 而這一檔沒有，
+            #   這條模板直接不評分（否則只剩 3 維硬湊也會給到 90，像 ITW 那種假高分）。
+            if it.get('wbox') is not None and out.get('pbt_wbox') is None:
+                out['shape_skip'] = '缺左側大橫行區（不評分）'
+                continue
             acc, cnt = 0.0, 0
             for k in keys:
                 x, t = out.get(key_of[k]), it.get(k)
@@ -2245,7 +2251,8 @@ def shape_template_features(d, pos_of: dict, row: dict, p: dict) -> dict:
                 s = float(sc.get(k, 1.0)) or 1.0
                 acc += ((float(x) - float(t)) / s) ** 2
                 cnt += 1
-            if cnt < 3:                    # 太少維度不算（避免缺欄位硬湊高分）
+            if cnt < int(tpl.get('min_dims', 3) or 3):   # 太少維度不算（避免缺欄位硬湊高分）
+                out['shape_skip'] = f'有效維 {cnt} < {tpl.get("min_dims", 3)}'
                 continue
             dist = (acc / cnt) ** 0.5
             if best is None or dist < best[0]:
