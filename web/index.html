@@ -387,7 +387,7 @@ html[data-theme="light"] .score{color:#B4600F}
     <button id="scAllBtn" class="minibtn" title="勾選全部引擎及其形態狀態">全選</button>
     <button id="scNoneBtn" class="minibtn" title="取消勾選全部引擎">全取消</button>
     <!-- 2026-12-19 使用者：形態模板相似度（config vcp.shape_template）——放第一列，精簡面板也看得到 -->
-    <label style="margin-left:8px;font-size:12px;color:#f2c14e" title="以你認可過的 7 種「像樣 VCP」長相為模板（只存幾何數值），算每檔到最近模板的相似度 0–100。模板不會過期，同一支股票形態走壞時它的分數自己會掉">形態相似度
+    <label style="margin-left:8px;font-size:12px;color:#f2c14e" title="VCP 與回調買賣共用這一個門檻，但各自用自己的模板、各自獨立算 0–100：VCP 用你認可過的 7 種像樣長相；回調用 PSMT 那筆的五維（突破前小平台、左側大橫行區、現價距大箱邊、距 SMA200、下方平底觸底次數＋帶寬）。沒有模板的引擎（破底翻、雙頂雙底等）不受此門檻影響。模板不會過期，形態走壞分數自己會掉">形態相似度（VCP／回調）
       <select id="simFilter" style="font-size:11px;padding:1px 2px">
         <option value="0" selected>不限</option>
         <option value="90">≥90 同型</option>
@@ -399,17 +399,17 @@ html[data-theme="light"] .score{color:#B4600F}
     <!-- 2026-12-20 使用者：「破底翻分位置和力度兩個方面來判」——兩軸各自篩選，不合成單一分 -->
     <label style="margin-left:8px;font-size:12px;color:#c9a6f0" title="只顯示破底翻「位置分」≥ 門檻的記錄（位置＝左側支撐區有多大、左腳前被測幾次、貼不貼 0.618、前段主升幅度）">破底翻位置
       <select id="posFilter" style="font-size:11px;padding:1px 2px">
-        <option value="0" selected>不限</option>
+        <option value="0">不限</option>
         <option value="80">≥80</option>
         <option value="65">≥65</option>
-        <option value="50">≥50</option>
+        <option value="50" selected>≥50</option>
       </select></label>
     <label style="margin-left:8px;font-size:12px;color:#7fd7a6" title="只顯示破底翻「力度分」≥ 門檻的記錄（力度＝破底段陰燭 vs 收復段陽燭的根數與燭身對比、有沒有跳空）">破底翻力度
       <select id="strFilter" style="font-size:11px;padding:1px 2px">
-        <option value="0" selected>不限</option>
+        <option value="0">不限</option>
         <option value="70">≥70</option>
         <option value="55">≥55</option>
-        <option value="40">≥40</option>
+        <option value="40" selected>≥40</option>
       </select></label>
   </div>
   <!-- row 2：圖層開關（使用者指定放掃描器選項下一行）＋均線／量能 -->
@@ -699,8 +699,8 @@ function buildFilters(){
     const ewC=$("#exWeakC");if(ewC)ewC.checked=false;
     const simSel=$("#simFilter");if(simSel)simSel.value="0";
     const fbC=$("#fbChase");if(fbC)fbC.checked=true;
-    const pS=$("#posFilter");if(pS)pS.value="0";
-    const sS=$("#strFilter");if(sS)sS.value="0";
+    const pS=$("#posFilter");if(pS)pS.value="50";
+    const sS=$("#strFilter");if(sS)sS.value="40";
     applyFilter();
   });
 }
@@ -872,7 +872,7 @@ function render(){
   const tb=$("#tbody");
   tb.innerHTML=filtered.map(h=>`<tr data-id="${esc(h.id)}" ${h.id===selHitId?'class="sel"':""}>
     <td>${h.rank??""}</td><td><b>${esc(h.symbol)}</b></td>
-    <td>${esc(h.pattern)}${h.scanner==="vcp"&&h.detail&&h.detail.contraction_grade?`<span class="gr gr-${esc(h.detail.contraction_grade)}" title="收縮等級 ${esc(h.detail.contraction_grade)}（${esc(h.detail.contraction_grade_label||"")}）${h.detail.nest_high_rise_pct!=null?`｜後段高點 +${esc(h.detail.nest_high_rise_pct)}%、低點 +${esc(h.detail.nest_low_rise_pct)}%`:""}">收縮${esc(h.detail.contraction_grade)}</span>`:""}${(h.scanner==="vcp"&&h.detail&&typeof h.detail.shape_sim==="number")?`<span class="sim" title="形態相似度 ${h.detail.shape_sim}／100，最接近模板：${esc(h.detail.shape_nearest||"")}">形${h.detail.shape_sim}</span>`:""}${(h.scanner==="fake_breakout"&&h.detail&&typeof h.detail.position_score==="number")?`<span class="pow" title="位置 ${h.detail.position_score}／100｜左側支撐區 ${h.detail.pos_zone_bars==null?"無":h.detail.pos_zone_bars+" 根"}（低點距支撐線 ${h.detail.pos_zone_dev_pct==null?"-":h.detail.pos_zone_dev_pct+"%"}，支撐區結束於破底前 ${h.detail.pos_zone_gap_bars==null?"-":h.detail.pos_zone_gap_bars+" 根"}）｜左腳前觸碰 ${h.detail.prior_level_touches_before_foot==null?"-":h.detail.prior_level_touches_before_foot} 次｜0.618 偏離 ${h.detail.pos_fib_dev_pct==null?"-":h.detail.pos_fib_dev_pct+"%"}｜前段 ${h.detail.pos_adv_pct}%｜均線 ${h.detail.pos_f_ma??0}">位${Math.round(h.detail.position_score)}</span>`:""}${(h.scanner==="fake_breakout"&&h.detail&&typeof h.detail.reclaim_strength==="number")?`<span class="str" title="力度 ${h.detail.reclaim_strength}／100｜反轉效率 ${h.detail.rb_eff}×｜反轉段 ${h.detail.rb_rev_bars??h.detail.rb_bull_bars} 根 vs 主導段 ${h.detail.rb_main_bars??h.detail.rb_bear_bars} 根｜燭身比 ${h.detail.rb_body_ratio}（平均 ${h.detail.rb_body_ratio_avg??"-"}）｜最大反轉燭 ${h.detail.rb_max_body_pct}%｜跳空 ${h.detail.rb_gap_pct}%">力${Math.round(h.detail.reclaim_strength)}</span>`:""}${h.verdict?`<span class="vd vd-${h.verdict}" title="${esc(h.audit_note||"")}">${h.verdict}</span>`:""}${(h.detail&&Array.isArray(h.detail.vcp_warnings)&&h.detail.vcp_warnings.length)?`<span class="wn" title="警示（只影響部位/時機，不代表形態不成立）">${h.detail.vcp_warnings.map(w=>VCP_WARN_CN[w]||w).join("·")}</span>`:""}${(h.confluence_count||1)>=2?`<span class="cnf" title="同向引擎：${esc((h.confluence_engines||[]).join("、"))}（±${esc((h.detail&&h.detail.confluence&&h.detail.confluence.window_days)??"")} 日）">共振×${h.confluence_count}</span>`:""}${h.conflict?`<span class="cf" title="反向引擎：${esc((h.conflict_engines||[]).join("、"))}">衝突</span>`:""}<div class="sc-tag">${SC_LABEL[h.scanner]||h.scanner}</div></td>
+    <td>${esc(h.pattern)}${h.scanner==="vcp"&&h.detail&&h.detail.contraction_grade?`<span class="gr gr-${esc(h.detail.contraction_grade)}" title="收縮等級 ${esc(h.detail.contraction_grade)}（${esc(h.detail.contraction_grade_label||"")}）${h.detail.nest_high_rise_pct!=null?`｜後段高點 +${esc(h.detail.nest_high_rise_pct)}%、低點 +${esc(h.detail.nest_low_rise_pct)}%`:""}">收縮${esc(h.detail.contraction_grade)}</span>`:""}${((h.scanner==="vcp"||h.scanner==="pullback")&&h.detail&&typeof h.detail.shape_sim==="number")?`<span class="sim" title="形態相似度 ${h.detail.shape_sim}／100，最接近模板：${esc(h.detail.shape_nearest||"")}">形${h.detail.shape_sim}</span>`:""}${(h.scanner==="fake_breakout"&&h.detail&&typeof h.detail.position_score==="number")?`<span class="pow" title="位置 ${h.detail.position_score}／100｜左側支撐區 ${h.detail.pos_zone_bars==null?"無":h.detail.pos_zone_bars+" 根"}（低點距支撐線 ${h.detail.pos_zone_dev_pct==null?"-":h.detail.pos_zone_dev_pct+"%"}，支撐區結束於破底前 ${h.detail.pos_zone_gap_bars==null?"-":h.detail.pos_zone_gap_bars+" 根"}）｜左腳前觸碰 ${h.detail.prior_level_touches_before_foot==null?"-":h.detail.prior_level_touches_before_foot} 次｜0.618 偏離 ${h.detail.pos_fib_dev_pct==null?"-":h.detail.pos_fib_dev_pct+"%"}｜前段 ${h.detail.pos_adv_pct}%｜均線 ${h.detail.pos_f_ma??0}">位${Math.round(h.detail.position_score)}</span>`:""}${(h.scanner==="fake_breakout"&&h.detail&&typeof h.detail.reclaim_strength==="number")?`<span class="str" title="力度 ${h.detail.reclaim_strength}／100｜反轉效率 ${h.detail.rb_eff}×｜反轉段 ${h.detail.rb_rev_bars??h.detail.rb_bull_bars} 根 vs 主導段 ${h.detail.rb_main_bars??h.detail.rb_bear_bars} 根｜燭身比 ${h.detail.rb_body_ratio}（平均 ${h.detail.rb_body_ratio_avg??"-"}）｜最大反轉燭 ${h.detail.rb_max_body_pct}%｜跳空 ${h.detail.rb_gap_pct}%">力${Math.round(h.detail.reclaim_strength)}</span>`:""}${h.verdict?`<span class="vd vd-${h.verdict}" title="${esc(h.audit_note||"")}">${h.verdict}</span>`:""}${(h.detail&&Array.isArray(h.detail.vcp_warnings)&&h.detail.vcp_warnings.length)?`<span class="wn" title="警示（只影響部位/時機，不代表形態不成立）">${h.detail.vcp_warnings.map(w=>VCP_WARN_CN[w]||w).join("·")}</span>`:""}${(h.confluence_count||1)>=2?`<span class="cnf" title="同向引擎：${esc((h.confluence_engines||[]).join("、"))}（±${esc((h.detail&&h.detail.confluence&&h.detail.confluence.window_days)??"")} 日）">共振×${h.confluence_count}</span>`:""}${h.conflict?`<span class="cf" title="反向引擎：${esc((h.conflict_engines||[]).join("、"))}">衝突</span>`:""}<div class="sc-tag">${SC_LABEL[h.scanner]||h.scanner}</div></td>
     <td class="${h.direction==="做多"?"dir-l":"dir-s"}">${esc(h.direction)}</td>
     <td>${h.band==="50m_plus"?"≥50M":h.band==="20m_to_50m"?"20-50M":""}</td>
     <td class="score">${h.score??""}</td>
@@ -1553,6 +1553,17 @@ function renderDetail(h,volStats){
   if(det.handle_depth_pct!=null)kv.push(["柄深",det.handle_depth_pct+"%"]);
   if(det.intraday_30m_status)kv.push(["30m確認",det.intraday_30m_status+(det.intraday_30m_signal_time?" @ "+det.intraday_30m_signal_time:"")]);
   if(det.risk_flags)kv.push(["風險旗標",det.risk_flags]);
+  // 2026-12-20 回調模板（PSMT 樣本）：五維順向特徵 + 相似度；只做顯示／排序，不否決信號
+  if(h.scanner==="pullback"&&(typeof det.shape_sim==="number"||det.pbt_lbox!=null||det.pbt_wbox!=null||det.pbt_flat!=null)){
+    const _sh=(h.direction==="做空");
+    if(typeof det.shape_sim==="number")
+      kv.push(["形態相似度",`${det.shape_sim}／100（最接近模板：${det.shape_nearest||"-"}${det.shape_d!=null?`，距離 ${det.shape_d}`:""}）`]);
+    if(det.pbt_lbox!=null)kv.push([_sh?"突破前小平台":"破底前小平台",`${det.pbt_lbox}%（${det.left_box_bars??"-"} 根 ${det.left_box_from??""}~${det.left_box_to??""}）`]);
+    if(det.pbt_wbox!=null)kv.push(["左側大橫行區",`${det.pbt_wbox}%（${det.pbt_wbars} 根 ${det.pbt_wfrom}~${det.pbt_wto}）`]);
+    if(det.pbt_wdev!=null)kv.push([_sh?"現價距大箱底":"現價距大箱頂",`${det.pbt_wdev>0?"+":""}${det.pbt_wdev}%${Math.abs(det.pbt_wdev)<=6?"（貼破位處）":""}`]);
+    if(det.pbt_s200!=null)kv.push(["距 SMA200",`${det.pbt_s200>0?"+":""}${det.pbt_s200}%（在均線${_sh?(det.pbt_s200>0?"下方＝順向":"上方＝逆向"):(det.pbt_s200>0?"上方":"下方")}${det.pbt_slope!=null?`｜長窗口斜率 ${det.pbt_slope>0?"+":""}${det.pbt_slope}%`:""}）`]);
+    if(det.pbt_flat!=null)kv.push([_sh?"下方平底":"上方平頂",`${det.pbt_flat} 次同價觸底（帶寬 ${det.pbt_flat_h}%${det.pbt_flat_px!=null?`，${_sh?"帶下沿":"帶上沿"} ${det.pbt_flat_px}`:""}${det.pbt_flat_at?`，${det.pbt_flat_at}`:""}${det.pbt_flat_gap!=null?`，最近一次距信號 ${det.pbt_flat_gap} 根`:""}）＝獵殺流動性動機`]);
+  }
   if(det.wave_stage)kv.push(["波浪",`5%：${waveCN(det.wave_stage5||det.wave_stage)}／10%：${waveCN(det.wave_stage10||det.wave_stage)}${det.wave_agreed?"（一致）":"（不一致）"}${det.wave_alert?`｜${det.wave_alert}`:""}`]);
   if(h.momentum){
     const m=h.momentum;

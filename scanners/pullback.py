@@ -2052,6 +2052,211 @@ def ma_overlay_fields(real_d, k, atr, flip: bool = False):
     return out
 
 
+# ============ 2026-12-20 使用者：回調買賣點「形態模板」（PSMT 做空樣本）============
+# 模板不進分、不否決信號，只產生 0–100 的「到最近模板的距離 → 相似度」，
+# 與 VCP 的 shape_template 同一套口徑（等權均方根、不做權重擬合）。
+def wide_box_before(H, L, C, end_idx: int, p: dict):
+    """在 [end_idx] 左側找「大橫行區」：高度 ≤wide_box_max_pct、收盤在區內 ≥wide_box_contain、
+    長度 wide_box_min_bars~wide_box_max_bars、結尾離 end_idx ≤wide_box_end_gap；取最長者。
+
+    PSMT 實測（max_pct=11／contain=0.90）：2026-09-10~12-01、58 根、高 10.98%、
+    lo=159.02 —— 與使用者手畫的「8-10~10-27 橫行區」同一價格帶（實測 56 根、11.0%）。
+    """
+    min_bars = int(p.get('wide_box_min_bars', 40))
+    max_bars = int(p.get('wide_box_max_bars', 150))
+    max_pct = float(p.get('wide_box_max_pct', 11.0))
+    contain = float(p.get('wide_box_contain', 0.90))
+    end_gap = int(p.get('wide_box_end_gap', 25))
+    if end_idx is None or end_idx < min_bars:
+        return None
+    best = None
+    ends = [int(end_idx) - g for g in (1, 2, 4, 8, 12, 18, 24)]
+    for b in ends:
+        if b < min_bars:
+            continue
+        for a in range(max(0, b - max_bars + 1), b - min_bars + 2):
+            n = b - a + 1
+            if n < min_bars:
+                continue
+            segH, segL, segC = H[a:b + 1], L[a:b + 1], C[a:b + 1]
+            hi, lo = float(np.nanmax(segH)), float(np.nanmin(segL))
+            mid = abs((hi + lo) / 2.0)
+            if mid <= 0 or hi <= lo:
+                continue
+            h = (hi - lo) / mid * 100.0
+            if h > max_pct:
+                continue
+            if float(((segC >= lo) & (segC <= hi)).mean()) < contain:
+                continue
+            if best is None or n > best['bars']:
+                best = {'a': int(a), 'b': int(b), 'bars': int(n), 'hi': hi, 'lo': lo,
+                        'height_pct': round(h, 2)}
+    return best
+
+
+def flat_zone_forward(H, L, C, i_sig: int, px: float, short: bool, p: dict):
+    """信號價「順向前方」的平底／平頂（做空＝下方、做多＝上方）＝**同一條水平線上的多次觸底**。
+
+    使用者 2026-12-20 口徑（PSMT）：11-06 低 159.02 與 12-17 低 156.91 只差 1.33%，是同一條支撐線
+    上的兩次觸底；12-17 那根插到 156.91 後收回 166.15，正是「獵殺下方流動性再拉回」的動機。
+    故本函數不找「連續橫盤窗口」，也不逐點聚類（逐點會把 10 月底 161 附近那些點一起吸進來），而是：
+      ① 在信號前 lookback 根內取 swing 低點（做空；做多用 swing 高點），相隔 <3 根視為同一次；
+      ② **以最近一次觸底為錨**（平底＝最近回踩的那條線），把與錨相差 ≤tol% 的其他觸底納入；
+      ③ 觸底次數 ≥min_touches、整條帶落在 px 順向一側、錨離信號 ≤end_gap 才算。
+    回傳：bars＝觸底次數、height_pct＝帶寬%、px＝順向邊價（做空＝帶下沿）、gap＝錨距信號根數、
+    dates＝各次觸底的行號（時間正序）。
+    """
+    lookback = int(p.get('pbt_flat_lookback', 60))
+    tol = float(p.get('pbt_flat_tol_pct', 1.5)) / 100.0
+    min_touch = int(p.get('pbt_flat_min_touches', 2))
+    end_gap = int(p.get('pbt_flat_end_gap', 30))
+    if i_sig is None or px is None or px <= 0:
+        return None
+    a0 = max(1, int(i_sig) - lookback)
+    a1 = int(i_sig) - 1
+    if a1 - a0 < 5:
+        return None
+    series = L if short else H
+    n = len(series)
+    swings = []
+    for j in range(a0, min(a1, n - 2) + 1):
+        v = series[j]
+        if not np.isfinite(v) or v <= 0:
+            continue
+        if short:
+            if v <= series[j - 1] and v <= series[j + 1]:
+                swings.append(j)
+        else:
+            if v >= series[j - 1] and v >= series[j + 1]:
+                swings.append(j)
+    if not swings:
+        return None
+    # 相隔 <3 根算同一次觸底（一根插針帶出的相鄰低點，取更極端者）
+    uniq = []
+    for j in swings:
+        if uniq and j - uniq[-1] < 3:
+            if short and series[j] < series[uniq[-1]]:
+                uniq[-1] = j
+            elif (not short) and series[j] > series[uniq[-1]]:
+                uniq[-1] = j
+        else:
+            uniq.append(j)
+    anchor = max(uniq)                       # 最近一次觸底
+    gap = int(i_sig) - anchor
+    if gap > end_gap:
+        return None
+    base = float(series[anchor])
+    grp = [k for k in uniq if abs(float(series[k]) - base) / abs(base) <= tol]
+    if len(grp) < min_touch:
+        return None
+    lo_ = float(min(series[k] for k in grp))
+    hi_ = float(max(series[k] for k in grp))
+    mid = (lo_ + hi_) / 2.0
+    if abs(mid) <= 0:
+        return None
+    h = (hi_ - lo_) / abs(mid) * 100.0
+    if short and hi_ > px * 1.005:          # 整條帶要在信號價下方
+        return None
+    if (not short) and lo_ < px * 0.995:    # 做多：整條帶要在信號價上方
+        return None
+    grp = sorted(grp)
+    return {'bars': int(len(grp)), 'height_pct': round(h, 2),
+            'px': round(lo_ if short else hi_, 2),
+            'lo': round(lo_, 2), 'hi': round(hi_, 2),
+            'gap': int(gap), 'dates': grp, 'from': grp[0], 'to': grp[-1]}
+
+
+def shape_template_features(d, pos_of: dict, row: dict, p: dict) -> dict:
+    """回調模板五維（全部「順向座標」，做多／做空鏡像對稱）：
+      lbox  突破前小平台高度%（已有 left_box_height_pct）
+      wbox  左側大橫行區高度%
+      wdev  信號價順向回抽到該箱邊的距離%（做空＝箱底之下多少、做多＝箱頂之上多少）
+      s200  信號價距 SMA200 %（順向有利為正：做空在均線下方＝正）
+      flat  順向前方平底根數
+    """
+    if not (p or {}).get('pbt_enable', True):
+        return {}
+    if d is None or not pos_of or not row:
+        return {}
+    short = (row.get('direction') == '做空')
+    px = row.get('price')
+    try:
+        px = float(px)
+    except Exception:
+        return {}
+    H = d['High'].astype(float).to_numpy()
+    L = d['Low'].astype(float).to_numpy()
+    C = d['Close'].astype(float).to_numpy()
+    i_brk = pos_of.get(str(row.get('break_date')))
+    i_sig = pos_of.get(str(row.get('trigger_date')))
+    if i_sig is None:
+        i_sig = pos_of.get(str(row.get('pullback_date')))
+    out = {'pbt_lbox': row.get('left_box_height_pct'),
+           'pbt_wbox': None, 'pbt_wbars': None, 'pbt_wdev': None,
+           'pbt_wfrom': None, 'pbt_wto': None,
+           'pbt_flat': None, 'pbt_flat_h': None,
+           'pbt_flat_px': None, 'pbt_flat_gap': None, 'pbt_flat_at': None,
+           'pbt_s200': None, 'pbt_slope': None,
+           'shape_sim': None, 'shape_nearest': None, 'shape_d': None}
+    s200 = row.get('px_vs_sma200_pct')
+    if s200 is not None:
+        out['pbt_s200'] = round((-s200) if short else s200, 2)      # 順向有利為正
+    g = row.get('clock_g250')
+    if g is not None:
+        out['pbt_slope'] = round((-g) if short else g, 3)            # 順向（做空＝下斜為正）
+    if i_brk is not None:
+        wb = wide_box_before(H, L, C, int(i_brk), p)
+        if wb:
+            out['pbt_wbox'] = wb['height_pct']
+            out['pbt_wbars'] = wb['bars']
+            out['pbt_wfrom'] = d['Date'].iloc[wb['a']].strftime('%Y-%m-%d') if 'Date' in d.columns else None
+            out['pbt_wto'] = d['Date'].iloc[wb['b']].strftime('%Y-%m-%d') if 'Date' in d.columns else None
+            ref = wb['lo'] if short else wb['hi']
+            if ref and abs(ref) > 0:
+                out['pbt_wdev'] = round(((px - ref) / ref * 100.0) if short else ((ref - px) / ref * 100.0), 2)
+    if i_sig is not None:
+        fz = flat_zone_forward(H, L, C, int(i_sig), px, short, p)
+        if fz:
+            out['pbt_flat'] = fz['bars']            # 觸底次數（PSMT = 2：11-06／12-17）
+            out['pbt_flat_h'] = fz['height_pct']    # 這條平底帶的帶寬%（PSMT = 1.33）
+            out['pbt_flat_px'] = fz['px']           # 順向邊價（做空＝帶下沿）
+            out['pbt_flat_gap'] = fz['gap']         # 最近一次觸底距信號幾根
+            if 'Date' in d.columns:
+                out['pbt_flat_at'] = '／'.join(
+                    d['Date'].iloc[k].strftime('%m-%d') for k in fz['dates'])
+    # ---- 相似度 ----
+    tpl = p.get('shape_template') or {}
+    if tpl.get('enabled') and tpl.get('items'):
+        sc = tpl.get('scale') or {}
+        keys = ('lbox', 'wbox', 'wdev', 's200', 'flat', 'flat_h')
+        key_of = {'lbox': 'pbt_lbox', 'wbox': 'pbt_wbox', 'wdev': 'pbt_wdev',
+                  's200': 'pbt_s200', 'flat': 'pbt_flat', 'flat_h': 'pbt_flat_h'}
+        best = None
+        _dirn = row.get('direction')
+        for it in tpl['items']:
+            # 模板分方向：做空樣本只評做空 hit（反之亦然）；item 沒寫 direction 視為通用
+            if it.get('direction') and _dirn and it['direction'] != _dirn:
+                continue
+            acc, cnt = 0.0, 0
+            for k in keys:
+                x, t = out.get(key_of[k]), it.get(k)
+                if x is None or t is None:
+                    continue
+                s = float(sc.get(k, 1.0)) or 1.0
+                acc += ((float(x) - float(t)) / s) ** 2
+                cnt += 1
+            if cnt < 3:                    # 太少維度不算（避免缺欄位硬湊高分）
+                continue
+            dist = (acc / cnt) ** 0.5
+            if best is None or dist < best[0]:
+                best = (dist, it.get('name'))
+        if best:
+            out['shape_d'] = round(best[0], 3)
+            out['shape_sim'] = int(round(100.0 * max(0.0, 1.0 - best[0] / 2.0)))
+            out['shape_nearest'] = best[1]
+    return out
+
+
 def flat_region_before(d: pd.DataFrame, brk_idx: int, lookback: int = 0, flip: bool = False):
     """橫向區（用戶 2026-11-06 口徑）= 跌破位之前 FLAT_LOOKBACK 個交易日的高低範圍。
     lookback 參數保留但忽略（兼容舊調用）。
@@ -2490,7 +2695,7 @@ def _build_marks(row: dict, d: pd.DataFrame, pos_of: dict,
 
 
 def _to_hit(row: dict, d: pd.DataFrame, pos_of: dict, box_cfg=None,
-            rules: dict | None = None) -> dict:
+            rules: dict | None = None, cfg: dict | None = None) -> dict:
     """原 row（88 欄全集）→ 統一 Hit：detail 原樣保留 + levels + marks。"""
     detail = _json_safe(dict(row))
     box_max_bars, box_min_width_pct = box_cfg or (BOX_MAX_BARS, BOX_MIN_WIDTH_PCT)
@@ -2564,6 +2769,17 @@ def _to_hit(row: dict, d: pd.DataFrame, pos_of: dict, box_cfg=None,
         hit["prior_level_touches"] = int(row.get('prior_level_touches'))
     if row.get('neckline') is not None:
         hit["neck_reclaimed"] = bool(row.get('neck_reclaimed'))
+    # 2026-12-20：回調形態模板（PSMT 樣本）——特徵與相似度只做顯示／排序，不否決信號
+    try:
+        _tf = shape_template_features(d, pos_of, row, dict(cfg or {}))
+        if _tf:
+            detail.update({k: v for k, v in _tf.items() if v is not None})
+            hit["shape_sim"] = _tf.get('shape_sim')
+            hit["shape_nearest"] = _tf.get('shape_nearest')
+    except Exception:
+        import os as _os
+        if _os.environ.get('PB_DEBUG'):
+            raise
     return hit
 
 
@@ -2623,7 +2839,7 @@ def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict) -> list:
             r = None
     if r:
         r['symbol'] = symbol
-        hits.append(_to_hit(r, d, pos_of, box_cfg, rules))
+        hits.append(_to_hit(r, d, pos_of, box_cfg, rules, cfg))
     if cfg.get('short_mirror', SHORT_MIRROR):
         # 做空鏡像：同一隻標的在翻轉 K 線上再跑一遍（獨立 try，做多行已落地）。
         r2 = scan_retest_short(symbol, d, rules, cfg)
@@ -2634,7 +2850,7 @@ def scan_symbol(symbol: str, df: pd.DataFrame, cfg: dict) -> list:
                 r2 = None
         if r2:
             r2['symbol'] = symbol
-            hits.append(_to_hit(r2, d, pos_of, box_cfg, rules))
+            hits.append(_to_hit(r2, d, pos_of, box_cfg, rules, cfg))
     # 2026-12-03：上方未補的下跌裂口（core/gap_lib.py）→ detail／marks／levels＋可選加分。
     # cfg['legacy']（tests/verify_pullback.py 的逐欄比對路徑）→ 完全不掛，原倉輸出不動。
     from core import gap_lib as _gl
