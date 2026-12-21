@@ -185,7 +185,6 @@ CHART_STYLE = {
     "bull_color": "#2563EB",   # 牛证：蓝色
     "bear_color": "#DC2626",   # 熊证：红色
     "spot_color": "#111827",   # 现货价
-    "night_color": "#F85149",  # 夜期/期貨收盤價參考虛線（紅色，深底可讀版）
     "grid_color": "#E5E7EB",
 }
 

@@ -834,7 +834,10 @@ with _tf93.TemporaryDirectory() as _td93:
     _h93 = (_P93(_td93) / "briefing.html").read_text(encoding="utf-8")
 check("整页 html 里没有函数字符串 formatter", '"function(' not in _h93)
 check("每个图表都有 try/catch 隔离",
-      _h93.count("ch.setOption(") >= 7 and _h93.count("此圖表渲染失敗") == _h93.count("ch.setOption("))
+      # v5.9：THEME_JS 的主題重繪（c.setOption(c.__srOpt,…）都含 ".setOption(" 但冇錯誤提示文字；
+      #       圖表 init 一律用變量名 ch（ch.setOption(），只數chart 口徑先至同錯誤提示數對得上
+      _h93.count("ch.setOption(") >= 7
+      and _h93.count("此圖表渲染失敗") == _h93.count("ch.setOption("))
 check("页面里有 CHARTS 注册表 + resize（窗口变化重排）",
       "var CHARTS = [];" in _h93 and "c.resize()" in _h93)
 check("CDN 三级回退都在（jsDelivr→npmmirror→cdnjs）",
