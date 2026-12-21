@@ -1,301 +1,191 @@
-# us-all-scanner 運行配置
-# adjust: adjusted = 前復權（統一口徑，修復原 FB/VCP/HS 不復權缺陷）；raw = 原樣不復權
-# 每個掃描器可用 adjust 覆蓋全局值做對照
-adjust: adjusted
-stage2_period: 2y          # 下載深度「下限」：worker 取 max(此值, 各啟用掃描器 period)。
-                           # bottom_base period=5y 時實際下載恆為 5y，此處填 2y 不會縮短；
-                           # 它只在「所有掃描器週期都短於此值」時才抬高深度。各掃描器仍按自身 period 切片。
-# ---------------- 2026-12-14 審計新增（全部有程式實際讀取）----------------
-kline_period: 2y           # 看板/單檔版 K 線深度。與下載深度解耦：bottom_base 要 5y 歷史，
-                           # 但圖表畫 5y 會讓 site/data/klines 從 ~5MB 漲到 13MB+。
-confluence:                # 多引擎共振：同代號、同向、信號日相差 ≤ window_days 的引擎數
-  window_days: 3
-coverage:                  # 每輪抓數覆蓋率閘（scripts/coverage_check.py）
-  min_total: 0.80          # Σdownloaded / Σshard_symbols
-  min_shard: 0.50          # 單片 downloaded / shard_symbols
-worker:
-  timeout_seconds: 1500    # 單 shard 硬超時（run_all.sh 用；超時該輪不發布）
-blacklist:
-  confirm_runs: 2          # 連續 N 輪「Yahoo 無報價」才拉黑（防限流誤殺）
-  max_new_per_run: 5       # 單輪新增上限
-  max_ratio_per_run: 0.05  # 單輪候選比例超過此值＝整批失敗，熔斷不寫
-ledger:
-  horizons: [5, 10, 20]    # 信號台账回填的 forward 收益窗口（交易日）
-  outcome_window: 20       # MFE/MAE/止損目標先觸的觀察窗
+# hk-all-scanner 運行配置（港股版）
+# 口徑基準抄自 us-all-scanner 的 production 版（2026-12-04），以下三處是港版的結構性改動：
+#   1) 流動性與分帶一律用「港幣成交額」（來源的 Amount 欄），不是美元、也不是復權價×成交量。
+#   2) 長天期均線＝250 日線（港股慣用；美股版 200）→ ma_long / trend_sma / report_ma_period。
+#   3) 動量基準＝盈富基金 2800.HK（恆生指數 ETF），取代 SPY。
+# 標 【港調】 的是相對美股版改過數值的參數（理由寫在行內）；未標的與美股版 production 一致。
+
+adjust: adjusted          # 騰訊回傳即 qfq＝前復權；core 內復權倍率恒為 1
+stage2_period: 30mo       # 【港調】美股版 2y：港版要多出 SMA250 的預熱根數
+ma_long: 250              # 【港調】K 線輸出欄位 ma250、看板圖層 MA250
+
 liquidity:
-  min_avg20d_usd: 20000000 # 20 日均成交額門檻（沿用四倉一致的原則）
+  min_avg20d_hkd: 20000000   # 20 日均成交額 ≥ 2000 萬港元（港版舊倉 Stage1 原口徑，單位港幣）
   days: 20
-# ---------------- 進場参考（combine 層，2026-12-03）----------------
-#   使用者口徑：進場只是参考，統一設在「信號日的第二天」；做多只要第二天不是裂口下開就算可進。
-#   信號日 = trigger_date（回調/回踩觸發日，head_shoulder 與 pullback_date 同根），退回 confirm_date。
-#   這層不動引擎命中判定，只補 entry_date／entry_price_next_open／entry_status，
-#   並把 mark 裡沒有日期的「進場」point 對到 entry_date，避免「舊進場價＋新信號日」混用。
+
+# ---------------- 進場参考（combine 層，沿用美股版 2026-12-03 口徑）----------------
 entry:
-  next_day: true            # false = 不補進場日（回到只給引擎原 entry_price）
-  gap_down_pct: 1.0         # 做多：次日開盤 < 信號日收盤×(1-1%) → 標「裂口下開（未進場）」；做空鏡像
+  next_day: true
+  gap_down_pct: 1.0
+
 scanners:
   fake_breakout:
     enabled: true
-    pool: universe_a        # data-share(ogtyik) 池
-    period: 8mo             # 原 stage2 硬編碼深度
+    pool: universe            # 港版只有一份股票池（data/universe＝HKEX ListOfSecurities）
+    period: 8mo
     adjust: null
-    # ---- 2026-12-01 兩腳配對／形態失效參數（fb、pullback、head_shoulder 三引擎共用語意）----
-    # 規則 2：兩腳價位差同時要滿足 ≤feet_max_level_diff_pct（%）**與** ≤feet_max_atr_multiple×ATR14
-    #          （低價股 3% 太鬆、高價股太緊 → ATR 正規化補尺度），
-    #          且間隔要在 feet_min_bars–feet_max_bars 根；超出容差 → 不宣稱雙頂/雙底、不進榜。
-    #          來源標記：§5 表「兩腳價差（%）」【未】、「兩腳價差（ATR 正規化）」【統】(v2.1:40-41 尺度)
-    #          、「兩腳時間間隔 20–80 根」【未】。
-    # 規則 3／8：在任何信號日之前（錨點＝形態自身的破底日／突破日；無該事件的 fallback 用右腳日），
-    #          收盤已越過該形態頸線 break_invalid_pct 以上，或連續 break_invalid_streak 根在頸線另一側
-    #          → 形態作廢（不進榜、不画線）。pattern_completed_invalidates=true 時算的是
-    #          「完成突破」；【課】預設嚴格：曾被突破過就失效，後來收回也不保留（見 keep_reclaimed_neck）。
-    #          break_invalid_lookback_bars>0 可縮短回看範圍（0＝整個掃描切片）。
-    feet_max_level_diff_pct: 3.0   # 百分點（3.0 = 3%）【未】
-    feet_max_atr_multiple: 0.5     # ×ATR14（與上一條 AND）【統】尺度／【未】搬到兩腳
-    feet_atr_period: 14            # ATR 週期【未】
-    feet_min_bars: 15              # 兩腳最小間隔（根）【未】
-    feet_max_bars: 80              # 兩腳最大間隔（根）【未】
-    break_invalid_pct: 2.0         # 百分點（2.0 = 2%）【統】F2 0.25×med 的量級換算【未】
-    break_invalid_streak: 2        # 連續 N 根收盤在頸線另一側【未】
-    # ---- 規則 10（2026-12-04 使用者口徑「已被打破不適用」）----
-    #   形態完成（翻回/確認日）之後到信號日之間，兩腳/兩頂「水準帶自身」被收盤擊穿 → 配對作廢：
-    #   連續 break_invalid_streak 根越過 break_invalid_pct% **或** 單一根越過 zone_hold_deep_pct%。
-    #   （規則 3 查頸線被穿越；這條查兩腳價位帶本身。pullback/fb/hs 三引擎同一語意，鏡像幀自動對稱。）
-    zone_hold: true                # 總開關（false＝退回 12-02 前的舊行為）
-    zone_hold_deep_pct: 3.0        # 單根深擊穿門檻（%；0＝只認連續根數）
-    break_invalid_lookback_bars: 0 # 0 = 整個切片；60/90/120 為收緊回看的對照檔【未】
-    pattern_completed_invalidates: true   # 規則 8：只算「完成突破」+ 信號點位置判據【課】C5/C7
-    # keep_reclaimed_neck：頸線曾被「完成突破」後又收回，是否仍准留榜。
-    #   【課】使用者明確指令（2026-12-01）：「所有雙頂或雙底只要曾被突破過就失效，就不能算了」
-    #   false（預設，嚴格）：信號日之前該形態頸線一旦被完成突破（break_invalid_pct／break_invalid_streak
-    #         判定）→ 一律作廢、不進榜、不画線，**不再因為後來收回而保留**。
-    #   true（舊寬口徑，只作對照）：曾被突破但之後收回 ≥0.5×ATR14 → 保留，
-    #         記 detail.neck_reclaimed=true，label 標「（曾被突破後已收回）」。
-    #   環境變數覆蓋（優先於本檔；三個引擎共用同一個變數，命名對齊倉內 HERMES_* 風格）：
-    #     HERMES_KEEP_RECLAIMED_NECK = 1|on|yes|true → 寬口徑（收回例外）
-    #     HERMES_KEEP_RECLAIMED_NECK = 0|off|no|false|空 → 嚴格（與預設一致）
-    #   legacy 路徑（tests/verify_*.py 原倉逐欄比對）不受本開關影響（legacy 下 pattern_completed 恆 False）。
-    keep_reclaimed_neck: false
-    break_check_all_necklines: false     # 規則 3(c)【未】對照開關，預設關：兩腳/兩頂之間每一條擺動頸線都驗
-    break_check_prev_structure: false    # 規則 3(d)【未】對照開關，預設關：形態起點之前的頸線也不能被穿越
-    neck_max_depth_pct: 0.0              # 規則 3(e)：頸線深度上限（%）；0＝不設限（見下方實測分布→預設關）
-    neck_max_depth_atr_multiple: 0.0     # 規則 3(e)：同上，×ATR14 口徑；0＝不設限
-    # ---- 2026-12-01 規則 3「曾被突破過就失效」的四個口子（fb／pullback／head_shoulder 同語意）----
-    # (a) keep_reclaimed_neck：頸線曾被完成突破後又收回，是否仍准留榜。
-    #     【課】使用者指令：「所有雙頂或雙底只要曾被突破過就失效，就不能算了」→ 預設 false＝嚴格；
-    #     true＝舊寬口徑（收回 ≥0.5×ATR14 → 保留、記 detail.neck_reclaimed、label 標「曾被突破後已收回」）。
-    #     環境覆蓋 HERMES_KEEP_RECLAIMED_NECK=1|0|on|off（優先於本檔）。
-    # (b) 回看窗口＝形態自身存續期間：起點＝左腳/左頂（形態自己的起點），終點＝信號根。
-    #     【課】形態成形之前的價格穿越不算「這個形態被突破」→ 這是上一輪殺掉 59–65% 命中的主因。
-    #     break_invalid_lookback_bars 只當「額外再往前多看 N 根」的對照欄（預設 0），不是主要手段。
-    # (c) break_check_all_necklines：兩腳（兩頂）之間**每一條**擺動極值頸線都要過規則 3
-    #     （較淺的那條從它自己成立那天起算）。環境覆蓋 HERMES_BREAK_CHECK_ALL_NECKLINES=0 退回舊口徑。
-    # (d) break_check_prev_structure：純結構比較——雙頂的谷不得低於「左頂之前那段結構的擺動低點」，
-    #     雙底的反彈高點不得高於「左腳之前的擺動高點」；否則兩腳/兩頂之間已走完一段破底/突破，
-    #     該配對屬跨結構 → 不宣稱形態。ALSN 2026-11 的雙頂（132.08/131.21，中間谷 104.84，
-    #     左頂前擺動低點 120.28）就是被這條擋掉。【未】預設 false＝關：
-    #     已量測（B 之上再開）＝命中 827→321，殺 61.2%（fb 202→51、pullback 480→253、
-    #     head_shoulder 145→17）→ 殺Too多，只留作對照（環境 HERMES_BREAK_CHECK_PREV_STRUCTURE=1）。
-    # (e) neck_max_depth_pct / neck_max_depth_atr_multiple（批准的第二條防線，但實測不採用）：
-    #     673 檔快取、嚴格＋窗口修正後的 809 條 production 命中，頸線深度
-    #       深度%  p50 16.3｜p75 22.0｜p90 29.8｜max 94.1（fb p50 15.6／pullback 14.3／head_shoulder 22.3）
-    #       深度×ATR14  p50 4.8｜p75 6.3｜p90 7.7｜max 13.7
-    #     ALSN 三條配對的深度只有 19.0%/19.5%/20.4%（5.0–5.8×ATR）＝分布在正中間，
-    #     10%/15%/20% 任一上限都會連帶殺掉 86%/56%/32% 的命中 → 深度口徑無法區分，
-    #     預設 0＝關；要開用 neck_max_depth_pct: 20.0 + neck_max_depth_atr_multiple: 8.0（較溫和的組合）。
-    # ---- 追加（skill_rules §6.1／§5 表）----
-    box_min_atr_multiple: 3.0      # 箱體波幅（兩腳跨度 High/Low 包絡）≥ N×ATR14 才算有效箱體
-                                   # 【課】E3（80/100 點級不夠）；N 屬【未】
-    reclaim_max_bars: 12           # 破底翻 reclaim：破底後 N 根內**收盤**返入面（建議 6–15）【未】
-    reclaim_intraday_bonus: 6.0    # 只有盤中 high 觸及 → 降為加分，不再等於收盤口徑【統】v2.3:91
-    prior_level_touches: 2         # F7：插穿／回踩位必須是先決支撐/阻力 → 之前至少 N 次觸及且守住
-                                   # 【課】E1/E2＋【統】F7（+42.6pp，實測唯一有區分力的單一條件）
-    require_prior_level: true      # F7 硬條件開關（false = 關掉，只做對照統計）
-    prior_level_tol_atr: 0.5       # 觸及判定容差（×ATR14）【未】
-    prior_level_min_span: 10       # 計入的觸及須跨至少 N 根（一段橫盤只算一次）【未】
-    prior_level_touch_gap: 5       # 相鄰兩次觸及至少相隔 N 根【未】
-    # ---- 2026-12-03：上方未補的下跌裂口（口徑見 core/gap_lib.py；四引擎同一份）----
-    #   向下跳空＝當日 High < 前一日 Low；其後任一日 High >= 上緣×(1−0.3%) 算已補；
-    #   只計「上緣在現價之上、且在 lookback_bars 之內」的裂口。
-    #   產出：detail.gap_above（清單＋最近上緣與剩餘空間%）、levels.gap_target、marks hline(role=gap_above)。
-    #   score_bonus=3.0（使用者 2026-12-03 同意進分；設 0 則只標記不進分）。
-    #   legacy 路徑（原倉逐欄比對）不掛這些欄位，fidelity 輸出不受影響。
+    # ---- 兩腳配對／形態失效（fb、pullback、head_shoulder 三引擎共用語意）----
+    feet_max_level_diff_pct: 3.0
+    feet_max_atr_multiple: 0.5     # ATR 正規化：港版比純百分比更吃得住（港股波動跨度大）
+    feet_atr_period: 14
+    feet_min_bars: 15
+    feet_max_bars: 80
+    break_invalid_pct: 2.0
+    break_invalid_streak: 2
+    zone_hold: true
+    zone_hold_deep_pct: 3.0
+    break_invalid_lookback_bars: 0
+    pattern_completed_invalidates: true
+    keep_reclaimed_neck: false     # 使用者指令：頸線曾被完成突破就失效，不留「後來收回」例外
+    break_check_all_necklines: false
+    break_check_prev_structure: false
+    neck_max_depth_pct: 0.0
+    neck_max_depth_atr_multiple: 0.0
+    box_min_atr_multiple: 3.0
+    reclaim_max_bars: 12
+    reclaim_intraday_bonus: 6.0
+    prior_level_touches: 2
+    require_prior_level: true
+    prior_level_tol_atr: 0.5
+    prior_level_min_span: 10
+    prior_level_touch_gap: 5
     gap_above:
       enabled: true
       min_gap_pct: 2.0
-      lookback_bars: 250
+      lookback_bars: 250          # 【港調】一整年＝250 根（美股版寫 250 是湊 52 週，港版口径剛好對齊）
       fill_tolerance_pct: 0.3
       max_report: 5
       score_bonus: 3.0
       score_bonus_cap: 4.0
-    # ---- 2026-12-20（使用者）破底翻「位置」維度 ----
-    # 使用者口徑：「破底翻要分位置和力度兩個方面來判」——
-    #   位置 = 支撐次數 + 箱體寬度 + 0.618 距離（箱體/支撐也想用纏論的箱底線輔助）；
-    #   力度 = 下跌陰燭 vs 上漲陽燭的根數與大小、上漲有沒有裂口（見 _reclaim_strength）。
-    # 這裡只做「位置分」：不改任何命中判定，只寫 detail 供前端 `位NN` 徽章、詳情與篩選。
-    # 分項：zone（左側支撐區）×  touch（左腳前觸碰）×  fib（0.618 貼合）×  adv（前段主升幅度）
+    # ---- 2026-12-20（使用者）破底翻「位置」維度（與美股版同口徑）----
+    # 分項：zone（左側支撐區）× touch（左腳前觸碰）× fib（0.618 貼合）× adv（前段主升幅度）
     position:
       enabled: true
-      long_period: 2y          # 位置看左側老箱體（MMSI 2026-01~02 箱體距破底 230+ 根），8mo 看不到
-      zone_tol_pct: 6.0        # 收盤要落在破底低點 ±6% 內才算同一塊橫行區
-      zone_lookback: 250       # 往前找幾根
-      zone_min_bars: 20        # 至少 20 根才算「一塊箱體」
-      zone_max_trend_pct: 15.0 # 該段淨趨勢 >15% 就算趨勢段，不算橫行區
-      zone_bars_full: 60.0     # 60 根 = 支撐區分數滿分（約 3 個月）
-      zone_dev_full_pct: 15.0  # 低點離支撐線 15% 以上 = 0 分
-      zone_gap_full: 250       # 支撐區結束離破底 250 根以上 = 新鮮度 0 分
-      touch_full: 12.0         # 左腳前觸碰 12 次 = 滿分（ZTS 16 次）
-      adv_lookback: 180        # 前段主升幅度回看根數
-      adv_full_pct: 80.0       # 前段漲 80% = 滿分（ATEN 106%）
+      long_period: 2y            # 位置看左側老箱體；命中判定仍在 8mo 切片
+      zone_tol_pct: 6.0
+      zone_lookback: 250
+      zone_min_bars: 20
+      zone_max_trend_pct: 15.0
+      zone_bars_full: 60.0
+      zone_dev_full_pct: 15.0
+      zone_gap_full: 250
+      touch_full: 12.0
+      adv_lookback: 180
+      adv_full_pct: 80.0
       weights: {zone: 0.50, touch: 0.30, adv: 0.20}
-      # 0.618 只顯示不進分：引擎本身就要求貼近 618 才出信號，該項無鑑別力（12-20 實測）。
-      # ---- 做空（假突破）鏡像：使用者 2026-12-20 給的 6 隻樣本 ----
-      #   PSMT（打破突破前橫行區）／USFD（跌破左側小平台）／SRRK（陰陽燭力度差）／
-      #   PEG、LEN、BIRK（斜率向下 200 天線壓制 + 左側大橫行區阻力）。
-      #   做空箱體取「突破高點下方」（zone_tol_pct_short，單邊 8%），並多一項 MA200 壓制。
-      #   做多不掛 MA200：實測破底翻本來就多發生在 MA200 下方（ZTS −4.92%／低點在均線下 11.7%），
-      #   對它是壓制而非支撐，加進來只會誤傷公認樣本。
+      # 0.618 只顯示不進分（引擎本身已要求貼近 618，該項無鑑別力）。
+      # ---- 做空（假突破）鏡像：與美股版同口徑 ----
       zone_tol_pct_short: 8.0
       ma_period: 200
       ma_slope_bars: 20
-      ma_slope_full_pct: 6.0   # MA200 20 根斜率 −6% 以上 = 壓制滿分
-      ma_dev_full_pct: 8.0     # 高點離 MA200 8% 內 = 貼合滿分（PEG +1.1%、BIRK +2.7%、LEN +5.6%）
+      ma_slope_full_pct: 6.0
+      ma_dev_full_pct: 8.0
       weights_short: {zone: 0.40, touch: 0.20, adv: 0.10, ma: 0.30}
-    # legacy: true                # 原倉逐欄一致路徑（tests/verify_fake_breakout.py 用）
+
   pullback:
     enabled: true
-    # ---- 第八輪步驟 1（2026-12-02 使用者）：超過第二個波段不做 ----
-    #   做多只准在第 1、2 個「上漲波段」裡找回調；做空只准在第 1、2 個「下跌波段」裡找回抽。
-    #   波段用 ATR14 折線數（core.momentum_lib.wave_position）：翻轉幅度 ≥ wave_atr_mult×ATR14 才算一段，
-    #   再從信號端往前回溯「同向極值一路創新高＋反向極值一路抬高」的鏈，鏈長＝第幾個波段。
-    max_advance_waves: 2
-    wave_atr_mult: 1.5
-    wave_lookback_bars: 120
-    pool: universe_a        # data-share（ogtyik，唯一真源）
+    pool: universe
     period: 24mo
     adjust: null
-    # 三條規則同 fake_breakout（參數共用語意）。production 不再画
-    # 「雙底區/雙頂區 前箱/後箱」，改画 左腳/右腳（或 左頂/右頂）+ 連接兩腳的線。
-    # 追加：feet ATR 正規化、reclaim_max_bars 收窄（原倉 RECLAIM_BARS=60 只在 legacy 保留，
-    # 並標為破底翻分支、不用來證明 2B【統】v2.3:91）、require_prior_level（F7 硬條件）、
-    # pattern_completed_invalidates（回踩買點/回抽賣點仍須在形態未完成側）。
-    # 2026-12-16 使用者定案（雙腳口徑收緊）：間隔 20–120 根、兩腳價差 ≤2% ∧ ≤0.5×ATR14。
-    feet_max_level_diff_pct: 2.0
+    max_advance_waves: 2          # 超過第二個波段不做（方向分開數）
+    wave_atr_mult: 1.5
+    wave_lookback_bars: 120
+    feet_max_level_diff_pct: 2.0  # 2026-12-16 與美股統一（港版舊值 3.5）：價差 ≤2% 且 ≤0.5×ATR14
+                                  #         仍由 feet_max_atr_multiple 0.5 控住尺度
     feet_max_atr_multiple: 0.5
     feet_atr_period: 14
-    feet_min_bars: 20
-    feet_max_bars: 120
+    feet_min_bars: 20   # 2026-12-16 與美股統一（港版舊值 15）
+    feet_max_bars: 120   # 2026-12-16 與美股統一（港版舊值 80）
     break_invalid_pct: 2.0
     break_invalid_streak: 2
-    zone_hold: true                # 規則 10（2026-12-04）：水準帶被收盤連續/深擊穿 → 配對作廢
+    zone_hold: true
     zone_hold_deep_pct: 3.0
     break_invalid_lookback_bars: 0
-    pattern_completed_invalidates: true   # 規則 8：只算「完成突破」；信號點仍須在形態未完成側
-    # keep_reclaimed_neck: false（預設）＝嚴格【課】使用者指令「曾被突破過就失效，就不能算了」：
-    #   雙底/雙頂頸線在破底日（本引擎錨點＝break_date）之前已被完成突破 → 直接不作廢除，
-    #   不再走「收回 ≥0.5×ATR14 就保留」的例外；要重現舊寬口徑設 true
-    #   或 HERMES_KEEP_RECLAIMED_NECK=1（三個引擎共用同一個環境變數）。
+    pattern_completed_invalidates: true
     keep_reclaimed_neck: false
-    break_check_all_necklines: false     # 規則 3(c)【未】對照開關，預設關：兩腳/兩頂之間每一條擺動頸線都驗
-    break_check_prev_structure: false    # 規則 3(d)【未】對照開關，預設關：形態起點之前的頸線也不能被穿越
-    neck_max_depth_pct: 0.0              # 規則 3(e)：頸線深度上限（%）；0＝不設限（見下方實測分布→預設關）
-    neck_max_depth_atr_multiple: 0.0     # 規則 3(e)：同上，×ATR14 口徑；0＝不設限
+    break_check_all_necklines: false
+    break_check_prev_structure: false
+    neck_max_depth_pct: 0.0
+    neck_max_depth_atr_multiple: 0.0
     reclaim_max_bars: 12
     reclaim_intraday_bonus: 6.0
     prior_level_touches: 2
     prior_level_tol_atr: 0.5
     prior_level_min_span: 10
     prior_level_touch_gap: 5
-    # ---- 箱體畫框品質閘（2026-12-03，只影響 marks，不改命中/分數）----
-    #   原本 rect 是「破底前 40 根的高低範圍」固定窗口 → 趨勢段上必然畫出 20–35% 落差的假箱體
-    #   （實測 FSS 21.5%、SLG 25.5%、TXN 22.0%、FIVE 36.0%，使用者：不如不畫）。
-    #   改法：在破底日之前 40 根内找「緊緻子窗」，全部過關才畫；找不到就不畫 box。
-    box_tighten: true             # false = 退回舊的固定 N 根畫法
-    box_min_bars: 15              # 子窗最短
-    box_search_max_bars: 50       # 子窗最長
-    box_end_lookback: 40          # 子窗結尾可以比錨點早這麼多根（支撐常在左邊）
-    box_max_height_pct: 10.0      # 高低落差 (max H - min L)/mid
-    box_core_max_pct: 4.0         # 核心帶 (P90-P10)/P10 —— 真正的「緊緻」
-    box_contain_min_pct: 80.0     # 收盤落在框内的比例
-    box_max_drift_ratio: 0.45     # |末收盤-首收盤|/(hi-lo)：太大就是趨勢段不是箱體
-    box_min_touches: 3            # 收盤觸及上/下沿（±0.75×ATR）的次數；箱體要被反覆觸及才算
-    box_min_touches_each: 2       # 上沿、下沿各自至少 2 次（下降通道只碰單側 → 擋掉）
-    box_max_slope_ratio: 0.5      # 窗口收盤回歸斜率×根數 ÷ 框高：>0.5 是趨勢段（下降浪）不是箱體
-    box_max_break_bars: 2         # 箱體之後連續收盤破掉且沒收回來 → 已失效，不畫
-    box_break_tol_pct: 2.0        # 破box 的容忍
-    box_count_in_rules: true      # 不合格箱體不當成支撐條件/共振來源（flat_top 不進 levels、不畫框）
-                                  #   ＝「箱體不算進去」：其他條件仍照常判定，符合照樣上榜
-    # ================= 2026-12-16 使用者新口徑：破底翻／0.618 回調買的三條硬條件 =================
-    # ① 破底翻必須「繞著左邊一個真箱體」完成：破底那根跌穿箱底、翻回那根收復箱底。
-    #    箱體標準沿用 2026-12-16 定案的口徑（兩條邊＝第 k 高／第 k 低、影線容許、
-    #    上下沿各被觸及、交錯次數、准縮窄不准擴張、左右高度差上限）——只是尺寸用「小箱體」5–40 根。
-    left_box_rule: true           # 關掉＝回到舊口徑（不驗左箱體）
-    left_box_from_left_foot: true # 2026-12-16（第二版）：箱體要連著右腳往左數、且夾在兩腳之間——
-                                  #   起點 ≥ 左腳、終點 ≥ 右腳−slack（見下）；false＝回到只看 lookback 的舊窗
-    left_box_right_foot_slack: 1  # 箱體終點與右腳最多差幾根（0＝右腳那根就是箱體結尾）
-    minor_top_max_retr: 0.382     # ①-b「階段性頂部」高度上限：不得高於 兩腳間最高點−0.382×(最高點−雙腳)
-                                  #   2026-12-16 第二版：搜尋窗＝右腳右邊 → 破底日左邊（不再是兩腳之間）
-    left_box_lookback: 120        # 箱體搜尋窗上限：破底日前 N 根（與左腳取較晚者）
-    left_box_min_bars: 5          # 小箱體最短根數
-    left_box_max_bars: 40         # 最長根數
-    left_box_max_pct: 6.0         # 箱體高度上限（%）
-    left_box_touches_each: 2      # 上沿、下沿各自至少被觸及幾根
-    left_box_min_alt: 3           # 上→下→上→下 交錯次數（擋單邊趨勢切面）
-    left_box_touch_tol_pct: 0.4   # 「觸及」容差
-    left_box_wick_tol_pct: 1.5    # 影線容許：真正極值不得超出箱邊這麼多
-    left_box_max_drift: 0.55      # |末收盤-首收盤|/(hi-lo)
-    left_box_expand_tol_pct: 10.0 # 形狀：右段高度 ≤ 左段 ×(1+此值)
-    left_box_max_taper: 0.40      # 形狀：|左-右|/左 上限
-    left_box_break_min_pct: 0.3   # 破箱／收回的容差
-    left_box_break_window: 3      # 「同時」的容許：翻回日往後 N 根內收回箱體都算
-    left_box_break_ref: bottom    # bottom＝收回箱底之上（預設）／mid＝中軸／top＝穿箱頂
-    left_box_end_gap: 6           # 破箱離箱體結尾最多幾根（＝箱體必須是「緊接著被跌破的那塊平台」）
-    left_box_hold_feet: true      # 箱體價格帶必須壓在雙腳水準上（＝箱體在雙腳內）
-    feet_max_slope_pct_per_bar: 0.25  # 雙底線斜率上限（%/根）：兩腳高低差 ÷ 間隔根數
-    minor_top_max_gap: 15         # ①-b 階段頂離破底最多幾根（小反彈要貼著破底）
-    # ①-② 貼右腳小平台（2026-12-16 第三條口徑）：箱體可以在右腳右邊、破底日左邊。
-    #   這種平台通常只有 3–8 根（MOH 5 根、VEEV 8 根），在「交替次數 ≥3」的舊條款下
-    #   永遠排不進去，所以另開一套純結構口徑（flat_boxes）：陰陽燭全落在區間內、容許
-    #   縮窄、不容許擴大、左右兩端高度差受限；箱頂箱底取第 2 高／第 2 低（要兩根燭碰邊）。
-    right_box_flat_enable: true   # 啟用 ② 貼右腳小平台的純結構箱體
-    right_box_min_bars: 3         # 最短 3 根（MOH 那塊只有 5 根）
-    right_box_max_bars: 20        # 最長 20 根
-    right_box_max_pct: 6.0        # 波幅上限（%）：要緊緻
-    right_box_expand_tol: 0.10    # 右端帶高最多比左端高 10%（再高＝逐漸擴大，不算箱體）
-    right_box_max_taper: 0.60     # 左右兩端帶高差上限（避免連續上漲/下跌被當箱體）
-    right_box_max_above_feet_pct: 6.0  # 箱底最多高過雙腳幾 %（MOH +2.5%、VEEV +1.4%）
-    right_box_break_use_low: true # 破箱可用影線：一根長下影穿箱底、當根收回也算破底翻
-    right_box_back_bars: 10       # 平台起點可往左吃到右腳前 N 根（PANW 右腳 11-16 貼著破底 11-17）
-    left_box_overhead: false      # true＝箱底須在收復位之上（更嚴；實測幾乎無命中）
-    # ② 打破箱體之後回調到 0.618：回撤深度須落在 0.50–0.70，且 0.618 處左邊要有
-    #    箱體或支撐（不能只有 fib 線自己）。回調賣（做空鏡像）同一套。
+    # ======== 2026-12-16 自美股版移植：破底翻回踩三條件（箱體／階段頂／貼右腳小平台）========
+    # （1）左箱體必須連著右腳往左數、落在兩腳之間；所有陰陽燭在區間內、容許縮窄不得擴張。
+    left_box_rule: true
+    left_box_lookback: 120        # 往左最多找 120 根
+    left_box_min_bars: 5
+    left_box_max_bars: 40
+    left_box_min_alt: 3           # 至少 3 根陰陽交替（連續上漲/下跌不算箱）
+    left_box_max_pct: 6.0         # 箱體高度上限 %
+    left_box_max_taper: 0.4       # 右端高度/左端高度 ≥0.6：縮窄可以、擴張不行
+    left_box_max_drift: 0.55
+    left_box_expand_tol_pct: 10.0
+    left_box_end_gap: 6           # 箱體右端離右腳最多 6 根
+    left_box_right_foot_slack: 1
+    left_box_touch_tol_pct: 0.4
+    left_box_touches_each: 2      # 上下沿各至少觸碰 2 次
+    left_box_wick_tol_pct: 1.5
+    left_box_break_min_pct: 0.3   # 破底翻收回來要真的升穿箱體上沿 ≥0.3%
+    left_box_break_ref: bottom
+    left_box_break_window: 3
+    left_box_from_left_foot: true # true＝從左腳起算（不能是很久以前的箱）
+    left_box_hold_feet: true      # 箱體須落在兩腳之間
+    left_box_overhead: false
+    # （1-b）階段性頂：破底日左邊、右腳右邊的局部高點被升穿（離破底 ≤minor_top_max_gap 根）
+    minor_top_max_gap: 15
+    minor_top_max_retr: 0.382
+    # （2）貼右腳小平台：右腳右邊（或破底日左邊）3–20 根、高度 ≤6%、不得高過雙腳 6%
+    right_box_flat_enable: true
+    right_box_min_bars: 3
+    right_box_max_bars: 20
+    right_box_back_bars: 10
+    right_box_max_pct: 6.0
+    right_box_max_taper: 0.6
+    right_box_expand_tol: 0.1
+    right_box_max_above_feet_pct: 6.0
+    right_box_break_use_low: true
+    # （3）回調 0.618：買點落在 0.5–0.7（有箱體／階段頂共振時 0.45 起），只認前兩次觸碰
     fib_support_rule: true
-    fib_support_tol_pct: 2.5      # 箱體/支撐與 0.618 的距離上限（%）
-    fib_low_min_retr: 0.50        # 回撤深度下限
-    fib_low_max_retr: 0.70        # 回撤深度上限（超過＝回調過深，不做）
-    # 2026-12-16：0.45–0.50 之間改看 0.5 位；0.5 位若有箱體上沿/前高撐住，也算買點
-    #   （PANW 11-25 低 337.23，回撤 47.7%，0.5 位 334.26，箱頂 332.89 差 0.41%）
+    fib_low_min_retr: 0.5
+    fib_low_max_retr: 0.7
     fib_low_min_retr_confluence: 0.45
-    # 2026-12-16：做空鏡像（回調賣＝假突破回抽）總開關；關掉就只跑做多。
-    short_mirror: true
-    # 鏡像幀的「破箱→收回」窗口（做多預設 3 根，翻轉幀要多給幾根）
+    fib_support_tol_pct: 2.5
+    fib_touch_band_pct: 2.0
+    fib_touch_max: 2
     short_box_window: 6
-    # 2026-12-16：拒絕「趨勢腿切片」型假箱體（MTCH 10-06..10-13、RLAY 11-20..11-27）
-    #   注意：這裡刻意用 trend_slice_* 前綴，不與上面 box_tighten 的 box_max_slope_ratio 混用。
-    trend_slice_max_slope_ratio: 0.40
-    trend_slice_max_dir_consistency: 0.75
+    # 趨勢切片（雙腳連線）：斜率 ≤0.25%/根、方向一致度 ≥0.75，太斜不算雙底
+    feet_max_slope_pct_per_bar: 0.25
     trend_slice_leg_lookback: 20
-    # ③ 日線級別只有「前兩次」觸碰 0.618 才出訊號，第三次及以後一律不出。
-    fib_touch_max: 2              # 0＝關掉這條
-    fib_touch_band_pct: 2.0       # 「觸碰」判定帶：Low ≤ 0.618×(1+此值)
+    trend_slice_max_slope_ratio: 0.4
+    trend_slice_max_dir_consistency: 0.75
+    short_mirror: true            # 做空鏡像（雙頂→回調賣）
+    # ---- 箱體畫框品質閘（只影響 marks，不改命中／分數）----
+    box_tighten: true
+    box_min_bars: 15
+    box_search_max_bars: 50
+    box_end_lookback: 40
+    box_max_height_pct: 10.0      # 2026-12-16 與美股統一（港版舊值 12.0）美股 10：港股日均波幅（ATR/價）普遍較大，框高同比例放寬
+    box_core_max_pct: 4.0         # 2026-12-16 與美股統一（港版舊值 5.0）美股 4：同上；「是不是橫的」的斜率門檻不動
+    box_contain_min_pct: 80.0
+    box_max_drift_ratio: 0.45
+    box_min_touches: 3
+    box_min_touches_each: 2
+    box_max_slope_ratio: 0.5
+    box_max_break_bars: 2
+    box_break_tol_pct: 2.0
+    box_count_in_rules: true
     # ---- 2026-12-20 使用者：回調買賣點的「形態模板」+ 左側大橫行區／下方平底兩個特徵 ----
-    #   樣本 PSMT（回調賣＝假突破後有力打破突破前小平台 11-23~12-10、也打破左側大橫行區
-    #   8-10~10-27、回抽貼近 200 天線下方且長窗口微下斜、下方有平底＝獵殺流動性動機）。
+    #   樣本格式與美股版一致（PSMT＝回調賣：假突破後有力打破突破前小平台、也打破左側大橫行區、
+    #   回抽貼近 200 天線下方且長窗口微下斜、下方有平底＝獵殺流動性動機）。
     #   相似度只做顯示／排序，不否決信號；特徵一律用「順向座標」，做多／做空鏡像對稱。
-    pbt_enable: true                # 明細特徵總開關（false = 不算、不寫 pbt_*，可省 ~0.1s/檔）
+    pbt_enable: true                # 明細特徵總開關（false = 不算、不寫 pbt_*）
     wide_box_min_bars: 40           # 左側大橫行區：最短根數
-    wide_box_max_bars: 150          #   最長根數（PSMT 取到 58 根、09-10~12-01）
-    wide_box_max_pct: 11.0          #   高度上限%（PSMT 實測 10.98）
+    wide_box_max_bars: 150          #   最長根數
+    wide_box_max_pct: 11.0          #   高度上限%
     wide_box_contain: 0.90          #   收盤落在區間的比重
     # 順向前方平底＝同價位帶兩次以上觸底（使用者 2026-12-20：PSMT 是 11-06 與 12-17）
     pbt_flat_lookback: 60           # 在信號前 N 根內找 swing 低點（做空）／高點（做多）
@@ -304,9 +194,8 @@ scanners:
     pbt_flat_end_gap: 30            # 最近一次觸底離信號 ≤N 根（PSMT 只有 1 根＝插針收復）
     shape_template:
       enabled: true
-      min_dims: 3                   # 有效維度少於此值就不給相似度（避免 1 維巧合）
-      # 每個維度「差多少就扣滿」的尺度：sim = 100×(1 − 平均(｜差｜/scale))，夾在 0~100
-      scale:
+      min_dims: 3                   # 有效維度少於此值就不給相似度
+      scale:                        # sim = 100×(1 − 平均(｜差｜/scale))，夾在 0~100
         lbox: 3.0
         wbox: 4.0
         wdev: 4.0
@@ -316,12 +205,12 @@ scanners:
       items:
         - name: 回調賣_PSMT
           direction: 做空
-          lbox: 3.63                # 突破前小平台高度%（11-23~12-10，13 根）
-          wbox: 10.98               # 左側大橫行區高度%（09-10~12-01，58 根）
-          wdev: 5.02                # 信號價在箱底之上 5.02%（回抽到破位處附近）
-          s200: 1.52                # 信號價在 SMA200 下方 1.52%（順向有利）
-          flat: 2                   # 下方平底觸底 2 次（11-06 159.02／12-17 156.91）
-          flat_h: 1.33              # 這條平底帶的帶寬%
+          lbox: 3.63
+          wbox: 10.98
+          wdev: 5.02
+          s200: 1.52
+          flat: 2
+          flat_h: 1.33
         - name: 回調買_PSMT（鏡像）
           direction: 做多
           lbox: 3.63                # 與做空樣本同一組數值（做多＝回調買，鏡像對稱）
@@ -330,68 +219,47 @@ scanners:
           s200: 1.52
           flat: 2                   # 做多時＝上方平頂的觸及次數
           flat_h: 1.33
-    gap_above:                    # 2026-12-03：上方未補下跌裂口（core/gap_lib.py 同口徑）
-      enabled: true               #   做多＝裂口上緣是自然目標；做空＝上方還有未補裂口＝反彈有壓力
+
+    gap_above:
+      enabled: true
       min_gap_pct: 2.0
       lookback_bars: 250
       fill_tolerance_pct: 0.3
       max_report: 5
-      score_bonus: 3.0            # 使用者同意進分；0 = 只標記
+      score_bonus: 3.0
       score_bonus_cap: 4.0
-    # legacy: true                # tests/verify_pullback.py 用（原 retest_scan 逐欄比對）
-    # ---- 2026-12-19（由港股版同步）：纏論中樞「下沿」當籌碼密集區／回踩支撐（共振）----
-    # 中樞框（ZG/ZD）代表一段密集成交區；框的**下沿 ZD** 才是回踩時的支撐線（中軸只是半程），
-    # 故與 chip_mid／box／fib 一起計入共振與「回踩是否真的到位」。只加分不改硬條件；
-    # enabled: false 即完全等同舊行為（不畫框、不畫水平線、不算共振）。
+    # ---- 2026-12-18 使用者：纏論中樞「中軸」當籌碼密集區／回踩支撐（共振）----
+    # 中軸 = (ZG+ZD)/2，代表這段中樞的成交重心。價格在中樞內或剛跌破上沿時，
+    # 中軸就是最近一層「密集成本」支撐，故與 chip_mid／box／fib 一起計入共振與
+    # 「回踩是否真的到位」。只加分不改硬條件；enabled: false 即完全等同舊行為。
     chan_mid:
       enabled: true
-      level: zd              # 共振取哪條：zd＝框下沿（預設）／mid＝中軸／zg＝上沿
+      level: zd              # 共振取哪條：zd＝框下沿（預設，使用者 2026-12-18：下沿才是支撐）／mid＝中軸／zg＝上沿
       touch_tol_atr: 0.5     # 水平可高出現價多少（×ATR）仍算「貼著下沿插破」，超過就當已跌穿
-      min_units: 3           # 中樞至少 3 個單元（9 段）才算密集區
-      max_width_pct: 35.0    # 中樞寬度（ZG−ZD）/中軸 ≤35%：太寬是趨勢段、不是密集區
-      max_age_bars: 250      # 中樞須在最近 250 根內結束（約一年）才算現役
-      max_below_atr: 10.0    # 水平距現價超過 10×ATR 就與這次回踩無關
-      lookback_bars: 0       # 0＝整段 K 線（與「纏論指標」圖層同窗口，黃框才會跟指標層重合）
+      min_units: 3            # 中樞至少 3 個單元（9 段）才算密集區
+      max_width_pct: 35.0     # 中樞寬度（ZG−ZD）/中軸 ≤35%：太寬是趨勢段、不是密集區
+      max_age_bars: 250       # 中樞須在最近 250 根內結束（約一年）才算現役
+      max_below_atr: 10.0     # 水平距現價超過 10×ATR 就與這次回踩無關
+      lookback_bars: 0        # 0＝整段 K 線（與「纏論指標」圖層同窗口，黃框才會跟指標層重合）
       max_out: 4
-      bonus: 6.0             # 共振權重：chip 7 > 中樞水平 6 > 前高 5
+      bonus: 6.0              # 共振權重：chip 7 > 中樞水平 6 > 前高 5
+
   vcp:
     enabled: true
-    pool: universe_a
-    period: 1y                      # 2026-12-07：10mo→1y——playbook Stage-2 模板要 200SMA＋252 根 52 週高低；
-                                    # 偵測器 lookback 都是固定根數，切片加深不改形態判定（CASY/243 檔扫描驗證）
+    pool: universe
+    period: 2y                    # 【港調】港版舊值 10mo＝約 205 根，杯柄要 ≥200 根＋SMA250，不夠；改 2y
     adjust: null
-    short_mirror: true            # 2026-12-05 使用者要求 #5：在上下翻轉的 K 線幀上跑同一套多頭判定，
-                                  #   還原價格後輸出「做空」Hit（與做多獨立、可同股並存；dedup key 含 direction）。
-                                  #   環境變數 HERMES_SCAN_SHORT_MIRROR=0 可關（預設開）。鏡像規則強行 gap_above=False。
-    # 形態判定與打分的參數不在這裡（一律讀 config/vcp_params.yaml + HERMES_VCP_* 環境覆蓋）。
-    # 第四輪重點：回撤下限改成「依段序分級」vcp.min_drawdown_by_index: [0.05, 0.05, 0.03, 0.03]
-    #   （【課】JLAW 03-patterns.md:31-33 第 3 段 3–8%；第 1、2 段維持 0.05 不放寬）。
-    #   單一最低回撤 min_drawdown: 0.05 對所有段一致時，JLAW 明文允許的 3–8% 第 3/4 段會被全部殺掉
-    #   （673 檔快取實測：命中 11、段數分布 {2:11}，沒有 3 段）。
-    #   覆蓋：HERMES_VCP_MIN_DRAWDOWN_BY_INDEX="0.05,0.05,0.03,0.03"（空字串＝關掉分級）
-    #         HERMES_VCP_MIN_DRAWDOWN_3RD=0.03（只改單一段）。
-    #   對原倉逐欄比對的 legacy 路徑由 RULES_LEGACY 釘回 0.03 ＋ 分級表設空，不受本輪影響。
+    # 形態判定與打分的參數一律讀 config/vcp_params.yaml（港版已在該檔調過：report_ma_period 250 等）
+
   head_shoulder:
     enabled: true
-    # ---- 第八輪步驟 1（2026-12-02 使用者）：超過第二個波段不做 ----
-    #   做多只准在第 1、2 個「上漲波段」裡找回調；做空只准在第 1、2 個「下跌波段」裡找回抽。
-    #   波段用 ATR14 折線數（core.momentum_lib.wave_position）：翻轉幅度 ≥ wave_atr_mult×ATR14 才算一段，
-    #   再從信號端往前回溯「同向極值一路創新高＋反向極值一路抬高」的鏈，鏈長＝第幾個波段。
+    pool: universe
+    period: 8mo
+    adjust: null
     max_advance_waves: 2
     wave_atr_mult: 1.5
     wave_lookback_bars: 120
-    pool: universe_a
-    period: 8mo
-    adjust: null
-    # 原倉 bug：主路徑 gap≥60 時 `score += LONG_SPAN_BONUS`（未定義常數）拋 NameError，
-    # 該股被靜默丟棄。true = 該處 +0 分並保留該股（不猜獎金值）；false = 忠实照抄原缺陷
     fix_missing_long_span_bonus: true
-    # 三條規則同 fake_breakout（參數共用語意）。head_shoulder 原倉本來就有
-    # 雙頂/雙底間隔 20–80 根、價差 ≤2% 的口徑，production 的 feet_* 與之取交集
-    # （間隔 20–80、價差 ≤2% ∧ ≤0.5×ATR14），不放鬆原口徑。
-    # 規則 8 在這一檔是關鍵：回調買點必須仍在雙頂頸線之上、回調賣點必須仍在雙底頸線之下。
-    # 【課】嚴格口徑下（keep_reclaimed_neck: false），ALSN 那類「雙頂頸線 120.33 曾被收盤跌破到 104、
-    # 之後又收回 121」的形態一律失效 → 不再以「雙頂→右側回調買點」上榜（tests/verify_head_shoulder.py 有回歸斷言）。
     feet_max_level_diff_pct: 3.0
     feet_max_atr_multiple: 0.5
     feet_atr_period: 14
@@ -399,208 +267,176 @@ scanners:
     feet_max_bars: 80
     break_invalid_pct: 2.0
     break_invalid_streak: 2
-    zone_hold: true                # 規則 10（2026-12-04）：水準帶被收盤連續/深擊穿 → 配對作廢
+    zone_hold: true
     zone_hold_deep_pct: 3.0
     break_invalid_lookback_bars: 0
     pattern_completed_invalidates: true
-    keep_reclaimed_neck: false        # 同 fake_breakout：曾被完成突破就失效（預設嚴格，不留收回例外）
-    break_check_all_necklines: false     # 規則 3(c)【未】對照開關，預設關：兩腳/兩頂之間每一條擺動頸線都驗
-    break_check_prev_structure: false    # 規則 3(d)【未】對照開關，預設關：形態起點之前的頸線也不能被穿越
-    neck_max_depth_pct: 0.0              # 規則 3(e)：頸線深度上限（%）；0＝不設限（見下方實測分布→預設關）
-    neck_max_depth_atr_multiple: 0.0     # 規則 3(e)：同上，×ATR14 口徑；0＝不設限
-    # ---- 規則 9（2026-12-02 使用者指令）：回調直接出信號，不要求 1–5 日內轉強 ----
-    #   雙頂回調：回踩低點在 0.618 回撤位 ±fib_direct_touch_pct% 之內，且
-    #     「左邊有籌碼密集區」∨「左下方有籌碼密集區（密集帶整體在低點之下，
-    #       差距 ≤ fib_direct_chip_below_max_pct%）」∨「到達上升趨勢線支撐」任一條成立
-    #     → 立刻算信號；不必等 1–5 根內收復前一根高點，也不必「跌穿 0.618 後 5 根內收回」。
-    #   雙底回抽做鏡像（右邊／右上方密集區、下降趨勢線阻力）。
-    #   沒有這些支撐的回調仍走舊門檻（0.5–0.618 帶 ＋ 收回確認）。
+    keep_reclaimed_neck: false
+    break_check_all_necklines: false
+    break_check_prev_structure: false
+    neck_max_depth_pct: 0.0
+    neck_max_depth_atr_multiple: 0.0
+    # ---- 規則 9：回調到 0.618 附近＋籌碼/支撐就直接出信號，不要求 1–5 日轉強 ----
     fib_direct_signal: true
     fib_direct_touch_pct: 2.0
     fib_direct_chip_below_max_pct: 8.0
-    fib_direct_deep_ratio: 0.786      # 「回調到 0.618 附近」在回調方向上允許多深：0.618→0.786 都算到位
-                                        #   （CRUS 2026-11-20 比 0.618 再深 2.3%，±2% 對稱帶會漏掉，
-                                        #     信號拖到 11-25、進場拖到 11-27）
-    fib_direct_early_slack: 20.0        # 信號日偏好：第一次到達位置就要出信號；更晚的那根要分數高出這個值才准搶走
-
-    # ---- 籌碼密集帶/箱體畫框品質閘（2026-12-03，只影響 marks）----
-    #   原本是「錨點前 30 根」固定窗口（實測 GPGI 41.6%、FDXF 26.8%、EVR 24.8% 落差，根本不是箱體）。
-    #   同樣找緊緻子窗，找不到就不畫框；chip 帶的數值仍留在 levels/support，只是不硬畫成矩形。
-    #   與 pullback 的差別：密集帶不要求「觸邊次數」（它是成交量聚集，不是價格上下沿），高度門檻稍寬。
+    fib_direct_deep_ratio: 0.786
+    fib_direct_early_slack: 20.0
+    # ---- 籌碼密集帶畫框品質閘（只影響 marks）----
     box_tighten: true
     box_min_bars: 15
     box_search_max_bars: 50
     box_end_lookback: 40
-    box_max_height_pct: 12.0
-    box_core_max_pct: 6.0
+    box_max_height_pct: 12.0      # 【港調】美股 12：密集帶本来就比箱體寬，港股再寬一档
+    box_core_max_pct: 6.0         # 【港調】美股 6
     box_contain_min_pct: 80.0
     box_max_drift_ratio: 0.5
-    box_min_touches: 0            # 籌碼密集帶是成交量聚集，不用觸邊卡（CRUS/EVR 那种收盤不觸沿但確有密集帶）
-    box_min_touches_each: 0       # 同上：box_min_touches=0 時這條自動豁免
-    box_max_slope_ratio: 0.5      # 仍要「是橫的」：斜率比 >0.5 一律不算箱體
+    box_min_touches: 0
+    box_min_touches_each: 0
+    box_max_slope_ratio: 0.5
     box_max_break_bars: 2
     box_break_tol_pct: 2.0
-
-    # ---- 雙頂回調買點（2026-12-15 重新定義；舊的 box_top_dt／box_under_tops 已作廢刪除）----
-    #   ① 兩頂之間 > 60 個交易日；兩頂之間不得有更高點（含上影線）。
-    #   ② 右頂之後回調最深要落在 50–70%（fib：谷＝0、右頂＝1），且不得低過兩頂之間的最低點。
-    #   ④ 兩頂之間的最低點之後要升穿一個「也在兩頂之間」的箱體。
-    #   ⑤ 買點一：回撤 >0.5、在 0.618 左右、不低過 0.70，且 0.618 要落在中間箱體／支撐上 → 訊號。
-    #   ⑥ 買點二：右頂右側貼上沿的小箱體（在雙頂之下、5–20 個交易日）→ 待突破／突破。
-    #   **只看結構、不算分數**：全條件 pass/fail、命中即出；score 固定寫這裡，detail.score_mode='structural'。
-    double_top:
-      enabled: true
-      score: 0.0                    # 不評分；要讓它在榜單排前面再自己改
-      # 2026-12-16：做空鏡像（雙底回調賣點）總開關。開啟後同一份參數會在
-      # 鏡像幀（O=-C, H=-L, L=-H, C=-C）上再跑一次，命中輸出 direction=做空。
-      short_enabled: true
-      period: "2y"                  # 這條子形態專用的長窗口（worker/replay 會多切一份 frame）；
-                                    # 留空＝沿用 head_shoulder 的 8mo。兩頂跨 >60 根＋中間箱體，
-                                    # 8mo（171 根）一定會把前一個頂切掉，實測命中會被吃成 0。
-      gap_min: 61                   # ① 兩頂之間 > 60 個交易日
-      gap_max: 260                  #    上限（避免把兩年前的頂拿來配）
-      top_diff_pct: 2.0             # 「兩頂」價差上限（%）：同一個壓力帶
-      between_top_tol_pct: 0.0      # ① 兩頂之間不得有更高點（0＝一根都不行，含上影線）
-      after_top2_max_above_pct: 0.0 # ①-b 右頂之後不得再站上去（0＝右頂後任何一根 High 都不得超過雙頂）
-      mid_box_min_bars: 20          # ④ 中間箱體長度下限（8 根太短：下跌段裡的 8 根窗也是「窄箱體」）
-      mid_box_max_bars: 60          #    中間箱體長度上限（取最寬的橫盤窗，原本 45 常只框到一段）
-      mid_box_max_pct: 8.0          #    箱體高度上限（(H-L)/中值 %）
-      mid_box_max_drift: 0.55       #    箱體淨漂移上限（|收尾-開頭| / 箱高）＝要橫著走
-      mid_box_touch_tol_pct: 0.4    #    打到上／下沿的容忍（價格 %）
-      mid_box_touches_each: 3       #    上沿、下沿各自至少被觸及幾根（真箱體兩邊都來回踩）
-      mid_box_min_alt: 5            #    觸及序列至少交錯幾次（上→下→上→下；單邊下滑只有 1 次）
-      box_expand_tol_pct: 10.0      #  形狀：箱體右段高度不得超過左段的這個比例（0＝不准擴張三角形）
-      box_max_taper: 0.40           #  形狀：左右兩段高度差上限（|左-右|/左）＝擋連續上漲／下跌的斜帶
-      mid_box_wick_tol_pct: 2.0     #    影線容許：箱體邊取「第 3 高／第 3 低」，極值不得超出箱邊此比例
-                                    #    （真實箱體中間常插一根衝出去又回來的影線，HLI 131–140 就插到 145）
-      mid_box_break_min_pct: 0.3    #    收盤要升穿箱頂這麼多才算「升穿」（破底翻）
-      mid_box_break_down_min_pct: 0.3   #    谷要跌破箱底這麼多才算「破底」
-      retr_min: 0.50                # ② 最少要回測到 50%
-      retr_max: 0.70                #    不能超過 70%（＝不得再深）
-      fresh_bars: 130               #    右頂必須在最近 130 根內（舊結構不算當下買點）
-      pb_max_age: 60                #    回調低點必須在最近 60 根內
-      rally_min_bars: 3             # ⑥ 回調低點 → 小箱體之間至少 3 根反彈
-      fib_buy: 0.618                # ⑤ 買點一的回撤位
-      fib_zone_tol_pct: 2.0         #    0.618 帶寬（價格 ±%）
-      fib_box_tol_pct: 25.0         # ⑤ 0.618 要落在中間箱體上（以箱高為單位：25＝上下各放 1/4 箱高）
-      buy1_max_age: 8               #    觸及 0.618 之後幾根內才算「當下的買點」
-      buy1_hold_tol_pct: 2.0        #    收盤不得跌破 0.618 超過此值（再低就以 0.70 水位為硬底）
-      box_min_bars: 5               # ⑥ 小箱體長度下限（交易日）
-      box_max_bars: 20              #    小箱體長度上限（交易日）
-      box_max_pct: 3.0              #    小箱體波幅上限（(H-L)/中值 %）＝要緊緻
-      box_max_drift: 0.50           #    小箱體淨漂移上限（|收尾-開頭| / 箱高）
-      box_top_touches: 2            #    箱頂至少被打到幾次（是一條水平線，不是一根尖頂）
-      box_touch_tol_pct: 0.3        #       「打到」的容忍（價格 %）
-      hug_pct: 3.0                  #    箱頂距雙頂上限（要貼上沿）
-      breakout_min_pct: 0.5         # ⑥ 突破要像樣：收盤超出箱頂 ≥此比例
-      breakout_max_age: 5           #    突破日必須在最近幾根內
-      breakout_hold: true           #    突破日之後收盤仍守在箱頂之上
-      hold_tol_pct: 0.5             #      容忍度：收盤可略低於箱頂此比例
-      chip_show: true               # 看板畫籌碼密集區（volume profile，同 legacy chip rect 演算法）
-      chip_box_bars: 30             #    籌碼帶回看根數：錨在「兩頂之間的谷」與「回調低點」
-      max_hits: 3                   # 同股最多回幾條（取最近）
-
-    gap_above:                    # 2026-12-03：上方未補下跌裂口（core/gap_lib.py 同口徑）
+    gap_above:
       enabled: true
       min_gap_pct: 2.0
       lookback_bars: 250
       fill_tolerance_pct: 0.3
       max_report: 5
-      score_bonus: 3.0            # 使用者同意進分；0 = 只標記
+      score_bonus: 3.0
       score_bonus_cap: 4.0
 
-    # legacy: true                # tests/verify_head_shoulder.py 用
+  # ================= 第 5 引擎：動量回調買點（港版＝SMA250 + 盈富 2800 基準）=================
+    # ======== 2026-12-16 自美股版移植：雙頂底引擎（雙頂回調買點／待突破，含做空鏡像）========
+    # 定義（使用者 2026-12-15 定案）：
+    #   1. 兩頂間隔必須 >60 個交易日（gap_min 61），兩頂之間不得有更高點。
+    #   2. 右頂之後回調要曾回測 50–70%（retr_min/retr_max），且不得低過兩頂之間的最低點。
+    #   3. 兩頂之間的最低點要曾升穿「兩頂之間」的某個箱體（mid_box_*：20–60 根、高 ≤8%、
+    #      容許縮窄不得擴張、左右高度差有限）。
+    #   4. 第一買點：右頂形成後回撤 >0.5、落在 0.618 附近（fib_buy），且同時有左箱體或支撐。
+    #   5. 第二買點：右頂右邊貼上沿的小箱體（box_*：5–20 根、高 ≤3%），在雙頂之下。
+    double_top:
+      enabled: true
+      score: 0.0
+      short_enabled: true
+      period: 2y
+      gap_min: 61                # 兩頂間隔下限（>60 個交易日）
+      gap_max: 260
+      top_diff_pct: 2.0          # 兩頂價差 ≤2%
+      between_top_tol_pct: 0.0   # 兩頂之間不得有更高點（0＝嚴格）
+      after_top2_max_above_pct: 0.0
+      # 兩頂之間的箱體（第 3 條）
+      mid_box_min_bars: 20
+      mid_box_max_bars: 60
+      mid_box_max_pct: 8.0
+      mid_box_max_drift: 0.55
+      mid_box_touch_tol_pct: 0.4
+      mid_box_touches_each: 3
+      mid_box_min_alt: 5
+      box_expand_tol_pct: 10.0
+      box_max_taper: 0.4
+      mid_box_wick_tol_pct: 2.0
+      mid_box_break_min_pct: 0.3
+      mid_box_break_down_min_pct: 0.3
+      # 右頂回調幅度（第 2 條）
+      retr_min: 0.5
+      retr_max: 0.7
+      fresh_bars: 130
+      pb_max_age: 60
+      rally_min_bars: 3
+      # 第一買點（第 4 條）
+      fib_buy: 0.618
+      fib_zone_tol_pct: 2.0
+      fib_box_tol_pct: 25.0
+      buy1_max_age: 8
+      buy1_hold_tol_pct: 2.0
+      # 第二買點：貼上沿小箱體（第 5 條）
+      box_min_bars: 5
+      box_max_bars: 20
+      box_max_pct: 3.0
+      box_max_drift: 0.5
+      box_top_touches: 2
+      box_touch_tol_pct: 0.3
+      hug_pct: 3.0
+      # 待突破
+      breakout_min_pct: 0.5
+      breakout_max_age: 5
+      breakout_hold: true
+      hold_tol_pct: 0.5
+      chip_show: true
+      chip_box_bars: 30
+      max_hits: 3
 
-  # ================= 第 5 引擎：動量回調買點（步驟 3）=================
-  #   口徑來自 momentum-scanner-main/scripts/momentum_rank_scanner.py（REL20/60/120、SMA200 斜率、
-  #   High120/VWAP120、cat1-cat4）＋使用者兩條硬規則（買點要是回調、超過第二個波段不做）。
-  #   20R/60R/120R/Rank 的百分位在 combine 算（橫截面排名要全池）；這裡的 rank_min 只對榜單再過濾。
   momentum:
     enabled: true
-    pool: universe_a   # 2026-12-14 起只有單一真源池（data-share / ogtyik），不再有 A+B 聯集。
-    period: 2y
+    pool: universe
+    period: 30mo                # 【港調】美股 2y：要湊齊 SMA250 + 120 根窗口
     adjust: null
-    trend_sma: 200                # 【課】收盤要在 SMA200 之上
-    slope_bars: 20                # 【課】SMA200 斜率＝最近 20 根 SMA200 的線性回歸
-    slope_min: 0.0                # 【課】斜率要朝上
-    wave_lookback: 120            # 【課】對齊原掃描器的 High120/VWAP120 窗口
-    wave_atr_mult: 1.5            # 【未】折線翻轉門檻（太小會把雜訊算成一段）
-    max_advance_waves: 2          # 【課】使用者：超過第二個波段不做
-    near_high_max_pct: 20.0       # 【未】收盤距 120 日高點 ≤20%（實測 12% 太緊：415 檔×18 個 as-of 0 筆）
-    pullback_depth_min: 3.0       # 【未】淺過 3% 不算回調
-    pullback_depth_max: 25.0      # 【未】深過 25% 已是反轉
-    pullback_min_bars: 3          # 【未】回調至少 3 根
-    pullback_max_bars: 40         # 【未】回調最多 40 根
-    fib_lo: 0.236                 # 2026-12-03 放寬（原本 0.382）。實測 a∪b 950 檔、2y、742 筆去重候選：
-                                  #   強勢股回調中位回撤 0.471，<0.382 佔 37.0% → 0.382 當下限會丟掉 1/3 的形態。
-                                  #   放寬帶(0.15–0.382) vs 現行帶(0.382–0.638)：先到目標率 49.4% vs 45.8%、
-                                  #   20日均 +1.99% vs -0.22%；只比兩池共有標的 z=-0.05、t=+0.29 → 品質等質、
-                                  #   筆數約 4 倍（567 vs 131）。且淺回撤的風報更好（RR均 1.5–2.0 vs 1.18）。
-    fib_hi: 0.618                 # 【課】回調帶上限；注意 rr_min=1.0 已把 0.50–0.618 帶擋掉約 79%
-                                  #   （該帶 RR均僅 1.15、實測表現最弱：先到目標 40%、20日均 -2.08%）
-    fib_tol_pct: 2.0              # 【未】帶的上下容忍
-    hold_wave_low: true           # 【課】跌破波段起點＝結構破壞，不算回調
-    vol_shrink_max: 0.95          # 【未】回調期均額 ≤ 上漲期均額 ×0.95（縮量回調；0.85 會再殺掉一半）
-    stop_atr_mult: 0.5            # 【未】止損＝回調低 -0.5×ATR14
-    target_fib_ext: 0.618         # 【課】目標＝波段高 +0.618×波段高
-    rr_min: 1.0                   # 【未】風報低於 1.0 不做。敏感度（415 檔樣本 × 18 個 as-of）：
-                                  #   1.5 → 0 筆｜1.2 → 14 筆｜1.0 → 見 combine 重放實際產出
-    rank_min: 0                   # 【課】0＝榜單不靠排名過濾（排名給看板/篩選用）
+    trend_sma: 250              # 【港調】美股 200：港股用 250 日線
+    slope_bars: 20
+    slope_min: 0.0
+    wave_lookback: 120
+    wave_atr_mult: 1.5
+    max_advance_waves: 2
+    near_high_max_pct: 20.0
+    pullback_depth_min: 3.0
+    pullback_depth_max: 28.0    # 【港調】美股 25：回撤容許度隨波動放寬（ATR 正規化後仍偏保守）
+    pullback_min_bars: 3
+    pullback_max_bars: 40
+    fib_lo: 0.236               # 美股版 2026-12-03 用 742 筆樣本覆核後採用的值
+    fib_hi: 0.618
+    fib_tol_pct: 2.0
+    hold_wave_low: true
+    vol_shrink_max: 1.00        # 【港調】美股版 0.95；第二輪消融：0.95→2 筆、1.00→4 筆（520 檔池）
+                                #   （520 檔池：0.95→2 筆、1.00→4 筆）。港股成交額是塊狀的（機構大單、
+                                #   單一買賣盤佔比高），「要縮 5%」在 20 日尺度上隨機性偏高，
+                                #   港版改成「回調期均額不得超過上漲期」＝不允許放量回調；仍用真實港幣成交額。
+    stop_atr_mult: 0.5
+    target_fib_ext: 0.618
+    rr_min: 1.0
+    rank_min: 0
 
-  # ================= 第 6 引擎：底部橫盤（2026-12-05）=================
-  #   使用者口徑：股價要在歷史相對低點——曾經從歷史高點跌過 ≥70%（避免「半山腰」股）；
-  #   橫盤越長越好；盤整期間出現「破底翻」更好；區間必須緊湊穩定（不能把持續下跌/上升
-  #   的股票誤判為橫盤）。
-  #   四種信號狀態（任一成立即進榜，優先序 ①>③>②>④）：
-  #     ① 破底翻出現的當下（跌破前低→N根內收盤翻回，翻回日＝最後一根K）
-  #     ② 站上中軸（(區間上緣+下緣)/2）且 收盤 ≥ 20 天前收盤
-  #     ③ 剛突破盤整區間（最後 N 根內首次收盤越過區間上緣）
-  #     ④ 在區間上緣壓力下方小範圍盤整、等待突破（觀測狀態）
-  #   「歷史高點」＝5y 切片內最高 High；上市未滿約一年（MIN_BARS=250）不進池。
+  # ================= 第 6 引擎：底部橫盤/歷史低點 base（2026-12-07 自美股版移植）=================
+  #   口徑與美股版相同：曾從歷史高點跌 ≥70%＋現價低位＋長期橫盤 compact＋突破/破底翻四狀態信號。
+  #   港股池＝單一 universe；週期 5y（worker 下載深度取各掃描器週期最大值）。
   bottom_base:
+    # 2026-12-17（使用者）：30% 收到 22%——30% 時 14 筆多數框高 17–30%（偏寬），
+    # 22% 剩 7 筆、框高 18.8–21.9%，且撈回被寬長窗蓋掉的 01951 緊箱體。
     enabled: true
-    pool: universe_a              # 2026-12-14 起單一真源池（data-share / ogtyik）
-    period: 5y                    # 【課】要看 70% 跌幅與歷史高點 → 吃整段 5y 切片（2026-12-05 加深：
-                                  #   worker 下載深度取各掃描器週期最大值；2y 窗會漏掉「2 年前重挫、
-                                  #   其後長期低檔打底」的股票）
+    pool: universe
+    period: 5y                    # 【課】70% 跌幅與歷史高點要吃整段 5y 切片（2y 窗會漏掉長期打底股）
     adjust: null
     min_drop_from_high_pct: 70.0  # 【課】曾經從歷史高點跌 ≥70%
     low_position_max: 0.35        # 【未】現價在 5y 區間（高–低）下緣 35% 以內（防半山腰）
-    duration_tiers:               # 【課】勾選框：勾選檔位中最小者＝最短橫盤時長
+    duration_tiers:               # 【課】勾選檔位中最小者＝最短橫盤時長
       m3: true                    #   ≥3 個月（≈63 根）
       m6: true                    #   ≥6 個月（≈126 根）
       m12: true                   #   ≥1 年（≈252 根）
-    min_base_bars: 63             # 【課】3 個月 ≈63 個交易日（duration_tiers 最小檔的下限）
-    max_range_pct: 30.0           # 【課】「幅度不要太寬」：包絡（High/Low）高度/中值 ≤30%
-    core_max_pct: 18.0            # 【未】核心帶（收盤 P90−P10）/P10 ≤18%（緊湊）
-    core_quality_tol: 1.25        # 【未】候選窗品質優先：core ≤ 最小 core×1.25 裡取最長（防 V 形窗搶選；2026-12-06）
-    max_slope_ratio: 0.5          # 【課】|回歸斜率|×根數/區間高度 ≤0.5（防單邊趨勢誤判為橫盤）
-    max_drift_ratio: 0.45         # 【未】|末收−首收|/區間高度 ≤0.45（防單邊漂移）
-    min_touches_each: 2           # （2026-12-06 起僅記錄、不設關：箱體 P95／P5 ±0.75×ATR 的觸碰計數對 n≥63 數學上必過＝空關；「真盤整」由 range／slope／drift／core 四關負責，含跌長窗由 core_quality_tol 品質優先揀選擋掉）
-    zone_end_grace: 15            # 【未】橫盤區允許在最後 N 根之前結束（突破後的 K 線不屬於盤整區）
-    breakout_recency_bars: 5      # 【課】信號③「剛突破」＝最後 N 根內首次收盤越過區間上緣
+    min_base_bars: 63             # 【課】3 個月 ≈63 個交易日
+    max_range_pct: 22.0           # 【課】包絡高度/中值 ≤30%
+    core_max_pct: 18.0            # 【未】核心帶（收盤 P90−P10）/P10 ≤18%
+    core_quality_tol: 1.25        # 【未】候選窗品質優先：core ≤ 最小 core×1.25 裡取最長
+    max_slope_ratio: 0.5          # 【課】|斜率|×根數/區間高度 ≤0.5（防單邊趨勢誤判橫盤）
+    max_drift_ratio: 0.45         # 【未】|末收−首收|/區間高度 ≤0.45
+    min_touches_each: 2           # （僅記錄、不設關：n≥63 時觸碰計數數學上必過＝空關）
+    zone_end_grace: 15            # 【未】橫盤區允許在最後 N 根之前結束
+    breakout_recency_bars: 5      # 【課】③剛突破＝最後 N 根內首次收盤越過區間上緣
     breakout_buffer_atr: 0.5
-    # 2026-12-07 使用者#6：突破狀態止損＝突破前小區間下緣（無小區間則中軸）
-    small_range_bars: 10          # 小區間窗根數（由長到短找第一個合格窗）
-    small_range_max_pct: 10.0     # 小區間振幅上限 %      # 【未】③越線緩衝：收盤 > 箱體 P95 + 0.5×ATR 才算越線（防 V 窗假 streak；2026-12-06）
+    small_range_bars: 10          # 2026-12-07 美股版#6：突破狀態止損＝突破前小區間下緣（無則中軸）
+    small_range_max_pct: 10.0
     false_breakout_reclaim_bars: 10  # 【課】破底翻：跌破前低後 N 根內收盤收復前低才算「翻」
-    watch_proximity_atr: 3.0      # 【未】信號④：收盤距區間上緣 ≤3×ATR14（真的「貼著壓力」）
-    stop_atr_mult: 0.5            # 【未】止損＝區間下緣 −0.5×ATR14
+    watch_proximity_atr: 3.0      # 【未】④收盤距區間上緣 ≤3×ATR14
+    stop_atr_mult: 0.5            # 【未】止損＝區間下緣 −0.5×ATR14（非突破狀態沿用）
     target_ext: 1.618             # 【未】第二目標＝區間高度×1.618 量度漲幅
+    max_window_bars: 1250         # （2026-12-07 複核：引擎有讀、列出來方便discoverability；預設同引擎 fallback）
+    shrink_cap: 400               # （同上；窗縮減上限根數）
 
-  # ================= 第 7 引擎：纏論結構（2026-12-18）=================
-  #   來源：本機 chanlun-diagnosis 技能（筆／線段／中樞／三買三賣／背馳）。
-  #   czsc 進不了 CI（Rust wheel），結構層自己實作在 core/chan_lib.py。
-  #   四種 pattern：三買·中樞回抽不破ZG／三賣·中樞反抽不上ZD／
-  #                背馳一買·線段層／背馳一賣·線段層
-  #   provisional（序列末端推得的筆/線段）照樣可能是信號來源，一律標「預備」，
-  #   在 detail.provisional=true 明示，不當確認樣本。
+  # 2026-12-18 自美股版移植：纏論（筆／線段／中樞／三買三賣／背馳）。
+  # 現在定位是「指標層」——引擎預設不跑、不進榜單（代碼全保留，改回 true 即復活）；
+  # 圖上要看纏論，勾前端「纏論指標（全引擎·預設關）」即可，那份標記由 combine.py 的
+  # build_chan_indicator() 對每一檔 K 線獨立算出，不依賴這個開關。
   chanlun:
-    # 2026-12-18 使用者：纏論改成「指標」之後，引擎不再進榜單（代碼全保留，改回 true 即復活）。
-    # 榜單只留其他引擎的命中；圖上要看纏論，勾前端「纏論指標（全引擎·預設關）」即可，
-    # 那份標記由 combine.py 的 build_chan_indicator() 對每一檔 K 線獨立算出，不依賴這個開關。
     enabled: false
-    pool: universe_a
+    pool: universe                # 港版單池（universe_a/universe_b 是別名，指向同一份）
     period: 2y                    # 【課】2y≈500 根，夠跑出 8–15 段線段與多個中樞
     adjust: null
     # —— 結構口徑（改任一項，線段/中樞數量都可能變；所有數字看板 detail.params 會回填）——
@@ -621,35 +457,51 @@ scanners:
     third_min_units: 3            # 中樞至少 3 個單元
     third_vol_max: 1.30           # 回抽段均額 / 離開段均額 上限
     div_min_agree: 3              # 三口徑全 <1（一致背馳）才報；2＝放寬到口徑分歧
-    div_min_amp_pct: 4.0          # 背馳段的價格振幅下限（2→4：塊狀拔靴 150 檔由 10 筆/100 檔降到 6.7）
-    div_bounce_min_pct: 2.0       # 背馳後要離極值 2% 以上才算轉向（背馳是「轉弱」不是「反轉」，要等確認）
+    div_min_amp_pct: 4.0          # 背馳段的價格振幅下限
+    div_bounce_min_pct: 2.0       # 背馳後要離極值 2% 以上才算轉向（背馳是「轉弱」不是「反轉」）
     level_min: 1                  # 只報該級別以上的中樞
     rr_min: 0.8                   # 風報下限
     max_bi_marks: 70              # 圖上最多畫幾筆（控制 results.json 體積）
     max_seg_marks: 10
     max_center_marks: 4           # 圖上最多畫幾個中樞（標籤要放得下）
     max_past_marks: 40            # 圖上最多標幾個「歷史預警」（同口徑，只去掉 max_bars_after_signal）
-    past_close_max_pct: 0.0       # 歷史預警的「離 ZG/ZD 多遠」門；0＝不看（這是時效門，只管今天還能不能追）
-    past_rr_min: 0.0              # 歷史預警的風報下限；0＝不看風報（風報是下單用的），設成 rr_min 才與榜單同口徑
+    past_close_max_pct: 0.0       # 歷史預警的「離 ZG/ZD 多遠」門；0＝不看
+    past_rr_min: 0.0              # 歷史預警的風報下限；0＝不看風報
 
-# ---------------- 動量基準（步驟 2）----------------
-#   REL20/60/120 要跟基準比；原掃描器用 SPY。抓數順序：當日快取 → yfinance → Nasdaq 公開 JSON（免 key）。
-#   抓不到時動量引擎照跑（REL 欄為 None），不會拖垮整輪掃描。
+# ---------------- 動量基準（港版）----------------
+#   恆生指數相關 ETF＝盈富基金 2800.HK（取代美股版 SPY）。
+#   抓數順序：當日快取 → core 抓數（騰訊→東方財富）→ yfinance 直抓；抓不到不會拖垮掃描。
 benchmark:
   enabled: true
-  symbol: SPY
-  period: 2y
+  symbol: 2800.HK
+  period: 30mo
   cache_dir: data/cache/benchmark
 
 # ---------------- 本地 K 線快取（配合 GitHub Actions cache）----------------
-#   2026-12-19：這是「8 分半 → 幾十秒」的關鍵。CI 用 actions/cache 把整個目錄跨輪帶過來，
-#   上一輪抓過的檔這輪就不聯網；檔案按代號一個 gzip JSON，只留 max_bars 根，體積有天花板。
-#   三段式：最後一根 bar 距今 <= freshness_days → 直接用（0 請求）；
-#          有快取但過期 → 只抓 last_date 之後的增量（start=）再 append；
-#          沒快取 → 全量抓 period。
+#   2026-12-19（與美股版同步）：舊版只認檔案 mtime 6 小時，CI 每天 checkout、隔天跑一定過期，
+#   等於新下載一次全池。現在多一條「資料日期」軌：最後一根 bar 距今 <= freshness_days 天
+#   就當已是最新、完全不聯網；每檔只留 CACHE_MAX_BARS 根，體積有天花板。
+#   港股走騰訊單檔介面（無 start 參數），過期就整檔重抓（單檔約 0.1s，成本低），
+#   重抓失敗時退回舊快取（kind='stale'），不會整檔消失。
 kline_cache:
   enabled: true
-  dir: data/cache/klines
-  max_bars: 1400          # 保留根數（≈5.5 年交易日，對齊 bottom_base 的 5y，留 150 根緩衝）
-  freshness_days: 4       # 週末＋一個假日仍算新鮮；調小會增加請求數，調大會晚一根才更新
+  freshness_days: 4       # 週末＋一個假日仍算新鮮；0＝回到舊的 mtime-only 行為
 
+# ---------------- 股票池過濾（港版補充開關）----------------
+universe:
+  # ---- 股票池來源（2026-12-14：接共享倉，與美股側 data-share 單真源對齊）----
+  #   shared = ogtyik/hk-data-share 每月 1 號產出的可掃池（已過 1500 萬 HKD / 30 日流動性，預設剔 ETF）
+  #   local  = 倉內自帶的 HKEX 全名單，由下面的 stage1 自己篩（改之前的行為）
+  #   scripts/stage_universe.py 負責搬運與校驗；校驗不過自動回落 local，不中斷掃描
+  pool_source: shared
+  shared_universe_dir: .tmp/hk_universe_shared/data/universe
+  max_pool_age_days: 45       # 共享池 as_of 超過這個天數視為過期 → 回落本地
+  min_pool_rows: 200          # 低於這個檔數視為半截池 → 回落本地
+  max_pool_rows: 2000         # 高於這個檔數視為全名單冒充 → 回落本地
+  require_manifest: true      # 沒有 manifest.json 就不信（否則過期池會悄悄進來）
+  fallback_to_local: true
+
+  exclude_gem: false          # GEM：預設不排（流動性門檻自然過濾多數 GEM）；要排設 true
+  exclude_etp: false          # ETP（含 2800 盈富等）：納入掃描，看板標記 ETP（shared 池本身已剔 ETF）
+  exclude_reit: false         # REIT：納入掃描，看板標記 REIT
+  monthly_exclude_min30d_hkd: 15000000   # 月更排除池：30 日均成交額 < 1500 萬港元（與共享池同一口徑）
