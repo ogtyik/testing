@@ -351,14 +351,14 @@ _t3 = Path(".tmp_out3"); _t3.mkdir(exist_ok=True)
 render.render_markdown("## 1. 隔夜美股盤後分析\nX\n", "", _d3, _t3)
 _md3 = (_t3 / "briefing.md").read_text(encoding="utf-8")
 check("盘中触发时头部不再写「美股收市」", "美股盤中 Oct 30 10:42AM EDT" in _md3)
-check("v5.0：AH 口徑脚注隨注入停用移出正文（脚注仍由 build_tables 生成備用）",
-      "AH 列時間戳分布" not in _md3
+check("v5.32：美股表歸位到美股章節，AH 口徑脚注一齊帶入正文（唔再只留喺 build_tables）",
+      "AH 列時間戳分布" in _md3
       and "AH 列時間戳分布" in render.build_tables(_d3).get("美股", ""))
 _d4 = dict(_d3)
 _d4["us_afterhours"] = dict(_d3["us_afterhours"], window_mix={"regular": 7})
 render.render_markdown("## 1. 隔夜美股盤後分析\nX\n", "", _d4, _t3)
-check("v5.0：無盤後窗口的提示隨注入停用移出正文",
-      "本期沒有落在盤後窗口的記錄" not in (_t3 / "briefing.md").read_text(encoding="utf-8"))
+check("v5.32：無盤後窗口時表照樣歸位，提示句只出現喺美股表入面",
+      (_t3 / "briefing.md").read_text(encoding="utf-8").count("本期沒有落在盤後窗口的記錄") == 1)
 
 # v3.2 回归：21:54（=ET 13:54，美股盘中）线上崩在 derived 的 after_hours=None
 _d2 = dict(sample_data())
@@ -486,10 +486,10 @@ check("程序注入块（含线索/口径阈值）被剔除出摘要", "口径�
 check("模型结论保留", "低開低走，基準情景 40%" in clean)
 e2 = _notify0._build_embed(_full, "2026-10-31")
 names2 = [f["name"] for f in e2["fields"]]
-check("新增 今日焦點 与 牛熊街貨 两个结论字段", any("今日焦點" in n for n in names2)
-      and any("牛熊街貨" in n for n in names2))
-check("这两个字段只含结论段", all("結論" in f["value"] for f in e2["fields"]
-                                if "今日焦點" in f["name"] or "牛熊街貨" in f["name"]))
+check("v5.32：牛熊街貨保留為結論字段（今日焦點已取消，唔再有呢個字段）",
+      any("牛熊街貨" in n for n in names2) and not any("今日焦點" in n for n in names2))
+check("结论字段只含结论段", all("結論" in f["value"] for f in e2["fields"]
+                            if "牛熊街貨" in f["name"]))
 check("开盤预测字段不再夹带程序证据", all("口徑與閾值" not in f["value"] and "反轉/延續線索" not in f["value"]
                                         for f in e2["fields"]))
 
@@ -659,11 +659,12 @@ _jp = _notify0._digest_line('前文\n{"direction": "低開", "gap_range": "-350~
                             '"reversal_prob": 0.4, "base_low": 22800, "base_high": 23200}\n后文', "path")
 check("JSON 写法的预测行也能被摘要（正则兜底，函数保留）", bool(_jp) and "低開低走" in _jp)
 _tot61 = sum(len(f["name"]) + len(f["value"]) for f in _e61["fields"]) + len(_e61["description"])
-_long = _full + "\n\n## 6. 權重板塊速覽\n" + ("板块结论内容" * 800)
+_long = "## 1. 期權與大戶持倉\n期權要點\n\n## 2. 隔夜美股盤後分析\n" + ("板塊结论内容" * 800) \
+        + "\n\n## 3. 夜期與期指\n夜期要點\n\n## 4. 港股 ADR 表現\nADR 要點\n\n## 5. 宏觀利率與匯率\n宏觀要點\n"
 _e63 = _notify0._build_embed(_long, "2026-10-31", _pred61)
 _tot63 = sum(len(f["name"]) + len(f["value"]) for f in _e63["fields"]) + len(_e63["description"])
 check("Embed 总长不超 Discord 4096（短正文）", _tot61 <= 4096)
-check("长正文下总长仍≤4096，且省掉路徑字段后正文结论字段拿回更多预算",
+check("长正文下总长仍≤4096，且正文结论字段（新 8 段）都有预算",
       _tot63 <= 4096 and sum(1 for f in _e63["fields"] if f["name"].startswith("📌")) >= 4)
 
 print("== v3.7：散户代理口径（占比 / 方向票 vs 反向票 / 杠反仅观察）+ 中文段路径剔除 + 截断检测 ==")
@@ -707,10 +708,10 @@ try:
     _dv77 = {"validation": {}}
     _main77.check_output_modules(_trunc77, _dv77)
     _m77 = _dv77.get("validation", {}).get("missing_modules") or []
-    check("截断样本能被判出缺失模块（7 模組制下大面積缺失）", len(_m77) >= 4)
-    check("缺失名单里包含夜期/南向/牛熊等模块",
-          any("夜期" in x or "A50" in x for x in _m77) and any("南向" in x for x in _d77.get("validation", {})
-                                                               .get("missing_modules", _m77))
+    check("截断样本能被判出缺失模块（8 模組制下大面積缺失）", len(_m77) >= 4)
+    check("缺失名单里包含夜期/資金流向/牛熊等模块",
+          any("夜期" in x for x in _m77)
+          and any("資金流向" in x for x in _d77.get("validation", {}).get("missing_modules", _m77))
           and any("牛熊" in x for x in _m77))
     _src77 = open(_main77.__file__, encoding="utf-8").read()
     check("主程序里有截断补全分支", "補全任務" in _src77 and "finish_reason" in _src77)
@@ -1748,16 +1749,16 @@ _f484 = next((f for f in _e484["fields"] if "期權與期貨持倉" in f["name"]
 check("v4.8.4：Discord 呢個字段用**程序摘要**而唔係搬模型正文（模型寫幾長都唔影響）",
       bool(_f484) and _f484["value"].startswith("恒指期貨 IV") and "一大段好長" not in _f484["value"])
 
-# ③ Discord 精簡：隔夜美股與盤後／宏觀與資產 有各自較短上限
+# ③ Discord 精簡：隔夜美股與盤後／宏觀利率與匯率 有各自較短上限（v5.32 新 8 段）
 _long_sec = "長文" * 900
-_md484 = ("## 1. 隔夜美股盤後分析\n" + _long_sec + "\n\n## 4. 宏觀與資產\n" + _long_sec
-          + "\n\n## 11. 開盤預測總結\n" + _long_sec + "\n")
+_md484 = ("## 2. 隔夜美股盤後分析\n" + _long_sec + "\n\n## 5. 宏觀利率與匯率\n" + _long_sec
+          + "\n\n## 6. 資金流向與持倉結構\n" + _long_sec + "\n")
 _e484b = _notify0._build_embed(_md484, "2026-11-26")
 _got = {f["name"].replace("📌 ", ""): len(f["value"]) for f in _e484b["fields"]
         if f["name"].startswith("📌")}
-check("v4.8.4：隔夜美股與盤後／宏觀與資產 各自上限（300／260＋裁剪後綴），開盤預測總結保留最多字",
-      _got.get("隔夜美股與盤後", 999) <= 330 and _got.get("宏觀與資產", 999) <= 290
-      and _got.get("開盤預測總結", 0) > _got.get("隔夜美股與盤後", 0))
+check("v5.32：隔夜美股與盤後／宏觀利率與匯率 各自上限（300／240＋裁剪後綴）",
+      _got.get("隔夜美股與盤後", 999) <= 330 and _got.get("宏觀利率與匯率", 999) <= 280
+      and _got.get("資金流向與持倉結構", 0) > 0)
 check("v4.8.4：精簡之後 embed 總長仍然喺 Discord 硬上限之內",
       sum(len(f["name"]) + len(f["value"]) for f in _e484b["fields"]) <= 4096)
 
@@ -1971,6 +1972,47 @@ check("v4.8.7：prompt 模組 9 分清 ok／stale／missing 三種講法（stale
       "`stale`" in _p487 and "唔准寫成當日值" in _p487 and "唔准講「數據暫缺」" not in _p487.replace(" ", ""))
 check("v4.8.7：derived 喺 stale 時會喺反指嗰票上面標數據日",
       'status") == "stale"' in _pathlib483.Path("briefing/derived.py").read_text(encoding="utf-8"))
+
+print("== v5.33：數字對賬閘（audit）＝模型講嘅數要喺程式數據／表搵到 ==")
+from briefing import audit, outline  # noqa: E402
+
+_d533 = sample_data()
+_pool533, _lot533 = audit.pools(_d533)
+check("v5.33：池子有數（slim digest＋程式表＋子樹）", len(_pool533) > 100)
+_clean533 = "## 4. 港股 ADR 表現\n\n阿里 ADR 盤後折溢價 4.16%，正式時段折溢價 2.55%。\n"
+_bad533 = audit.audit(_clean533, _d533)
+check("v5.33：引用程式真數 → 唔標記", len(_bad533) == 0)
+_noise533 = "## 7. 牛熊證街貨分布分析\n\n升 1.5% 掃 548 張熊證（13.1%），1.5% 內只有 6.3%。\n"
+_bad533 = audit.audit(_noise533, _d533)
+_raws533 = {b["raw"] + b["unit"] for b in _bad533}
+check("v5.33：搵唔到來源的張數／百分比全部捉到（548 張／13.1%／6.3%）",
+      {"548張", "13.1%", "6.3%"} <= _raws533)
+check("v5.33：結果寫入 validation.number_audit（畀 render／Discord 讀）",
+      len((_d533.get("validation") or {}).get("number_audit") or []) == len(_bad533))
+check("v5.33：header_warning 出警示句", "數字對賬" in audit.header_warning(_d533))
+check("v5.33：表內數字唔審（程式自己寫）",
+      len(audit.audit("| 累計掃熊證 | 410 張 |\n| 幅度 | 13.1% |\n", _d533)) == 0)
+check("v5.33：股票代碼唔當數字（00981）", len(audit.audit("睇 00981 同 02800。", _d533)) == 0)
+check("v5.33：固定階梯百分比唔當自編（1.5%／3%）", len(audit.audit("1.5% 與 3% 兩檔。", _d533)) == 0)
+check("v5.33：冇問題時 header_warning 回空", audit.header_warning({"validation": {}}) == "")
+
+# 張數池獨立成池：410 呢個整數喺 ADR／CCASS 子樹可能撞到，但講「410 張」只對得住牛熊／期權張數
+_orig_pools533 = audit.pools
+try:
+    audit.pools = lambda d: (sorted([410.0, 99999.0]), [410.0])
+    check("v5.33：「410 張」對得住張數池 → 通過",
+          len(audit.audit("掃 410 張熊證。", {})) == 0)
+    check("v5.33：「420 張」冇來源 → 標記（唔會借用通用池嘅近似值）",
+          [b["raw"] for b in audit.audit("掃 420 張熊證。", {})] == ["420"])
+finally:
+    audit.pools = _orig_pools533
+
+print("== v5.33：名稱閘——數據冇中文名就只出代碼 ==")
+_fix533 = lambda s: outline.fix_name_code(s)[0]
+check("v5.33：手冊有嘅名照用（02800 盈富基金）", "盈富基金" in _fix533("盈富基金（02800）"))
+check("v5.33：手冊冇嘅代碼 → 刪名只留代碼", _fix533("恒生科技指數ETF（03033）").strip() == "03033")
+check("v5.33：自配錯名會被手冊名取代", "中國移動" in _fix533("京東（00941）"))
+
 print()
 if FAILED:
     print(f"✗ {FAILED} 项失败")

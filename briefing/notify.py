@@ -30,16 +30,19 @@ _FIELD_MAX = 1000
 _EMBED_TOTAL_MAX = 3800
 
 # 欄位與章節關鍵詞（顺序即 Discord 里的显示顺序）
+# v5.32（用戶 2026-12-24）：同步簡報新 8 段——期權置首、取消技術面／重點觀察清單。
 _SECTIONS = [
-    ("開盤總判斷", ["開盤總判斷", "總判斷", "摘要", "開盤判斷"]),
-    ("開盤預測總結", ["開盤預測總結", "預測總結", "重點觀察", "今日觀察"]),
-    ("隔夜美股與盤後", ["隔夜", "美股盤後"]),
-    ("宏觀與資產", ["宏觀"]),
-    ("今日焦點（亞太/A股/昨日港股）", ["今日焦點", "焦點", "板塊"]),   # v3.5：按用户要求补上
-    ("牛熊街貨結構", ["牛熊", "街貨", "街货"]),                        # v3.5：按用户要求补上
+    ("期權與大戶持倉", ["期權", "大戶持倉"]),
+    ("隔夜美股與盤後", ["隔夜", "美股盤後", "美股"]),
+    ("夜期與期指", ["夜期", "期指"]),
+    ("港股 ADR", ["ADR"]),
+    ("宏觀利率與匯率", ["宏觀", "利率"]),
+    ("資金流向與持倉結構", ["資金流向", "持倉結構", "CCASS"]),
+    ("牛熊街貨結構", ["牛熊", "街貨", "街货"]),
+    ("風險提示", ["風險"]),
 ]
 # 只给「結論」段的短章节（避免把程序注入的证据再搬一遍）
-_CONCLUDE_ONLY = ("今日焦點（亞太/A股/昨日港股）", "牛熊街貨結構")
+_CONCLUDE_ONLY = ("牛熊街貨結構",)
 
 
 def _conclusion_of(body: str, limit: int = 700) -> str:
@@ -288,12 +291,21 @@ def _build_embed(md_text: str, date: str, pred: Optional[dict] = None, data: Opt
     except Exception:  # noqa: BLE001
         log.warning("剔除程序注入块失敗（不影响推送，可能夹带证据段）")
     groups = _group_sections(md_text)
-    if not any(groups.get(n, "").strip() for n, _ in _SECTIONS if not n.startswith("開盤總判斷")):
+    if not any(groups.get(n, "").strip() for n, _ in _SECTIONS):
         plain = _clip(_strip_tables(_strip_reasoning(md_text)), _FIELD_MAX * 2)
         if plain:
             groups = {name: "" for name, _ in _SECTIONS}
-            groups[_SECTIONS[-1][0]] = plain + "\n\n（未能按模块分组，以上为正文截取）"
+            groups["風險提示"] = plain + "\n\n（未能按模块分组，以上为正文截取）"
     fields = []
+    # v5.33（用戶 2026-12-24）：數字對賬閘結果要一齊推上 Discord——正文被標記的數，
+    # 讀者喺 Discord 睇摘要時就要見到，唔可以只藏在附件頭部。
+    if isinstance(data, dict):
+        _bad = ((data.get("validation") or {}).get("number_audit") or [])
+        if _bad:
+            _items = "；".join(f"`{b['raw']}{b['unit']}`" for b in _bad[:5])
+            fields.append({"name": f"⚠️ 數字對賬（{len(_bad)} 個數搵唔到來源）",
+                           "value": (f"正文有 {len(_bad)} 個數字喺當日程式表／數據都搵唔到來源："
+                                     f"{_items} → 判斷請以程式表為準。")[:400], "inline": False})
     # v4.2：用戶要求移除【預測】結構化行 → 「開盤路徑」「歷史預測準確度」兩個字段預設不再出現
     # （config.PREDICTION_LINE=1 可恢復）。散戶反指與三系統字段不受影響。
     path = None
@@ -353,12 +365,11 @@ def _build_embed(md_text: str, date: str, pred: Optional[dict] = None, data: Opt
         fields.append({"name": "📈 歷史預測準確度（程式回填）", "value": acc[:600], "inline": False})
         used += 640
     # 正文结论字段：按剩余预算均分，保证整个 embed 不超 Discord 的 4096 硬上限
-    # v4.8.4（用戶 2026-11-26）：「隔夜美股與盤後、宏觀與資產可以縮短」→ 逐個章節各自上限，
-    #         唔再全部均分同一個 cap；開盤預測總結保留最多字（最影響決策）。
-    _PROSE_CAPS = {"隔夜美股與盤後": 300, "宏觀與資產": 260,
-                   "今日焦點（亞太/A股/昨日港股）": 300, "牛熊街貨結構": 300,
-                   "開盤預測總結": 520}
-    prose = [(n, groups.get(n, "").strip()) for n, _ in _SECTIONS if not n.startswith("開盤總判斷")]
+    # v5.32：新 8 段各自上限（期權／夜期／ADR／資金流都是表格主導，只留短結論）。
+    _PROSE_CAPS = {"期權與大戶持倉": 320, "隔夜美股與盤後": 300, "夜期與期指": 260,
+                   "港股 ADR": 300, "宏觀利率與匯率": 240, "資金流向與持倉結構": 300,
+                   "牛熊街貨結構": 300, "風險提示": 260}
+    prose = [(n, groups.get(n, "").strip()) for n, _ in _SECTIONS]
     prose = [(n, (_conclusion_of(b) if n in _CONCLUDE_ONLY else b)) for n, b in prose]
     prose = [(n, b) for n, b in prose if n not in _CONCLUDE_ONLY or b]
     remain = max(900, _EMBED_TOTAL_MAX - used)
@@ -366,8 +377,10 @@ def _build_embed(md_text: str, date: str, pred: Optional[dict] = None, data: Opt
     for name, body in prose:
         if used > _EMBED_TOTAL_MAX - 120:
             break
+        if not (body or "").strip():
+            continue          # v5.32：冇內容就唔出字段（唔再用「本期無此部分內容」佔位）
         own = min(cap, _PROSE_CAPS.get(name, cap))
-        body = _clip(_strip_tables(body), own) if body else "（本期無此部分內容，詳見附件 briefing.md）"
+        body = _clip(_strip_tables(body), own)
         fields.append({"name": f"📌 {name}", "value": body, "inline": False})
         used += len(name) + len(body)
     desc = "文字版為重點摘要（數據表與程序证据见附件 briefing.md / briefing.html）"
@@ -380,6 +393,59 @@ def _build_embed(md_text: str, date: str, pred: Optional[dict] = None, data: Opt
         "color": 0xDC2626,
         "fields": fields,
     }
+
+
+def table_md_embeds(data: dict) -> list[dict]:
+    """v5.32（用戶 2026-12-24）：Discord 一併發 md 文字表格（ADR 漲跌／CCASS 股票層）。
+
+    用 embed 而唔塞入 content：content 硬上限 2000 字，塞兩張表會逼走 headline 同連結；
+    embed description 各自 4096，唔會互相擠。Discord 唔渲染 md 表格語法，所以照樣出 `|` 行，
+    手機上一行一行讀得明（用戶指定要 md 形式）。
+    """
+    if not isinstance(data, dict):
+        return []
+    out: list[dict] = []
+    # ADR：只出「漲跌幅」同「折溢價」兩欄（線上次事故就係兩者搞亂）
+    rows = ((data.get("adr") or {}).get("rows") or [])
+    if rows:
+        lines = ["| 股票 | ADR隔夜漲跌 | 折溢價 |", "|---|---|---|"]
+        for r in rows[:10]:
+            p = (r.get("adr") or {}).get("pct")
+            if p == 0 and str(r.get("ah_note") or "").startswith("OTC"):
+                p_txt = "—"
+            else:
+                p_txt = "—" if p is None else f"{p:+.2f}%"
+            d = (r.get("regular") or {}).get("discount_pct")
+            d_txt = "—" if d is None else f"{d:+.2f}%"
+            lines.append(f"| {r.get('name')} | {p_txt} | {d_txt} |")
+        lines.append("")
+        lines.append("（漲跌＝ADR 自己；折溢價＝相對港股收市，負數＝折價，唔係跌幅）")
+        out.append({"title": "📋 ADR 隔夜表現（md）", "description": "\n".join(lines)[:1800],
+                    "color": 0x2563EB})
+    # CCASS：股票層合計淨變動（唔好再被單一席位 -53% 誤導）
+    cd = data.get("ccass_diff") or {}
+    moved = cd.get("moved") or {}
+    if moved:
+        from . import render as _render
+        lines = ["| 股票（代碼） | 合計淨變動(股) | 佔上期% |", "|---|---|---|"]
+        for code in list(moved)[:6]:
+            net = None
+            try:
+                net = _render._stock_net(data, code)
+            except Exception:  # noqa: BLE001
+                net = None
+            if not net:
+                continue
+            delta, pct, _note = net
+            p_txt = "—" if pct is None else f"{pct:+.2f}%"
+            lines.append(f"| {code} {((getattr(config, 'HK_CORE', {}) or {}).get(str(code).zfill(5), ''))} "
+                         f"| {delta:+,} | {p_txt} |")
+        if len(lines) > 2:
+            lines.append("")
+            lines.append(f"（前 N 大參與者合計，{cd.get('prev_date')}→{cd.get('cur_date')}；席位自身變動%見附件）")
+            out.append({"title": "📋 CCASS 持倉淨變動（md）", "description": "\n".join(lines)[:1800],
+                        "color": 0x059669})
+    return out[:4]
 
 
 def send_alert(webhook_url: Optional[str], message: str) -> bool:
@@ -426,6 +492,7 @@ def send_discord(
     html_url: str = "",
     headline: str = "",
     extra_text: str = "",
+    embeds: Optional[list] = None,
 ) -> bool:
     """發送到 Discord（v5.5 精簡格式＋v5.8 headline＋v5.26 牛熊分析＋v5.30 md 表）：
 
@@ -455,6 +522,8 @@ def send_discord(
     if len(body) > MAX_CONTENT:      # 兜底：head 本身已超長（幾乎不可能）
         body = body[: MAX_CONTENT - 1] + "…"
     payload: dict = {"username": "港股盤前簡報", "content": body}
+    if embeds:
+        payload["embeds"] = list(embeds)[:4]     # v5.32：md 文字表格
     try:
         png = Path(png_fp) if png_fp else None
         if png is not None and png.exists():

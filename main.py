@@ -43,7 +43,7 @@ try:
 except ImportError:  # 未装 python-dotenv 时退化为「只读系统环境变量」，不阻断运行
     load_dotenv = None
 
-from briefing import (config, derived, intraday, llm, optionspos, predict, prompt,
+from briefing import (audit, config, derived, intraday, llm, optionspos, outline, predict, prompt,
                      render, sources, systems, timing, verify)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -286,18 +286,45 @@ def _streak_alerts(streak: dict) -> list[str]:
     return [f"{k} 已連續 {v} 期缺數/降級" for k, v in streak.items() if v >= 3]
 
 
-# 简报应覆盖的 9 个模块标题（输出校验用）。v5.0（2026-12-09 用户要求）：
-# ADR 盤前折價、權重板塊速覽已取消 → 移出清單；其餘模組只寫簡易總結。
-# 用关键词组匹配而非精确字符串：LLM 措辞变体只要关键词都在即算命中，避免误报 missing。
+# 簡報應覆蓋的 8 個模組（輸出校驗用）。v5.32（用戶 2026-12-24）：期權與大戶持倉搬第一位；
+# 技術面與資金流向、今日重點觀察清單取消；順序同 briefing/outline.py 嘅 ORDER 必須一致。
 MODULE_TITLE_KEYS = [
-    ("隔夜美股盤後分析", ["隔夜", "美股"]),
-    ("宏觀與資產", ["宏觀"]),
-    ("夜期與期指", ["夜期"]),
-    ("南向資金", ["南向"]),
-    ("CCASS 核心權重持倉變動", ["CCASS"]),
-    ("牛熊證街貨分布分析", ["牛熊"]),
-    ("期權與大戶持倉", ["期權", "持倉"]),
-]  # v5.29：港股今日焦點／開盤預測總結已取消（用戶要求）
+    (title, list(kws)) for _key, title, kws in outline.ORDER
+]
+
+
+def _normalize_outline(content: str, data: dict) -> str:
+    """按固定 8 段歸位／去重／重編號；校正「名稱（代碼）」；再做數字對賬。"""
+    try:
+        fixed, notes = outline.fix_name_code(content or "")
+        out = outline.normalize(fixed)
+        if notes:
+            data.setdefault("validation", {}).setdefault("notes", []).append(
+                "代碼名稱校正：" + "；".join(notes[:6]))
+        dropped = content.count("# 港股盤前市場簡報") + content.count("# 每日港股盤前簡報")
+        if dropped > 1:
+            data.setdefault("validation", {}).setdefault("notes", []).append(
+                f"模型重複輸出整份簡報（{dropped} 份）→ 已保留第一份並去重")
+        # v5.33：數字對賬閘——查唔到來源嘅數寫入 validation，正文頭部會警示
+        bad = audit.audit(out, data)
+        if bad:
+            data.setdefault("validation", {}).setdefault("notes", []).append(
+                f"數字對賬：{len(bad)} 個數字查唔到程式來源（例："
+                + "、".join(f"{b['raw']}{b['unit']}" for b in bad[:4]) + "）")
+        return out
+    except Exception as e:  # noqa: BLE001
+        log.exception("簡報結構歸位異常（照原樣輸出）：%s", e)
+        return content
+
+
+def _missing_spec(data: dict) -> str:
+    """補全續寫用：只列出缺節嘅 `## N. 標題` 清單。"""
+    miss = (data.get("validation") or {}).get("missing_modules") or []
+    lines = []
+    for i, (_key, title, _kws) in enumerate(outline.ORDER, 1):
+        if title in miss:
+            lines.append(f"## {i}. {title}")
+    return "\n".join(lines) if lines else "（按上面校驗提示嘅缺失章節）"
 
 
 def check_output_modules(content: str, data: dict) -> None:
@@ -306,6 +333,8 @@ def check_output_modules(content: str, data: dict) -> None:
     if missing:
         data.setdefault("validation", {})["missing_modules"] = missing
         log.warning("输出校验：缺少模块 %s", "、".join(missing))
+    else:
+        (data.get("validation") or {}).pop("missing_modules", None)
 
 
 def _site_links(date: str) -> tuple[str, str]:
@@ -648,7 +677,10 @@ def main() -> int:
             data.setdefault("validation", {}).setdefault("notes", []).append(
                 f"AI 罷工：模型不可用（{e}）→ 本期僅程式表/圖表，文字解讀缺失")
     content = result.content
-    if not args.no_llm:
+    if not args.no_llm and result.finish_reason not in ("strike", "no-llm"):
+        # v5.32：模型輸出只當素材——先按固定 8 段歸位／去重／重新編號，再校驗。
+        # 12-24 事故：模型自創新模組（技術面、風險提示）＋續寫把整份簡報重寫一次。
+        content = _normalize_outline(content, data)
         check_output_modules(content, data)
         # v3.7：正文被 max_tokens 截断（线上实测那次只写到模块 3，模块 4–11 与【預測】行全没了，
         # 结果只剩附录表、无法回填）→ 自动补一轮，只要求续写缺失模块 + 预测行，只补一次。
@@ -658,22 +690,18 @@ def main() -> int:
                         len(_miss), "、".join(_miss) or "剩余部分", result.finish_reason)
             try:
                 _tail = (content or "")[-900:]
-                _cont = (prompt.build_user_prompt(data)
-                         + "\n\n【補全任務（第 2 次調用）】上一次输出在 token 上限处被截断，最后 900 字是：\n"
-                         + _tail
-                         + "\n\n**从被打断处接着写，只输出缺失模块**："
-                         + "、".join(_miss) +
-                         "。已输出过的模块一律不要再写；每个模块以 `## N. 标题` 开头；"
-                         "模块 3 若被截断，请把那只股票的这一行写完；"
-                          + ("最后必须输出 `【預測】direction=…; gap_range=…; intraday=…; path_probs=…; "
-                             "reversal_prob=…; osc_prob=…; base_low=…; base_high=…; prob=…; key_signal=…` 一行。"
-                             if config.PREDICTION_LINE else
-                             "**不要输出 `【預測】…` 这种用分号串起来的字段行**（用户 2026-11-20 已要求移除，程序不再解析）。"))
+                _spec = _missing_spec(data)
+                _cont = ("【補全任務（第 2 次調用）】上一輪輸出被 token 上限截斷（或漏節）。\n"
+                         "上次輸出最後 900 字：\n" + _tail +
+                         "\n\n**只輸出下列缺失章節**（一節都唔准多、唔准少）：\n" + _spec +
+                         "\n\n硬性要求：每個標題用 `## N. 標題`（編號照上面），唔准輸出任何 `#` 一級標題、"
+                         "唔准重寫已有模組、唔准寫「今日重點觀察清單」或「技術面」章節、唔准把整份簡報再寫一次。")
                 r2 = llm.generate_briefing(prompt.SYSTEM_PROMPT, _cont,
                                            slim_user_prompt=_slim_up)
                 add = (r2.content or "").strip()
                 if add:
                     content = (content.rstrip() + "\n\n" + add).strip()
+                    content = _normalize_outline(content, data)
                     result.content = content
                     data.setdefault("validation", {}).setdefault("notes", []).append(
                         f"本輪觸發補全續寫（缺 {len(_miss)} 個模組，補回 {len(add)} 字）")
@@ -840,7 +868,8 @@ def main() -> int:
             _cbbc_txt = ""
         ok = notify.send_discord(config.DISCORD_WEBHOOK_URL, today.isoformat(),
                                  png_fp, md_url, html_url, headline=_head,
-                                 extra_text=_cbbc_txt)
+                                 extra_text=_cbbc_txt,
+                                 embeds=notify.table_md_embeds(data))
         log.info("discord push: %s（圖＋連接）", "ok" if ok else "skipped/failed")
     else:
         log.info("DISCORD_WEBHOOK_URL 未配置或 --no-discord，跳過 Discord 推送")

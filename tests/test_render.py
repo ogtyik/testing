@@ -209,7 +209,7 @@ finally:
 _st = _llm53.strike_content("demo：両通道都失敗")
 _mods53 = _re53.findall(r"^##\s*(.+?)\s*$", _pr53.MODULES_GUIDE, _re53.M)
 check("罷工正文含全部模組標題（表可以照樣注入）",
-      len(_mods53) == 7 and all(f"## {m}" in _st for m in _mods53))
+      len(_mods53) == 8 and all(f"## {m}" in _st for m in _mods53))
 check("罷工正文含罷工提示", "AI 罷工" in _st)
 check("LLMUnavailableError 係 RuntimeError", issubclass(_llm53.LLMUnavailableError, RuntimeError))
 _sl_src = globals().get("_d51") or {"briefing_date": "2026-12-08",
@@ -400,6 +400,20 @@ check("v5.18：投行↓＋沽空平 → 真實減持",
       _fl58b["signals"][0]["verdict"].startswith("真實減持"))
 check("v5.18：附錄 markdown 带判定表", "三源合流判定" in _flow58.appendix_md(
     {**_d58, "flow": _fl58b}))
+
+print("== v5.33：數字對賬警示要出喺簡報頭部＋Discord 欄位 ==")
+from briefing import audit as _au533, notify as _nf533  # noqa: E402
+_d533 = {"briefing_date": "2026-12-24", "timing": {}, "validation": {
+    "number_audit": [{"v": 410.0, "raw": "410", "unit": "張", "ctx": "掃 410 張熊證"},
+                     {"v": 13.1, "raw": "13.1", "unit": "%", "ctx": "（13.1%）"}]}}
+_w533 = _au533.header_warning(_d533)
+check("v5.33：header_warning 帶件數與被標記數字", "2 個數字" in _w533 and "410" in _w533)
+_emb533 = _nf533._build_embed("## 8. 風險提示\n\n風險可控。\n", "2026-12-24", None, _d533)
+_f533 = [f for f in _emb533.get("fields", []) if "數字對賬" in f.get("name", "")]
+check("v5.33：Discord embed 有「數字對賬」欄位", len(_f533) == 1 and "410" in _f533[0]["value"])
+_emb533b = _nf533._build_embed("## 8. 風險提示\n\n風險可控。\n", "2026-12-24", None, {"validation": {}})
+check("v5.33：冇問題時 Discord 唔出該欄位",
+      not any("數字對賬" in f.get("name", "") for f in _emb533b.get("fields", [])))
 
 print()
 if FAILED:

@@ -470,6 +470,25 @@ def _pf(v, dash="暫缺"):
 # --------------------------------------------------------------------------
 # 程序生成的数据表（模块标题下注入）
 # --------------------------------------------------------------------------
+def _stock_net(data: dict, code: str) -> tuple[int, float | None, str] | None:
+    """v5.32：整隻股票嘅持股淨變動（前 N 大參與者合計），用返上期快照對照。
+
+    回 (淨變動股數, 佔上期合計%, 口徑備註)；冇足夠資料回 None。
+    """
+    code = str(code).zfill(5)
+    cur = ((data.get("ccass") or {}).get("data") or {}).get(code) or {}
+    prev = ((data.get("ccass_prev_snapshot") or {}).get("data") or {}).get(code) or {}
+    c_rows = {str(r.get("id")): _num(r.get("shares")) for r in (cur.get("top") or [])}
+    p_rows = {str(r.get("id")): _num(r.get("shares")) for r in (prev.get("top") or [])}
+    common = {k for k in (set(c_rows) & set(p_rows)) if c_rows.get(k) is not None and p_rows.get(k) is not None}
+    if not common:
+        return None
+    delta = int(sum(c_rows[k] - p_rows[k] for k in common))
+    prev_sum = int(sum(p_rows[k] for k in common))
+    pct = round(delta / prev_sum * 100, 3) if prev_sum else None
+    return delta, pct, f"前 {len(common)} 大參與者合計（非全部參與者）"
+
+
 def build_tables(data: dict) -> dict[str, str]:
     """返回 {模块关键词: markdown 表格}，供 inject_tables / 附录使用。"""
     tables: dict[str, str] = {}
@@ -543,23 +562,28 @@ def build_tables(data: dict) -> dict[str, str]:
     _EL = "盤前" if (_mix.get("pre_market") and not _mix.get("after_hours")) else "盤後"
     adr = (data.get("adr") or {}).get("rows") or []
     _ADR_REG = "ADR現價（盤中）" if _REG.endswith("（盤中最新價）") else "ADR常規收盤"
-    arows = [f"| 股票 | {_ADR_REG}(USD) | ADS:普通股 | 折算(HKD/普通股) | 折溢價(常規盤) | ADR{_EL}(USD) | {_EL}折算 | {_EL}折溢價 | 港股參考收(HKD)(來源) |",
-             "|---|---|---|---|---|---|---|---|---|"]
+    arows = [f"| 股票 | ADR隔夜漲跌幅 | ADR現價(USD) | ADS:普通股 | 折算(HKD/普通股) | 折溢價(常規盤) | ADR{_EL}(USD) | {_EL}折算 | {_EL}折溢價 | 港股參考收(HKD)(來源) |",
+             "|---|---|---|---|---|---|---|---|---|---|"]
     for r in adr:
         reg = r.get("regular") or {}
         ah = r.get("after_hours") or {}
         ratio = (config.ADR_MAP.get(r.get("hk_code")) or {}).get("ratio")
         no_hk = not str(r.get("hk_code") or "").endswith(".HK")
         ref_txt = "無港股對標" if no_hk else f"{_f(r.get('hk_ref_close'))}（{r.get('hk_ref_source') or '—'}）"
+        _p = (r.get("adr") or {}).get("pct")
+        _p_txt = ("—（收盤定價，無盤後成交）" if (_p == 0 and (r.get("ah_note") or "").startswith("OTC"))
+                  else _pf(_p))
         arows.append(
-            f"| {r.get('name')} | {_f(reg.get('adr_usd'))} | 1:{ratio if ratio else '—'} | {_f(reg.get('implied_hkd'))} "
+            f"| {r.get('name')} | {_p_txt} | {_f(reg.get('adr_usd'))} | 1:{ratio if ratio else '—'} | {_f(reg.get('implied_hkd'))} "
             f"| {('—' if no_hk else _pf(reg.get('discount_pct')))} "
             f"| {_f(ah.get('adr_usd')) if ah else (r.get('ah_note') or '—')} | {_f(ah.get('implied_hkd')) if ah else '—'} "
             f"| {('—' if no_hk else _pf(ah.get('discount_pct')) if ah else '—')} | {ref_txt} |")
     if len(arows) > 2:
         u = (data.get("adr") or {}).get("usdhkd") or {}
         tables["ADR"] = ("\n".join(arows)
-                         + f"\n\n> USDHKD = {_f(u.get('last'), 4)}（{u.get('time') or '-'}，中間價口徑）；"
+                         + "\n\n> **兩個百分比唔同義**：「ADR隔夜漲跌幅」＝ADR 自己嘅漲跌（第 2 列）；"
+                           "「折溢價」＝折算價相對港股收市嘅溢價/折價（負數＝折價），**唔係跌幅**，兩者唔准混用。"
+                         + f"\n> USDHKD = {_f(u.get('last'), 4)}（{u.get('time') or '-'}，中間價口徑）；"
                            "折算價 = ADR(USD) × USDHKD ÷ (ADS:普通股比率)，比率随拆股變化（騰訊1:1、阿里1:8、美團1:2、"
                            "京東1:2、百度1:8、網易1:5），拆合股後需核對 config.ADR_MAP.ratio。"
                            "拼多多無港股對標，僅作中概代理，不計折溢價。")
@@ -638,14 +662,31 @@ def build_tables(data: dict) -> dict[str, str]:
                               if _mx is not None else "")
                            + "，模組正文從簡；明細見 data.json / 圖表。")
     elif cd.get("status") == "ok" and cd.get("moved"):
-        crows = ["| 股票 | 參與者（ID） | 持股(股) | 增減(股) | 增減% | 佔比 |", "|---|---|---|---|---|---|"]
+        # v5.32（12-24 事故）：「增減%」其實係**該參與者自身持股變動%**，線上被讀成
+        # 「2800 淨流出 53.242%」。→ 加股票層合計表＋改列名，令兩種口徑一眼分得開。
+        nrows = ["| 股票（代碼） | 全體參與者合計淨變動(股) | 佔上期合計% | 備註 |",
+                 "|---|---|---|---|"]
+        for code in cd["moved"]:
+            net = _stock_net(data, code)
+            if net is None:
+                continue
+            delta, pct, note = net
+            nrows.append(f"| {_stk(code)} | {delta:+,} | {_pf(pct)} | {note} |")
+        crows = ["| 股票 | 參與者（ID） | 持股(股) | 增減(股) | 該參與者變動% | 佔CCASS總持股 |",
+                 "|---|---|---|---|---|---|"]
         for code, lst in cd["moved"].items():
             for r in lst[:4]:
+                _pt = r.get("pct_of_total")
+                if isinstance(_pt, (int, float)):
+                    _pt = f"{_pt:.4f}%"
                 crows.append(f"| {_stk(code)} | {_cc_name(r['participant'], r.get('id'))} | {_f(r['shares'], 0)} | {r['delta']:+,} "
-                             f"| {_pf(r['delta_pct'])} | {r.get('pct_of_total') or '—'} |")
-        tables["CCASS"] = ("\n".join(crows) + f"\n\n> 差分區間：{cd.get('prev_date')} → {cd.get('cur_date')}；"
-                                              "此表由程式按兩日快照差分產生，是模塊 8 的信號來源。"
-                                              + _CCASS_GLOSS)
+                             f"| {_pf(r['delta_pct'])} | {_pt if _pt else '—'} |")
+        tables["CCASS"] = ("\n".join(nrows) + "\n\n" + "\n".join(crows)
+                           + f"\n\n> 差分區間：{cd.get('prev_date')} → {cd.get('cur_date')}；"
+                             "**口徑**：上表＝整隻股票（前 N 大參與者合計）淨變動；下表「該參與者變動%」"
+                             "＝單一席位自己持股嘅變動百分比（席位規模細就會出現 -50% 之類），"
+                             "**唔係整隻股票嘅淨流出比例，亦唔係佔總持股比例**——講股票層要用上表。"
+                           + _CCASS_GLOSS)
     else:
         snap = (data.get("ccass") or {}).get("data") or {}
         if snap:
@@ -920,31 +961,36 @@ def _dedup_restatements(content: str, tables: dict[str, str]) -> str:
     return "\n".join(out_lines)
 
 
-def _insert_after_module6(content: str, block: str) -> str:
-    """v5.29 renumber：CCASS 塊插入模組 5 標題之下（原模組 6）。"""
+def _insert_after_title(content: str, block: str, kws: tuple[str, ...]) -> str:
+    """v5.32：按**標題關鍵詞**插塊（唔再靠模組編號——12-24 事故就係編號漂移，
+    牛熊表插咗入「期權」節）。搵唔到標題就原樣返回（唔好把塊堆去尾）。
+    """
+    if not block:
+        return content
     lines = content.split("\n")
     for i, ln in enumerate(lines):
-        if re.match(r"^#{2,3}\s*5\.\s*", ln.strip()):
+        m = re.match(r"^##\s*(?:\d+\s*[.、]\s*)?(.+?)\s*$", ln.strip())   # 只認模組級標題
+        if not m:
+            continue
+        title = m.group(1).lower()
+        if all(k.lower() in title for k in kws):
             return "\n".join(lines[:i + 1] + ["", block] + lines[i + 1:])
-    return content + "\n\n" + block
+    return content
+
+
+def _insert_after_module6(content: str, block: str) -> str:
+    """v5.32：CCASS 明細塊插「資金流向與持倉結構」節（舊：模組 5）。"""
+    return _insert_after_title(content, block, ("資金流向",))
 
 
 def _insert_after_module7(content: str, block: str) -> str:
-    """v5.29 renumber：牛熊街貨分析塊插入模組 6 標題之下（原模組 7）。"""
-    lines = content.split("\n")
-    for i, ln in enumerate(lines):
-        if re.match(r"^#{2,3}\s*6\.\s*", ln.strip()):
-            return "\n".join(lines[:i + 1] + ["", block] + lines[i + 1:])
-    return content + "\n\n" + block
+    """v5.32：牛熊街貨分析塊插「牛熊證街貨分布分析」節。"""
+    return _insert_after_title(content, block, ("牛熊",))
 
 
 def _insert_after_module_opt(content: str, block: str) -> str:
-    """v5.29：期權倉位規模 leading 句插入模組 7 標題之下。"""
-    lines = content.split("\n")
-    for i, ln in enumerate(lines):
-        if re.match(r"^#{2,3}\s*7\.\s*", ln.strip()):
-            return "\n".join(lines[:i + 1] + ["", block] + lines[i + 1:])
-    return content + "\n\n" + block
+    """v5.32：期權倉位規模 leading 句插「期權與大戶持倉」節（新嘅模組 1）。"""
+    return _insert_after_title(content, block, ("期權",))
 
 
 def _strip_key_changes(content: str) -> str:
@@ -968,12 +1014,8 @@ def _strip_key_changes(content: str) -> str:
 
 
 def _insert_after_module3(content: str, block: str) -> str:
-    """v5.27：把期貨/夜期影響塊插入模組 3 標題之下（同 module6/7 機制）。"""
-    lines = content.split("\n")
-    for i, ln in enumerate(lines):
-        if re.match(r"^#{2,3}\s*3\.\s*", ln.strip()):
-            return "\n".join(lines[:i + 1] + ["", block] + lines[i + 1:])
-    return content + "\n\n" + block
+    """v5.32：期貨/夜期影響塊插「夜期與期指」節（新嘅模組 3）。"""
+    return _insert_after_title(content, block, ("夜期",))
 
 
 def inject_tables(content: str, tables: dict[str, str],
@@ -1079,6 +1121,45 @@ def _llm_label(data: dict) -> str:
     return "NVIDIA nemotron-3-ultra-550b-a55b"
 
 
+def _adr_fact_line(data: dict) -> str:
+    """v5.32：程式口徑嘅 ADR 升降統計，插在 ADR 模組開頭。
+
+    12-24 事故：模型寫「ADR 普遍下跌」而表內 7 隻多數係升（佢睇錯咗折溢價欄）。
+    方向性事實改由程式先講，模型文字只作補充。
+    """
+    rows = ((data.get("adr") or {}).get("rows") or [])
+    vals = [(r.get("name"), (r.get("adr") or {}).get("pct")) for r in rows]
+    vals = [(n, p) for n, p in vals if p is not None]
+    if not vals:
+        return ""
+    up = [v for v in vals if v[1] > 0.005]
+    dn = [v for v in vals if v[1] < -0.005]
+    fl = len(vals) - len(up) - len(dn)
+    best = max(vals, key=lambda x: x[1])
+    worst = min(vals, key=lambda x: x[1])
+    return (f"**程式口徑（以此為準）：{len(vals)} 隻 ADR 中 {len(up)} 升 / {len(dn)} 跌 / {fl} 平**；"
+            f"升幅最大 {best[0]} {best[1]:+.2f}%，跌幅最大 {worst[0]} {worst[1]:+.2f}%")
+
+
+def _adr_contradiction(data: dict, content: str) -> str:
+    """模型概括（普遍下跌／全線收跌）與 ADR 實際方向相反時，喺頭部出警示。"""
+    rows = [((r.get("adr") or {}).get("pct"), r.get("name"))
+            for r in ((data.get("adr") or {}).get("rows") or [])]
+    rows = [(p, n) for p, n in rows if p is not None]
+    if len(rows) < 4:
+        return ""
+    ups = sum(1 for p, _ in rows if p > 0.005)
+    downs = sum(1 for p, _ in rows if p < -0.005)
+    body = content or ""
+    if ups / len(rows) >= 0.5 and re.search(r"普遍下跌|普遍收跌|全線收跌|全線下跌|普遍下挫|普遍承壓|普遍受壓", body):
+        return (f"> ⚠️ **ADR 方向校驗**：正文寫「普遍下跌」，但程式表 {len(rows)} 隻中有 {ups} 隻係升、"
+                f"{downs} 隻係跌 → 以程式 ADR 表為準（正文可能把「折溢價」誤讀成跌幅）。\n")
+    if downs / len(rows) >= 0.6 and re.search(r"普遍上升|普遍上漲|全線收漲|全線上升", body):
+        return (f"> ⚠️ **ADR 方向校驗**：正文寫「普遍上升」，但程式表 {len(rows)} 隻中有 {ups} 隻係升、"
+                f"{downs} 隻係跌 → 以程式 ADR 表為準。\n")
+    return ""
+
+
 def render_markdown(content: str, reasoning: str, data: dict, output_dir) -> None:
     """輸出 briefing.md 與 reasoning.md（思考過程）。表格注入 + 缺数提示 + 溯源校验结果。"""
     date = data["briefing_date"]
@@ -1087,10 +1168,25 @@ def render_markdown(content: str, reasoning: str, data: dict, output_dir) -> Non
     content = _relabel_today(content.strip(), data.get("timing") or {})
     content = _dedup_restatements(content, tables)
     content = _strip_key_changes(content)  # v5.29：關鍵變動逐股清單唔顯示
-    content, missed = inject_tables(content, tables)
-    if tables.get("CCASS_SEAT"):
-        content = _insert_after_module6(content, tables["CCASS_SEAT"])
-    # v5.26：牛熊證街貨分析表插入模組 7；v5.27：期貨/夜期影響塊插入模組 3（idempotent）
+    content, _missed_raw = inject_tables(content, tables)
+    # v5.32：程式表一律按模組標題插入（唔再靠編號）；錯節＝數字對錯模組，比唔出表更差。
+    def _wrap(block: str) -> str:
+        return f"{_PROG_BEGIN}\n{block}\n{_PROG_END}"
+
+    for _kws, _keys in ((("期權",), ("期權",)),
+                        (("美股",), ("美股",)),
+                        (("夜期",), ("夜期",)),
+                        (("ADR",), ("ADR",)),
+                        (("資金流向",), ("南向", "CCASS", "CCASS_SEAT")),
+                        (("牛熊",), ())):
+        _blocks = [tables[k] for k in _keys if tables.get(k)]
+        if _blocks:
+            content = _insert_after_title(content, _wrap("\n\n".join(_blocks)), _kws)
+    # v5.32：ADR 方向事實先由程式講（模型文字只作補充），並喺頭部校驗矛盾
+    _adr_fact = _adr_fact_line(data)
+    if _adr_fact:
+        content = _insert_after_title(content, _adr_fact, ("ADR",))
+    # v5.32：牛熊證街貨分析塊／期貨夜期影響塊／期權倉位規模句（idempotent）
     try:
         from . import cbbc as _cbbc59
         from . import flow as _flow59m
@@ -1105,6 +1201,27 @@ def render_markdown(content: str, reasoning: str, data: dict, output_dir) -> Non
             content = _insert_after_module_opt(content, _olo)
     except Exception:  # noqa: BLE001
         pass
+    # v5.32：模組缺節但表有數據 → 程式補一個模組節（唔好靜靜丟表，數據必須出齊）
+    _nums = [int(x) for x in re.findall(r"^##\s*(\d+)\.", content, re.M)]
+    _n = max(_nums) if _nums else 0
+    for _title, _kws, _keys in (("期權與大戶持倉", ("期權",), ("期權",)),
+                                ("隔夜美股盤後分析", ("美股",), ("美股",)),
+                                ("夜期與期指", ("夜期",), ("夜期",)),
+                                ("港股 ADR 表現", ("ADR",), ("ADR",)),
+                                ("資金流向與持倉結構", ("資金流向",), ("南向", "CCASS", "CCASS_SEAT")),
+                                ("牛熊證街貨分布分析", ("牛熊",), ())):
+        _blocks = [tables[k] for k in _keys if tables.get(k)]
+        if not _blocks:
+            continue
+        _has = any(l.startswith("## ") and all(k.lower() in l.lower() for k in _kws)
+                   for l in content.split("\n"))
+        if _has:
+            continue
+        _n += 1
+        content = (content.rstrip() + f"\n\n## {_n}. {_title}\n\n"
+                   "（本期模型未提供此段文字解讀；以下數據由程式產生）\n\n"
+                   + _wrap("\n\n".join(_blocks)))
+    missed: list[str] = []
 
     tm = data.get("timing") or {}
     phase_label = {"pre_open": "盤前窗", "intraday": "恒指盤中", "post_close": "恒指收市後",
@@ -1128,6 +1245,19 @@ def render_markdown(content: str, reasoning: str, data: dict, output_dir) -> Non
                                       tm.get("us_phase_note") if tm.get("us_phase") not in (None, "us_closed") else None)
                           if x)
         md += f"> **時窗說明：** {tm['note']}" + (f"（{_extra}）" if _extra else "") + "\n\n"
+    _adr_warn = _adr_contradiction(data, content)
+    if _adr_warn:
+        md += _adr_warn + "\n"
+        data.setdefault("validation", {}).setdefault("notes", []).append(
+            "ADR 方向矛盾：正文概括與程式 ADR 表不符（已喺頭部警示）")
+    # v5.33：數字對賬警示（模型講咗程式表／數據都冇嘅數）
+    try:
+        from . import audit as _audit
+        _num_warn = _audit.header_warning(data)
+        if _num_warn:
+            md += _num_warn + "\n"
+    except Exception:  # noqa: BLE001
+        pass
     if gap_lines:
         md += "**數據可用性提示：**\n\n" + "\n".join(f"- {g}" for g in gap_lines) + "\n\n---\n\n"
     vnotes = data.get("validation", {}).get("notes", [])
