@@ -2013,6 +2013,38 @@ check("v5.33：手冊有嘅名照用（02800 盈富基金）", "盈富基金" in
 check("v5.33：手冊冇嘅代碼 → 刪名只留代碼", _fix533("恒生科技指數ETF（03033）").strip() == "03033")
 check("v5.33：自配錯名會被手冊名取代", "中國移動" in _fix533("京東（00941）"))
 
+print("== v5.34：牛熊證排第一＋說法對賬（有表卻講暫缺／升貼水講反／連續 N 日） ==")
+check("v5.34：固定順序第一位係牛熊證", outline.ORDER[0][0] == "cbbc")
+_o534 = outline.normalize("## 1. 期權與大戶持倉\nA\n\n## 2. 牛熊證街貨分布分析\nB\n")
+_h534 = [l for l in _o534.split("\n") if l.startswith("## ")]
+check("v5.34：歸位後牛熊證係第 1 節、期權係第 2 節",
+      _h534[:2] == ["## 1. 牛熊證街貨分布分析", "## 2. 期權與大戶持倉"])
+check("v5.34：順序即出街順序（8 節齊）", len(outline.ORDER) == 8
+      and [t for _k, t, _w in outline.ORDER][-1] == "風險提示")
+
+_d534 = sample_data()
+_TBL = "<!-- PROGRAM-BLOCK-BEGIN -->\n| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n<!-- PROGRAM-BLOCK-END -->\n"
+_cl534 = audit.claims("## 1. 牛熊證街貨分布分析\n" + _TBL + "\n**結論：牛熊證街貨數據暫缺，無法評估風險。**\n", _d534)
+check("v5.34：有程式表但正文寫「數據暫缺，無法評估」→ 標記", any("數據暫缺" in c for c in _cl534))
+_cl534 = audit.claims("## 5. 港股 ADR 表現\n" + _TBL + "\n拼多多數據暫缺。\n", _d534)
+check("v5.34：個別標的缺資料（拼多多數據暫缺）唔算矛盾", not _cl534)
+_cl534 = audit.claims("## 4. 夜期與期指\n" + _TBL + "\n夜期收跌，期指貼水 35 點。\n", _d534)
+check("v5.34：程式基差係升水，正文寫「貼水」→ 標記", any("貼水" in c for c in _cl534))
+_cl534 = audit.claims("## 7. 資金流向與持倉結構\n" + _TBL + "\n南向連續五日淨流出。\n", _d534)
+check("v5.34：南向表有流入日，正文寫「連續五日淨流出」→ 標記",
+      any("連續" in c for c in _cl534))
+_cl534 = audit.claims("## 1. 牛熊證街貨分布分析\n" + _TBL + "\n牛證重貨帶在下方 555 點。\n", _d534)
+check("v5.34：正常敘述唔誤報", not _cl534)
+audit.claims("## 1. 牛熊證街貨分布分析\n" + _TBL + "\n**結論：牛熊證街貨數據暫缺，無法評估風險。**\n", _d534)
+audit.audit("掃 548 張熊證（13.1%）。", _d534)
+check("v5.34：說法對賬寫入 validation.claim_audit",
+      bool((_d534.get("validation") or {}).get("claim_audit")))
+check("v5.34：header_warning 同時涵蓋數字＋說法",
+      "數字對賬" in audit.header_warning(_d534) and "說法對賬" in audit.header_warning(_d534))
+check("v5.34：outline.missing 逐節判（關鍵詞同義詞唔會令齊章節都報缺）",
+      outline.missing(_o534) == [t for _k, t, _w in outline.ORDER][2:])
+
+
 print()
 if FAILED:
     print(f"✗ {FAILED} 项失败")

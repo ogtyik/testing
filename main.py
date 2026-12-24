@@ -311,6 +311,14 @@ def _normalize_outline(content: str, data: dict) -> str:
             data.setdefault("validation", {}).setdefault("notes", []).append(
                 f"數字對賬：{len(bad)} 個數字查唔到程式來源（例："
                 + "、".join(f"{b['raw']}{b['unit']}" for b in bad[:4]) + "）")
+        # v5.34：說法對賬（有表卻講暫缺／升貼水講反／「連續 N 日」同南向表相反）
+        try:
+            _cl = audit.claims(out, data)
+            if _cl:
+                data.setdefault("validation", {}).setdefault("notes", []).append(
+                    f"說法對賬：{len(_cl)} 處（例：{_cl[0]}）")
+        except Exception as e:  # noqa: BLE001
+            log.warning("說法對賬異常（不阻斷發稿）：%s", e)
         return out
     except Exception as e:  # noqa: BLE001
         log.exception("簡報結構歸位異常（照原樣輸出）：%s", e)
@@ -328,8 +336,14 @@ def _missing_spec(data: dict) -> str:
 
 
 def check_output_modules(content: str, data: dict) -> None:
-    """轻量输出校验：模型是否生成全部模块；缺的在简报头部提示。"""
-    missing = [name for name, keys in MODULE_TITLE_KEYS if not all(k in content for k in keys)]
+    """轻量输出校验：按固定 8 段逐節點名（v5.34）。
+
+    12-24 线上事故：原本用「所有歸位關鍵詞都要喺全文出現」（`all(k in content)`）判定，
+    但 kws 本來係「任一命中即可歸位」嘅同義詞——夜期節要同時有「夜期」「期指」「期貨與基差」「基差」、
+    資金流節要同時有「持倉變動」，於是**明明寫齊都永遠報缺**，頭部出現「缺少模組」同正文自相矛盾。
+    改為直接用 outline.missing()（逐段、看有冇實質內容）。
+    """
+    missing = outline.missing(content)
     if missing:
         data.setdefault("validation", {})["missing_modules"] = missing
         log.warning("输出校验：缺少模块 %s", "、".join(missing))

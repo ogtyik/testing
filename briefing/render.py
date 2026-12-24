@@ -1141,6 +1141,42 @@ def _adr_fact_line(data: dict) -> str:
             f"升幅最大 {best[0]} {best[1]:+.2f}%，跌幅最大 {worst[0]} {worst[1]:+.2f}%")
 
 
+def _south_fact_line(data: dict) -> str:
+    """v5.34：南向資金方向事實句（插在資金流模組開頭）。
+
+    12-24 事故：南向表 5 日有 2 日淨流入，模型寫「連續五日淨流出」。
+    同 ADR 一樣，方向性事實由程式先講，模型只補充含義。
+    """
+    hist = ((data.get("southbound") or {}).get("history") or [])
+    latest = ((data.get("southbound") or {}).get("latest") or {})
+    rows: dict[str, float] = {}
+    for r in hist:
+        if r.get("date") and r.get("total") is not None:
+            rows[str(r["date"])] = float(r["total"])
+    if latest.get("date") and latest.get("total") is not None:
+        rows[str(latest["date"])] = float(latest["total"])
+    if not rows:
+        return ""
+    days = sorted(rows)[-5:]
+    seq = [rows[d] for d in days]
+    up = sum(1 for x in seq if x > 0)
+    dn = sum(1 for x in seq if x < 0)
+    # 連續天數（由最新一日倒數）
+    streak, sign = 0, None
+    for x in reversed(seq):
+        s = (x > 0) - (x < 0)
+        if s == 0:
+            break
+        if sign is None:
+            sign = s
+        if s != sign:
+            break
+        streak += 1
+    streak_txt = (f"；最新連續 {streak} 日淨{'流入' if sign > 0 else '流出'}" if sign else "")
+    return (f"**程式口徑（以此為準）：最近 {len(seq)} 個已結算交易日（{days[0]} → {days[-1]}）"
+            f"{up} 日淨流入 / {dn} 日淨流出，合計 {sum(seq):+.2f} 億{streak_txt}**")
+
+
 def _adr_contradiction(data: dict, content: str) -> str:
     """模型概括（普遍下跌／全線收跌）與 ADR 實際方向相反時，喺頭部出警示。"""
     rows = [((r.get("adr") or {}).get("pct"), r.get("name"))
@@ -1186,6 +1222,10 @@ def render_markdown(content: str, reasoning: str, data: dict, output_dir) -> Non
     _adr_fact = _adr_fact_line(data)
     if _adr_fact:
         content = _insert_after_title(content, _adr_fact, ("ADR",))
+    # v5.34：南向方向事實句（連續 N 日嘅講法由程式定，模型唔准自行合成）
+    _sf = _south_fact_line(data)
+    if _sf:
+        content = _insert_after_title(content, _sf, ("資金流向",))
     # v5.32：牛熊證街貨分析塊／期貨夜期影響塊／期權倉位規模句（idempotent）
     try:
         from . import cbbc as _cbbc59

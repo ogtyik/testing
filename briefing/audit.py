@@ -63,6 +63,21 @@ def _hit(v: float, pool: list[float], tol: float) -> bool:
     return False
 
 
+def _tol(v: float, unit: str) -> float:
+    """容差按單位分（v5.34 收緊）。
+
+    12-24 线上第二宗事故：正文寫「夜期收報 21,850、跌 120 點、貼水 35 點」，
+    而程式表係 22,772.40／+0.67%／基差 +74.99。舊容差對「點」用 0.5%（21,850 允許 ±109 點），
+    一撞到池內 21,8xx 嘅檔位就放過——閘形同虛設。
+    點位同點數係精確值，容差只留四捨五入空間；張數留 0.2%（8,723 張＝±17 張）。
+    """
+    if unit in _UNITS_PTS:
+        return max(1.0, 0.0005 * v)
+    if unit == "張":
+        return max(1.0, 0.002 * v)
+    return max(0.05, 0.003 * v)
+
+
 def _codes() -> set[str]:
     from . import config
     out: set[str] = set()
@@ -182,7 +197,7 @@ def audit(content: str, data: dict, max_report: int = 8) -> list[dict]:
             continue
         if unit == "%" and v in _LADDER:
             continue
-        tol = max(1.0, 0.005 * v) if (unit in ("張",) or unit in _UNITS_PTS) else max(0.05, 0.003 * v)
+        tol = _tol(v, unit)
         cand = lot_pool if unit == "張" and lot_pool else pool
         if _hit(v, cand, tol):
             continue
@@ -199,11 +214,158 @@ def audit(content: str, data: dict, max_report: int = 8) -> list[dict]:
     return bad
 
 
+_CLAIM_SKIP = ("OI", "2Y", "VHSI", "未平倉", "per-strike")
+
+
+def _cn_num(s: str) -> int:
+    """「五」→5、「12」→12；認唔到回 0。"""
+    s = (s or "").strip()
+    if s.isdigit():
+        return int(s)
+    tab = {"一": 1, "二": 2, "兩": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
+    if s == "十":
+        return 10
+    if len(s) == 1:
+        return tab.get(s, 0)
+    if len(s) == 2 and s[0] == "十":
+        return 10 + tab.get(s[1], 0)
+    return 0
+
+
+def _sections_of(md: str) -> list[tuple[str, str]]:
+    """按 `## ` 切（標題, 段內文字），保留程式塊（用嚟判斷該節有冇表）。"""
+    out: list[tuple[str, str]] = []
+    title, buf = "", []
+    for ln in (md or "").split("\n"):
+        if ln.startswith("## "):
+            if title or buf:
+                out.append((title, "\n".join(buf)))
+            title, buf = ln[3:].strip(), []
+        else:
+            buf.append(ln)
+    if title or buf:
+        out.append((title, "\n".join(buf)))
+    return out
+
+
+def claims(content: str, data: dict) -> list[str]:
+    """v5.34：文字層對賬（唔止數字）——三類「講法同程式數據相反」嘅情況。
+
+    12-24 线上第二宗事故（v5.33 已出街仍然中招）：
+    1. 牛熊段**明明有完整累計掃蕩表**，正文寫「數據暫缺，無法評估」；
+       期權段有「參與者持倉合計」表，正文寫「數據暫缺具體大戶持倉變動細節」；
+    2. 夜期段程式表 22,772.40（+0.67%）、基差 **+74.99（升水）**，正文寫「收報 21,850、跌 120 點、貼水 35 點」；
+    3. 南向表 5 日有 2 日淨流入，正文寫「連續五日淨流出」。
+    """
+    issues: list[str] = []
+    if not isinstance(data, dict):
+        return issues
+    secs = _sections_of(content)
+    for title, body in secs:
+        prose = strip_tables(body)
+        has_table = ("PROGRAM-BLOCK-BEGIN" in body
+                     or sum(1 for ln in body.split("\n") if ln.strip().startswith("|")) >= 3)
+        if not has_table:
+            continue
+        for m in re.finditer(r"[^\n。；;]{0,18}(數據暫缺|數據缺失|無法評估|未取到|無數據)[^\n。；;]{0,18}", prose):
+            seg = m.group(0)
+            if any(k in seg for k in _CLAIM_SKIP):
+                continue
+            # 只算「整節判死」：要麼同節主題詞一齊出現，要麼明講「無法評估」；
+            # 個別標的缺資料（例如「拼多多數據暫缺」）唔算矛盾。
+            topic = re.sub(r"^\d+\s*[.、]\s*", "", title)
+            topic_kw = [w for w in ("牛熊", "街貨", "期權", "大戶", "美股", "夜期", "期指", "ADR", "南向", "CCASS", "持倉") if w in topic]
+            if not (any(w in seg for w in topic_kw) or re.search(r"無法評估|無法判斷|無法分析|未能評估", seg)):
+                continue
+            issues.append(f"「{title}」有程式表，但正文寫「{seg.strip()}」")
+            break
+
+    # 夜期升貼水方向
+    basis = ((data.get("futures") or {}).get("basis"))
+    try:
+        basis = float(basis)
+    except (TypeError, ValueError):
+        basis = None
+    if basis is not None and abs(basis) >= 5:
+        night = " ".join(b for t, b in secs if "夜期" in t or "期指" in t)
+        pn = strip_tables(night)
+        want, wrong = ("升水", "貼水") if basis > 0 else ("貼水", "升水")
+        if wrong in pn and want not in pn:
+            issues.append(f"夜期段正文寫「{wrong}」，但程式基差 {basis:+.2f} 點（{want}）")
+        # 期指點位：正文自報「收報 X 點」而遠離程式最新價 → 明顯用舊值／記憶值
+        fut = ((data.get("futures") or {}).get("futures") or {}).get("last")
+        try:
+            fut = float(fut)
+        except (TypeError, ValueError):
+            fut = None
+        if fut:
+            for m in re.finditer(r"(?:收報|報|報收|最新)\s*(\d[\d,]*(?:\.\d+)?)\s*點", pn):
+                try:
+                    v = float(m.group(1).replace(",", ""))
+                except ValueError:
+                    continue
+                if v > 5000 and abs(v - fut) / fut > 0.003:
+                    issues.append(f"夜期段正文寫期指「{m.group(0)}」，但程式最新 {fut:,.2f}（差 {v - fut:+,.0f} 點）")
+                    break
+        # 方向：程式 pct 同正文升跌講法相反
+        pct = ((data.get("futures") or {}).get("futures") or {}).get("pct")
+        try:
+            pct = float(pct)
+        except (TypeError, ValueError):
+            pct = None
+        if pct is not None and abs(pct) >= 0.3:
+            if pct > 0 and re.search(r"(夜期|期指)[^。]{0,14}(下跌|跌|回落|走低)", pn):
+                issues.append(f"夜期段正文寫「跌」，但程式期指 {pct:+.2f}%")
+            elif pct < 0 and re.search(r"(夜期|期指)[^。]{0,14}(上升|升|上漲|走高)", pn):
+                issues.append(f"夜期段正文寫「升」，但程式期指 {pct:+.2f}%")
+
+    # 南向「連續 N 日淨流出／流入」
+    hist = ((data.get("southbound") or {}).get("history") or [])
+    latest = ((data.get("southbound") or {}).get("latest") or {})
+    rows: dict[str, float] = {}
+    for r in hist:
+        if r.get("date") and r.get("total") is not None:
+            rows[str(r["date"])] = float(r["total"])
+    if latest.get("date") and latest.get("total") is not None:
+        rows[str(latest["date"])] = float(latest["total"])
+    seq = [rows[d] for d in sorted(rows)][-5:]
+    if len(seq) >= 2:
+        flow_txt = " ".join(b for t, b in secs if "資金" in t)
+        m = re.search(r"連續\s*([一二三四五六七八九十\d]+)\s*日?[^\n。；;]{0,6}淨(流出|流入)", strip_tables(flow_txt))
+        if m:
+            n = _cn_num(m.group(1))
+            want_neg = m.group(2) == "流出"
+            if n and n > len(seq):
+                issues.append(f"資金流段正文寫「{m.group(0)}」，但只有 {len(seq)} 個已結算交易日數據")
+            elif n:
+                seg = seq[-n:]
+                ok = all((x < 0) if want_neg else (x > 0) for x in seg)
+                if not ok:
+                    up = sum(1 for x in seg if x > 0)
+                    issues.append(f"資金流段正文寫「{m.group(0)}」，但最近 {n} 個已結算交易日係 "
+                                  f"{up} 日流入 / {n - up} 日流出")
+    val = (data.get("validation") or {})
+    if isinstance(data.get("validation"), dict):
+        if issues:
+            val["claim_audit"] = issues[:5]
+        else:
+            val.pop("claim_audit", None)
+    return issues
+
+
 def header_warning(data: dict) -> str:
     """給 render 用：頭部警示（冇問題回空字串）。"""
-    bad = ((data.get("validation") or {}).get("number_audit") or []) if isinstance(data, dict) else []
-    if not bad:
+    if not isinstance(data, dict):
         return ""
-    items = "；".join(f"`{b['raw']}{b['unit']}`" for b in bad[:5])
-    return (f"> ⚠️ **數字對賬**：正文有 {len(bad)} 個數字喺當日程式表／數據都搵唔到來源"
-            f"（{items}）→ 可能係模型推算或自編，判斷請以程式表為準。\n")
+    vl = data.get("validation") or {}
+    out = ""
+    bad = vl.get("number_audit") or []
+    if bad:
+        items = "；".join(f"`{b['raw']}{b['unit']}`" for b in bad[:5])
+        out += (f"> ⚠️ **數字對賬**：正文有 {len(bad)} 個數字喺當日程式表／數據都搵唔到來源"
+                f"（{items}）→ 可能係模型推算或自編，判斷請以程式表為準。\n")
+    cl = vl.get("claim_audit") or []
+    if cl:
+        out += (f"> ⚠️ **說法對賬**：正文有 {len(cl)} 處同程式數據相反或無依據"
+                f"（{'；'.join(cl[:3])}）→ 以程式表／程式事實句為準。\n")
+    return out
