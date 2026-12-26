@@ -82,6 +82,55 @@ def test_partition_splits_three_ways(tmp_path):
     assert absent == ["NONE"]
 
 
+# ---- 2026-12-26：交易日口徑（12-25 那輪 0 請求、榜單卡在 12-21 的根因）----
+REF = pd.bdate_range("2026-11-02", "2026-12-24")     # 基準走到 12-24（12-25 休市）
+
+
+def _bars_until(last="2026-12-21", n=30, base=100.0):
+    idx = pd.DatetimeIndex([d for d in REF if d <= pd.Timestamp(last)])[-n:]
+    c = base + np.arange(len(idx), dtype=float) * 0.5
+    return pd.DataFrame({"Open": c, "High": c + 1, "Low": c - 1, "Close": c,
+                         "AdjClose": c, "Volume": np.full(len(idx), 1e6)}, index=idx)
+
+
+def test_session_freshness_catches_multi_day_lag():
+    df = _bars_until("2026-12-21")                   # 個股停在 12-21，基準已到 12-24
+    # 日曆天口徑會誤判成新鮮（12-25 當天看：4 天內）——這正是舊 bug
+    assert kc.is_fresh(df, freshness_days=4, today="2026-12-25") is True
+    # 交易日口徑：缺 12-22/23/24 三根 → 不新鮮
+    assert kc.is_fresh(df, freshness_days=4, today="2026-12-25", ref_index=REF) is False
+    assert kc.missing_sessions(df.index[-1], REF) == 3
+    # 容忍 3 根以上才算新鮮（僅供測試口徑切換）
+    assert kc.is_fresh(df, ref_index=REF, max_missing_sessions=3) is True
+
+
+def test_session_freshness_same_day_is_fresh():
+    df = _bars_until("2026-12-24")
+    assert kc.is_fresh(df, ref_index=REF) is True
+    assert kc.is_fresh(df, ref_index=REF, max_missing_sessions=0) is True
+    assert kc.missing_sessions(df.index[-1], REF) == 0
+
+
+def test_partition_with_ref_index(tmp_path):
+    d = str(tmp_path)
+    kc.write(d, "LAG", _bars_until("2026-12-21"))
+    kc.write(d, "OK", _bars_until("2026-12-24"))
+    fresh, stale, absent = kc.partition(["LAG", "OK"], d, freshness_days=99, ref_index=REF)
+    # freshness_days 給到 99 也不影響：有基準就走交易日口徑
+    assert list(fresh) == ["OK"]
+    assert list(stale) == ["LAG"]
+    assert absent == []
+
+
+def test_sessions_behind_for_publish_gate():
+    assert kc.sessions_behind("2026-12-24", "2026-12-24") == 0
+    assert kc.sessions_behind("2026-12-21", "2026-12-24") == 3
+    assert kc.sessions_behind("2026-12-23", "2026-12-24") == 1
+    assert kc.sessions_behind("2026-12-24", "2026-12-21") == 0   # 榜單比基準新 → 不算落後
+    assert kc.sessions_behind("", "2026-12-24") is None           # 沒 as_of 不判
+    assert kc.sessions_behind("2026-12-21", "") is None           # 沒基準不判
+
+
 def test_next_day():
     df = frame(5, start="2026-12-14")      # 週一
     assert kc.next_day(df) == "2026-12-19"  # 週五，隔天就是週六

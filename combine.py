@@ -24,76 +24,16 @@ import re
 import shutil
 import sys
 import zlib
+from collections import Counter, defaultdict
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from core import hermes_core as hc  # noqa: E402
+from core import registry  # noqa: E402
 
-SCANNER_MODULES = {
-    "fake_breakout": "scanners.fake_breakout",
-    "pullback": "scanners.pullback",
-    "vcp": "scanners.vcp",
-    "head_shoulder": "scanners.head_shoulder",
-    "momentum": "scanners.momentum",
-    "bottom_base": "scanners.bottom_base",   # 2026-12-07 自美股版移植
-    "chanlun": "scanners.chanlun",           # 2026-12-18 自美股版移植（預設關閉）
-}
-SCANNER_LABELS = {
-    "fake_breakout": "假突破／破底翻",
-    "pullback": "破底翻回踩（回調買點）",
-    "vcp": "VCP／杯柄",
-    "head_shoulder": "雙頂雙底回調",
-    "momentum": "動量回調買點",
-    "bottom_base": "底部橫盤/歷史低點base",   # 2026-12-07 自美股版移植
-    "chanlun": "纏論結構（筆／線段／中樞／三買三賣／背馳）",   # 2026-12-18 自美股版移植
-}
-
-
-# ---- 港版顯示標準化（combine 層，只影響顯示欄位，不動引擎鍵名與判定）----
-#   引擎移植自美股版，pattern／label／logic 是簡繁混雜（例：假突破确认、破线日、缩量整理）。
-#   這裡做一次單向簡→繁，只覆蓋實際出現过的簡體专属字，避免把「面／台／干」這類兩邊同形的字誤轉。
-SIMP_TO_TRAD = {
-    "线": "線", "确": "確", "顶": "頂", "缩": "縮", "阶": "階", "筹": "籌", "码": "碼",
-    "轴": "軸", "盘": "盤", "动": "動", "调": "調", "体": "體", "图": "圖", "归": "歸",
-    "号": "號", "术": "術", "难": "難", "观": "觀", "规": "規", "对": "對", "与": "與",
-    "并": "並", "击": "擊", "极": "極", "额": "額", "货": "貨", "币": "幣", "风": "風",
-    "险": "險", "报": "報", "计": "計", "进": "進", "趋": "趨", "势": "勢", "双": "雙",
-    "买": "買", "卖": "賣", "汇": "匯", "证": "證", "无": "無", "为": "為", "让": "讓",
-    "认": "認", "应": "應", "实": "實", "时": "時", "间": "間", "过": "過", "从": "從",
-    "这": "這", "来": "來", "个": "個", "们": "們", "总": "總", "备": "備", "语": "語",
-}
-_TRAD_TABLE = str.maketrans(SIMP_TO_TRAD)
-try:                                    # zhconv 是正規簡繁轉換器（處理「里/裡、干/幹、于/於」這種
-    from zhconv import convert as _zh_convert   # 一字多形」的情況）；沒裝就退回上面的對照表
-
-    def _to_trad(s: str) -> str:
-        try:
-            return _zh_convert(s, "zh-hant")
-        except Exception:
-            return s.translate(_TRAD_TABLE)
-except Exception:  # pragma: no cover
-    def _to_trad(s: str) -> str:
-        return s.translate(_TRAD_TABLE)
-# 顯示欄位白名單：這些 key 底下的「字串」會被轉換（鍵名本身不轉，引擎欄位契約不變）
-_DISPLAY_KEYS = {"pattern", "stage", "logic", "zone", "label", "volume_feature",
-                 "slowdown_feature", "signal_kind", "entry_status", "direction_text",
-                 "note", "title"}
-# 不要把數值欄或日期欄誤當文字轉
-_SKIP_KEYS = {"symbol", "scanner", "direction", "color", "role", "type", "shape",
-              "date", "dates", "d", "d1", "d2", "id", "band"}
-
-
-def localize_display(obj, key_hint: str = ""):
-    """遞迴把顯示欄位轉成繁體（只轉字串值；dict 的 key 一律不動）。"""
-    if isinstance(obj, str):
-        if key_hint in _DISPLAY_KEYS or key_hint == "":
-            return _to_trad(obj)
-        return obj
-    if isinstance(obj, dict):
-        return {k: (v if k in _SKIP_KEYS else localize_display(v, str(k))) for k, v in obj.items()}
-    if isinstance(obj, list):
-        return [localize_display(x, key_hint) for x in obj]
-    return obj
+SCANNER_MODULES = registry.SCANNER_MODULES
+SCANNER_LABELS = registry.SCANNER_LABELS
+SCANNER_ORDER = registry.ORDER
 
 
 def apply_list_filters(scanner: str, hits: list[dict]) -> list[dict]:
@@ -178,24 +118,16 @@ def attach_entry(h: dict, klines: dict, cfg: dict | None = None) -> None:
             m["d"] = h["entry_date"]
 
 
-def signal_date(h: dict) -> str:
-    for k in ("trigger_date", "pullback_date", "confirm_date", "event_date"):
-        if h.get(k):
-            return h[k]
-    return ""
-
-
 def attach_wave(h: dict, klines: dict) -> None:
-    """2026-12-08 自美股版移植波浪資訊層（美股 2026-12-07 使用者核准採用）：
-    wave_stage／wave_agreed／wave_alert／wave_stage5／wave_stage10。
-    只加資訊欄位：不改命中數／排序／過濾。切片到信號日為止（防 look-ahead）。
-    實測依據（美股日線 262 hits forward-return）：agreed win 66.7%/+3.40% vs disagree 52.0%/−0.27%；
+    """2026-12-07 波浪資訊層（使用者核准採用）：wave_stage／wave_agreed／wave_alert。
+    只加資訊欄位：不改命中數／排序／過濾。切片到信号日為止（防 look-ahead）。
+    實測依據（US 日線 262 hits forward-return）：agreed win 66.7%/+3.40% vs disagree 52.0%/−0.27%；
     wave5_late win 14.3%/−6.37%；abc_corrective win 42.5%/med −0.70% → 警戒/觀察標籤。"""
     kl = klines.get(h.get("symbol")) or {}
     dates = kl.get("dates") or []
     if not dates:
         return
-    sd = str(signal_date(h) or "")[:10]
+    sd = str(signal_date(h) or "")[:10]   # 2026-12-08 複核 NIT：截到天，防 date 帶時間後綴差一根
     n = len(dates)
     if sd:
         for i in range(n - 1, -1, -1):
@@ -209,12 +141,69 @@ def attach_wave(h: dict, klines: dict) -> None:
         lay = wave_lib.wave_layer(kl["h"][:n], kl["l"][:n], kl["c"][:n], h.get("direction"))
         det = h.setdefault("detail", {})
         det["wave_stage"] = lay["stage"]
-        det["wave_stage5"] = lay["stage5"]      # 雙閾值各自 stage（看板顯示用）
+        det["wave_stage5"] = lay["stage5"]      # 2026-12-08：雙閾值各自 stage（看板顯示用，避免只剩 unconfirmed 看不到資訊）
         det["wave_stage10"] = lay["stage10"]
         det["wave_agreed"] = bool(lay["agreed"])
         det["wave_alert"] = lay["alert"]
     except Exception:
         pass    # 資訊層壞了不拖垮 combine
+
+
+def signal_date(h: dict) -> str:
+    for k in ("trigger_date", "pullback_date", "confirm_date", "event_date"):
+        if h.get(k):
+            return h[k]
+    return ""
+
+
+def score_percentile(score, sorted_scores: list[float]) -> float | None:
+    """同引擎內的百分位（0-100）。跨引擎原始分數不可比，這是唯一的共同尺規。"""
+    if not sorted_scores:
+        return None
+    import bisect
+    return round(100.0 * bisect.bisect_right(sorted_scores, float(score or 0)) / len(sorted_scores), 1)
+
+
+def _as_date(x):
+    try:
+        return datetime.strptime(str(x)[:10], "%Y-%m-%d").date()
+    except Exception:
+        return None
+
+
+def annotate_confluence(hits: list[dict], window_days: int) -> tuple[int, int]:
+    """就地寫入 confluence_count/engines 與 conflict；回傳 (共振筆數, 衝突筆數)。
+
+    共振＝同代號、同方向、信號日相差 ≤ window_days 的「不同引擎」數（含自己，最小 1）。
+    衝突＝同代號、反方向、同窗口內有其他引擎。
+    """
+    by_sym: dict[str, list] = defaultdict(list)
+    for h in hits:
+        sd = _as_date(signal_date(h))
+        if sd:
+            by_sym[h["symbol"]].append((h["scanner"], h["direction"], sd))
+    for h in hits:
+        sd = _as_date(signal_date(h))
+        same: list[str] = []
+        opp: list[str] = []
+        if sd:
+            for sc2, dir2, sd2 in by_sym.get(h["symbol"], []):
+                if sc2 == h["scanner"] or abs((sd2 - sd).days) > window_days:
+                    continue
+                (same if dir2 == h["direction"] else opp).append(sc2)
+        same, opp = sorted(set(same)), sorted(set(opp))
+        h["confluence_count"] = 1 + len(same)
+        h["confluence_engines"] = [h["scanner"]] + same
+        if opp:
+            h["conflict"] = True
+            h["conflict_engines"] = opp
+        det = h.setdefault("detail", {})
+        det["confluence"] = {"count": h["confluence_count"], "engines": h["confluence_engines"],
+                             "window_days": window_days}
+        if opp:
+            det["conflict"] = {"engines": opp, "window_days": window_days}
+    return (sum(1 for h in hits if h["confluence_count"] >= 2),
+            sum(1 for h in hits if h.get("conflict")))
 
 
 # Windows 保留名不能當檔名（CON.json 這種在 Windows 解壓/讀取會失敗），
@@ -223,7 +212,7 @@ _WIN_RESERVED = re.compile(r"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$", re.I)
 
 
 def prune_wave_lines(hits: list[dict]) -> int:
-    """2026-12-18（自美股版移植）：VCP 圖上「只留收縮框」，前期上漲／纏論筆／線段不畫。
+    """2026-12-18 使用者：VCP 圖上「只留收縮框」，前期上漲／纏論筆／線段這些浪線不畫。
 
     只動 marks（畫什麼），不動 hit 本身、不動分數、不動命中數——把
     config/vcp_params.yaml 的 display.vcp_wave_lines 設 true 就整批回來。
@@ -248,12 +237,12 @@ def kline_file(sym: str) -> str:
 
 
 BOARD_LAUNCHER = """@echo off
-rem hk-all-scanner (HK board) launcher
+rem us-all-scanner board launcher
 rem The dashboard loads data with fetch(), which browsers block on file:// URLs.
 rem Double-clicking index.html shows an empty page; run this instead.
 cd /d "%~dp0"
 set PORT=8765
-echo Starting hk-all-scanner HK board at http://127.0.0.1:%PORT%/
+echo Starting us-all-scanner board at http://127.0.0.1:%PORT%/
 echo Keep this window open while you browse. Close it (or Ctrl+C) to stop.
 start "" /b cmd /c "timeout /t 2 /nobreak >nul && start "" http://127.0.0.1:%PORT%/ && exit"
 where python >nul 2>nul
@@ -282,8 +271,7 @@ def _pack_klines(klines: dict) -> dict:
             "l": [round(x, 2) if x is not None else None for x in kl.get("l", [])],
             "c": [round(x, 2) if x is not None else None for x in kl.get("c", [])],
             "v": [int(x) if x is not None else None for x in kl.get("v", [])],
-            "ma250": [round(x, 2) if x is not None else None
-                      for x in (kl.get("ma250") or kl.get("ma200") or [])],
+            "ma200": [round(x, 2) if x is not None else None for x in kl.get("ma200", [])],
         }
     return out
 
@@ -291,9 +279,10 @@ def _pack_klines(klines: dict) -> dict:
 def build_chan_indicator(klines: dict) -> dict:
     """纏論「指標」層的離線預計算：{代碼: [筆/線段/中樞/歷史買賣點標記]}。
 
-    2026-12-18（自美股版移植）：纏論不再只是第 7 個引擎 —— 任何引擎的圖勾一下就要看得到
-    買賣點。所以對每一檔有 K 線的股票都算一次，寫成 data/chan_marks.json；
-    前端預設不勾、不載入，勾了才疊圖。單檔出錯只跳過該檔，不影響掃描結果合併。
+    2026-12-18 使用者要求：纏論不再只是第 7 個引擎 —— 任何引擎的圖勾一下就要看得到
+    買賣點。所以對**每一檔有 K 線的股票**都算一次，寫成 data/chan_marks.json；
+    前端預設不勾、不載入，勾了才疊圖。
+    單檔出錯只跳過該檔，絕不影響掃描結果的合併。
     """
     try:
         import pandas as pd
@@ -387,7 +376,10 @@ def main():
     bench_meta = None
     klines: dict[str, dict] = {}
     stats: dict[str, dict] = {}
-    meta_sc = {}
+    periods: Counter = Counter()
+    kline_periods: Counter = Counter()
+    last_hist: Counter = Counter()
+    expected = 0
     downloaded = misses = 0
     shard_count = 0
     for fp in files:
@@ -397,6 +389,7 @@ def main():
             print(f"skip {fp}: {exc}", file=sys.stderr)
             continue
         shard_count += 1
+        expected += int(w.get("shard_symbols") or 0)
         downloaded += w.get("downloaded_symbols", 0)
         misses += len(w.get("miss_symbols", []))
         for sc, lst in (w.get("hits") or {}).items():
@@ -410,16 +403,65 @@ def main():
             mom_pool.setdefault(sym, rel)
         if w.get("benchmark"):
             bench_meta = w["benchmark"]
-        meta_sc = {"period": w.get("period"), "ma_long": w.get("ma_long"),
-                 "universe_excluded": (meta_sc.get("universe_excluded") or 0)
-                                    + len(w.get("miss_symbols") or [])}
+        if w.get("period"):
+            periods[str(w["period"])] += 1
+        if w.get("kline_period"):
+            kline_periods[str(w["kline_period"])] += 1
+        last_hist.update({str(k): int(v) for k, v in (w.get("last_dates") or {}).items()})
 
-    asof = ""
-    for kl in klines.values():
-        if kl.get("dates"):
-            asof = max(asof, kl["dates"][-1])
+    # as_of：2026-12-14 改「多數票」——原本取所有 K 線最後日期的最大值，只要一檔帶了
+    # 未來/異常日期，整榜的 days_since 就集體歪掉；也順便暴露資料其實落後幾天。
+    if last_hist:
+        asof = max(last_hist.items(), key=lambda kv: (kv[1], kv[0]))[0]
+        asof_basis = "mode"
+    else:
+        asof = ""
+        for kl in klines.values():
+            if kl.get("dates"):
+                asof = max(asof, kl["dates"][-1])
+        asof_basis = "kline_max"
     if not asof:
         asof = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        asof_basis = "today_fallback"
+    try:
+        stale_days = (datetime.now(timezone.utc).date()
+                      - datetime.strptime(asof, "%Y-%m-%d").date()).days
+    except Exception:
+        stale_days = None
+    period = periods.most_common(1)[0][0] if periods else None
+    kline_period = kline_periods.most_common(1)[0][0] if kline_periods else None
+
+    # ---- 2026-12-26：發布前的新鮮度硬閘 ----
+    # 舊版只在 report.md 寫一行「數據落後 N 天」就照發，於是 12-25 那輪把 12-21 的榜單
+    # 當成新榜發了出去（快取用 4 個日曆天判新鮮 → 0 次請求）。這裡以基準最後一根為
+    # 市場真值：榜單 as_of 落後超過 freshness.max_sessions_behind 就 exit 2，不發布。
+    # 預設容 1 根（Yahoo 當天個股補得比 SPY 慢一格是常態），差 2 根以上就是快取沒更新。
+    _cfg_path = os.environ.get("HERMES_SCAN_CONFIG", "config/scan_config.yaml")
+    _cfg_all = hc.load_config(_cfg_path) if os.path.exists(_cfg_path) else {}
+    _fresh_cfg = (_cfg_all.get("freshness") or {})
+    try:
+        max_behind = int(_fresh_cfg.get("max_sessions_behind", 1))
+    except Exception:
+        max_behind = 1
+    bench_last = (bench_meta or {}).get("last_date")
+    try:
+        from core import kline_cache as _kc
+        behind_sessions = _kc.sessions_behind(asof, bench_last)
+    except Exception:
+        behind_sessions = None
+    _allow_stale = str(os.environ.get("HERMES_ALLOW_STALE", "")).lower() in ("1", "true", "yes", "on")
+    if behind_sessions is not None and behind_sessions > max_behind:
+        _msg = (f"數據落後市場 {behind_sessions} 個交易日：as_of={asof}（{asof_basis}）< "
+                f"基準 {bench_last}。K 線快取沒更新或行情抓取失敗，本輪不發布"
+                f"（要強制發布：HERMES_ALLOW_STALE=1）")
+        if _allow_stale:
+            print(f"::warning::{_msg}（HERMES_ALLOW_STALE 已設，仍發布）", flush=True)
+        else:
+            print(f"::error::{_msg}", flush=True)
+            return 2
+    elif behind_sessions is None:
+        print("::warning::沒有基準最後一根（benchmark.last_date 缺失），跳過發布前新鮮度閘", flush=True)
+
 
     # ---- 第八輪步驟 2：全池百分位（20R/60R/120R/Rank）----
     #      排名必須在 combine 算：worker 是一檔一档跑的，只看得到自己 shard 內的樣本。
@@ -437,15 +479,15 @@ def main():
                           "rank_pct": _ml.composite_rank(r20, r60, r120),
                           "momentum_category": _ml.momentum_category(
                               r20, r60, r120,
-                              dist_sma250=(mom_pool[sym] or {}).get("dist_sma250_pct"),
-                              sma250_slope=(mom_pool[sym] or {}).get("sma250_slope")),
-                          # 【課】原掃描器 cat4 是「cat1∪cat2∪cat3 裡股價在長天期均線之上、斜率>0」的那批
-                          #       （momentum_rank_scanner.py:573-579）。港版長天期線＝SMA250。
-                          "cat4_near_sma250": bool(
-                              (mom_pool[sym] or {}).get("dist_sma250_pct") is not None
-                              and (mom_pool[sym] or {}).get("dist_sma250_pct") > 0
-                              and ((mom_pool[sym] or {}).get("sma250_slope") is None
-                                   or (mom_pool[sym] or {}).get("sma250_slope") > 0)
+                              dist_sma200=(mom_pool[sym] or {}).get("dist_sma200_pct"),
+                              sma200_slope=(mom_pool[sym] or {}).get("sma200_slope")),
+                          # 【課】原掃描器 cat4 是「cat1∪cat2∪cat3 裡股價在 SMA200 上、斜率>0」的那批
+                          #       （momentum_rank_scanner.py:573-579），跟主類別可重疊，所以另記旗標
+                          "cat4_near_sma200": bool(
+                              (mom_pool[sym] or {}).get("dist_sma200_pct") is not None
+                              and (mom_pool[sym] or {}).get("dist_sma200_pct") > 0
+                              and ((mom_pool[sym] or {}).get("sma200_slope") is None
+                                   or (mom_pool[sym] or {}).get("sma200_slope") > 0)
                               and _ml.momentum_category(r20, r60, r120) is not None)}
     #      momentum 榜單的 rank 過濾（【課】原掃描器 cat3 用 Rank≥90 這類口徑；這裡預設 0＝不过濾）
     _cfg_path = os.environ.get("HERMES_SCAN_CONFIG", "config/scan_config.yaml")
@@ -459,31 +501,6 @@ def main():
             if (ranks.get(h.get("symbol")) or {}).get("rank_pct") is None
             or float((ranks[h["symbol"]]["rank_pct"])) >= rank_min]
 
-    # 港版：替每一筆補上 5 位代碼、公司名稱、板塊／種類標記（看板顯示與搜尋用）
-    uni_dir = os.environ.get("HERMES_UNIVERSE_DIR", "data/universe")
-    meta_map = hc.load_meta_map(uni_dir)
-    cn_names = hc.load_cn_name_map(uni_dir)   # 港版：HKEX 池只有英文名，看板改顯示中文簡稱
-    for sym, nm in cn_names.items():
-        meta_map.setdefault(sym, {})["name_zh"] = nm
-    # 港版專屬：HKEX「可賣空」名單 + 每手股數（美股沒有這兩個概念）
-    short_flags = hc.load_short_flags(uni_dir)
-    sf_meta = hc.load_short_flags_meta(uni_dir)
-
-    def _decorate(h: dict) -> dict:
-        sym = str(h.get("symbol") or "")
-        h["code5"] = hc.to_code5(sym)
-        m = meta_map.get(sym) or {}
-        h["name_en"] = m.get("name") or ""              # HKEX 池的英文名稱保留
-        h.setdefault("name", _to_trad(m.get("name_zh") or "") or h["name_en"])
-        h.setdefault("board", m.get("board") or "")
-        h.setdefault("kind", m.get("kind") or "")
-        f = short_flags.get(sym)
-        # None＝名單查不到（新股/ETP/被剔除），不能當成「可以做空」
-        h["short_eligible"] = None if f is None else bool(f.get("short"))
-        if f and f.get("board_lot"):
-            h["board_lot"] = f["board_lot"]
-        return h
-
     hits_out = []
     summary = {}
     for sc, lst in hits_by_scanner.items():
@@ -491,16 +508,20 @@ def main():
         # 去重：同 scanner/symbol/direction/pattern 保留分高者；同股不同事件（pullback_date 不同）都保留
         best = {}
         for h in ranked:
-            key = (h.get("symbol"), h.get("direction"), h.get("pattern"), h.get("pullback_date") or h.get("event_date"))
+            # 2026-12-14：去重鍵改獨立的 dedup_key（引擎可自訂），舊欄位僅作 fallback。
+            # bottom_base 原本把 pullback_date 填成「橫盤區起點」，與其他引擎語義混用。
+            key = (h.get("symbol"), h.get("direction"), h.get("pattern"),
+                   h.get("dedup_key") or h.get("pullback_date") or h.get("event_date"))
             if key not in best or (h.get("score") or 0) > (best[key].get("score") or 0):
                 best[key] = h
-        # 港版：先在這一層補 5 位代碼／中文名，再把顯示欄位統一繁體化，
-        # 之後的排名、summary.patterns、榜單附件、看板都用同一份物件（不要在從 best.values() 重建）。
-        ranked = sorted((localize_display(_decorate(h)) for h in best.values()),
-                        key=lambda h: (signal_date(h), h.get("score") or 0), reverse=True)
+        ranked = sorted(best.values(), key=lambda h: (signal_date(h), h.get("score") or 0), reverse=True)
+        # 2026-12-14：跨引擎分數不可比（VCP 139-142 vs 假突破 74-109）。榜內百分位讓
+        # 「跨引擎的高分」有共同尺規，僅供排序/分桶/台账用，不改各引擎原始分。
+        _scores = sorted(float(h.get("score") or 0) for h in ranked)
         for i, h in enumerate(ranked, 1):
             h["id"] = f"{sc}-{i:03d}-{h.get('symbol')}"
             h["rank"] = i
+            h["score_pct"] = score_percentile(h.get("score"), _scores)
             sd = signal_date(h)
             try:
                 h["days_since"] = (datetime.strptime(asof, "%Y-%m-%d") - datetime.strptime(sd[:10], "%Y-%m-%d")).days
@@ -510,34 +531,32 @@ def main():
             if mk:
                 h["momentum"] = mk
                 det = h.setdefault("detail", {})
-                det["momentum"] = mk
-                # 2026-12-08 自美股版移植 playbook Phase 2 條件 8（RS）：rank_pct ≥ 70 → Stage2 n/8。
-                # verdict 仍用 scanner 的 7 條件口徑（stage2_min_count_7）；RS 只補顯示資訊。
+                # 2026-12-14 瘦身：原本再寫一份 det["momentum"]（同一份 dict 序列化兩次，
+                # 300 筆時 results.json 多出數百 KB），前端只讀 h.momentum。
+                # 2026-12-07 playbook Phase 2 條件 8（RS）：rank_pct ≥ 70 → Stage2 n/8。
+                # verdict 仍用 scanner 的 7 條件口徑（stage2_min_count_7）；RS 只補顯示資訊，
+                # 不重算裁決（避免 combine 與 scanner 兩套裁決閾值漂移）。
                 if det.get("stage2_conditions") and mk.get("rank_pct") is not None:
                     det["stage2_rs_ok"] = bool(float(mk["rank_pct"]) >= 70.0)
                     det["stage2_count_8"] = int(det.get("stage2_count") or 0) + (1 if det["stage2_rs_ok"] else 0)
                     det["stage2_of"] = 8
             attach_entry(h, klines, entry_cfg)
-            attach_wave(h, klines)   # 2026-12-08 波浪資訊層（只加資訊欄位，不改命中數/排序/過濾）
-            hits_out.append(h)   # 已在 ranked 這一層做過 _decorate + 繁體化
+            attach_wave(h, klines)   # 2026-12-07 波浪資訊層（只加資訊欄位，不改命中數/排序/过滤）
+            hits_out.append(h)
         patterns = {}
         for h in ranked:
             patterns[h.get("pattern")] = patterns.get(h.get("pattern"), 0) + 1
         summary[sc] = {"label": SCANNER_LABELS.get(sc, sc), "raw_hits": len(lst),
                        "ranked_hits": len(ranked), "patterns": patterns, "stats": stats.get(sc, {})}
 
-    # 港版：做空信號能不能真的建倉，取決於 HKEX 可賣空名單（統計進 meta，看板與榜單都引用）
-    short_hits = [h for h in hits_out if str(h.get("direction")) == "做空"]
-    short_stats = {
-        "short_hits": len(short_hits),
-        "short_not_eligible": sum(1 for h in short_hits if h.get("short_eligible") is False),
-        "short_unknown": sum(1 for h in short_hits if h.get("short_eligible") is None),
-        "flags_as_of": sf_meta.get("updated_as_at") or "",
-        "flags_total": sf_meta.get("symbols") or 0,
-        "flags_eligible": sf_meta.get("short_eligible") or 0,
-    }
+    # ---- 多引擎共振／衝突（2026-12-14）----
+    # 同一代號、同方向、信號日相差 ≤ window_days 的「不同引擎數」。共振是這套系統
+    # 最有價值的一層資訊（單引擎命中雜訊高），衝突（同股同時多空）則要顯式標出來。
+    conf_cfg = _cfg_all.get("confluence") or {}
+    win = int(conf_cfg.get("window_days", 3) or 0)
+    conf_hits, conf_pairs = annotate_confluence(hits_out, win)
 
-    # ---- VCP 圖面瘦身（2026-12-18，自美股版移植）----
+    # ---- VCP 圖面瘦身（2026-12-18）----
     # 只留收縮框：把 role=prior_advance/seg/bi… 的浪線從 marks 拿掉（見 prune_wave_lines）。
     # 開關在 config/vcp_params.yaml：display.vcp_wave_lines（預設 false＝不畫）。
     _vcp_cfg_path = os.environ.get("HERMES_VCP_PARAMS", "config/vcp_params.yaml")
@@ -558,17 +577,25 @@ def main():
             "generated_at_utc": hc.now_utc(),
             "run_stamp": args.stamp or os.path.basename(os.path.dirname(args.shards_dir.rstrip("/"))) or "",
             "as_of_trade_date": asof,
+            "as_of_basis": asof_basis,
+            "stale_days": stale_days,
             "shard_files": shard_count,
             "downloaded_symbols": downloaded,
+            "expected_symbols": expected,
+            "coverage": (round(downloaded / expected, 4) if expected else None),
             "miss_symbols": misses,
             "kline_symbols": len(klines),
-            "period": meta_sc.get("period"),
-            "market": "HK",
-            "currency": "HKD",
-            "ma_long": meta_sc.get("ma_long") or 250,
-            "benchmark": (bench_meta or {}).get("symbol") if bench_meta else None,
-            "universe_excluded": meta_sc.get("universe_excluded", 0),
-            "short_sell": short_stats,
+            "period": period,
+            "kline_period": kline_period,
+            "confluence_window_days": win,
+            "confluence_hits": conf_hits,
+            "conflict_hits": conf_pairs,
+            # 2026-12-14：引擎順序/標籤由 core/registry.py 派生並寫進 meta，前端不再硬編碼
+            # （過去新增引擎要改五處，漏掉前端就會整批消失）。
+            "scanner_order": [sc for sc in SCANNER_ORDER if sc in summary],
+            "scanner_labels": {sc: registry.BOARD_LABELS.get(sc, sc) for sc in summary},
+            "counts": {sc: {"raw": v["raw_hits"], "ranked": v["ranked_hits"]}
+                       for sc, v in summary.items()},
         },
         "summary": summary,
         "hits": hits_out,
@@ -582,7 +609,7 @@ def main():
         with open(os.path.join(kl_dir, kline_file(sym)), "w", encoding="utf-8") as fh:
             json.dump({"symbol": sym, **kl}, fh, ensure_ascii=False, separators=(",", ":"))
 
-    # 纏論指標層（2026-12-18，自美股版移植）：對每一檔 K 線預算筆／線段／中樞／歷史買賣點，
+    # 纏論指標層（使用者 2026-12-18）：對每一檔 K 線預算筆／線段／中樞／歷史買賣點，
     # 前端「纏論指標（全引擎）」勾選後才載入。HERMES_CHAN_IND=off 可整段關掉。
     chan_marks: dict = {}
     if _flag(os.environ.get("HERMES_CHAN_IND", "on")) == "on":
@@ -595,21 +622,14 @@ def main():
     rep_dir = "reports"
     os.makedirs(rep_dir, exist_ok=True)
     with open(os.path.join(rep_dir, "combined_top.md"), "w", encoding="utf-8") as fh:
-        fh.write(f"# 港股形態掃描總榜（{asof}）\n\n數據日期 {asof}｜命中 {len(hits_out)} 條｜K線覆蓋 {len(klines)} 檔"
-                 f"｜池 {downloaded} 檔｜流動性入圍見各引擎 stats\n")
-        if short_stats["short_hits"]:
-            fh.write(f"\n做空信號 {short_stats['short_hits']} 筆：HKEX 可賣空 "
-                     f"{short_stats['short_hits'] - short_stats['short_not_eligible'] - short_stats['short_unknown']} 筆、"
-                     f"**不在可賣空名單（形態再標準也建不了空倉）** {short_stats['short_not_eligible']} 筆、"
-                     f"名單查無此代號 {short_stats['short_unknown']} 筆"
-                     f"（名單版本 {short_stats['flags_as_of'] or '未知'}，全池 {short_stats['flags_eligible']}/{short_stats['flags_total']} 檔可賣空；"
-                     f"旗標可用看板左側「做空僅限 HKEX 可賣空名單」過濾）\n")
-        # 2026-12-16 自美股版同步：報告只列「結構成立」的 VCP（A/B 級）；C 級不進榜。
-        # 要看全部請設 HERMES_REPORT_SHOW_C=1。
+        fh.write(f"# 美股形態掃描總榜（{asof}）\n\n數據日期 {asof}｜命中 {len(hits_out)} 條｜K線覆蓋 {len(klines)} 檔")
+        if stale_days is not None and stale_days > 0:
+            fh.write(f"｜⚠ 數據落後 {stale_days} 天")
+        fh.write("\n")
+        # 2026-12-16：報告只列「結構成立」的 VCP（A/B 級），C 級（如跌破 SMA150 的 INVH／UGI）
+        # 不再出現在 MD 榜；要看全部請設 HERMES_REPORT_SHOW_C=1。
         show_c = str(os.environ.get("HERMES_REPORT_SHOW_C", "0")).strip() in ("1", "true", "True")
-        for sc in SCANNER_MODULES:
-            if sc not in summary:
-                continue    # 這次沒跑的引擎（例如預設關閉的 chanlun）不要留空章節
+        for sc in SCANNER_ORDER:
             pool = [h for h in hits_out if h["scanner"] == sc]
             if sc == "vcp" and not show_c:
                 pool = [h for h in pool
@@ -621,12 +641,13 @@ def main():
                 fh.write(f"\n## {SCANNER_LABELS.get(sc, sc)}\n\n本次 0 筆"
                          f"（引擎已跑：流動性池 {st.get('liquid', 0)} 檔、根數不足 {st.get('too_few_bars', 0)} 檔）\n")
                 continue
-            fh.write(f"\n## {SCANNER_LABELS.get(sc, sc)}\n\n| # | 代碼 | 名稱 | 形態 | 品質 | 方向 | 信號日 | 分數 |\n|---|---|---|---|---|---|---|---|\n")
+            fh.write(f"\n## {SCANNER_LABELS.get(sc, sc)}\n\n| # | 代碼 | 形態 | 品質 | 方向 | 信號日 | 分數 | 共振 |\n|---|---|---|---|---|---|---|---|\n")
             for h in lst:
+                conf = h.get("confluence_count") or 1
                 gr = ((h.get("detail") or {}).get("contraction_grade") or "") if sc == "vcp" else ""
-                fh.write(f"| {h['rank']} | {h.get('code5') or h['symbol']} | {h.get('name') or ''} "
-                         f"| {h.get('pattern')} | {gr or '-'} | {h.get('direction')} |"
-                         f" {signal_date(h)[:10]} | {h.get('score')} |\n")
+                fh.write(f"| {h['rank']} | {h['symbol']} | {h.get('pattern')} | {gr or '-'} | {h.get('direction')} |"
+                         f" {signal_date(h)[:10]} | {h.get('score')} | {('×%d' % conf) if conf >= 2 else '-'}"
+                         f"{'｜衝突' if h.get('conflict') else ''} |\n")
 
     if ranks:
         with open(os.path.join(data_dir, "ranks.json"), "w", encoding="utf-8") as fh:
@@ -639,6 +660,10 @@ def main():
     # web 靜態檔複製到 site/（保留已生成的 data/）
     if args.web_dir and os.path.isdir(args.web_dir):
         for entry in os.listdir(args.web_dir):
+            if entry == "data":
+                # 2026-12-06（魔搭複核 infra#3）：site/data 是本次產出；web/ 將來即使出現
+                # data/ 目錄也不許 rmtree 它（原本對同名目錄無條件 rmtree＋copytree）
+                continue
             src = os.path.join(args.web_dir, entry)
             dst = os.path.join(args.out_dir, entry)
             if os.path.isdir(src):
@@ -649,7 +674,7 @@ def main():
                 shutil.copy2(src, dst)
 
     # CNAME → site/：GitHub Pages 自訂域名靠倉庫根目錄的 CNAME 檔。
-    # deploy_pages 是把 site/ 以 orphan 提交強推去 public 倉，倉裡其他檔案
+    # deploy_pages.sh 是把 site/ 以 orphan 提交強推去 public 倉，倉裡其他檔案
     # （包含 GitHub 設域名時自動 commit 的 CNAME）每次都會被推掉、域名失效；
     # 把 CNAME 收進 site/ 一起推，域名就不會再消失（2026-12-08）。
     cname_src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "CNAME")
@@ -663,11 +688,15 @@ def main():
     sa_bytes = 0
     if standalone == "on" and args.web_dir and os.path.isdir(args.web_dir):
         sa_bytes = build_standalone(args.web_dir, args.out_dir, results, klines, chan_marks)
-    print(json.dumps({"as_of": asof, "hits": len(hits_out), "kline_files": len(klines),
+    print(json.dumps({"as_of": asof, "stale_days": stale_days, "hits": len(hits_out),
+                      "confluence_hits": conf_hits, "conflict_hits": conf_pairs,
+                      "coverage": (round(downloaded / expected, 4) if expected else None),
+                      "kline_files": len(klines),
                       "standalone": standalone, "standalone_bytes": sa_bytes,
-                      "short_sell": short_stats,
                       "by_scanner": {k: v["ranked_hits"] for k, v in summary.items()}}, ensure_ascii=False))
 
 
 if __name__ == "__main__":
-    main()
+    # 2026-12-26：main() 現在會回 2（數據落後閘）——原本直接呼叫會把返回值丟掉、恆為 exit 0，
+    # run_all.sh 就看不到攔截。
+    raise SystemExit(main() or 0)

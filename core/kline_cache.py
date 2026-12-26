@@ -7,8 +7,11 @@
   不會因為「每天 append 一根、永不裁剪」而一年比一年肥。
 
 新鮮度判定**不看檔案 mtime**：CI 每天 checkout、mtime 永遠是「剛建立」，用 mtime 判會永遠過期。
-這裡看最後一根 bar 的日期——2026-12-19 決定：距今 <= freshness_days（預設 4，容週末＋一個假日）
-就當已是最新、完全不聯網；否則只抓 last_date 之後的增量再 append。
+2026-12-26 起主口徑是**交易日**：以基準（SPY）最後一根為市場真值，數這檔「基準有、它沒有」的
+根數，多於 max_missing_sessions（預設 0）就只抓 last_date 之後的增量再 append。
+只在拿不到基準時，才退回 2026-12-19 的日曆天口徑（距今 <= freshness_days，預設 4，容週末＋假日）。
+舊版純用日曆天，於是「個股停在 12-21、市場已交易到 12-24」會被判成新鮮 → 整輪 0 請求、
+榜單日期卡住（2026-12-25 那輪的實際事故）：信號全長在 3 個交易日前的價格上，卻當最新結果發布。
 
 檔案格式（每檔）：
     {"symbol": "AAPL", "fetched_at_utc": "...", "cols": "date,o,h,l,c,adj,v",
@@ -89,16 +92,67 @@ def append(old, new, max_bars: int = DEFAULT_MAX_BARS):
     return merged.tail(int(max_bars)) if max_bars and int(max_bars) > 0 else merged
 
 
-def is_fresh(df, freshness_days: int = DEFAULT_FRESH_DAYS, today=None) -> bool:
-    """最後一根 bar 距今 <= freshness_days 天就算最新（不看檔案 mtime）。"""
+def is_fresh(df, freshness_days: int = DEFAULT_FRESH_DAYS, today=None,
+             ref_index=None, max_missing_sessions: int = 0) -> bool:
+    """最後一根 bar 是否已是最新。
+
+    兩種口徑，**優先用交易日口徑**：
+
+    1. 交易日口徑（ref_index 給了就用這個）：ref_index 是基準（SPY）的交易日索引，
+       數「基準有、這檔沒有」的根數；<= max_missing_sessions 才算新鮮。
+       2026-12-26 修：舊版只用日曆天（<=4 天），於是「最後一根停在 12-21、實際已交易到
+       12-24」這種 3 個交易日落後的情況會被判成新鮮 —— 整輪 0 請求、榜單日期卡在 12-21，
+       而且動量 REL 拿「新的 SPY」比「舊的個股」，窗口對不齊。
+    2. 日曆天口徑（沒有基準時的回退）：最後一根距今 <= freshness_days 天。
+    """
     if df is None or len(df) == 0:
         return False
-    last = df.index[-1]
+    last = pd.Timestamp(df.index[-1]).normalize()
+    ref = _as_ref_index(ref_index)
+    if ref is not None:
+        return missing_sessions(last, ref) <= int(max_missing_sessions)
     if today is None:
         today = pd.Timestamp.utcnow().normalize().tz_localize(None)
     else:
         today = pd.Timestamp(today).normalize()
-    return (today - pd.Timestamp(last).normalize()).days <= int(freshness_days)
+    return (today - last).days <= int(freshness_days)
+
+
+def _as_ref_index(ref_index):
+    """把基準索引洗成 DatetimeIndex（去時區、去重、排序）；不合格回 None。"""
+    if ref_index is None:
+        return None
+    try:
+        idx = pd.DatetimeIndex(pd.to_datetime(ref_index)).normalize()
+        if idx.tz is not None:
+            idx = idx.tz_localize(None)
+        idx = idx[~idx.duplicated()].sort_values()
+        return idx if len(idx) else None
+    except Exception:
+        return None
+
+
+def missing_sessions(last, ref_index) -> int:
+    """基準有、這檔最後一根之後還缺幾個交易日。"""
+    ref = _as_ref_index(ref_index)
+    if ref is None:
+        return 0
+    return int((ref > pd.Timestamp(last).normalize()).sum())
+
+
+def sessions_behind(asof, bench_last) -> int | None:
+    """榜單 as_of 相對基準最後一根，落後幾個交易日（只算工作日，不含美股假期）。
+
+    用途是「發布前的新鮮度閘」：差 1 根可能是 Yahoo 慢一點，差 2 根以上就是快取沒更新，
+    不該把上一輪的榜單當新榜發出去。
+    """
+    if not asof or not bench_last:
+        return None
+    a = pd.Timestamp(asof).normalize()
+    b = pd.Timestamp(bench_last).normalize()
+    if b <= a:
+        return 0
+    return int(np.busday_count(a.date(), b.date()))
 
 
 def next_day(df) -> str:
@@ -107,14 +161,19 @@ def next_day(df) -> str:
     return (last + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
 
 
-def partition(names, cache_dir: str, freshness_days: int = DEFAULT_FRESH_DAYS):
-    """把待抓清單分成 (fresh{sym:df}, stale{sym:df}, absent[list]) 三堆。"""
+def partition(names, cache_dir: str, freshness_days: int = DEFAULT_FRESH_DAYS,
+              ref_index=None, max_missing_sessions: int = 0, today=None):
+    """把待抓清單分成 (fresh{sym:df}, stale{sym:df}, absent[list]) 三堆。
+
+    ref_index 給定時走交易日口徑（見 is_fresh）；否則回退日曆天。
+    """
     fresh, stale, absent = {}, {}, []
     for s in names:
         df = read(cache_dir, s)
         if df is None:
             absent.append(s)
-        elif is_fresh(df, freshness_days):
+        elif is_fresh(df, freshness_days, today=today, ref_index=ref_index,
+                      max_missing_sessions=max_missing_sessions):
             fresh[s] = df
         else:
             stale[s] = df
