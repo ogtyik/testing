@@ -10131,7 +10131,7 @@
     },
     "spread": {
       "name": "CCC 信用利差（OAS）",
-      "axis": "left",
+      "axis": "right2",
       "source": "fred",
       "dates": [
         "2017-01-25",
