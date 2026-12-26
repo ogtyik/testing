@@ -419,27 +419,62 @@ def build_credit_panel(cfg):
             if old.get(key):
                 panel[key] = {**meta, **old[key]}
 
-    # FRED：CCC 及以下高收益 OAS（左軸）
+    # 信用利差（左軸）：FRED 主源 → 鏡像備援。兩者口徑不同，來源切換時不混疊。
     sp = pc.get("spread") or {}
-    sid = sp.get("series")
+    fred = sp.get("fred") or {}
+    mirror = sp.get("mirror") or {}
+    if sp.get("series") and not fred.get("series"):  # 向舊配置相容
+        fred = {"series": sp["series"], "name": sp.get("name")}
+    old_sp = old.get("spread") or {}
+    spread_new, spread_source, spread_name = None, None, None
+
+    sid = fred.get("series")
+    # key 優先讀環境變數（CI Secret），設定檔 api_key 僅本機方便用；不寫進公開包。
+    api_key = (os.environ.get("FRED_API_KEY") or "").strip() or str(fred.get("api_key") or "")
     if sid:
-        meta = {"name": sp.get("name") or "CCC 信用利差", "axis": "left"}
-        last = (old.get("spread") or {}).get("dates") or []
         cosd = None
-        if last:
+        if old_sp.get("dates"):
             try:
-                cosd = (date.fromisoformat(last[-1]) - timedelta(days=7)).isoformat()
+                cosd = (date.fromisoformat(old_sp["dates"][-1]) - timedelta(days=7)).isoformat()
             except ValueError:
                 cosd = None
+        fred_name = fred.get("name") or "CCC 信用利差（OAS）"
+        attempts = []
+        if api_key:
+            attempts.append(("fred_api", fred_name,
+                             lambda: sources.fred_api_series(sid, api_key, cosd)))
+        attempts.append(("fred", fred_name, lambda: sources.fred_series(sid, cosd)))
+        for src, nm, fn in attempts:
+            try:
+                ds, vals = fn()
+                spread_new = {"dates": ds, "values": vals}
+                spread_source = "fred"  # API 與 CSV 同一序列，快取合併視同同口徑
+                spread_name = nm
+                log(f"  信用面板 {nm}（{sid}）{len(ds)} 根，來源 {src}")
+                break
+            except Exception as e:  # noqa: BLE001
+                warn(f"信用面板 spread（{sid}）{src} 失敗：{e}")
+
+    if spread_new is None and mirror.get("slug"):
         try:
-            ds, vals = sources.fred_series(sid, cosd)
-            new = {"dates": ds, "values": vals}
-            panel["spread"] = {**meta, **_merge_panel(old.get("spread"), new)}
-            log(f"  信用面板 {meta['name']}（{sid}）{len(ds)} 根，來源 fred")
+            ds, vals = sources.dollarliquidity_series(mirror["slug"], mirror.get("days", 1095))
+            spread_new = {"dates": ds, "values": vals}
+            spread_source = "mirror"
+            spread_name = mirror.get("name") or "高收益債 OAS（HY 整體）"
+            log(f"  信用面板 {spread_name}（mirror:{mirror['slug']}）{len(ds)} 根，來源 mirror")
         except Exception as e:  # noqa: BLE001
-            warn(f"信用面板 spread（{sid}）抓取失敗：{e}")
-            if old.get("spread"):
-                panel["spread"] = {**meta, **old["spread"]}
+            warn(f"信用面板 spread 鏡像（{mirror['slug']}）失敗：{e}")
+
+    if spread_new is not None:
+        if old_sp.get("source") and old_sp.get("source") != spread_source:
+            merged = spread_new  # 口徑不同，整包取代舊快取
+        else:
+            merged = _merge_panel(old_sp, spread_new)
+        panel["spread"] = {"name": spread_name, "axis": "left",
+                           "source": spread_source, **merged}
+    elif old_sp:
+        panel["spread"] = {"name": old_sp.get("name") or "信用利差",
+                           "axis": "left", **old_sp}
 
     if not panel:
         return None

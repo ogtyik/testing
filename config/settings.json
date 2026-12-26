@@ -27,7 +27,10 @@
       "windows": { "1y": 252, "3y": 756, "10y": 2528 },
       "vix": { "sym": "^VIX", "name": "VIX 恐慌指數" },
       "spx": { "sym": "^GSPC", "name": "S&P 500" },
-      "spread": { "series": "BAMLH0A3HYC", "name": "CCC 信用利差（OAS）" }
+      "spread": {
+        "fred": { "series": "BAMLH0A3HYC", "name": "CCC 信用利差（OAS）", "api_key": "" },
+        "mirror": { "slug": "hy-spread", "days": 1095, "name": "高收益債 OAS（HY 整體）" }
+      }
     }
   },
   "cn": {

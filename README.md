@@ -219,7 +219,9 @@ Nasdaq 與 ETF 代理只有原始收盤，報告會標示來源分佈與「ETF �
 - **52 週新高／低**：收盤創近 250 根新高或新低。**統計範圍是樣本池，不是全部掛牌股**；分母＝樣本池中已滿 250 根日線的檔數，上市或抓取不足 250 根的不計。
 - **寬度解讀**：以 40%／50%／60% 分檔，加上 20 日變化、當日廣度、新高新低與行業離散度，規則式生成，可逐條對照 payload 數字覆核。
 - **行業強度（A 股）**：A 股無穩定行業欄，改用 30 檔行業／主題 ETF 的復權收盤當代理，每條給「距 MA250」「當日」「20 日」；這是行業指數的位置，不是該行業內部個股站上均線的比例。
-- **信用面板（美股）**：VIX＝Yahoo `^VIX`；S&P 500＝Yahoo `^GSPC`；CCC 信用利差＝FRED `BAMLH0A3HYC`（ICE BofA US CCC & Below High Yield Index Option-Adjusted Spread，單位 %，日頻）。長序列存在 `data/cache/credit_panel.json`，每輪增量合併——Yahoo 取 10 年日線，FRED 從上次最後日期往前 7 天要新觀測值，按日期覆蓋合併。三條按日期聯集對齊、缺值留空；任一序列失敗沿用快取舊值，三條都沒有才整塊隱藏。面板失敗不進 health check，不拖死主流程。
+- **信用面板（美股）**：VIX＝Yahoo `^VIX`；S&P 500＝Yahoo `^GSPC`。信用利差為三層備援：① FRED API `BAMLH0A3HYC`（ICE BofA US CCC & Below High Yield OAS，單位 %，日頻，走 `api.stlouisfed.org`，需 key）；② 免 key 的 FRED CSV `fredgraph.csv` 同序列；③ DollarLiquidity 鏡像 `hy-spread`（上游 FRED `BAMLH0A0HYM2`，整體高收益債 OAS，原始為基點、÷100 轉 %，授權 CC BY 4.0，來源標註 dollarliquidity.com）。**①②同為 CCC 序列、③為 HY 整體**；FRED 兩端同口徑可增量合併，切到鏡像時整包取代舊快取、不混疊，圖例名稱隨實際來源改寫。長序列存在 `data/cache/credit_panel.json`，每輪增量合併——Yahoo 取 10 年日線，FRED 從上次最後日期往前 7 天要新觀測值，按日期覆蓋合併。三條按日期聯集對齊、缺值留空；任一序列失敗沿用快取舊值，三條都沒有才整塊隱藏。面板失敗不進 health check，不拖死主流程。
+- **FRED API key**：key 讀環境變數 `FRED_API_KEY`（CI 設為 GitHub Secret），亦可填 `config/settings.json` 的 `spread.fred.api_key`（僅本機方便用，勿隨公開包外洩）。未設 key 時自動跳過 API 層、退回免 key CSV。GitHub Actions 需在 repo 設定 Secrets → `FRED_API_KEY`，工作流「Fetch and compute breadth」步驟已注入該變數。
+- **信用利差歷史深度**：FRED 自 2026-04 起對該系列僅保留約 3 年觀測值，DollarLiquidity 鏡像同樣約 3 年日頻；10 年視窗下利差線在更早日期會留空（斷點），屬數據源限制而非抓取故障。
 - **抓取統計**：Yahoo／Nasdaq／騰訊／當日快取／失敗檔數寫在 `meta.sources`，失敗過多會出現在頁面「本次抓取提示」。成交量只用於圖表，不參與任何計算。
 
 ---
@@ -280,7 +282,7 @@ CNAME（若本倉庫根目錄有）
 - Yahoo 對同一 IP 有速率限制，`WORKERS` 開太大反而更慢。
 - 新浪 A 股清單是**當日快照**，只能拿來做當日漲跌與流動性排序，歷史寬度仍要靠逐檔 K 線。
 - 樣本池按流動性篩選，天然偏大型股；中小型股的寬度要另外建池。
-- **信用利差沒有 Yahoo 序列**。Yahoo 只提供指數／ETF 行情，沒有美國高收益 OAS；CCC 利差只能走 FRED CSV（免 API key）。FRED 是美國政府站，GitHub Actions 海外 runner 預期可達；本機網路若連不上 FRED、或 Yahoo 回 403，屬本地網路限制，CI 上不影響（與現有指數同源問題）。MacroMicro 自建的 CCC 指數與 BAML OAS 口徑略有差異，走勢一致、絕對值小別，不當同一序列對價。
+- **信用利差沒有 Yahoo 序列**。Yahoo 只提供指數／ETF 行情，沒有美國高收益 OAS；利差走 FRED API（key）→ FRED 免 key CSV → DollarLiquidity 鏡像三層備援。FRED API 主機 `api.stlouisfed.org` 與被留置的 CSV 主機不同通道；本機網路若連不上屬本地網路限制，CI 上不影響（與現有指數同源問題）。MacroMicro 自建的 CCC 指數與 BAML OAS 口徑略有差異，走勢一致、絕對值小別，不當同一序列對價。三層都失敗時利差線沿用快取舊值、快取也無則整條隱藏，其餘兩條不受影響。
 - 本頁只描述市場結構，不構成投資建議。
 
 ---

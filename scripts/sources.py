@@ -37,6 +37,7 @@ NASDAQ_HIST = ("https://api.nasdaq.com/api/quote/{sym}/historical"
 NASDAQ_HIST_INDEX = ("https://api.nasdaq.com/api/quote/{sym}/historical"
                      "?assetclass=index&fromdate={start}&limit=9999&todate={end}")
 FRED_CSV = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}&cosd={cosd}"
+FRED_API = "https://api.stlouisfed.org/fred/series/observations"
 YAHOO_CHART = ("https://query1.finance.yahoo.com/v8/finance/chart/{sym}"
                "?range={rng}&interval=1d&includeAdjustedClose=true")
 HKEX_LIST = ("https://www.hkex.com.hk/eng/services/trading/securities/"
@@ -688,6 +689,57 @@ def fred_series(sid, cosd=None):
         vals.append(round(v, 4))
     if len(ds) < 2:
         raise ValueError(f"FRED {sid}: 有效觀測值不足")
+    return ds, vals
+
+
+def fred_api_series(sid, api_key, cosd=None):
+    """FRED API JSON（需 api_key）→ (dates[ISO str], values[float], 單位 %)。
+
+    與免 key 的 fredgraph.csv 走不同主機（api.stlouisfed.org），作為主源；
+    缺失值在 JSON 裡是 '.'，略過。cosd 為起始日期，增量合用。
+    """
+    if not api_key:
+        raise ValueError("FRED_API_KEY 未設定")
+    start = cosd or "1900-01-01"
+    url = (FRED_API + f"?series_id={sid}&api_key={api_key}&file_type=json"
+           f"&observation_start={start}&sort_order=asc")
+    js = json.loads(http_get(url, accept="application/json,*/*", timeout=30, tries=3))
+    obs = js.get("observations") or []
+    ds, vals = [], []
+    for o in obs:
+        v = num(o.get("value"))
+        if v is None:
+            continue
+        ds.append(str(o.get("date")).strip())
+        vals.append(round(v, 4))
+    if len(ds) < 2:
+        raise ValueError(f"FRED API {sid}: 有效觀測值不足")
+    return ds, vals
+
+
+DOLLARLIQUIDITY_SERIES = "https://dollarliquidity.com/api/series/{slug}?days={days}"
+
+
+def dollarliquidity_series(slug, days=1095):
+    """免費鏡像站（上游 FRED）JSON → (dates[ISO], values[%])。
+
+    回傳 `data: [{date, value(bps), zScore}]`；值是基點，這裡換成百分點（÷100），
+    與 FRED OAS 口徑一致。只作 FRED 連不通時的備援，序列為整體高收益 OAS，
+    不是 CCC 分檔；深度約 3 年。
+    """
+    url = DOLLARLIQUIDITY_SERIES.format(slug=slug, days=days)
+    js = json.loads(http_text(url, referer="https://dollarliquidity.com/",
+                             accept="application/json,*/*", timeout=20, tries=2))
+    rows = js.get("data") or []
+    ds, vals = [], []
+    for r in rows:
+        v = num(r.get("value"))
+        if v is None:
+            continue
+        ds.append(str(r["date"]).strip())
+        vals.append(round(v / 100, 4))
+    if len(ds) < 2:
+        raise ValueError(f"mirror {slug}: 有效觀測值不足")
     return ds, vals
 
 

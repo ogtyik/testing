@@ -87,6 +87,7 @@ jobs:
           MERGE_FROM: out/data/prev.json
           SITE_BASE: ${{ vars.SITE_BASE }}
           NAV_SECTOR_URL: ${{ vars.NAV_SECTOR_URL }}
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
         run: python scripts/run_all.py
 
       # 資料不完整時要讓 workflow 失敗，不能把半成品推上 Pages。
