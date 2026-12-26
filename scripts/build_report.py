@@ -118,6 +118,46 @@ def table(rows, ma_long, mkey=None, clickable=None):
             "</tr></thead><tbody>" + "".join(body) + "</tbody></table></div>")
 
 
+CP_WINDOW_LABELS = {"1y": "1 年", "3y": "3 年", "10y": "10 年"}
+CP_SERIES_ORDER = ["vix", "spread", "spx"]
+
+
+def credit_panel_block(mkey, m):
+    """美股信用面板：VIX／CCC 利差（左軸）＋ S&P 500（右軸）。
+
+    下拉切 1／3／10 年，下面的 checkbox 獨立選要顯示哪幾條線；
+    無資料（來源全掛）時整塊隱藏。
+    """
+    cp = m.get("credit_panel")
+    if not cp or not cp.get("series"):
+        return ""
+    windows = cp.get("windows") or {}
+    default = cp.get("default_window", "10y")
+    opts = "".join(
+        f'<option value="{esc(k)}"{" selected" if k == default else ""}>'
+        f'{esc(CP_WINDOW_LABELS.get(k, k))}</option>'
+        for k in ("1y", "3y", "10y") if k in windows)
+    checks = []
+    series = cp["series"]
+    for key in CP_SERIES_ORDER:
+        sr = series.get(key)
+        if not sr:
+            continue
+        checks.append(
+            f'<label class="cp-toggle"><input type="checkbox" class="cp-toggle-in" '
+            f'data-key="{esc(key)}" checked><i></i>{esc(sr.get("name") or key)}</label>')
+    return f"""
+      <div class="sec-head" style="margin-top:30px"><h2>{esc(m['label'])} · 信用利差 / VIX / S&P 500</h2>
+        <span class="note">左軸 VIX、CCC 信用利差，右軸 S&P 500；下方可切換區間與顯示序列</span></div>
+      <div class="panel">
+        <div class="cp-controls" data-market="{esc(mkey)}">
+          <select class="cp-window">{opts}</select>
+          <span class="cp-checks">{''.join(checks)}</span>
+        </div>
+        <div id="chart-{esc(mkey)}-credit"></div>
+      </div>"""
+
+
 def reading_card(m):
     rd = m.get("interpret") or {}
     if not rd.get("verdict"):
@@ -189,6 +229,8 @@ def market_pane(mkey, m):
       <div class="sec-head"><h2>{esc(m['label'])} · 指數位置</h2>
         <span class="note">陰陽燭為原始價，藍線為 MA{ma}；資料截止 {esc(s.get('as_of'))}</span></div>
       <div class="grid-3">{idx_cards}</div>
+
+      {credit_panel_block(mkey, m)}
 
       <div class="sec-head" style="margin-top:30px"><h2>{esc(m['label'])} · 關鍵讀數</h2>
         <span class="note">樣本池 {intc(s.get('n_latest'))} 檔；全市場共 {intc(s.get('listed_total'))} 檔</span></div>

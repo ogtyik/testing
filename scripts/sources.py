@@ -36,6 +36,7 @@ NASDAQ_HIST = ("https://api.nasdaq.com/api/quote/{sym}/historical"
                "?assetclass=stocks&fromdate={start}&limit=9999&todate={end}")
 NASDAQ_HIST_INDEX = ("https://api.nasdaq.com/api/quote/{sym}/historical"
                      "?assetclass=index&fromdate={start}&limit=9999&todate={end}")
+FRED_CSV = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}&cosd={cosd}"
 YAHOO_CHART = ("https://query1.finance.yahoo.com/v8/finance/chart/{sym}"
                "?range={rng}&interval=1d&includeAdjustedClose=true")
 HKEX_LIST = ("https://www.hkex.com.hk/eng/services/trading/securities/"
@@ -661,6 +662,33 @@ def nasdaq_index_series(sym, rng="4y"):
     order = sorted(range(len(ds)), key=lambda i: ds[i])
     pick = lambda arr: [round(arr[i], 4) for i in order]  # noqa: E731
     return ([ds[i] for i in order], pick(O), pick(H), pick(L), pick(C), pick(V), pick(C))
+
+
+# ================================================================ FRED（信用利差等總體序列）
+def fred_series(sid, cosd=None):
+    """FRED 免費 CSV（無需 API key）→ (dates[ISO str], values[float])。
+
+    缺失值在 CSV 裡是 '.'，直接略過；cosd 為起始日期，做增量合併用。
+    美股信用面板目前只用到 BAMLH0A3HYC（ICE BofA US CCC & Below High Yield OAS）。
+    """
+    url = FRED_CSV.format(sid=sid, cosd=cosd or "1900-01-01")
+    text = http_text(url, accept="text/csv,*/*", timeout=30, tries=3)
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    if len(lines) < 2:
+        raise ValueError(f"FRED {sid}: 回傳 0 筆")
+    ds, vals = [], []
+    for ln in lines[1:]:
+        f = ln.split(",")
+        if len(f) < 2:
+            continue
+        v = num(f[1])
+        if v is None:
+            continue
+        ds.append(f[0].strip())
+        vals.append(round(v, 4))
+    if len(ds) < 2:
+        raise ValueError(f"FRED {sid}: 有效觀測值不足")
+    return ds, vals
 
 
 # ================================================================ 抓取器（含快取／併發）

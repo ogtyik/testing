@@ -20,7 +20,15 @@
       { "sym": "^GSPC", "name": "S&P 500", "fallbacks": ["etf:SPY"] },
       { "sym": "^NDX", "name": "Nasdaq 100", "fallbacks": ["idx:NDX", "etf:QQQ"] },
       { "sym": "^RUT", "name": "Russell 2000", "fallbacks": ["etf:IWM"] }
-    ]
+    ],
+    "credit_panel": {
+      "enabled": true,
+      "default_window": "10y",
+      "windows": { "1y": 252, "3y": 756, "10y": 2528 },
+      "vix": { "sym": "^VIX", "name": "VIX 恐慌指數" },
+      "spx": { "sym": "^GSPC", "name": "S&P 500" },
+      "spread": { "series": "BAMLH0A3HYC", "name": "CCC 信用利差（OAS）" }
+    }
   },
   "cn": {
     "ma_long": 250,

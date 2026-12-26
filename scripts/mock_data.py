@@ -213,12 +213,45 @@ def _mock_sector_etfs(seed=11):
     return rows
 
 
+def _mock_credit_panel():
+    """合成 10Y 信用面板序列：SPX 緩步上行，VIX 均值回歸＋間歇尖峰，利差隨波動拉開。"""
+    dates = _dates(2528)
+    r = random.Random(20260726)
+    n = len(dates)
+    spx, vix, spread = [], [], []
+    p, v, s = 2400.0, 18.0, 6.0
+    for i in range(n):
+        p *= (1 + 0.00028 + r.gauss(0, 0.011))
+        spx.append(round(p, 2))
+        # VIX：圍繞 18 均值回歸，尖峰是單日加法而非連乘，避免序列吹爆
+        v = 18 + (v - 18) * 0.85 + r.gauss(0, 1.5)
+        if r.random() < 0.012:
+            v += 12.0
+        v = min(60.0, max(9.0, v))
+        vix.append(round(v, 2))
+        s = 6 + (s - 6) * 0.9 + r.gauss(0, 0.3) + (v - 18) * 0.02
+        s = min(20.0, max(3.5, s))
+        spread.append(round(s, 2))
+    iso = [d.isoformat() for d in dates]
+    return {
+        "dates": iso,
+        "windows": {"1y": 252, "3y": 756, "10y": 2528},
+        "default_window": "10y",
+        "series": {
+            "vix": {"name": "VIX 恐慌指數", "axis": "left", "dates": iso, "values": vix},
+            "spread": {"name": "CCC 信用利差（OAS）", "axis": "left", "dates": iso, "values": spread},
+            "spx": {"name": "S&P 500", "axis": "right", "dates": iso, "values": spx},
+        },
+    }
+
+
 def build_payload(cfg=None):
     calendar = _dates(560)
     hk = _market("hk", "港股", 250, calendar, HK_NAMES, None, 2600, 200)
     us = _market("us", "美股", 200, calendar, US_NAMES, {}, 5100, 200)
     cn = _market("cn", "A股", 250, calendar, CN_NAMES, None, 5300, 200)
     cn["sector_etf"] = _mock_sector_etfs()
+    us["credit_panel"] = _mock_credit_panel()
     return {
         "meta": {
             "as_of": max(hk["stats"]["as_of"], us["stats"]["as_of"], cn["stats"]["as_of"]),
