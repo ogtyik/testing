@@ -123,10 +123,10 @@ CP_SERIES_ORDER = ["vix", "spread", "spx"]
 
 
 def credit_panel_block(mkey, m):
-    """美股信用面板：VIX／CCC 利差（左軸）＋ S&P 500（右軸）。
+    """美股信用面板：VIX（左軸）、S&P 500（右軸）、CCC 利差（獨立右軸）。
 
-    下拉切 1／3／10 年，下面的 checkbox 獨立選要顯示哪幾條線；
-    無資料（來源全掛）時整塊隱藏。
+    三條線各自獨立縮放，避免量級差異把利差壓扁；下拉切 1／3／10 年，
+    下面的 checkbox 獨立選要顯示哪幾條線；無資料時整塊隱藏。
     """
     cp = m.get("credit_panel")
     if not cp or not cp.get("series"):
@@ -148,7 +148,7 @@ def credit_panel_block(mkey, m):
             f'data-key="{esc(key)}" checked><i></i>{esc(sr.get("name") or key)}</label>')
     return f"""
       <div class="sec-head" style="margin-top:30px"><h2>{esc(m['label'])} · 信用利差 / VIX / S&P 500</h2>
-        <span class="note">左軸 VIX、CCC 信用利差，右軸 S&P 500；下方可切換區間與顯示序列</span></div>
+        <span class="note">VIX 左軸、S&P 500 右軸、信用利差獨立右軸，三線各自縮放；下方可切換區間與顯示序列</span></div>
       <div class="panel">
         <div class="cp-controls" data-market="{esc(mkey)}">
           <select class="cp-window">{opts}</select>

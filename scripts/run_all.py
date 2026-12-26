@@ -419,7 +419,7 @@ def build_credit_panel(cfg):
             if old.get(key):
                 panel[key] = {**meta, **old[key]}
 
-    # 信用利差（左軸）：FRED 主源 → 鏡像備援。兩者口徑不同，來源切換時不混疊。
+    # 信用利差（獨立右軸 right2）：FRED 主源 → 鏡像備援。兩者口徑不同，來源切換時不混疊。
     sp = pc.get("spread") or {}
     fred = sp.get("fred") or {}
     mirror = sp.get("mirror") or {}
@@ -470,11 +470,11 @@ def build_credit_panel(cfg):
             merged = spread_new  # 口徑不同，整包取代舊快取
         else:
             merged = _merge_panel(old_sp, spread_new)
-        panel["spread"] = {"name": spread_name, "axis": "left",
+        panel["spread"] = {"name": spread_name, "axis": "right2",
                            "source": spread_source, **merged}
     elif old_sp:
         panel["spread"] = {"name": old_sp.get("name") or "信用利差",
-                           "axis": "left", **old_sp}
+                           "axis": "right2", **old_sp}
 
     if not panel:
         return None

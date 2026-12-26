@@ -239,7 +239,7 @@ def _mock_credit_panel():
         "default_window": "10y",
         "series": {
             "vix": {"name": "VIX 恐慌指數", "axis": "left", "dates": iso, "values": vix},
-            "spread": {"name": "CCC 信用利差（OAS）", "axis": "left", "dates": iso, "values": spread},
+            "spread": {"name": "CCC 信用利差（OAS）", "axis": "right2", "dates": iso, "values": spread},
             "spx": {"name": "S&P 500", "axis": "right", "dates": iso, "values": spx},
         },
     }

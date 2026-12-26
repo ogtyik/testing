@@ -617,9 +617,12 @@ function sbar(host, rows){
   host.innerHTML = s;
 }
 
-/* ============ 信用面板：VIX／CCC 利差（左軸）＋ SPX（右軸） ============ */
+/* ============ 信用面板：VIX（左軸）／SPX（右軸）／CCC 利差（獨立右軸） ============ */
 const cpState = {};
 function cpColor(k){ return k === 'vix' ? COL.weak1 : k === 'spread' ? COL.accent : COL.blue; }
+/* 各序列獨立縮放：VIX 量級 9–80、利差 6–15、SPX 數千，共用一軸會把利差壓在底部，
+   故按固定位置分三軸，每條線各自適應縱向區間。舊快取裡的 axis 標註不影響版面。 */
+const CP_AXIS_OF = { vix: 'left', spx: 'right', spread: 'right2' };
 
 function drawCredit(host, cp, st){
   if (!host) return;
@@ -631,8 +634,9 @@ function drawCredit(host, cp, st){
   const keys = Object.keys(series).filter(k =>
     st.visible[k] && series[k].values.some(v => !NULL(v)));
   if (!keys.length) { host.innerHTML = '<div class="sub">沒有可顯示的序列</div>'; return; }
-  const leftKeys = keys.filter(k => series[k].axis !== 'right');
-  const rightKeys = keys.filter(k => series[k].axis === 'right');
+  const axisOf = k => CP_AXIS_OF[k] || series[k].axis || 'left';
+  const groups = {};
+  keys.forEach(k => { (groups[axisOf(k)] = groups[axisOf(k)] || []).push(k); });
   const scale = ks => {
     let lo = Infinity, hi = -Infinity;
     ks.forEach(k => series[k].values.forEach(v => {
@@ -642,27 +646,43 @@ function drawCredit(host, cp, st){
     const pad = (hi - lo) * 0.08 || 1;
     return [lo - pad, hi + pad];
   };
-  const [lLo, lHi] = scale(leftKeys);
-  const [rLo, rHi] = scale(rightKeys);
-  const W = 1000, H = 260, L = 52, R = 52, T = 16, B = 26;
+  const axis = {};
+  Object.keys(groups).forEach(a => {
+    const [lo, hi] = scale(groups[a]);
+    axis[a] = { lo, hi, keys: groups[a] };
+  });
+  const W = 1000, H = 260, L = 56, R = 110, T = 16, B = 26;
   const pw = W - L - R, ph = H - T - B;
   const sx = i => L + pw * i / Math.max(1, dates.length - 1);
-  const syL = v => T + ph * (1 - (v - lLo) / (lHi - lLo));
-  const syR = v => T + ph * (1 - (v - rLo) / (rHi - rLo));
+  const syFor = k => {
+    const g = axis[axisOf(k)];
+    return v => T + ph * (1 - (v - g.lo) / (g.hi - g.lo));
+  };
+  const AXIS_POS = {
+    left:   { x: L - 6,     anchor: 'end' },
+    right:  { x: W - R + 8, anchor: 'start' },
+    right2: { x: W - R + 48, anchor: 'start' }
+  };
+  const fmt = (k, v) => k === 'spx' ? v.toFixed(0) : v.toFixed(1);
   let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="chart" role="img">';
   [0, .25, .5, .75, 1].forEach(f => {
     const y = T + ph * (1 - f);
     s += '<line x1="' + L + '" y1="' + y.toFixed(1) + '" x2="' + (W - R) + '" y2="' + y.toFixed(1) +
          '" stroke="' + COL.soft + '"/>';
-    s += '<text x="' + (L - 6) + '" y="' + (y + 4).toFixed(1) + '" font-size="10.5" text-anchor="end" fill="' +
-         COL.txt3 + '">' + (lLo + (lHi - lLo) * f).toFixed(1) + '</text>';
-    if (rightKeys.length) s += '<text x="' + (W - R + 6) + '" y="' + (y + 4).toFixed(1) +
-         '" font-size="10.5" text-anchor="start" fill="' + COL.txt3 + '">' +
-         (rLo + (rHi - rLo) * f).toFixed(0) + '</text>';
+  });
+  Object.keys(axis).forEach(a => {
+    const g = axis[a], k0 = g.keys[0], pos = AXIS_POS[a] || AXIS_POS.right;
+    const col = cpColor(k0);
+    [0, .25, .5, .75, 1].forEach(f => {
+      const y = T + ph * (1 - f);
+      const val = g.lo + (g.hi - g.lo) * f;
+      s += '<text x="' + pos.x + '" y="' + (y + 4).toFixed(1) + '" font-size="10.5" text-anchor="' +
+           pos.anchor + '" fill="' + col + '">' + fmt(k0, val) + '</text>';
+    });
   });
   keys.forEach(k => {
-    const sr = series[k], sy = sr.axis === 'right' ? syR : syL;
-    const vals = sr.values.slice(sr.values.length - keep);
+    const sy = syFor(k);
+    const vals = series[k].values.slice(series[k].values.length - keep);
     let d = '', pen = false, lastI = -1, lastV = null;
     vals.forEach((v, i) => {
       if (NULL(v)) { pen = false; return; }
